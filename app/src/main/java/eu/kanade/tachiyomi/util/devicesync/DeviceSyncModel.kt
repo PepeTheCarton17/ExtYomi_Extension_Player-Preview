@@ -199,7 +199,17 @@ data class DeviceSyncPeer(
     val code: String,
     val trustedAt: Long = 0L,
     val lastSeen: Long = 0L,
+    /**
+     * Set only after this device has proof that the peer completed the encrypted handshake.
+     * A saved peer alone is not a link: it used to make the UI say "Vinculado" while the other
+     * device was still waiting for VERIFY_ACK.
+     */
+    val verifiedAt: Long = 0L,
 )
+
+/** Honest "linked" test: a peer from an old session or an unverified handshake does not count. */
+internal fun DeviceSyncPeer.isVerifiedFor(code: String): Boolean =
+    verifiedAt > 0L && (code.isBlank() || this.code == code)
 
 @Serializable
 data class DeviceSyncConfig(

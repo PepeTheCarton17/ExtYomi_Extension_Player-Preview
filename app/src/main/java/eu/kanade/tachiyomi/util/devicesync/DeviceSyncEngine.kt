@@ -147,10 +147,13 @@ object DeviceSyncEngine {
             config = config.copy(hosting = false)
             requireStore().saveConfig(config)
         }
+        val active = activePeers(config.peers)
+        val verified = active.any { it.isVerifiedFor(config.code) }
         val phase = when {
-            // A paired device stays paired across restarts. Never leave it in IDLE: the periodic
-            // drain/sync loop used to require PAIRED, so both outboxes froze until re-pairing.
-            config.peers.isNotEmpty() && key != null -> {
+            // A peer left behind by a half-finished handshake is not a link. Restoring PAIRED
+            // from `peers.isNotEmpty()` made a phone claim "Vinculado" while the other device
+            // had never received VERIFY_ACK. Only a peer with proof may restore that phase.
+            verified && key != null -> {
                 config = config.copy(joinTarget = null)
                 requireStore().saveConfig(config)
                 DeviceSyncPhase.PAIRED
@@ -252,6 +255,9 @@ object DeviceSyncEngine {
             candidates = emptyList(),
             confirmedCandidates = emptySet(),
             joinConfirmed = false,
+            peers = emptyList(),
+            outgoingPending = 0,
+            incomingPending = 0,
             error = null,
             lastDelivery = DeviceSyncDelivery.NONE,
             linkCheck = DeviceSyncLinkCheck.IDLE,
@@ -347,6 +353,9 @@ object DeviceSyncEngine {
             candidates = emptyList(),
             confirmedCandidates = emptySet(),
             joinConfirmed = false,
+            peers = config.peers,
+            outgoingPending = requireStore().outgoingPending(),
+            incomingPending = requireStore().inboxCount(),
             error = null,
             lastDelivery = DeviceSyncDelivery.NONE,
             linkCheck = DeviceSyncLinkCheck.IDLE,
@@ -359,7 +368,9 @@ object DeviceSyncEngine {
         launchJoinRetryLoop(target)
         // CONFIRM / VERIFY_ACK / ACK can be queued by the host when it cannot open a
         // connection back to us (WSA, NAT, firewall). Collect them over our own connection.
+        // stop() cancelled the previous relay job, so the joiner must restart it here too.
         ensurePollLoop()
+        ensureRelayLoop()
         ensureSyncLoop()
     }
 
@@ -405,6 +416,10 @@ object DeviceSyncEngine {
                 joinTarget = target,
             )
             requireStore().saveConfig(config)
+            // Keep the QR identity from the moment the secret is entered. Before #43 this was
+            // done optimistically; removing it left WSA with an empty "unknown device" peer when
+            // VERIFY_ACK lacked the host name/model. The peer is still UNVERIFIED at this point.
+            persistJoinerPeer(target, verified = false)
             val message = buildVerifyMessage(target)
             pendingVerify = message
             val result = sendEncrypted(target, message)
@@ -418,6 +433,9 @@ object DeviceSyncEngine {
                     else -> null
                 },
             )
+            // Changes made while waiting for VERIFY_ACK must still be queued: with no peer the
+            // outbox was frozen and nothing ever reached the host.
+            scope.launch { recordLocalChanges() }
         } finally {
             _state.value = _state.value.copy(passwordBusy = false)
         }
@@ -433,25 +451,75 @@ object DeviceSyncEngine {
         endpoints = transport.endpoints,
     )
 
-    private suspend fun persistJoinerPeer(target: DevicePairingMessage) {
-        val hostId = target.from
-        if (hostId.isBlank()) return
-        val peers = requireStore().loadConfig().peers.toMutableList()
-        if (peers.none { it.deviceId == hostId }) {
-            peers += DeviceSyncPeer(
-                deviceId = hostId,
-                name = target.deviceName,
-                model = target.deviceModel,
-                endpoint = target.endpoint,
-                endpoints = target.endpoints,
-                code = config.code,
-                trustedAt = System.currentTimeMillis(),
-            )
-            config = config.copy(peers = peers)
-            requireStore().saveConfig(config)
-        }
-        _state.value = _state.value.copy(peers = peers)
+    private suspend fun persistJoinerPeer(target: DevicePairingMessage, verified: Boolean) {
+        upsertPeer(
+            deviceId = target.from,
+            name = target.deviceName,
+            model = target.deviceModel,
+            endpoint = target.endpoint,
+            endpoints = target.endpoints,
+            verified = verified,
+        )
     }
+
+    /**
+     * One reconciliation point for every authenticated peer update. Identity from the invite or a
+     * VERIFY message repairs the empty name/model that a bare VERIFY_ACK used to leave behind, and
+     * `verifiedAt` is only set by a message that proves the other side finished the handshake.
+     */
+    private suspend fun upsertPeer(
+        deviceId: String,
+        name: String,
+        model: String,
+        endpoint: String,
+        endpoints: List<String>,
+        verified: Boolean = false,
+    ): DeviceSyncPeer? {
+        if (deviceId.isBlank()) return null
+        val now = System.currentTimeMillis()
+        val peers = requireStore().loadConfig().peers.toMutableList()
+        val index = peers.indexOfFirst { it.deviceId == deviceId }
+        val old = if (index >= 0) {
+            peers[index]
+        } else {
+            DeviceSyncPeer(
+                deviceId = deviceId,
+                name = "",
+                model = "",
+                endpoint = "",
+                code = config.code,
+                trustedAt = now,
+                lastSeen = now,
+            )
+        }
+        val merged = (old.endpoints + endpoints + endpoint)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val updated = old.copy(
+            name = name.ifBlank { old.name },
+            model = model.ifBlank { old.model },
+            endpoint = endpoint.ifBlank { old.endpoint },
+            endpoints = merged.ifEmpty { old.endpoints },
+            code = config.code.ifBlank { old.code },
+            trustedAt = if (old.trustedAt > 0L) old.trustedAt else now,
+            lastSeen = now,
+            verifiedAt = if (verified) {
+                maxOf(old.verifiedAt, now)
+            } else {
+                old.verifiedAt
+            },
+        )
+        if (index >= 0) peers[index] = updated else peers += updated
+        config = config.copy(peers = peers)
+        requireStore().saveConfig(config)
+        _state.value = _state.value.copy(peers = peers)
+        return updated
+    }
+
+    /** Only peers from the current session may send or block pruning. */
+    private fun activePeers(peers: List<DeviceSyncPeer>): List<DeviceSyncPeer> =
+        if (config.code.isBlank()) peers else peers.filter { it.code == config.code }
 
     /** UI entry point: scans local changes and exposes a real loading state while it runs. */
     suspend fun syncNowManually() {
@@ -466,7 +534,7 @@ object DeviceSyncEngine {
     suspend fun syncNow() = withContext(Dispatchers.IO) {
         syncMutex.withLock {
             if (key == null) return@withLock
-            val peers = requireStore().loadConfig().peers
+            val peers = activePeers(requireStore().loadConfig().peers)
             if (peers.isEmpty()) return@withLock
             // Never let the previous cycle's transport leak into the current UI state.
             _state.value = _state.value.copy(lastDelivery = DeviceSyncDelivery.NONE)
@@ -529,29 +597,39 @@ object DeviceSyncEngine {
 
     /** Retries ACKs whose first delivery failed, aggregated to stay inside the mailbox cap. */
     private suspend fun flushPendingAcks(peers: List<DeviceSyncPeer>) {
-        peers.forEach { peer ->
-            val ops = requireStore().pendingAcks(peer.deviceId, MAX_ACKS_PER_MESSAGE)
+        // An ACK can arrive from a peer that is not in config.peers any more (reinstalled device).
+        // Iterating only known peers used to leave those buckets forever unsent.
+        val peerIds = (peers.map { it.deviceId } + requireStore().pendingAckPeers()).distinct()
+        peerIds.forEach { peerId ->
+            val ops = requireStore().pendingAcks(peerId, MAX_ACKS_PER_MESSAGE)
             if (ops.isEmpty()) return@forEach
+            val peer = peers.firstOrNull { it.deviceId == peerId }
+            val target = peer?.toPairingTarget() ?: DevicePairingMessage(
+                type = "PEER",
+                from = peerId,
+                code = config.code,
+                relayUrl = transport.relayUrl,
+            )
             val result = sendEncrypted(
-                peer.toPairingTarget(),
+                target,
                 DeviceSyncMessage(
                     type = "ACK",
                     from = config.deviceId,
-                    to = peer.deviceId,
+                    to = peerId,
                     endpoint = transport.endpoint,
                     endpoints = transport.endpoints,
                     acks = ops,
                     sentAt = System.currentTimeMillis(),
                 ),
             )
-            if (result.isDelivered) requireStore().removePendingAcks(peer.deviceId, ops)
+            if (result.isDelivered) requireStore().removePendingAcks(peerId, ops)
         }
     }
 
     private suspend fun refreshCounts(peers: List<DeviceSyncPeer>) {
         val fresh = requireStore().loadConfig().peers
         _state.value = _state.value.copy(
-            peers = fresh.ifEmpty { peers },
+            peers = fresh,
             outgoingPending = requireStore().outgoingPending(),
             incomingPending = requireStore().inboxCount(),
         )
@@ -574,7 +652,7 @@ object DeviceSyncEngine {
     /** Diffs the local library against the last snapshot and queues only changed entries. */
     suspend fun recordLocalChanges() = withContext(Dispatchers.IO) {
         syncMutex.withLock {
-            if (requireStore().loadConfig().peers.isEmpty()) return@withLock
+            if (activePeers(requireStore().loadConfig().peers).isEmpty()) return@withLock
             val snapshot = DeviceSyncSnapshotBuilder(requireStore(), config.deviceId).build()
             val hashes = requireStore().loadHashes().toMutableMap()
             val liveKeys = snapshot.entries.map { it.key }.toSet()
@@ -688,7 +766,8 @@ object DeviceSyncEngine {
         pollAckIds = emptySet()
         transport.stop()
         _state.value = _state.value.copy(
-            phase = if (_state.value.phase != DeviceSyncPhase.IDLE) DeviceSyncPhase.PAIRED else DeviceSyncPhase.IDLE,
+            // Never invent a verified link when jobs are cancelled. The next init() decides the
+            // phase again from the persisted peers and password.
             passwordVisible = false,
             lastDelivery = DeviceSyncDelivery.NONE,
             linkCheck = DeviceSyncLinkCheck.IDLE,
@@ -806,6 +885,11 @@ object DeviceSyncEngine {
                 val envelope = runCatching { body.toDeviceSyncEnvelope() }.getOrNull() ?: return false
                 if (envelope.from == config.deviceId) return false
                 if (envelope.to.isNotBlank() && envelope.to != config.deviceId) return false
+                // A new session code must not accept ciphertext from an older pairing even if
+                // the password happens to be reused.
+                if (envelope.code.isNotBlank() && config.code.isNotBlank() && envelope.code != config.code) {
+                    return false
+                }
                 val activeKey = key ?: return false
                 val decrypted = runCatching {
                     DeviceSyncCrypto.decrypt(envelope.iv, envelope.ciphertext, activeKey)
@@ -838,46 +922,37 @@ object DeviceSyncEngine {
                 rememberPeer(message)
                 when (message.type) {
                     "VERIFY" -> {
-                        // Reaching here means the payload decrypted with the code + password.
-                        // That proves possession of the secret, so a separate CODE_CONFIRM/CONFIRM
-                        // round trip is no longer required to trust the device. Delivery of those
-                        // messages is best effort and can fail on real networks.
-                        val now = System.currentTimeMillis()
-                        val peers = requireStore().loadConfig().peers.toMutableList()
-                        if (peers.none { it.deviceId == message.from }) {
-                            peers += DeviceSyncPeer(
-                                deviceId = message.from,
-                                name = message.deviceName,
-                                model = message.deviceModel,
-                                endpoint = message.endpoint,
-                                endpoints = message.endpoints,
-                                code = config.code,
-                                trustedAt = now,
-                                lastSeen = now,
-                            )
-                            config = config.copy(peers = peers)
-                            requireStore().saveConfig(config)
-                        }
+                        // Decrypting VERIFY proves the other side knows the secret, but not that it
+                        // received our answer. The old code declared PAIRED here, so the host said
+                        // "Vinculado" while the joiner was still waiting for VERIFY_ACK.
+                        upsertPeer(
+                            deviceId = message.from,
+                            name = message.deviceName,
+                            model = message.deviceModel,
+                            endpoint = message.endpoint,
+                            endpoints = message.endpoints,
+                            verified = false,
+                        )
                         sendEncrypted(
-                            DeviceSyncPeer(
-                                deviceId = message.from,
-                                name = message.deviceName,
-                                model = message.deviceModel,
+                            DevicePairingMessage(
+                                type = "PEER",
+                                from = message.from,
                                 endpoint = message.endpoint,
                                 endpoints = message.endpoints,
                                 code = config.code,
-                            ).toPairingTarget(),
+                                relayUrl = transport.relayUrl,
+                            ),
                             DeviceSyncMessage(
                                 type = "VERIFY_ACK",
                                 from = config.deviceId,
                                 to = message.from,
+                                // The joiner used to create a peer with empty name/model because
+                                // this answer carried only addresses. Carry our identity too.
+                                deviceName = localDeviceLabel(),
+                                deviceModel = localDeviceLabel(),
                                 endpoint = transport.endpoint,
                                 endpoints = transport.endpoints,
                             ),
-                        )
-                        _state.value = _state.value.copy(
-                            phase = DeviceSyncPhase.PAIRED,
-                            peers = peers,
                         )
                         recordLocalChanges()
                     }
@@ -886,28 +961,56 @@ object DeviceSyncEngine {
                         if (joinTarget?.from.isNullOrBlank()) {
                             joinTarget = joinTarget?.copy(from = message.from)
                         }
-                        val now = System.currentTimeMillis()
-                        val peers = requireStore().loadConfig().peers.toMutableList()
-                        if (peers.none { it.deviceId == message.from }) {
-                            peers += DeviceSyncPeer(
-                                deviceId = message.from,
-                                name = message.deviceName,
-                                model = message.deviceModel,
-                                endpoint = message.endpoint.ifBlank { joinTarget?.endpoint.orEmpty() },
-                                endpoints = message.endpoints.ifEmpty { joinTarget?.endpoints.orEmpty() },
-                                code = config.code,
-                                trustedAt = now,
-                                lastSeen = now,
-                            )
-                            config = config.copy(peers = peers, joinTarget = null)
-                            requireStore().saveConfig(config)
-                        }
+                        upsertPeer(
+                            deviceId = message.from,
+                            // A 0.1.43 host sends no identity in VERIFY_ACK; the QR we scanned
+                            // still has the name/model the user saw before the regression.
+                            name = message.deviceName.ifBlank { joinTarget?.deviceName.orEmpty() },
+                            model = message.deviceModel.ifBlank { joinTarget?.deviceModel.orEmpty() },
+                            endpoint = message.endpoint.ifBlank { joinTarget?.endpoint.orEmpty() },
+                            endpoints = message.endpoints.ifEmpty { joinTarget?.endpoints.orEmpty() },
+                            verified = true,
+                        )
+                        config = config.copy(joinTarget = null)
+                        requireStore().saveConfig(config)
                         _state.value = _state.value.copy(
                             phase = DeviceSyncPhase.PAIRED,
                             joinConfirmed = true,
-                            peers = peers,
+                        )
+                        // Tell the host we actually processed its answer. Without this it could
+                        // never distinguish "VERIFY decrypted" from "pairing complete".
+                        sendEncrypted(
+                            DevicePairingMessage(
+                                type = "PEER",
+                                from = message.from,
+                                endpoint = message.endpoint.ifBlank { joinTargetEndpoints().firstOrNull() }
+                                    .orEmpty(),
+                                endpoints = message.endpoints.ifEmpty { joinTargetEndpoints() },
+                                code = config.code,
+                                relayUrl = transport.relayUrl,
+                            ),
+                            DeviceSyncMessage(
+                                type = "VERIFY_ACK_ACK",
+                                from = config.deviceId,
+                                to = message.from,
+                                deviceName = localDeviceLabel(),
+                                deviceModel = localDeviceLabel(),
+                                endpoint = transport.endpoint,
+                                endpoints = transport.endpoints,
+                            ),
                         )
                         recordLocalChanges()
+                    }
+                    "VERIFY_ACK_ACK" -> {
+                        upsertPeer(
+                            deviceId = message.from,
+                            name = message.deviceName,
+                            model = message.deviceModel,
+                            endpoint = message.endpoint,
+                            endpoints = message.endpoints,
+                            verified = true,
+                        )
+                        _state.value = _state.value.copy(phase = DeviceSyncPhase.PAIRED)
                     }
                     "EVENTS" -> {
                         // Persist first, apply in bounded chunks on the next sync tick. This keeps
@@ -950,26 +1053,33 @@ object DeviceSyncEngine {
         }
     }
 
-    /** Refresh addresses and presence from an authenticated message: ports change on restart. */
+    /** Refresh addresses, identity and presence from an authenticated message: ports change. */
     private suspend fun rememberPeer(message: DeviceSyncMessage) {
         if (message.from.isBlank()) return
-        val peers = requireStore().loadConfig().peers.toMutableList()
-        val index = peers.indexOfFirst { it.deviceId == message.from }
-        if (index < 0) return
-        val old = peers[index]
-        val merged = (old.endpoints + message.endpoints + message.endpoint)
+        // An old joiner does not send VERIFY_ACK_ACK. Its first EVENTS/ACK/HEARTBEAT after our
+        // VERIFY_ACK is still proof that it decrypted the answer, so accept those as verification.
+        val provesHandshake = when (message.type) {
+            "VERIFY_ACK_ACK", "EVENTS", "ACK", "HEARTBEAT" -> true
+            else -> false
+        }
+        upsertPeer(
+            deviceId = message.from,
+            name = message.deviceName,
+            model = message.deviceModel,
+            endpoint = message.endpoint,
+            endpoints = message.endpoints,
+            verified = provesHandshake,
+        )
+    }
+
+    private fun joinTargetEndpoints(): List<String> =
+        (joinTarget?.endpoints.orEmpty() + joinTarget?.endpoint.orEmpty())
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .distinct()
-        peers[index] = old.copy(
-            endpoint = message.endpoint.ifBlank { old.endpoint },
-            endpoints = merged.ifEmpty { old.endpoints },
-            lastSeen = System.currentTimeMillis(),
-        )
-        config = config.copy(peers = peers)
-        requireStore().saveConfig(config)
-        _state.value = _state.value.copy(peers = peers)
-    }
+
+    /** Build.MODEL is a platform field: it can be null on unusual ROMs and in JVM tests. */
+    private fun localDeviceLabel(): String = Build.MODEL.orEmpty().ifBlank { config.deviceId }
 
     /** One collector for queued host replies, regardless of who started the session. */
     private fun ensurePollLoop() {
@@ -1025,7 +1135,7 @@ object DeviceSyncEngine {
 
     /** Active verification requested by the user: a ciphertext reply proves the peer is alive. */
     suspend fun checkLink() = withContext(Dispatchers.IO) {
-        val peers = requireStore().loadConfig().peers
+        val peers = activePeers(requireStore().loadConfig().peers)
         if (peers.isEmpty()) {
             _state.value = _state.value.copy(linkCheck = DeviceSyncLinkCheck.IDLE)
             return@withContext
@@ -1076,7 +1186,7 @@ object DeviceSyncEngine {
         syncJob = scope.launch {
             while (isActive) {
                 delay(2_000L)
-                if (requireStore().loadConfig().peers.isEmpty()) continue
+                if (activePeers(requireStore().loadConfig().peers).isEmpty()) continue
                 runCatching { drainInbox() }
                 syncNow()
             }
@@ -1117,24 +1227,29 @@ object DeviceSyncEngine {
             }
             requireStore().dropIncoming(appliedOps)
             acksByPeer.forEach { (peerId, opIds) ->
-                val target = requireStore().loadConfig().peers
-                    .firstOrNull { it.deviceId == peerId }?.toPairingTarget()
-                val result = if (target != null) {
-                    sendEncrypted(
-                        target,
-                        DeviceSyncMessage(
-                            type = "ACK",
-                            from = config.deviceId,
-                            to = peerId,
-                            endpoint = transport.endpoint,
-                            endpoints = transport.endpoints,
-                            acks = opIds,
-                            sentAt = System.currentTimeMillis(),
-                        ),
-                    )
-                } else {
-                    DeviceSyncDelivery.FAILED
-                }
+                val peer = activePeers(requireStore().loadConfig().peers)
+                    .firstOrNull { it.deviceId == peerId }
+                // Even an unknown sender must get its ACK. Without a target the ACK went straight
+                // to pendingAcks, but flushPendingAcks only knew about config.peers, so the sender
+                // retried the same event forever.
+                val target = peer?.toPairingTarget() ?: DevicePairingMessage(
+                    type = "PEER",
+                    from = peerId,
+                    code = config.code,
+                    relayUrl = transport.relayUrl,
+                )
+                val result = sendEncrypted(
+                    target,
+                    DeviceSyncMessage(
+                        type = "ACK",
+                        from = config.deviceId,
+                        to = peerId,
+                        endpoint = transport.endpoint,
+                        endpoints = transport.endpoints,
+                        acks = opIds,
+                        sentAt = System.currentTimeMillis(),
+                    ),
+                )
                 if (!result.isDelivered) requireStore().addPendingAcks(peerId, opIds)
             }
             refreshCounts(requireStore().loadConfig().peers)
@@ -1241,11 +1356,12 @@ object DeviceSyncEngine {
             return DeviceSyncDelivery.FAILED.also { setDelivery(it) }
         }
         val (iv, ciphertext) = DeviceSyncCrypto.encrypt(plaintext, activeKey)
+        val messageCode = target.code.ifBlank { config.code }
         val envelope = DeviceSyncEnvelope(
             type = message.type,
             from = config.deviceId,
             to = target.from,
-            code = target.code,
+            code = messageCode,
             iv = iv,
             ciphertext = ciphertext,
             sentAt = System.currentTimeMillis(),
@@ -1254,7 +1370,7 @@ object DeviceSyncEngine {
         val attempts = mutableListOf<Result<Unit>>()
         var directSent = false
         if (relay.isNotBlank() && target.from.isNotBlank()) {
-            attempts += transport.relaySend(target.code, "/sync", envelope, target.from)
+            attempts += transport.relaySend(messageCode, "/sync", envelope, target.from)
         }
         endpointsOf(target).forEach { endpoint ->
             if (attempts.lastOrNull()?.isSuccess == true) return@forEach

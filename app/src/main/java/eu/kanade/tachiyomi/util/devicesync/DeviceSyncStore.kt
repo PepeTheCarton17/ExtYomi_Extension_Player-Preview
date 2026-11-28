@@ -36,6 +36,7 @@ class DeviceSyncStore(context: Context) {
     private val settingHashesFile = File(root, "setting-hashes.json")
     private val appliedFile = File(root, "applied.json")
     private val cursorsFile = File(root, "outbox-cursors.json")
+    private val deliveryCursorsFile = File(root, "delivery-cursors.json")
     private val mutex = Mutex()
 
     init {
@@ -119,9 +120,10 @@ class DeviceSyncStore(context: Context) {
     }
 
     /**
-     * Events this peer has not confirmed yet. A batch is selected by ACK, not by a send cursor:
-     * advancing the cursor after a mailbox queue (which is not a delivery) made events impossible
-     * to retry, while their outbox files stayed forever waiting for an ACK that never arrived.
+     * Events this peer has not confirmed yet. This is deliberately a rotation, not a delete cursor:
+     * with no ACK the old code selected the same 24 files every tick, so the remaining thousands
+     * were never even attempted. The cursor only remembers which batch was tried last; pruning
+     * still requires an ACK from every active peer, so rotating cannot lose an event.
      */
     internal suspend fun outboxBatchForPeer(
         peerId: String,
@@ -129,12 +131,45 @@ class DeviceSyncStore(context: Context) {
         maxChars: Int,
     ): List<DeviceSyncEvent> = withLock {
         val acked = readAcks()[peerId]?.keys.orEmpty()
-        outbox.listFiles { file -> file.extension == "json" }
+        val pending = outbox.listFiles { file -> file.extension == "json" }
             .orEmpty()
             .mapNotNull { file -> runCatching { read(file)?.toDeviceSyncEvent() }.getOrNull() }
             .filterNot { it.opId in acked }
             .sortedWith(compareBy<DeviceSyncEvent> { it.createdAt }.thenBy { it.opId })
-            .nextBatch(maxEvents, maxChars)
+        if (pending.isEmpty()) {
+            clearDeliveryCursor(peerId)
+            return@withLock emptyList<DeviceSyncEvent>()
+        }
+        val cursors = readDeliveryCursors()
+        val last = cursors[peerId]
+        val nextIndex = if (last.isNullOrBlank()) {
+            0
+        } else {
+            pending.indexOfFirst { it.opId == last } + 1
+        }
+        val rotated = if (nextIndex in 1 until pending.size) {
+            pending.drop(nextIndex) + pending.take(nextIndex)
+        } else {
+            pending
+        }
+        val batch = rotated.nextBatch(maxEvents, maxChars)
+        if (batch.isNotEmpty()) {
+            cursors[peerId] = batch.last().opId
+            write(deliveryCursorsFile, deviceSyncJson.encodeToString(cursors))
+        }
+        batch
+    }
+
+    private fun readDeliveryCursors(): MutableMap<String, String> = runCatching {
+        deviceSyncJson.decodeFromString<Map<String, String>>(read(deliveryCursorsFile).orEmpty())
+            .toMutableMap()
+    }.getOrDefault(mutableMapOf())
+
+    private fun clearDeliveryCursor(peerId: String) {
+        val cursors = readDeliveryCursors()
+        if (cursors.remove(peerId) != null) {
+            write(deliveryCursorsFile, deviceSyncJson.encodeToString(cursors))
+        }
     }
 
     internal suspend fun outboxCursor(peerId: String): OutboxCursor? = withLock { readCursors()[peerId] }
@@ -196,6 +231,9 @@ class DeviceSyncStore(context: Context) {
         readPendingAcks()[peerId].orEmpty().take(limit)
     }
 
+    /** Peer ids with ACKs waiting to be retried, including peers removed from config. */
+    suspend fun pendingAckPeers(): Set<String> = withLock { readPendingAcks().keys.toSet() }
+
     suspend fun removePendingAcks(peerId: String, opIds: List<String>) = withLock {
         if (opIds.isEmpty()) return@withLock
         val acks = readPendingAcks()
@@ -233,6 +271,12 @@ class DeviceSyncStore(context: Context) {
         ackedByAll.forEach { File(outbox, "$it.json").delete() }
         acks.values.forEach { it.keys.removeAll(ackedByAll.toSet()) }
         write(acksFile, deviceSyncJson.encodeToString(acks))
+        // A rotated cursor can point at a file that was just pruned; drop those so the next
+        // batch starts at the oldest still-unacknowledged event again.
+        val cursors = readDeliveryCursors()
+        val survived = liveOps - ackedByAll.toSet()
+        val cleaned = cursors.filterValues { it in survived }
+        if (cleaned != cursors) write(deliveryCursorsFile, deviceSyncJson.encodeToString(cleaned))
     }
 
     /** Local changes that are still waiting for an ACK from every paired device. */
@@ -280,6 +324,7 @@ class DeviceSyncStore(context: Context) {
         val cursors = readCursors()
         cursors.remove(peerId)
         write(cursorsFile, deviceSyncJson.encodeToString(cursors))
+        clearDeliveryCursor(peerId)
     }
 
     suspend fun fingerprint(entry: DeviceSyncEntry): String = withContext(Dispatchers.Default) {
