@@ -1,0 +1,259 @@
+﻿package eu.kanade.tachiyomi.util.devicesync
+
+import android.content.Context
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkClass
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.InjektScope
+import uy.kohesive.injekt.registry.default.DefaultRegistrar
+import java.io.File
+import java.lang.reflect.Method
+import java.lang.reflect.Type
+import javax.crypto.spec.SecretKeySpec
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.suspendCoroutine
+
+/**
+ * Behavioural regressions from the real 0.1.43 WSA state: an empty-looking peer, a phone that
+ * claimed "Vinculado" before VERIFY_ACK, an outbox that replayed the same 24 events, and an
+ * oversized body that was silently reported as delivered.
+ */
+class DeviceSyncBehaviorTest {
+
+    @TempDir
+    lateinit var filesDir: File
+
+    private val code = "24154051"
+    private val password = "ABCDEFGHJK"
+    private val key: SecretKeySpec by lazy { DeviceSyncCrypto.deriveKey(code, password) }
+    private val originalInjekt = Injekt
+
+    /**
+     * The real handler calls recordLocalChanges(), which builds a snapshot from injected
+     * repositories. Keep the production path intact and only replace the DI container in tests.
+     */
+    @BeforeEach
+    fun registerRelaxedRepositories() {
+        Injekt = object : InjektScope(DefaultRegistrar()) {
+            @Suppress("UNCHECKED_CAST")
+            override fun <R : Any> getInstance(forType: Type): R = mockkClass(
+                (forType as? Class<*> ?: Any::class.java).kotlin,
+                relaxed = true,
+            ) as R
+        }
+    }
+
+    private fun store(): DeviceSyncStore {
+        val context = mockk<Context>()
+        every { context.applicationContext } returns context
+        every { context.filesDir } returns filesDir
+        return DeviceSyncStore(context)
+    }
+
+    @AfterEach
+    fun resetEngine() {
+        setField("store", null)
+        setField("key", null)
+        setField("config", DeviceSyncConfig())
+        setField("joinTarget", null)
+        setField("pendingVerify", null)
+        DeviceSyncEngine.stop()
+        setField("_state", MutableStateFlow(DeviceSyncUiState()))
+        Injekt = originalInjekt
+    }
+
+    private fun setField(name: String, value: Any?) {
+        DeviceSyncEngine::class.java.getDeclaredField(name).apply { isAccessible = true }
+            .set(DeviceSyncEngine, value)
+    }
+
+    private fun prepareEngine(
+        store: DeviceSyncStore,
+        config: DeviceSyncConfig,
+        target: DevicePairingMessage? = null,
+    ) {
+        setField("store", store)
+        setField("key", key)
+        setField("config", config)
+        setField("joinTarget", target)
+    }
+
+    private fun envelope(
+        message: DeviceSyncMessage,
+        from: String,
+        to: String,
+    ): String {
+        val (iv, ciphertext) = DeviceSyncCrypto.encrypt(message.toJson(), key)
+        return DeviceSyncEnvelope(
+            type = message.type,
+            from = from,
+            to = to,
+            code = code,
+            iv = iv,
+            ciphertext = ciphertext,
+            sentAt = System.currentTimeMillis(),
+        ).toJson()
+    }
+
+    /** Calls the real suspend handler of the singleton engine, not a copy of its logic. */
+    private suspend fun handleSync(body: String): Boolean = suspendCoroutine { continuation ->
+        val method: Method = DeviceSyncEngine::class.java.getDeclaredMethod(
+            "handleMessage",
+            String::class.java,
+            String::class.java,
+            Continuation::class.java,
+        ).apply { isAccessible = true }
+        try {
+            method.invoke(
+                DeviceSyncEngine,
+                "/sync",
+                body,
+                object : Continuation<Any?> {
+                    override val context = continuation.context
+                    override fun resumeWith(result: Result<Any?>) {
+                        @Suppress("UNCHECKED_CAST")
+                        continuation.resumeWith(result as Result<Boolean>)
+                    }
+                },
+            )
+        } catch (error: Throwable) {
+            continuation.resumeWith(Result.failure(error))
+        }
+    }
+
+    @Test
+    fun `VERIFY_ACK restores the identity carried by the QR`() = runTest {
+        val store = store()
+        val target = DevicePairingMessage(
+            type = "OFFER",
+            from = "host-id",
+            deviceName = "Pixel 8",
+            deviceModel = "Pixel 8",
+            endpoint = "192.168.100.28:43571",
+            code = code,
+        )
+        prepareEngine(
+            store,
+            DeviceSyncConfig(
+                deviceId = "joiner-id",
+                code = code,
+                password = password,
+                joinTarget = target,
+            ),
+            target,
+        )
+        // Exactly the VERIFY_ACK built by 0.1.43: addresses only, no deviceName/deviceModel.
+        val ack = DeviceSyncMessage(
+            type = "VERIFY_ACK",
+            from = "host-id",
+            to = "joiner-id",
+            endpoint = "192.168.100.28:43571",
+            endpoints = listOf("192.168.100.28:43571"),
+        )
+
+        assertTrue(handleSync(envelope(ack, from = "host-id", to = "joiner-id")))
+
+        val peer = store.loadConfig().peers.single()
+        assertEquals("Pixel 8", peer.name)
+        assertEquals("Pixel 8", peer.model)
+    }
+
+    @Test
+    fun `VERIFY alone does not mark the host as linked`() = runTest {
+        val store = store()
+        prepareEngine(
+            store,
+            DeviceSyncConfig(
+                deviceId = "host-id",
+                code = code,
+                password = password,
+                hosting = true,
+            ),
+        )
+        val verify = DeviceSyncMessage(
+            type = "VERIFY",
+            from = "joiner-id",
+            to = "host-id",
+            deviceName = "Pixel 8",
+            deviceModel = "Pixel 8",
+        )
+
+        assertTrue(handleSync(envelope(verify, from = "joiner-id", to = "host-id")))
+
+        assertEquals("Pixel 8", store.loadConfig().peers.single().name)
+        assertFalse(DeviceSyncEngine.state.value.phase == DeviceSyncPhase.PAIRED)
+    }
+
+    @Test
+    fun `unacknowledged outbox reaches later events instead of replaying the first batch`() = runTest {
+        val store = store()
+        store.saveConfig(
+            DeviceSyncConfig(
+                deviceId = "wsa-id",
+                code = code,
+                peers = listOf(
+                    DeviceSyncPeer(
+                        deviceId = "phone-id",
+                        name = "",
+                        model = "",
+                        endpoint = "",
+                        code = code,
+                    ),
+                ),
+            ),
+        )
+        repeat(30) { index ->
+            store.enqueue(
+                DeviceSyncEvent(
+                    opId = "op-$index",
+                    author = "wsa-id",
+                    seq = index.toLong(),
+                    createdAt = index.toLong(),
+                    entry = DeviceSyncEntry(
+                        key = "anime:1:/show-$index",
+                        kind = "anime",
+                        sourceId = 1L,
+                        url = "/show-$index",
+                        title = "Show $index",
+                        favorite = true,
+                        updatedAt = index.toLong(),
+                        chapters = emptyList(),
+                    ),
+                ),
+            )
+        }
+
+        val seen = mutableSetOf<String>()
+        repeat(3) {
+            seen += store.outboxBatchForPeer("phone-id", 24, 400_000).map { it.opId }
+        }
+
+        assertEquals(30, seen.size)
+        assertEquals(30, store.outgoingPending())
+    }
+
+    @Test
+    fun `an oversized body is reported as a failed send instead of a silent success`() = runTest {
+        val receiver = DeviceSyncTransport()
+        val sender = DeviceSyncTransport()
+        receiver.start()
+        try {
+            val endpoint = receiver.endpoints.firstOrNull() ?: receiver.endpoint
+            val result = sender.send(endpoint, "/sync", "x".repeat(800_001))
+            assertFalse(result.isSuccess)
+        } finally {
+            sender.stop()
+            receiver.stop()
+        }
+    }
+}
