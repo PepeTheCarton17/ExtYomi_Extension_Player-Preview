@@ -50,9 +50,12 @@ automáticamente. El propio interruptor es local a cada dispositivo.
 5. En B, escribe esa contraseña (acepta letras y números; no hay 0, 1, I ni O) y pulsa el botón de
    contraseña. El **VERIFY cifrado también se reintenta** contra todas las direcciones mientras
    B espera, de modo que un primer envío fallido no deja la contraseña manual sin efecto. B pasa a
-   **vinculado solo cuando A confirma que descifró el VERIFY** (`VERIFY_ACK`). Un envío correcto,
-   una cola local o un `CONFIRM` no son prueba de vinculación: así una contraseña errónea no aparece
-   falsamente como vinculada.
+   **vinculado solo cuando A confirma que descifró el VERIFY** (`VERIFY_ACK`). A, a su vez, solo se
+   declara vinculado cuando B responde que procesó esa confirmación (`VERIFY_ACK_ACK`), o cuando
+   llega el primer `EVENTS`/`ACK`/`HEARTBEAT` cifrado del emparejamiento actual. Un envío correcto,
+   una cola local, un `CONFIRM` o un peer guardado no son prueba de vinculación: así una contraseña
+   errónea o un intento a medias no aparece falsamente como «Vinculado». `VERIFY_ACK` incluye el
+   nombre y modelo del publicador, y `rememberPeer()` repara esos campos en mensajes posteriores.
 
 El QR pertenece a una acción explícita: solo se muestra mientras se pulsa **Publicar este
 dispositivo** (y sigue tras un reinicio si esa publicación sigue pendiente). Olvidar el último
@@ -109,9 +112,10 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
 - Cada cambio se guarda como un evento pequeño en `device-sync/outbox/` y se envía en lotes de como
   máximo 24 eventos / 256 KB de JSON. Un solo evento con miles de capítulos hizo que
   `Json.encodeToString` intentara reservar ~129 MB de una sola vez y tumbara la app; ahora cada
-  sobre cifrado queda por debajo de 1 MB. El cursor de envío se guarda por dispositivo como
-  `(createdAt, opId)` del último evento; no depende del archivo, así que los ACKs pueden borrarlo
-  sin que el siguiente ciclo vuelva a empezar por el primer lote.
+  sobre cifrado queda por debajo de 1 MB. El envío rota por dispositivo el último lote intentado:
+  si no llega ningún ACK, el siguiente ciclo continúa por eventos distintos en vez de reenviar
+  siempre los mismos 24. Esa rotación **no poda nada**: el archivo solo se borra cuando confirman
+  todos los dispositivos activos del código actual.
 - El receptor guarda cada evento en `device-sync/inbox/` **antes** de aplicarlo y confirma solo los
   que ha aplicado. Los ACKs se agrupan por dispositivo para no desbordar el buzón. Los ACKs que no
   se pueden entregar se guardan y se reintentan en el siguiente ciclo.
@@ -120,9 +124,10 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
 - La pantalla muestra **Cambios por enviar** (eventos locales sin confirmación de todos) y
   **Cambios por recibir** (eventos remotos guardados en la bandeja y aún no aplicados). No son el
   mismo contador ni tienen por qué coincidir: cada dispositivo mantiene su propia cola.
-- Tras reiniciar se deriva la clave de la contraseña guardada localmente, se restaura el emparejo
-  como **vinculado** y se reinician el transporte, el sondeo del relay y el buzón, sin depender de
-  abrir Ajustes. La dirección del relay del QR también se guarda en el segundo dispositivo.
+- Tras reiniciar se deriva la clave de la contraseña guardada localmente y se reinician el
+  transporte, el sondeo del relay y el buzón, sin depender de abrir Ajustes. El estado **vinculado**
+  solo se restaura si queda un peer verificado del código actual; un peer huérfano de un intento
+  a medias ya no basta. La dirección del relay del QR también se guarda en el segundo dispositivo.
   Cualquiera de los dos puede dejar respuestas cifradas en el buzón del otro si la conexión directa
   falla: el flujo es bidireccional. La contraseña sigue sin viajar por la red ni aparecer en el QR.
 - **Cambios por recibir** se muestra durante ~2 s mientras llega la bandeja y se aplica en el
@@ -133,8 +138,8 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
   **Confirmar contraseña** y **Sincronizar ahora** muestran un indicador de carga mientras se
   comprueba el secreto o se recorre la biblioteca. Un fallo parcial (un dispositivo dormido) ya no
   se muestra como «no se pudo conectar» mientras otros cambios sí se entregan.
-- Solo queda un cursor de ACK por dispositivo; no se envían instantáneas completas salvo el primer
-  emparejamiento y la recuperación.
+- No se envían instantáneas completas salvo el primer emparejamiento y la recuperación; el cursor
+  de transporte es solo un puntero de reintento, nunca una confirmación de entrega.
 
 ## Resolución de conflictos
 

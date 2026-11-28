@@ -201,6 +201,10 @@ class DeviceSyncTransport {
                 .build()
             client.newCall(request).execute().use { response ->
                 require(response.isSuccessful) { "Peer replied ${response.code}" }
+                // The embedded server answers 200 with "error" when a body is rejected. Treating
+                // that as success made oversized messages vanish without a retry.
+                val answer = response.readBodyLimited().trim()
+                require(answer != "error") { "Peer rejected the message" }
             }
         }
     }
@@ -229,6 +233,7 @@ class DeviceSyncTransport {
                 .build()
             client.newCall(request).execute().use { response ->
                 require(response.isSuccessful) { "Relay replied ${response.code}" }
+                require(response.readBodyLimited().trim() != "error") { "Relay rejected the message" }
             }
         }
     }
@@ -317,7 +322,10 @@ class DeviceSyncTransport {
         if (responseBody.contentLength() > MAX_BODY_CHARS) {
             error("Respuesta de sincronización demasiado grande")
         }
-        return responseBody.string()
+        val text = responseBody.string()
+        // contentLength() is -1 for chunked responses; check the decoded size as well.
+        if (text.length > MAX_BODY_CHARS) error("Respuesta de sincronización demasiado grande")
+        return text
     }
 
     private fun writeResponse(socket: Socket, body: String) {

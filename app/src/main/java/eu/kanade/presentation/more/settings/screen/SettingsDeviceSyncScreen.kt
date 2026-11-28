@@ -52,6 +52,7 @@ import eu.kanade.tachiyomi.util.devicesync.DeviceSyncDelivery
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncEngine
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncLinkCheck
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncPhase
+import eu.kanade.tachiyomi.util.devicesync.isVerifiedFor
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
@@ -136,7 +137,9 @@ object SettingsDeviceSyncScreen : SearchableSettings {
             state.lastDelivery == DeviceSyncDelivery.MAILBOX ->
                 stringResource(MR.strings.device_sync_status_mailbox)
             state.outgoingPending > 0 -> stringResource(MR.strings.device_sync_status_waiting_ack)
-            state.peers.isNotEmpty() -> stringResource(MR.strings.device_sync_status_connected)
+            state.peers.any { it.isVerifiedFor(state.code) } ->
+                stringResource(MR.strings.device_sync_status_connected)
+            state.peers.isNotEmpty() -> stringResource(MR.strings.device_sync_status_verify_pending)
             else -> stringResource(MR.strings.device_sync_status_idle)
         }
         val linkCheckText = when (state.linkCheck) {
@@ -402,7 +405,12 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("${peer.name} (${peer.deviceId.take(8)})", Modifier.weight(1f))
+                                    val label = listOf(peer.name, peer.model)
+                                        .filter { it.isNotBlank() }
+                                        .distinct()
+                                        .joinToString(" · ")
+                                        .ifBlank { "Dispositivo sin nombre" }
+                                    Text("$label (${peer.deviceId.take(8)})", Modifier.weight(1f))
                                     OutlinedButton(onClick = {
                                         scope.launch { DeviceSyncEngine.forgetPeer(peer.deviceId) }
                                     }) {
