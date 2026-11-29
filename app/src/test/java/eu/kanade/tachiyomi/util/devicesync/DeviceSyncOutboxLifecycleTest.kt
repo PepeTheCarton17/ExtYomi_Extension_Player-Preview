@@ -123,20 +123,28 @@ class DeviceSyncOutboxLifecycleTest {
         store.enqueue(huge)
         // An ACK that arrived before the repair must keep protecting the split chunks.
         store.acknowledge("wsa", listOf("huge-op"))
-        assertEquals(1, store.outgoingPending())
+        assertEquals(1, store.outgoingPending(), "the original event must still be queued")
 
         val splits = store.splitOversizedOutbox(20_000)
 
-        assertTrue(splits > 1)
-        assertEquals(splits, store.outgoingPending())
-        val repaired = store.outboxBatchForPeer("phone2", 100, Int.MAX_VALUE)
+        assertTrue(splits > 1, "expected several chunks, got $splits")
+        assertEquals(
+            splits,
+            store.outgoingPending(),
+            "one outbox file per created chunk; got ${store.outgoingPending()} for $splits",
+        )
+        val repaired = store.outboxBatchForPeer("phone2", 1_000, 1_000_000)
         assertEquals(
             chapters.map { it.url }.toSet(),
             repaired.flatMap { it.entry!!.chapters }.map { it.url }.toSet(),
+            "chapters must survive the repair; got ${repaired.sumOf { it.entry!!.chapters.size }}",
         )
-        assertTrue(repaired.all { it.toJson().length <= 20_000 })
+        assertTrue(
+            repaired.all { it.toJson().length <= 20_000 },
+            "every chunk must fit: ${repaired.map { it.toJson().length }}",
+        )
         // The scan is one-time: library observers call init() many times.
-        assertEquals(0, store.splitOversizedOutbox(20_000))
+        assertEquals(0, store.splitOversizedOutbox(20_000), "the repair must run only once")
     }
 
     @Test
