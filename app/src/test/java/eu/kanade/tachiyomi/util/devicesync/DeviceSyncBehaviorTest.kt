@@ -69,10 +69,12 @@ class DeviceSyncBehaviorTest {
         // the dependencies below are replaced and leak into the next test as an uncaught exception.
         runBlocking { DeviceSyncEngine.stopAndJoin() }
         setField("store", null)
+        setField("appContext", null)
         setField("key", null)
         setField("config", DeviceSyncConfig())
         setField("joinTarget", null)
         setField("pendingVerify", null)
+        setField("lastProgressAt", System.currentTimeMillis())
         resetState()
         Injekt = originalInjekt
     }
@@ -487,10 +489,39 @@ class DeviceSyncBehaviorTest {
         store.saveConfig(config)
         prepareEngine(store, config)
         setState(DeviceSyncEngine.state.value.copy(linkCheck = DeviceSyncLinkCheck.OK))
+        // This test checks the honest "dead link" diagnosis, so simulate several minutes without
+        // any real progress. A fresh app start gets the same grace period in production.
+        setField("lastProgressAt", System.currentTimeMillis() - 4 * 60_000L)
 
         DeviceSyncEngine.syncNow()
 
         assertEquals(DeviceSyncEngine.NO_PATH_LINK_OK, DeviceSyncEngine.state.value.error)
+    }
+
+    @Test
+    fun `a single failed cycle is a pending confirmation not a dead link`() = runTest {
+        val store = store()
+        val config = DeviceSyncConfig(
+            deviceId = "host-id",
+            code = code,
+            password = password,
+            peers = listOf(
+                DeviceSyncPeer(
+                    deviceId = "",
+                    name = "",
+                    model = "",
+                    endpoint = "",
+                    code = code,
+                ),
+            ),
+        )
+        store.saveConfig(config)
+        prepareEngine(store, config)
+        setField("lastProgressAt", System.currentTimeMillis())
+
+        DeviceSyncEngine.syncNow()
+
+        assertEquals(DeviceSyncEngine.WAITING_CONFIRMATION, DeviceSyncEngine.state.value.error)
     }
 
     @Test

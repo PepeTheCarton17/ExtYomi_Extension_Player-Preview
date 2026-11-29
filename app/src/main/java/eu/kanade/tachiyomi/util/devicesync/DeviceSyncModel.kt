@@ -29,6 +29,14 @@ data class DeviceSyncChapter(
     val dateFetch: Long = 0L,
     val dateUpload: Long = 0L,
     val updatedAt: Long = 0L,
+    /**
+     * Negative defaults are sentinels: an old event without these fields must never overwrite a
+     * real order/number on the receiving device. Duration is in the same unit as [position]
+     * (milliseconds, despite the domain field name `totalSeconds`).
+     */
+    val sourceOrder: Long = -1L,
+    val episodeNumber: Double = -1.0,
+    val totalSeconds: Long = 0L,
 ) {
     val itemKey: String get() = url.ifBlank { name }
 }
@@ -71,6 +79,7 @@ data class DeviceSyncEntry(
  */
 @Serializable
 data class DeviceSyncCategoryOp(
+    /** CREATE, DELETE, MOVE or FLAGS (privacy settings of an existing folder). */
     val type: String,
     val name: String,
     val from: String = "",
@@ -78,6 +87,8 @@ data class DeviceSyncCategoryOp(
     val revision: Long = 0L,
     val author: String = "",
     val memberCount: Int = 0,
+    val hidden: Boolean = false,
+    val autoHide: Boolean = false,
 )
 
 /** Last known authoritative state of a category folder, independent of one library entry. */
@@ -88,6 +99,8 @@ data class DeviceSyncCategoryState(
     val author: String = "",
     val deleted: Boolean = false,
     val memberCount: Int = 0,
+    val hidden: Boolean = false,
+    val autoHide: Boolean = false,
 )
 
 /** Deterministic winner for two category states or operations. Adds win exact ties to avoid data loss. */
@@ -97,7 +110,11 @@ internal fun DeviceSyncCategoryOp.winsOver(current: DeviceSyncCategoryState?): B
     if (author != current.author) return author > current.author
     if (memberCount != current.memberCount) return memberCount > current.memberCount
     val incomingDeleted = type == "DELETE"
-    return current.deleted && !incomingDeleted
+    if (current.deleted != incomingDeleted) return current.deleted && !incomingDeleted
+    // An explicit "hide/private" operation outranks an otherwise identical visible folder.
+    val incomingPrivate = hidden || autoHide
+    val currentPrivate = current.hidden || current.autoHide
+    return incomingPrivate && !currentPrivate
 }
 
 internal fun DeviceSyncCategoryState.winsOver(current: DeviceSyncCategoryState?): Boolean {
@@ -105,7 +122,10 @@ internal fun DeviceSyncCategoryState.winsOver(current: DeviceSyncCategoryState?)
     if (revision != current.revision) return revision > current.revision
     if (author != current.author) return author > current.author
     if (memberCount != current.memberCount) return memberCount > current.memberCount
-    return current.deleted && !deleted
+    if (current.deleted != deleted) return current.deleted && !deleted
+    val incomingPrivate = hidden || autoHide
+    val currentPrivate = current.hidden || current.autoHide
+    return incomingPrivate && !currentPrivate
 }
 
 internal fun DeviceSyncCategoryState.withOp(op: DeviceSyncCategoryOp): DeviceSyncCategoryState = copy(
@@ -113,6 +133,8 @@ internal fun DeviceSyncCategoryState.withOp(op: DeviceSyncCategoryOp): DeviceSyn
     author = op.author,
     deleted = op.type == "DELETE",
     memberCount = op.memberCount,
+    hidden = op.hidden,
+    autoHide = op.autoHide,
 )
 
 /** Last-write-wins per filter key; `deleted` is the tombstone. */
@@ -331,6 +353,12 @@ data class DeviceSyncConfig(
      * The password stays local and is never part of a job request or QR.
      */
     val backgroundSync: Boolean = false,
+    /**
+     * On by default: sync traffic (including the relay) uses only Wi-Fi/Ethernet. A device on
+     * mobile data keeps its changes locally until an unmetered network is available. Pairing is
+     * user-initiated and stays possible, but no library payload is sent over mobile data.
+     */
+    val wifiOnly: Boolean = true,
     val peers: List<DeviceSyncPeer> = emptyList(),
     /**
      * True only after the user published this device. A leftover code/password must never turn a

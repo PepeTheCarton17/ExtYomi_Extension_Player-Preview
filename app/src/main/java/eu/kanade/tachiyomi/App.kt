@@ -47,12 +47,14 @@ import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegate
 import eu.kanade.tachiyomi.ui.main.AppIconManager
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncBackgroundScheduler
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncEngine
+import eu.kanade.tachiyomi.util.devicesync.DeviceSyncStore
 import eu.kanade.tachiyomi.util.standalone.sync.StandaloneAutoSync
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.GLUtil
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.system.cancelNotification
+import eu.kanade.tachiyomi.util.system.networkStateFlow
 import eu.kanade.tachiyomi.util.system.notify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -168,6 +170,25 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             // A process started only for WorkManager must not reset the idle window: force is
             // reserved for an actual onStart(), i.e. the user opening the app.
             DeviceSyncBackgroundScheduler.rescheduleIfEnabled(this@App, force = false)
+        }
+
+        // Coming back from a power-off often changes the Wi-Fi network and the local address. A
+        // cancelled WorkManager chain has no pending work for the system to wake up, so re-arm it
+        // on connectivity changes instead of waiting for the user to open the app.
+        scope.launchIO {
+            networkStateFlow()
+                .map { network ->
+                    val wifiOnly = DeviceSyncStore(this@App).loadConfig().wifiOnly
+                    network.isConnected && (!wifiOnly || network.isUnmetered)
+                }
+                .distinctUntilChanged()
+                .collect { usable ->
+                    // Only the usable -> usable transition matters; a flapping validated flag must
+                    // not keep resetting the idle window every few seconds.
+                    if (usable) {
+                        DeviceSyncBackgroundScheduler.rescheduleIfEnabled(this@App, force = true)
+                    }
+                }
         }
 
         // Show notification to disable Incognito Mode when it's enabled
@@ -362,6 +383,19 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                     StandaloneAutoSync.request(this@App)
                     DeviceSyncEngine.requestLocalChange(this@App)
                 }
+        }
+
+        // Toggling auto-hide on an already hidden folder writes no category row, so without these
+        // observers the privacy change would never reach the other device.
+        scope.launchIO {
+            libraryPreferences.autoHideAnimeCategories().changes()
+                .drop(1)
+                .collect { DeviceSyncEngine.requestLocalChange(this@App) }
+        }
+        scope.launchIO {
+            libraryPreferences.autoHideMangaCategories().changes()
+                .drop(1)
+                .collect { DeviceSyncEngine.requestLocalChange(this@App) }
         }
     }
 

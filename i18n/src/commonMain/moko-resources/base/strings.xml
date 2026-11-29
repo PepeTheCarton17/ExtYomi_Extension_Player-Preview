@@ -725,6 +725,8 @@
     <string name="device_sync_settings_toggle">Also sync device settings (decoder, reader, player, advanced; off by default)</string>
     <string name="device_sync_background_toggle">Sync with the app closed (off by default)</string>
     <string name="device_sync_background_hint">When enabled, syncing continues for 5 minutes after the last real change or confirmation, then stops to save battery. Open the app again to resume it.</string>
+    <string name="device_sync_wifi_only_toggle">Sync only over Wi-Fi (on by default)</string>
+    <string name="device_sync_wifi_only_hint">Mobile data is never used for library sync. Changes stay on this device until an unmetered network is available.</string>
     <string name="device_sync_device_settings_title">Sync device settings?</string>
     <string name="device_sync_device_settings_warning">Decoder, reader, internal player and advanced settings will be copied between paired devices. Their values depend on each device's codecs, screen and controls, so this is off by default. Library settings are always synced.</string>
     <string name="device_sync_scan">Scan QR</string>
@@ -747,9 +749,11 @@
     <string name="device_sync_status_connected">Linked. Waiting for new changes.</string>
     <string name="device_sync_status_waiting_ack">Sent, waiting for confirmation from every paired device.</string>
     <string name="device_sync_status_incoming">Applying received changes in batches of 128 while outgoing changes keep flowing…</string>
-    <string name="device_sync_status_mailbox">No route right now. Changes are queued locally on this device; delivery is not confirmed yet.</string>
-    <string name="device_sync_status_no_path">No route found in this cycle. Changes stay queued and will be retried automatically. The link may still be active; use Check link to confirm.</string>
-    <string name="device_sync_status_no_path_link_ok">Link verified, but this delivery attempt found no route. Changes stay queued and will be retried automatically.</string>
+    <string name="device_sync_status_waiting_local">Waiting for confirmation from the other device. Your changes stay on this device and will be delivered automatically.</string>
+    <string name="device_sync_status_waiting_wifi">Waiting for Wi-Fi. Your changes stay on this device; mobile data will not be used.</string>
+    <string name="device_sync_status_mailbox">Sync is paused: the other device has not answered for several minutes. Changes are stored only on this device and will be retried.</string>
+    <string name="device_sync_status_no_path">Sync stopped: no route to the other device. Your changes remain local. Check Wi-Fi (no access-point isolation) and the relay server, then use Check link.</string>
+    <string name="device_sync_status_no_path_link_ok">Sync paused: the link was verified before, but the other device is unreachable now. Changes remain local and will be retried.</string>
     <string name="device_sync_password_working">Checking password…</string>
     <string name="device_sync_sync_working">Syncing…</string>
     <string name="device_sync_status_verify_pending">Password sent. Waiting for the other device to verify it.</string>

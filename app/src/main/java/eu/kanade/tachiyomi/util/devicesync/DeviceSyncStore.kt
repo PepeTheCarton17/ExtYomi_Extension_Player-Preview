@@ -42,6 +42,9 @@ class DeviceSyncStore(context: Context) {
     private val cursorsFile = File(root, "outbox-cursors.json")
     private val deliveryCursorsFile = File(root, "delivery-cursors.json")
     private val splitMarker = File(root, "outbox-split-v2.json")
+
+    /** One-shot migration: teach the peer about folders that were private before this build. */
+    private val privacyMarker = File(root, "category-privacy-v1.json")
     private val mutex = Mutex()
 
     init {
@@ -149,6 +152,10 @@ class DeviceSyncStore(context: Context) {
     }
 
     suspend fun categoryStateInitialized(): Boolean = withLock { categoryStateFile.exists() }
+
+    suspend fun categoryPrivacyInitialized(): Boolean = withLock { privacyMarker.exists() }
+
+    suspend fun markCategoryPrivacyInitialized() = withLock { write(privacyMarker, "1") }
 
     suspend fun loadCategoryStates(): Map<String, DeviceSyncCategoryState> = withLock {
         runCatching {

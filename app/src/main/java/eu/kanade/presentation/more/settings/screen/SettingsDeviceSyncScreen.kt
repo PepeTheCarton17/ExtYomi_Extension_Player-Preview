@@ -47,7 +47,6 @@ import com.google.zxing.qrcode.QRCodeWriter
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.util.devicesync.DevicePairing
 import eu.kanade.tachiyomi.util.devicesync.DevicePairingQr
-import eu.kanade.tachiyomi.util.devicesync.DeviceSyncDelivery
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncEngine
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncLinkCheck
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncPhase
@@ -125,6 +124,12 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                 stringResource(MR.strings.device_sync_status_message_too_large)
             DeviceSyncEngine.NO_PATH_LINK_OK ->
                 stringResource(MR.strings.device_sync_status_no_path_link_ok)
+            DeviceSyncEngine.NO_PATH_ERROR ->
+                stringResource(MR.strings.device_sync_status_no_path)
+            DeviceSyncEngine.WAITING_CONFIRMATION ->
+                stringResource(MR.strings.device_sync_status_waiting_local)
+            DeviceSyncEngine.WAITING_WIFI ->
+                stringResource(MR.strings.device_sync_status_waiting_wifi)
             null -> null
             else -> stringResource(MR.strings.device_sync_status_no_path)
         }
@@ -135,9 +140,7 @@ object SettingsDeviceSyncScreen : SearchableSettings {
             state.incomingPending > 0 -> stringResource(MR.strings.device_sync_status_incoming)
             state.phase == DeviceSyncPhase.JOIN_WAITING_ACK ->
                 stringResource(MR.strings.device_sync_status_verify_pending)
-            state.lastDelivery == DeviceSyncDelivery.MAILBOX ->
-                stringResource(MR.strings.device_sync_status_mailbox)
-            state.outgoingPending > 0 -> stringResource(MR.strings.device_sync_status_waiting_ack)
+            state.outgoingPending > 0 -> stringResource(MR.strings.device_sync_status_waiting_local)
             state.peers.any { it.isVerifiedFor(state.code) } ->
                 stringResource(MR.strings.device_sync_status_connected)
             state.peers.isNotEmpty() -> stringResource(MR.strings.device_sync_status_verify_pending)
@@ -157,6 +160,9 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                 DeviceSyncEngine.MAILBOX_QUEUED,
                 DeviceSyncEngine.MESSAGE_TOO_LARGE,
                 DeviceSyncEngine.NO_PATH_LINK_OK,
+                DeviceSyncEngine.NO_PATH_ERROR,
+                DeviceSyncEngine.WAITING_CONFIRMATION,
+                DeviceSyncEngine.WAITING_WIFI,
             )
         }
         val pendingConfirmations = state.candidates.filter { it.type == "CODE_CONFIRM" }
@@ -253,6 +259,18 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                             Text(stringResource(MR.strings.device_sync_background_toggle))
                         }
                         Text(stringResource(MR.strings.device_sync_background_hint))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = state.wifiOnly,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        DeviceSyncEngine.setWifiOnly(context, enabled)
+                                    }
+                                },
+                            )
+                            Text(stringResource(MR.strings.device_sync_wifi_only_toggle))
+                        }
+                        Text(stringResource(MR.strings.device_sync_wifi_only_hint))
                         Spacer(Modifier.height(8.dp))
 
                         OutlinedTextField(

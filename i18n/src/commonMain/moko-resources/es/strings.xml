@@ -851,6 +851,8 @@
     <string name="device_sync_settings_toggle">Sincronizar también ajustes del dispositivo (decodificador, visor, reproductor y avanzadas; desactivado por defecto)</string>
     <string name="device_sync_background_toggle">Sincronizar con la app cerrada (desactivado por defecto)</string>
     <string name="device_sync_background_hint">Si lo activas, la sincronización continúa 5 minutos tras el último cambio o confirmación real y luego se detiene para ahorrar batería. Vuelve a abrir la app para reanudarla.</string>
+    <string name="device_sync_wifi_only_toggle">Sincronizar solo por Wi-Fi (activado por defecto)</string>
+    <string name="device_sync_wifi_only_hint">Los datos móviles nunca se usan para sincronizar la biblioteca. Los cambios se quedan en este dispositivo hasta que haya una red sin límite.</string>
     <string name="device_sync_device_settings_title">¿Sincronizar ajustes del dispositivo?</string>
     <string name="device_sync_device_settings_warning">Los ajustes del decodificador, visor, reproductor interno y avanzados se copiarán entre los dispositivos vinculados. Sus valores dependen de los códecs, la pantalla y los controles de cada equipo, por eso están desactivados por defecto. Los ajustes de biblioteca siempre se sincronizan.</string>
     <string name="device_sync_scan">Escanear QR</string>
@@ -873,9 +875,11 @@
     <string name="device_sync_status_connected">Vinculado. Esperando cambios nuevos.</string>
     <string name="device_sync_status_waiting_ack">Enviado; esperando confirmación de todos los dispositivos vinculados.</string>
     <string name="device_sync_status_incoming">Aplicando cambios recibidos en lotes de 128 mientras se siguen enviando los propios…</string>
-    <string name="device_sync_status_mailbox">Sin ruta ahora mismo. Los cambios quedaron en la cola local de este dispositivo; la entrega aún no está confirmada.</string>
-    <string name="device_sync_status_no_path">No se encontró ruta en este ciclo. Los cambios siguen en cola y se reintentarán solos. El vínculo puede seguir activo; usa Comprobar vínculo para confirmarlo.</string>
-    <string name="device_sync_status_no_path_link_ok">Vínculo verificado, pero este intento de entrega no encontró ruta. Los cambios siguen en cola y se reintentarán solos.</string>
+    <string name="device_sync_status_waiting_local">Esperando confirmación del otro dispositivo. Tus cambios siguen en este dispositivo y se enviarán automáticamente.</string>
+    <string name="device_sync_status_waiting_wifi">Esperando Wi-Fi. Tus cambios siguen en este dispositivo; no se usarán datos móviles.</string>
+    <string name="device_sync_status_mailbox">Sincronización en pausa: el otro dispositivo lleva varios minutos sin responder. Los cambios están solo en este dispositivo y se reintentarán.</string>
+    <string name="device_sync_status_no_path">Sincronización detenida: no hay ruta al otro dispositivo. Tus cambios siguen locales. Revisa el Wi-Fi (sin aislamiento de punto de acceso) y el servidor relay, y usa Comprobar vínculo.</string>
+    <string name="device_sync_status_no_path_link_ok">Sincronización en pausa: el vínculo se verificó antes, pero ahora el otro dispositivo está inalcanzable. Los cambios siguen locales y se reintentarán.</string>
     <string name="device_sync_password_working">Comprobando contraseña…</string>
     <string name="device_sync_sync_working">Sincronizando…</string>
     <string name="device_sync_status_verify_pending">Contraseña enviada. Esperando a que el otro dispositivo la verifique.</string>
