@@ -30,7 +30,9 @@ dependencyResolutionManagement {
             from(files("gradle/aniyomi.versions.toml"))
         }
     }
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    // Spotless resolves ktlint through a detached project configuration; PREFER_SETTINGS keeps the
+    // central repositories above authoritative while still letting that configuration resolve.
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         mavenCentral()
         google()

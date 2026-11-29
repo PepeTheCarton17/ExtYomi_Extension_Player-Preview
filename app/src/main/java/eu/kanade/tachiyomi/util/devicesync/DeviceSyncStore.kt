@@ -294,8 +294,7 @@ class DeviceSyncStore(context: Context) {
         val generations = LinkedHashMap<String, MutableList<DeviceSyncEvent>>()
         events.forEach { event ->
             val key = when {
-                event.entry != null ->
-                    "entry:${event.entry.key}:${event.revision}:${event.createdAt}"
+                event.entry != null -> "entry:${event.entry.key}:${event.revision}"
                 event.filter != null -> "filter:${event.filter.key}"
                 event.categoryOp != null -> {
                     val op = event.categoryOp
@@ -305,7 +304,7 @@ class DeviceSyncStore(context: Context) {
             }
             generations.getOrPut(key) { mutableListOf() } += event
         }
-        // Several events sharing one entry/revision/timestamp are chunks of a split entry, not
+        // Several events sharing one entry and revision are chunks of a split entry, not
         // superseded generations. Each chunk carries different chapters and its own opId.
         val groups = LinkedHashMap<String, MutableList<DeviceSyncEvent>>()
         generations.forEach { (key, generation) ->
