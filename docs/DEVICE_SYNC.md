@@ -213,6 +213,10 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
 - Al pasar la app a segundo plano se encola el trabajo **sin retardo** antes de detener los loops
   en primer plano, para que no haya hueco de sincronización. Si la cadena anterior ya había caducado
   por inactividad, este traspaso la reinicia mientras la ventana de 5 minutos siga abierta.
+- El ciclo del worker **no cierra el servidor ni borra el buzón** al terminar: un dispositivo detrás
+  de NAT (WSA) solo puede recibir sondeando el buzón del publicador, y cerrarlo tras cada ciclo
+  destruía las respuestas que acababan de encolarse. El receptor HTTP sigue disponible entre ciclos
+  y solo se libera cuando la cadena caduca por los 5 minutos de silencio.
 - La actividad se guarda en `filesDir/device-sync/last-activity.txt` y solo la escriben eventos
   reales, ACKs y el propio toggle. **No** cuentan los heartbeats, el sondeo periódico ni
   `peers.lastSeen`: un dispositivo sin cambios deja la cadena rápida a los 5 minutos. Abrir la app o

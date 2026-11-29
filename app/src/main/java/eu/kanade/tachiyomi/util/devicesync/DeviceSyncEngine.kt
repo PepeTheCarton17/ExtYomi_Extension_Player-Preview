@@ -982,9 +982,12 @@ object DeviceSyncEngine {
     }
 
     /**
-     * One bounded cycle for WorkManager. It polls the mailbox/relay once for ACKs, drains and sends,
-     * then stops the engine unless the app is in the foreground. It deliberately does not start the
-     * 2 s/3 s loops: they would outlive the worker and defeat the idle timeout.
+     * One bounded cycle for WorkManager. It polls the mailbox/relay once for ACKs, drains and sends.
+     * It deliberately does not start the 2 s/3 s loops: they would outlive the worker and defeat
+     * the idle timeout. The transport listener is deliberately left running between cycles: a peer
+     * behind NAT (WSA) can only receive by polling our mailbox, and [stop] closes that server and
+     * clears the replies we just queued for it. The worker releases the listener when the chain
+     * actually expires via [stopBackground].
      */
     internal suspend fun syncOnceForBackground(context: Context) {
         init(context, startLoops = false)
@@ -995,6 +998,13 @@ object DeviceSyncEngine {
             }
         }
         syncNowManually()
+    }
+
+    /**
+     * The background chain expired. Only then tear down the listener; never touch the foreground
+     * loops when the user has the app open and the worker happens to run an idle cycle.
+     */
+    internal fun stopBackground() {
         if (!foreground) stop()
     }
 

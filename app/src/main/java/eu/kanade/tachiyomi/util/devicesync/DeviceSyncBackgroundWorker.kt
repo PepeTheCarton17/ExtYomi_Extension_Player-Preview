@@ -26,6 +26,8 @@ class DeviceSyncBackgroundWorker(
         if (idleFor >= DeviceSyncBackgroundScheduler.IDLE_TIMEOUT_MS && pending == 0) {
             // Nothing to deliver and no recent activity: the user must open the app to resume. An
             // unconfirmed event is different: it is the only way to notice the peer coming back.
+            // Only now release the listener that was kept up between cycles for the NAT peer.
+            DeviceSyncEngine.stopBackground()
             DeviceSyncBackgroundScheduler.cancel(context)
             return Result.success()
         }

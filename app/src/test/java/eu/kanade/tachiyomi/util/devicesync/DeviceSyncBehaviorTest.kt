@@ -10,6 +10,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -107,6 +109,10 @@ class DeviceSyncBehaviorTest {
         setField("config", config)
         setField("joinTarget", target)
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> field(target: Any, name: String): T =
+        target.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(target) as T
 
     private fun envelope(
         message: DeviceSyncMessage,
@@ -584,5 +590,24 @@ class DeviceSyncBehaviorTest {
             sender.stop()
             receiver.stop()
         }
+    }
+
+    @Test
+    fun `a background cycle keeps the mailbox open until the chain expires`() = runTest {
+        val context = mockContext()
+        val config = DeviceSyncConfig(deviceId = "phone-id", code = code, password = password)
+        store().saveConfig(config)
+        prepareEngine(store(), config)
+        setField("foreground", false)
+        val transport = field<Any>(DeviceSyncEngine, "transport")
+
+        DeviceSyncEngine.syncOnceForBackground(context)
+
+        // WSA can only receive by polling our mailbox. stop() after each worker cycle used to
+        // close this server and wipe the replies we had just queued for the NAT peer.
+        assertNotNull(field<Any?>(transport, "server"))
+
+        DeviceSyncEngine.stopBackground()
+        assertNull(field<Any?>(transport, "server"))
     }
 }
