@@ -124,5 +124,8 @@ object DeviceSyncMerge {
         dateFetch = maxOf(current.dateFetch, incoming.dateFetch),
         dateUpload = maxOf(current.dateUpload, incoming.dateUpload),
         updatedAt = maxOf(current.updatedAt, incoming.updatedAt),
+        sourceOrder = if (incoming.sourceOrder >= 0L) incoming.sourceOrder else current.sourceOrder,
+        episodeNumber = if (incoming.episodeNumber >= 0.0) incoming.episodeNumber else current.episodeNumber,
+        totalSeconds = maxOf(current.totalSeconds, incoming.totalSeconds),
     )
 }

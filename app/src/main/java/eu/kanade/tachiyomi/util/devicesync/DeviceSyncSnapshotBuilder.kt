@@ -9,8 +9,12 @@ import tachiyomi.domain.history.anime.repository.AnimeHistoryRepository
 import tachiyomi.domain.history.manga.repository.MangaHistoryRepository
 import tachiyomi.domain.items.chapter.repository.ChapterRepository
 import tachiyomi.domain.items.episode.repository.EpisodeRepository
+import tachiyomi.domain.library.service.LibraryPreferences
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+
+/** Privacy state of a folder, keyed by its portable name (local category ids differ per device). */
+private data class CategoryFlags(val hidden: Boolean, val autoHide: Boolean)
 
 /**
  * Builds a full cross-device snapshot as the baseline and the source of small delta events.
@@ -29,6 +33,7 @@ class DeviceSyncSnapshotBuilder(
     private val animeCategoryRepository: AnimeCategoryRepository = Injekt.get(),
     private val mangaCategoryRepository: MangaCategoryRepository = Injekt.get(),
     private val novelCategoryRepository: NovelCategoryRepository = Injekt.get(),
+    private val libraryPreferences: LibraryPreferences = Injekt.get(),
     private val emitLocalOps: Boolean = true,
 ) {
 
@@ -41,12 +46,13 @@ class DeviceSyncSnapshotBuilder(
         }
         val categoryOps = mutableListOf<DeviceSyncCategoryOp>()
         val existingStates = store.loadCategoryStates()
-        val rawEntries = buildAnime(now, revision, categoryOps, existingStates) +
-            buildManga(now, revision, false, categoryOps, existingStates) +
-            buildManga(now, revision, true, categoryOps, existingStates)
+        val flags = buildCategoryFlags()
+        val rawEntries = buildAnime(now, revision, categoryOps, existingStates, flags) +
+            buildManga(now, revision, false, categoryOps, existingStates, flags) +
+            buildManga(now, revision, true, categoryOps, existingStates, flags)
         val counts = rawEntries.flatMap { it.categories }.groupingBy { it }.eachCount()
         val entries = rawEntries.map { it.copy(categoryCounts = counts) }
-        val states = buildCategoryStates(counts, revision, categoryOps, existingStates)
+        val states = buildCategoryStates(counts, flags, revision, categoryOps, existingStates)
         val normalizedOps = if (emitLocalOps) {
             categoryOps.map { op ->
                 if (op.type == "MOVE") op.copy(memberCount = counts[op.name] ?: 0) else op
@@ -68,11 +74,40 @@ class DeviceSyncSnapshotBuilder(
         )
     }
 
+    /**
+     * `hidden` lives in the category table and `autoHide` in preferences keyed by LOCAL id. Both
+     * are translated to the portable folder name before they enter the sync protocol.
+     */
+    private suspend fun buildCategoryFlags(): Map<String, CategoryFlags> {
+        // Relaxed DI mocks in protocol tests have no backing store, so get() may return null.
+        // Production never does, but building a snapshot must not depend on that mock detail.
+        val animeIds: Set<String> = runCatching { libraryPreferences.autoHideAnimeCategories().get() }
+            .getOrDefault(emptySet())
+        val mangaIds: Set<String> = runCatching { libraryPreferences.autoHideMangaCategories().get() }
+            .getOrDefault(emptySet())
+        val flagged = animeCategoryRepository.getAllAnimeCategories()
+            .filter { !it.isSystemCategory }
+            .map { it to (it.id.toString() in animeIds) } +
+            mangaCategoryRepository.getAllMangaCategories()
+                .filter { !it.isSystemCategory }
+                .map { it to (it.id.toString() in mangaIds) } +
+            novelCategoryRepository.getAllNovelCategories()
+                .filter { !it.isSystemCategory }
+                .map { it to false }
+        return flagged.groupBy { it.first.name }.mapValues { (_, entries) ->
+            CategoryFlags(
+                hidden = entries.any { it.first.hidden },
+                autoHide = entries.any { it.second },
+            )
+        }
+    }
+
     private suspend fun buildAnime(
         now: Long,
         revision: Long,
         categoryOps: MutableList<DeviceSyncCategoryOp>,
         existingStates: Map<String, DeviceSyncCategoryState>,
+        flags: Map<String, CategoryFlags>,
     ): List<DeviceSyncEntry> {
         val items = (animeRepository.getLibraryAnime().map { it.anime } + animeRepository.getWatchedAnimeNotInLibrary())
             .distinctBy { it.url }
@@ -91,7 +126,7 @@ class DeviceSyncSnapshotBuilder(
             val versions = updatedVersions(oldVersions, categories, revision)
             updated[key] = versions
             val active = versions.filterValues { it > 0L }.keys.toList().sorted()
-            recordMove(categoryOps, key, previousActive, active.toSet(), revision)
+            recordMove(categoryOps, key, previousActive, active.toSet(), revision, flags)
             DeviceSyncEntry(
                 key = key,
                 kind = "anime",
@@ -124,6 +159,9 @@ class DeviceSyncSnapshotBuilder(
                         dateFetch = episode.dateFetch,
                         dateUpload = episode.dateUpload,
                         updatedAt = now,
+                        sourceOrder = episode.sourceOrder,
+                        episodeNumber = episode.episodeNumber,
+                        totalSeconds = episode.totalSeconds,
                     )
                 },
             )
@@ -138,6 +176,7 @@ class DeviceSyncSnapshotBuilder(
         novel: Boolean,
         categoryOps: MutableList<DeviceSyncCategoryOp>,
         existingStates: Map<String, DeviceSyncCategoryState>,
+        flags: Map<String, CategoryFlags>,
     ): List<DeviceSyncEntry> {
         val kind = if (novel) "novel" else "manga"
         val items = (
@@ -170,7 +209,7 @@ class DeviceSyncSnapshotBuilder(
             val versions = updatedVersions(oldVersions, categories, revision)
             updated[key] = versions
             val active = versions.filterValues { it > 0L }.keys.toList().sorted()
-            recordMove(categoryOps, key, previousActive, active.toSet(), revision)
+            recordMove(categoryOps, key, previousActive, active.toSet(), revision, flags)
             DeviceSyncEntry(
                 key = key,
                 kind = kind,
@@ -202,6 +241,8 @@ class DeviceSyncSnapshotBuilder(
                         dateFetch = chapter.dateFetch,
                         dateUpload = chapter.dateUpload,
                         updatedAt = now,
+                        sourceOrder = chapter.sourceOrder,
+                        episodeNumber = chapter.chapterNumber,
                     )
                 },
             )
@@ -217,59 +258,70 @@ class DeviceSyncSnapshotBuilder(
         previous: Set<String>,
         current: Set<String>,
         revision: Long,
+        flags: Map<String, CategoryFlags>,
     ) {
         if (!emitLocalOps) return
         val removed = previous - current
         val added = current - previous
         if (removed.size == 1 && added.size == 1) {
+            val destination = added.first()
+            val desired = flags[destination] ?: CategoryFlags(false, false)
             categoryOps += DeviceSyncCategoryOp(
                 type = "MOVE",
-                name = added.first(),
+                name = destination,
                 from = removed.first(),
                 entryKey = entryKey,
                 revision = revision,
                 author = deviceId,
+                hidden = desired.hidden,
+                autoHide = desired.autoHide,
             )
         }
     }
 
     private suspend fun buildCategoryStates(
         counts: Map<String, Int>,
+        flags: Map<String, CategoryFlags>,
         revision: Long,
         categoryOps: MutableList<DeviceSyncCategoryOp>,
         existing: Map<String, DeviceSyncCategoryState>,
     ): Map<String, DeviceSyncCategoryState> {
         if (!emitLocalOps) return existing
-        val names = (
-            animeCategoryRepository.getAllAnimeCategories() +
-                mangaCategoryRepository.getAllMangaCategories() +
-                novelCategoryRepository.getAllNovelCategories()
-            )
-            .filter { !it.isSystemCategory }
-            .map { it.name }
-            .toSet()
+        val names = flags.keys
         // The first build after an upgrade seeds the baseline. Otherwise every pre-existing
         // folder would be announced as a new creation and flood the outbox.
         if (!store.categoryStateInitialized()) {
+            if (!store.categoryPrivacyInitialized()) {
+                // One-time exception: a folder that was already private before sync existed must
+                // still teach the other device its privacy state, otherwise it arrives visible.
+                names.forEach { name -> emitPrivacyOp(categoryOps, name, flags, revision) }
+                store.markCategoryPrivacyInitialized()
+            }
             return names.associateWith { name ->
+                val desired = flags.getValue(name)
                 DeviceSyncCategoryState(
                     name = name,
                     author = deviceId,
                     memberCount = counts[name] ?: 0,
+                    hidden = desired.hidden,
+                    autoHide = desired.autoHide,
                 )
             }
         }
         val result = existing.toMutableMap()
         names.forEach { name ->
             val old = result[name]
+            val desired = flags.getValue(name)
+            val members = counts[name] ?: 0
             if (old == null || old.deleted) {
-                val members = counts[name] ?: 0
                 result[name] = DeviceSyncCategoryState(
                     name = name,
                     revision = revision,
                     author = deviceId,
                     deleted = false,
                     memberCount = members,
+                    hidden = desired.hidden,
+                    autoHide = desired.autoHide,
                 )
                 categoryOps += DeviceSyncCategoryOp(
                     type = "CREATE",
@@ -277,9 +329,28 @@ class DeviceSyncSnapshotBuilder(
                     revision = revision,
                     author = deviceId,
                     memberCount = members,
+                    hidden = desired.hidden,
+                    autoHide = desired.autoHide,
+                )
+            } else if (old.hidden != desired.hidden || old.autoHide != desired.autoHide) {
+                result[name] = old.copy(
+                    revision = revision,
+                    author = deviceId,
+                    memberCount = members,
+                    hidden = desired.hidden,
+                    autoHide = desired.autoHide,
+                )
+                categoryOps += DeviceSyncCategoryOp(
+                    type = "FLAGS",
+                    name = name,
+                    revision = revision,
+                    author = deviceId,
+                    memberCount = members,
+                    hidden = desired.hidden,
+                    autoHide = desired.autoHide,
                 )
             } else {
-                result[name] = old.copy(memberCount = counts[name] ?: 0)
+                result[name] = old.copy(memberCount = members)
             }
         }
         existing.keys.minus(names).forEach { name ->
@@ -296,10 +367,31 @@ class DeviceSyncSnapshotBuilder(
                     revision = revision,
                     author = deviceId,
                     memberCount = old.memberCount,
+                    hidden = old.hidden,
+                    autoHide = old.autoHide,
                 )
             }
         }
         return result
+    }
+
+    private fun emitPrivacyOp(
+        categoryOps: MutableList<DeviceSyncCategoryOp>,
+        name: String,
+        flags: Map<String, CategoryFlags>,
+        revision: Long,
+    ) {
+        val desired = flags.getValue(name)
+        if (!desired.hidden && !desired.autoHide) return
+        categoryOps += DeviceSyncCategoryOp(
+            type = "FLAGS",
+            name = name,
+            revision = revision,
+            author = deviceId,
+            memberCount = 0,
+            hidden = desired.hidden,
+            autoHide = desired.autoHide,
+        )
     }
 
     private fun updatedVersions(

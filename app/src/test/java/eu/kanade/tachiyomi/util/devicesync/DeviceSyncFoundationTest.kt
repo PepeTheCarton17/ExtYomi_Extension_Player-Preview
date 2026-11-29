@@ -239,6 +239,50 @@ class DeviceSyncFoundationTest {
     }
 
     @Test
+    fun `chapter order and duration survive a merge and legacy payloads do not erase them`() {
+        val local = DeviceSyncEntry(
+            key = "anime:1:/show",
+            kind = "anime",
+            sourceId = 1L,
+            url = "/show",
+            chapters = listOf(
+                DeviceSyncChapter(
+                    url = "/ep-7",
+                    name = "Episode 7",
+                    sourceOrder = 7L,
+                    episodeNumber = 7.0,
+                    totalSeconds = 1_461_000L,
+                ),
+            ),
+        )
+        val legacy = local.copy(
+            chapters = listOf(DeviceSyncChapter(url = "/ep-7", name = "Episode 7")),
+        )
+        val merged = DeviceSyncMerge.mergeEntry(local, legacy)
+        assertEquals(7L, merged.chapters.single().sourceOrder)
+        assertEquals(7.0, merged.chapters.single().episodeNumber, 0.0)
+        assertEquals(1_461_000L, merged.chapters.single().totalSeconds)
+    }
+
+    @Test
+    fun `a private folder wins an otherwise identical visible folder`() {
+        val visible = DeviceSyncCategoryState(name = "Private", revision = 7L, author = "phone")
+        val hide = DeviceSyncCategoryOp(
+            type = "FLAGS",
+            name = "Private",
+            revision = 7L,
+            author = "phone",
+            hidden = true,
+            autoHide = true,
+        )
+        val privateState = DeviceSyncCategoryState(name = "Private").withOp(hide)
+        assertTrue(hide.winsOver(visible))
+        assertFalse(visible.copy(hidden = true, autoHide = true).winsOver(privateState))
+        assertTrue(privateState.hidden)
+        assertTrue(privateState.autoHide)
+    }
+
+    @Test
     fun `library settings sync always but device settings require consent`() {
         val libraryKeys = listOf(
             "pref_display_mode_library",

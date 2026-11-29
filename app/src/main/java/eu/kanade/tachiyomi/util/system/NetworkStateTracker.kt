@@ -11,6 +11,8 @@ data class NetworkState(
     val isConnected: Boolean,
     val isValidated: Boolean,
     val isWifi: Boolean,
+    /** Wi-Fi or Ethernet: the transports WorkManager considers unmetered. */
+    val isUnmetered: Boolean = false,
 ) {
     val isOnline = isConnected && isValidated
 }
@@ -22,6 +24,8 @@ fun Context.activeNetworkState(): NetworkState {
         isConnected = connectivityManager.activeNetworkInfo?.isConnected ?: false,
         isValidated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ?: false,
         isWifi = wifiManager.isWifiEnabled && capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ?: false,
+        isUnmetered = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
+            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true,
     )
 }
 

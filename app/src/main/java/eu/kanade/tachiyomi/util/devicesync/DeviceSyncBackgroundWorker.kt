@@ -6,9 +6,9 @@ import androidx.work.WorkerParameters
 
 /**
  * Bounded replacement for the engine loops while the app is closed. Each run performs one full
- * sync cycle and re-arms itself only if there are pending events or a real event/ACK arrived
- * recently. Heartbeats and peer `lastSeen` never touch `last-activity.txt`, so an idle device
- * stops after five minutes instead of waking up every few seconds forever.
+ * sync cycle and re-arms itself while there are unconfirmed events, even if the peer is off: those
+ * events are the only way to notice its return. Heartbeats and peer `lastSeen` never touch
+ * `last-activity.txt`, so a device with nothing left to deliver stops after five minutes.
  */
 class DeviceSyncBackgroundWorker(
     context: Context,
@@ -18,23 +18,29 @@ class DeviceSyncBackgroundWorker(
     override suspend fun doWork(): Result {
         val context = applicationContext
         val store = DeviceSyncStore(context)
-        if (!store.loadConfig().backgroundSync) return Result.success()
+        val config = store.loadConfig()
+        if (!config.backgroundSync) return Result.success()
 
+        val pending = store.outgoingPending() + store.inboxCount()
         val idleFor = System.currentTimeMillis() - store.lastActivityAt()
-        if (idleFor >= DeviceSyncBackgroundScheduler.IDLE_TIMEOUT_MS) {
-            // No reschedule: the user must open the app to resume background syncing.
+        if (idleFor >= DeviceSyncBackgroundScheduler.IDLE_TIMEOUT_MS && pending == 0) {
+            // Nothing to deliver and no recent activity: the user must open the app to resume. An
+            // unconfirmed event is different: it is the only way to notice the peer coming back.
             DeviceSyncBackgroundScheduler.cancel(context)
             return Result.success()
         }
 
         return try {
             DeviceSyncEngine.syncOnceForBackground(context)
-            val pending = store.outgoingPending() + store.inboxCount()
+            val stillPending = store.outgoingPending() + store.inboxCount()
             val recentlyActive =
                 System.currentTimeMillis() - store.lastActivityAt() <
                     DeviceSyncBackgroundScheduler.IDLE_TIMEOUT_MS
-            if (pending > 0 || recentlyActive) {
-                DeviceSyncBackgroundScheduler.schedule(context)
+            if (stillPending > 0 || recentlyActive) {
+                DeviceSyncBackgroundScheduler.schedule(
+                    context,
+                    wifiOnly = store.loadConfig().wifiOnly,
+                )
             }
             Result.success()
         } catch (_: Exception) {

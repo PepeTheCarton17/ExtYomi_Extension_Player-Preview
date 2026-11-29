@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.util.devicesync
 import tachiyomi.domain.category.anime.repository.AnimeCategoryRepository
 import tachiyomi.domain.category.manga.repository.MangaCategoryRepository
 import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.CategoryUpdate
 import tachiyomi.domain.category.novel.repository.NovelCategoryRepository
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.anime.model.AnimeUpdate
@@ -20,6 +21,7 @@ import tachiyomi.domain.items.chapter.repository.ChapterRepository
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.items.episode.model.EpisodeUpdate
 import tachiyomi.domain.items.episode.repository.EpisodeRepository
+import tachiyomi.domain.library.service.LibraryPreferences
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.Date
@@ -36,6 +38,7 @@ class DeviceSyncSnapshotApplier(
     private val animeCategoryRepository: AnimeCategoryRepository = Injekt.get(),
     private val mangaCategoryRepository: MangaCategoryRepository = Injekt.get(),
     private val novelCategoryRepository: NovelCategoryRepository = Injekt.get(),
+    private val libraryPreferences: LibraryPreferences = Injekt.get(),
 ) {
 
     suspend fun apply(entry: DeviceSyncEntry) {
@@ -67,6 +70,7 @@ class DeviceSyncSnapshotApplier(
             "CREATE" -> ensureCategory(op.name)
             "DELETE" -> deleteCategory(op.name)
             "MOVE" -> moveEntry(op)
+            "FLAGS" -> applyCategoryFlags(op)
             else -> return
         }
         states[op.name] = DeviceSyncCategoryState(name = op.name).withOp(op)
@@ -125,7 +129,11 @@ class DeviceSyncSnapshotApplier(
                         animeId = anime.id,
                         url = chapter.url,
                         name = chapter.name.ifBlank { chapter.url },
-                        sourceOrder = index.toLong(),
+                        // Keep the sender's real order. The index is only a fallback for a legacy
+                        // payload that carried no order at all.
+                        sourceOrder = chapter.sourceOrder.takeIf { it >= 0L } ?: index.toLong(),
+                        episodeNumber = chapter.episodeNumber,
+                        totalSeconds = chapter.totalSeconds,
                         seen = chapter.seen,
                         bookmark = chapter.bookmark,
                         fillermark = chapter.fillermark,
@@ -149,6 +157,12 @@ class DeviceSyncSnapshotApplier(
                     bookmark = episode.bookmark || incoming.bookmark,
                     fillermark = episode.fillermark || incoming.fillermark,
                     lastSecondSeen = maxOf(episode.lastSecondSeen, incoming.position),
+                    // A newly synced episode used to keep totalSeconds = 0 forever, so the UI showed
+                    // "3:10 / 0:00". The duration now travels with the episode and is repaired here
+                    // for rows already inserted by an older build.
+                    totalSeconds = incoming.totalSeconds.takeIf { it > 0L && it != episode.totalSeconds },
+                    sourceOrder = incoming.sourceOrder.takeIf { it >= 0L && it != episode.sourceOrder },
+                    episodeNumber = incoming.episodeNumber.takeIf { it >= 0.0 && it != episode.episodeNumber },
                     dateFetch = incoming.dateFetch.takeIf { it > episode.dateFetch },
                     scanlator = incoming.scanlator.ifBlank { null },
                 )
@@ -245,7 +259,8 @@ class DeviceSyncSnapshotApplier(
                         mangaId = manga.id,
                         url = chapter.url,
                         name = chapter.name.ifBlank { chapter.url },
-                        sourceOrder = index.toLong(),
+                        sourceOrder = chapter.sourceOrder.takeIf { it >= 0L } ?: index.toLong(),
+                        chapterNumber = chapter.episodeNumber,
                         read = chapter.seen,
                         bookmark = chapter.bookmark,
                         lastPageRead = chapter.position,
@@ -267,6 +282,8 @@ class DeviceSyncSnapshotApplier(
                     read = chapter.read || incoming.seen,
                     bookmark = chapter.bookmark || incoming.bookmark,
                     lastPageRead = maxOf(chapter.lastPageRead, incoming.position),
+                    sourceOrder = incoming.sourceOrder.takeIf { it >= 0L && it != chapter.sourceOrder },
+                    chapterNumber = incoming.episodeNumber.takeIf { it >= 0.0 && it != chapter.chapterNumber },
                     dateFetch = incoming.dateFetch.takeIf { it > chapter.dateFetch },
                     scanlator = incoming.scanlator.ifBlank { null },
                 )
@@ -287,6 +304,45 @@ class DeviceSyncSnapshotApplier(
                 )
             }
         }
+    }
+
+    /**
+     * Applies ocultar/autoocultar by portable folder name. Auto-hide preferences store LOCAL ids,
+     * so they are rewritten with the id this device actually uses for that folder.
+     */
+    private suspend fun applyCategoryFlags(op: DeviceSyncCategoryOp) {
+        ensureCategory(op.name)
+        val anime = animeCategoryRepository.getAllAnimeCategories()
+            .firstOrNull { it.name.equals(op.name, ignoreCase = true) }
+        val manga = mangaCategoryRepository.getAllMangaCategories()
+            .firstOrNull { it.name.equals(op.name, ignoreCase = true) }
+        val novel = novelCategoryRepository.getAllNovelCategories()
+            .firstOrNull { it.name.equals(op.name, ignoreCase = true) }
+        if (anime != null) {
+            animeCategoryRepository.updatePartialAnimeCategories(
+                listOf(CategoryUpdate(id = anime.id, hidden = op.hidden)),
+            )
+        }
+        if (manga != null) {
+            mangaCategoryRepository.updatePartialMangaCategories(
+                listOf(CategoryUpdate(id = manga.id, hidden = op.hidden)),
+            )
+        }
+        if (novel != null) {
+            novelCategoryRepository.updatePartialNovelCategories(
+                listOf(CategoryUpdate(id = novel.id, hidden = op.hidden)),
+            )
+        }
+        val animeAuto = libraryPreferences.autoHideAnimeCategories().get().toMutableSet()
+        if (anime != null) {
+            if (op.autoHide) animeAuto += anime.id.toString() else animeAuto -= anime.id.toString()
+        }
+        libraryPreferences.autoHideAnimeCategories().set(animeAuto)
+        val mangaAuto = libraryPreferences.autoHideMangaCategories().get().toMutableSet()
+        if (manga != null) {
+            if (op.autoHide) mangaAuto += manga.id.toString() else mangaAuto -= manga.id.toString()
+        }
+        libraryPreferences.autoHideMangaCategories().set(mangaAuto)
     }
 
     private suspend fun ensureCategory(name: String) {

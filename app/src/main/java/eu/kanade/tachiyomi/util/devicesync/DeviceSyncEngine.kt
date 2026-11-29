@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.util.devicesync
 
 import android.content.Context
 import android.os.Build
+import eu.kanade.tachiyomi.util.system.activeNetworkState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,6 +68,7 @@ data class DeviceSyncUiState(
     val peers: List<DeviceSyncPeer> = emptyList(),
     val syncDeviceSettings: Boolean = false,
     val backgroundSync: Boolean = false,
+    val wifiOnly: Boolean = true,
     val natHint: Boolean = false,
     /** Own changes that have not been confirmed by every paired device yet. */
     val outgoingPending: Int = 0,
@@ -85,11 +87,7 @@ data class DeviceSyncUiState(
 /** Owns the pairing state machine, the encrypted outbox and the ACK lifecycle. */
 object DeviceSyncEngine {
 
-    private const val NO_PATH_ERROR =
-        "El vínculo puede seguir activo: este ciclo no encontró ruta. Los cambios siguen en cola y " +
-            "se reintentarán solos. Comprueba la Wi-Fi (sin aislamiento de punto de acceso) y que el " +
-            "servidor relay siga accesible si los dispositivos están en redes distintas. Si uno es " +
-            "WSA/emulador, publica desde el teléfono y escanea su QR desde WSA."
+    internal const val NO_PATH_ERROR = "NO_PATH_ERROR"
 
     /** Stable sentinels: the UI localizes them, the engine keeps no Android resources. */
     const val PASSWORD_REJECTED = "PASSWORD_REJECTED"
@@ -99,6 +97,18 @@ object DeviceSyncEngine {
 
     /** A failed cycle is not a broken link when a verified answer was already observed. */
     const val NO_PATH_LINK_OK = "NO_PATH_LINK_OK"
+
+    /** Not an error: the other device still has to confirm, and our copy stays on this device. */
+    const val WAITING_CONFIRMATION = "WAITING_CONFIRMATION"
+
+    /** Wi-Fi-only is on and the active network is metered; no library payload may be sent. */
+    const val WAITING_WIFI = "WAITING_WIFI"
+
+    /**
+     * A single cycle without a route is routine: mailboxes and ACKs arrive out of phase with our
+     * own sends. Only after this long with no real evidence of progress do we call it a dead link.
+     */
+    private const val NO_PATH_AFTER_MS = 3 * 60_000L
 
     // One envelope with thousands of entries tried to allocate ~129 MB in a single char array
     // and crashed the app. Every message below is bounded well under that limit.
@@ -133,8 +143,12 @@ object DeviceSyncEngine {
     val state = _state.asStateFlow()
 
     private var store: DeviceSyncStore? = null
+    private var appContext: Context? = null
     private var key: SecretKeySpec? = null
     private var config = DeviceSyncConfig()
+
+    /** Volatile progress clock: opening the app always grants a fresh grace period. */
+    private var lastProgressAt = System.currentTimeMillis()
     private var joinTarget: DevicePairingMessage? = null
     private var joinEndpoints: List<String> = emptyList()
     private var pendingVerify: DeviceSyncMessage? = null
@@ -162,6 +176,8 @@ object DeviceSyncEngine {
 
     /** The background worker restores state but must not leave the foreground loops behind. */
     internal suspend fun init(context: Context, startLoops: Boolean) = withContext(Dispatchers.IO) {
+        appContext = context.applicationContext
+        lastProgressAt = System.currentTimeMillis()
         if (store == null) store = DeviceSyncStore(context)
         val id = requireStore().deviceId()
         config = requireStore().loadConfig()
@@ -237,6 +253,7 @@ object DeviceSyncEngine {
             peers = config.peers,
             syncDeviceSettings = config.syncDeviceSettings,
             backgroundSync = config.backgroundSync,
+            wifiOnly = config.wifiOnly,
             natHint = natHint,
             relayUrl = config.relayUrl,
             code = config.code,
@@ -262,6 +279,23 @@ object DeviceSyncEngine {
                 ensureRelayLoop()
                 ensurePollLoop()
                 ensureSyncLoop()
+            }
+            // The listening port is ephemeral, so after a reboot both peers hold stale addresses.
+            // Re-announce on every init (including worker cycles): a paired peer only merges these
+            // LAN hints and never treats them as proof of identity.
+            if (phase == DeviceSyncPhase.PAIRED && config.code.isNotBlank()) {
+                transport.broadcast(
+                    DevicePairingMessage(
+                        type = "OFFER",
+                        from = config.deviceId,
+                        deviceName = localDeviceLabel(),
+                        deviceModel = localDeviceLabel(),
+                        endpoint = transport.endpoint,
+                        endpoints = transport.endpoints,
+                        code = config.code,
+                        relayUrl = config.relayUrl,
+                    ),
+                )
             }
         }
         if (startLoops &&
@@ -580,6 +614,27 @@ object DeviceSyncEngine {
     private fun activePeers(peers: List<DeviceSyncPeer>): List<DeviceSyncPeer> =
         if (config.code.isBlank()) peers else peers.filter { it.code == config.code }
 
+    /** Unauthenticated LAN hint: update addresses only, never trust, identity or presence. */
+    private suspend fun refreshPeerEndpoints(message: DevicePairingMessage) {
+        if (message.from.isBlank() || message.code != config.code) return
+        val peers = requireStore().loadConfig().peers.toMutableList()
+        val index = peers.indexOfFirst { it.deviceId == message.from && it.code == config.code }
+        if (index < 0) return
+        val old = peers[index]
+        val merged = (old.endpoints + message.endpoints + message.endpoint)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        if (merged == old.endpoints && message.endpoint.ifBlank { old.endpoint } == old.endpoint) return
+        peers[index] = old.copy(
+            endpoint = message.endpoint.ifBlank { old.endpoint },
+            endpoints = merged.ifEmpty { old.endpoints },
+        )
+        config = config.copy(peers = peers)
+        requireStore().saveConfig(config)
+        _state.value = _state.value.copy(peers = peers)
+    }
+
     /** UI entry point: drains first, then scans and pumps in that order without blocking either. */
     suspend fun syncNowManually() {
         _state.value = _state.value.copy(syncBusy = true, error = null)
@@ -593,6 +648,10 @@ object DeviceSyncEngine {
     }
 
     suspend fun syncNow() = withContext(Dispatchers.IO) {
+        if (!networkAllowed()) {
+            _state.value = _state.value.copy(lastDelivery = DeviceSyncDelivery.NONE, error = WAITING_WIFI)
+            return@withContext
+        }
         outboundMutex.withLock {
             if (key == null) return@withLock
             val peers = activePeers(requireStore().loadConfig().peers)
@@ -656,14 +715,19 @@ object DeviceSyncEngine {
             val anyTooLarge = results.any { it == DeviceSyncDelivery.TOO_LARGE }
             val linked = _state.value.linkCheck == DeviceSyncLinkCheck.OK ||
                 _state.value.peers.any { it.isVerifiedFor(config.code) }
+            if (anyDelivered) markProgress()
+            // A delivery attempt failing once is routine: ACKs and mailbox replies arrive out of
+            // phase with our own sends. "Sin ruta" is only honest after a sustained silence, or
+            // after an explicit link check failed.
+            val stalled = _state.value.linkCheck == DeviceSyncLinkCheck.FAILED ||
+                System.currentTimeMillis() - lastProgressAt >= NO_PATH_AFTER_MS
             _state.value = _state.value.copy(
                 lastSyncAt = if (anyDelivered) System.currentTimeMillis() else _state.value.lastSyncAt,
-                // Keep the specific reason: a single oversized event is not "no route", and a
-                // verified peer that was unreachable this cycle is not an ineffective link.
                 error = when {
                     anyDelivered -> null
                     anyTooLarge -> MESSAGE_TOO_LARGE
-                    anyQueued -> MAILBOX_QUEUED
+                    !stalled -> WAITING_CONFIRMATION
+                    anyQueued -> if (linked) NO_PATH_LINK_OK else NO_PATH_ERROR
                     results.isNotEmpty() -> if (linked) NO_PATH_LINK_OK else NO_PATH_ERROR
                     else -> null
                 },
@@ -723,8 +787,14 @@ object DeviceSyncEngine {
         localChangeJob = scope.launch {
             try {
                 delay(350L)
-                init(context)
+                // Re-hiding private folders on app stop must not resurrect the foreground loops.
+                init(context, startLoops = foreground)
                 recordLocalChanges()
+                // A real change made while the app is closed must re-arm a chain that already
+                // expired; touching the activity file alone does not enqueue any WorkManager work.
+                if (!foreground) {
+                    DeviceSyncBackgroundScheduler.rescheduleIfEnabled(context, force = true)
+                }
             } finally {
                 scheduled.set(false)
             }
@@ -864,6 +934,18 @@ object DeviceSyncEngine {
         DeviceSyncBackgroundScheduler.rescheduleIfEnabled(context, force = enabled)
     }
 
+    /** Wi-Fi-only is on by default; turning it on also restarts the background quiet window. */
+    suspend fun setWifiOnly(context: Context, enabled: Boolean) {
+        init(context)
+        config = config.copy(wifiOnly = enabled)
+        requireStore().saveConfig(config)
+        _state.value = _state.value.copy(wifiOnly = enabled, error = null)
+        DeviceSyncBackgroundScheduler.rescheduleIfEnabled(context, force = enabled)
+        if (enabled && !networkAllowed()) {
+            _state.value = _state.value.copy(error = WAITING_WIFI)
+        }
+    }
+
     /**
      * One bounded cycle for WorkManager. It polls the mailbox/relay once for ACKs, drains and sends,
      * then stops the engine unless the app is in the foreground. It deliberately does not start the
@@ -871,9 +953,11 @@ object DeviceSyncEngine {
      */
     internal suspend fun syncOnceForBackground(context: Context) {
         init(context, startLoops = false)
-        runCatching {
-            pollHost()
-            if (transport.relayUrl.isNotBlank()) pollRelay()
+        if (networkAllowed()) {
+            runCatching {
+                pollHost()
+                if (transport.relayUrl.isNotBlank()) pollRelay()
+            }
         }
         syncNowManually()
         if (!foreground) stop()
@@ -994,6 +1078,10 @@ object DeviceSyncEngine {
                         if (current.none { it.from == message.from && it.code == message.code }) {
                             _state.value = _state.value.copy(candidates = current + message)
                         }
+                        // A rebooted peer listens on a new ephemeral port. An OFFER is only a LAN
+                        // hint: refresh addresses for an already paired device, but never its
+                        // identity, verification or lastSeen (only authenticated messages do that).
+                        refreshPeerEndpoints(message)
                     }
                     "CODE_CONFIRM" -> {
                         if (message.code != config.code) return false
@@ -1100,7 +1188,11 @@ object DeviceSyncEngine {
                 // ACKs now ride inside EVENTS/HEARTBEAT, but the old standalone ACK type and
                 // retransmissions must still prune the outbox. Process them once for every type.
                 if (message.acks.isNotEmpty()) {
+                    val before = requireStore().outgoingPending()
                     requireStore().acknowledge(message.from, message.acks)
+                    // An ACK that actually prunes our outbox is proof the peer is alive, even when
+                    // this device's own send attempts currently have no route.
+                    if (requireStore().outgoingPending() < before) markProgress()
                     refreshCounts(requireStore().loadConfig().peers)
                 }
                 when (message.type) {
@@ -1262,7 +1354,9 @@ object DeviceSyncEngine {
             verified = provesHandshake,
         )
         // Decrypting a message from this peer is proof of liveness. A FAILED check must not keep
-        // showing "Sin respuesta" once its mailbox reply finally arrives.
+        // showing "Sin respuesta" once its mailbox reply finally arrives, and one quiet sending
+        // cycle must not turn into "Sin ruta" while the peer is still answering.
+        markProgress()
         if (_state.value.linkCheck == DeviceSyncLinkCheck.FAILED) {
             _state.value = _state.value.copy(linkCheck = DeviceSyncLinkCheck.OK)
         }
@@ -1465,7 +1559,10 @@ object DeviceSyncEngine {
             if (highestRevision > 0L) requireStore().observeRevision(highestRevision)
             if (affectedKeys.isNotEmpty()) refreshAppliedHashes(affectedKeys)
             requireStore().dropIncoming(appliedOps)
-            if (appliedOps.isNotEmpty()) scheduleOutbound()
+            if (appliedOps.isNotEmpty()) {
+                markProgress()
+                scheduleOutbound()
+            }
             refreshCounts(requireStore().loadConfig().peers)
         }
     }
@@ -1495,6 +1592,7 @@ object DeviceSyncEngine {
 
     /** Collects replies the host could not push to us, over the connection we opened. */
     private suspend fun pollHost() = pollMutex.withLock {
+        if (!networkAllowed()) return@withLock
         val targets = mutableListOf<DevicePairingMessage>().apply {
             joinTarget?.let { add(it) }
             addAll(requireStore().loadConfig().peers.map { it.toPairingTarget() })
@@ -1521,6 +1619,7 @@ object DeviceSyncEngine {
     }
 
     private suspend fun pollRelay() {
+        if (!networkAllowed()) return
         val joining = _state.value.phase == DeviceSyncPhase.JOIN_WAITING_PASSWORD ||
             _state.value.phase == DeviceSyncPhase.JOIN_WAITING_ACK
         val code = (if (joining) joinTarget?.code ?: config.code else config.code).orEmpty()
@@ -1634,6 +1733,21 @@ object DeviceSyncEngine {
 
     private fun setDelivery(result: DeviceSyncDelivery) {
         _state.value = _state.value.copy(lastDelivery = result)
+    }
+
+    /** Real progress, not a local queue operation: delivery, an ACK or an applied remote event. */
+    private fun markProgress() {
+        lastProgressAt = System.currentTimeMillis()
+    }
+
+    /**
+     * Wi-Fi-only is on by default. A failed/unknown connectivity query must not silently disable
+     * syncing (JVM tests have no ConnectivityManager), so only a definite metered network blocks it.
+     */
+    private fun networkAllowed(): Boolean {
+        val context = appContext ?: return true
+        if (!config.wifiOnly) return true
+        return runCatching { context.activeNetworkState().isUnmetered }.getOrDefault(true)
     }
 
     /** The QR used to carry a single address; a phone can have Wi-Fi, VPN and hotspot at once. */

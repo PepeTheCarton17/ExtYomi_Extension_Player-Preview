@@ -20,11 +20,12 @@ internal object DeviceSyncBackgroundScheduler {
     const val IDLE_TIMEOUT_MS = 5 * 60_000L
     const val CYCLE_DELAY_MS = 3_000L
 
-    fun schedule(context: Context, immediate: Boolean = false) {
+    fun schedule(context: Context, immediate: Boolean = false, wifiOnly: Boolean = true) {
         val request = OneTimeWorkRequestBuilder<DeviceSyncBackgroundWorker>()
             .setConstraints(
                 Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    // Wi-Fi/Ethernet only by default; the same rule as the foreground loops.
+                    .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
                     .build(),
             )
             .setInitialDelay(if (immediate) 0L else CYCLE_DELAY_MS, TimeUnit.MILLISECONDS)
@@ -54,11 +55,12 @@ internal object DeviceSyncBackgroundScheduler {
     ) {
         val appContext = context.applicationContext
         val store = DeviceSyncStore(appContext)
-        if (!store.loadConfig().backgroundSync) {
+        val config = store.loadConfig()
+        if (!config.backgroundSync) {
             cancel(appContext)
             return
         }
         if (force) store.touchActivity()
-        schedule(appContext, immediate = immediate)
+        schedule(appContext, immediate = immediate, wifiOnly = config.wifiOnly)
     }
 }

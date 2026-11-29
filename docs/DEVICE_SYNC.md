@@ -161,13 +161,31 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
   2 s; un primer emparejamiento con bibliotecas grandes puede tardar un par de minutos en bajar,
   pero ya no crece más rápido de lo que se aplica. **Cambios por enviar** baja cuando llegan los
   ACK de todos los dispositivos, no cuando se envía el lote.
+- La pantalla distingue dos situaciones que antes se confundían. **«Esperando confirmación»**
+  significa que el vínculo sigue vivo (ha llegado un ACK, un evento o una respuesta) y que los
+  cambios siguen guardados en este dispositivo. **«Sincronización detenida / sin ruta»** solo
+  aparece cuando no hay pruebas reales de actividad durante varios minutos o cuando **Comprobar
+  vínculo** falla: en ese caso los dispositivos han quedado en estado local. Un ciclo aislado sin
+  ruta ya no cambia el mensaje: los contadores bajan porque llegan ACKs o se aplica la bandeja,
+  no porque el envío haya confirmado.
+- **Sincronizar solo por Wi‑Fi** está **activado por defecto**. Ni los eventos ni el relay usan
+  datos móviles; los cambios se conservan localmente hasta que haya una red sin límite (Wi‑Fi o
+  Ethernet). El emparejamiento sigue siendo posible porque lo inicia el usuario. El trabajo en
+  segundo plano usa la restricción `UNMETERED` cuando la opción está activa y `CONNECTED` cuando
+  se desactiva.
+- El progreso y el orden de los capítulos se sincronizan con la obra: se envían `sourceOrder`,
+  `episodeNumber` y la duración (`totalSeconds`, en milisegundos). Así un capítulo nuevo no nace
+  con `0:00` de duración ni con un orden inventado a partir del índice del lote. Los eventos
+  anteriores a este campo usan centinelas negativos y no pueden borrar un orden real.
+- «Ocultar» y «autoocultar» de una carpeta se sincronizan por **nombre** (`FLAGS`), traduciendo los
+  IDs locales de las preferencias de auto-ocultado. Un evento que oculta/privatiza una carpeta gana
+  el desempate frente a otro evento idéntico que la deja visible. Los eventos antiguos de
+  auto-ocultado por ID se ignoran para que no sobrescriban este estado.
 - La pantalla explica el estado real: «comprobando conexión», «conectado», «esperando ACK»,
-  «cambios recibidos», «en el buzón del otro dispositivo», «evento demasiado grande (se divide)» o
-  «sin ruta este ciclo (se reintentará)». Si el vínculo ya estaba verificado, el mensaje lo dice
-  explícitamente: un ciclo sin ruta **no** significa que el emparejamiento haya dejado de servir.
-  **Confirmar contraseña** y **Sincronizar ahora** muestran un indicador de carga mientras se
-  comprueba el secreto o se recorre la biblioteca. Un fallo parcial (un dispositivo dormido) ya no
-  se muestra como «no se pudo conectar» mientras otros cambios sí se entregan.
+  «cambios recibidos», «evento demasiado grande (se divide)» o «sin ruta» (solo tras una caída
+  real). **Confirmar contraseña** y **Sincronizar ahora** muestran un indicador de carga mientras
+  se comprueba el secreto o se recorre la biblioteca. Un fallo parcial (un dispositivo dormido) ya
+  no se muestra como «no se pudo conectar» mientras otros cambios sí se entregan.
 - No se envían instantáneas completas salvo el primer emparejamiento y la recuperación; el cursor
   de transporte es solo un puntero de reintento, nunca una confirmación de entrega.
 
@@ -175,18 +193,31 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
 
 - **Sincronizar con la app cerrada** está **desactivado por defecto**. Si no lo activas, cerrar la
   app detiene la sincronización: no queda ningún trabajo del sistema ni proceso en segundo plano.
-- Al activarlo se encola un trabajo único de WorkManager con red disponible. Cada ejecución hace un
-  ciclo acotado (sondeo único del buzón/relay, bandeja saliente y entrante) y se reprograma solo si
-  quedan eventos pendientes o hubo un cambio/confirmación real en los últimos 5 minutos.
+- Al activarlo se encola un trabajo único de WorkManager. Cada ejecución hace un ciclo acotado
+  (sondeo único del buzón/relay, bandeja saliente y entrante) y se reprograma si quedan eventos sin
+  confirmar o hubo un cambio/confirmación real en los últimos 5 minutos. **Los eventos sin
+  confirmar mantienen la cadena viva aunque el otro dispositivo lleve apagado más de 5 minutos**:
+  son la única forma de detectar su regreso sin abrir la app. La restricción de red es `UNMETERED`
+  mientras «Solo Wi‑Fi» esté activo (por defecto) y `CONNECTED` si se desactiva; la cadena conserva
+  esa elección en cada ciclo.
+- Un cambio real de la biblioteca hecho con la app cerrada vuelve a encolar el trabajo, incluso si
+  la cadena anterior ya había caducado por inactividad.
 - Al pasar la app a segundo plano se encola el trabajo **sin retardo** antes de detener los loops
   en primer plano, para que no haya hueco de sincronización. Si la cadena anterior ya había caducado
   por inactividad, este traspaso la reinicia mientras la ventana de 5 minutos siga abierta.
 - La actividad se guarda en `filesDir/device-sync/last-activity.txt` y solo la escriben eventos
   reales, ACKs y el propio toggle. **No** cuentan los heartbeats, el sondeo periódico ni
-  `peers.lastSeen`: un dispositivo sin cambios deja de sincronizar a los 5 minutos y no se vuelve a
-  despertar solo. Abrir la app reinicia la ventana y reanuda la cadena.
+  `peers.lastSeen`: un dispositivo sin cambios deja la cadena rápida a los 5 minutos. Abrir la app o
+  recuperar una red usable (Wi‑Fi/Ethernet con «Solo Wi‑Fi») vuelve a encolarla; WorkManager no
+  despierta trabajo que ya se canceló.
 - El trabajo es *one-shot* encadenado, no periódico: cuando expira el silencio termina y no se
-  reprograma. La contraseña sigue guardada solo en `config.json`; no viaja en el trabajo ni en el QR.
+  reprograma salvo por los disparos anteriores. La contraseña sigue guardada solo en `config.json`;
+  no viaja en el trabajo ni en el QR.
+- Tras un apagón/reinicio el puerto de escucha cambia. Cada `init` vuelve a anunciar el `OFFER` por
+  LAN y los mensajes cifrados llevan los endpoints actuales, así que el peer vinculado repara la
+  dirección con el primer mensaje. El anuncio **no** prueba identidad: nunca cambia `verifiedAt`,
+  `lastSeen` ni el estado del vínculo. Sin relay y sin LAN compartida no hay canal común para
+  reaprender la ruta; el QR solo copia la URL de relay que el publicador haya configurado.
 
 ## Resolución de conflictos
 
@@ -200,5 +231,6 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
   absoluto es la revisión, no un timestamp.
 - Desempate de categorías con la misma revisión: primero por autor (orden determinista), después
   por número de elementos y, si todo empata, gana **la carpeta que existe** para no perder datos.
-  Por eso «borrar A con 1 elemento» no gana a «A existe con 3 elementos».
+  Por eso «borrar A con 1 elemento» no gana a «A existe con 3 elementos». Si aún hay empate, un
+  evento `FLAGS` que oculta/autooculta la carpeta gana sobre el evento que la deja visible.
 - Filtros: LWW por clave.

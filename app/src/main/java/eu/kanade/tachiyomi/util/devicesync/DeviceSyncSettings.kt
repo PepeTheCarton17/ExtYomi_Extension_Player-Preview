@@ -15,6 +15,15 @@ object DeviceSyncSettings {
     private const val PREFIX = "setting:"
 
     /**
+     * These contain local category ids, which never match on the peer. Privacy is synced as a
+     * portable FLAGS operation by name instead, so the raw sets must not overwrite it.
+     */
+    private val NAME_BASED_PRIVACY_KEYS = setOf(
+        "auto_hide_anime_categories",
+        "auto_hide_manga_categories",
+    )
+
+    /**
      * Every library view/filter preference, always synced like the rest of the library. Keeping
      * this list in sync with `LibraryPreferences` matters: a missing key makes the other device
      * silently fall back to its own sort order, hidden categories or filter state.
@@ -100,6 +109,7 @@ object DeviceSyncSettings {
         val keys = if (includeDeviceSettings) KEYS + DeviceSyncDeviceSettings.KEYS else KEYS
 
         keys.forEach { key ->
+            if (key in NAME_BASED_PRIVACY_KEYS) return@forEach
             val encoded = encode(all[key]) ?: return@forEach
             val fullKey = PREFIX + key
             val hash = fingerprint(encoded)
@@ -117,7 +127,8 @@ object DeviceSyncSettings {
 
     fun apply(filter: DeviceSyncFilter, includeDeviceSettings: Boolean) {
         val key = filter.key.removePrefix(PREFIX)
-        if (filter.deleted || !canSync(key, includeDeviceSettings)) return
+        if (filter.deleted || key in NAME_BASED_PRIVACY_KEYS) return
+        if (!canSync(key, includeDeviceSettings)) return
         val value = runCatching {
             deviceSyncJson.decodeFromString<DeviceSyncSettingValue>(filter.value)
         }.getOrNull() ?: return
