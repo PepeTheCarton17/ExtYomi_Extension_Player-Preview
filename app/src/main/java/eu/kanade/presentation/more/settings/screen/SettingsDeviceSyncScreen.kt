@@ -123,6 +123,8 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                 stringResource(MR.strings.device_sync_status_mailbox)
             DeviceSyncEngine.MESSAGE_TOO_LARGE ->
                 stringResource(MR.strings.device_sync_status_message_too_large)
+            DeviceSyncEngine.NO_PATH_LINK_OK ->
+                stringResource(MR.strings.device_sync_status_no_path_link_ok)
             null -> null
             else -> stringResource(MR.strings.device_sync_status_no_path)
         }
@@ -154,6 +156,7 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                 DeviceSyncEngine.PASSWORD_INVALID_FORMAT,
                 DeviceSyncEngine.MAILBOX_QUEUED,
                 DeviceSyncEngine.MESSAGE_TOO_LARGE,
+                DeviceSyncEngine.NO_PATH_LINK_OK,
             )
         }
         val pendingConfirmations = state.candidates.filter { it.type == "CODE_CONFIRM" }

@@ -33,6 +33,9 @@ enum class DeviceSyncDelivery {
     DIRECT,
     RELAY,
     MAILBOX,
+
+    /** The plaintext could not be serialized inside one encrypted envelope. */
+    TOO_LARGE,
     FAILED,
 }
 
@@ -82,7 +85,7 @@ data class DeviceSyncUiState(
 object DeviceSyncEngine {
 
     private const val NO_PATH_ERROR =
-        "No se pudo contactar con el otro dispositivo en este ciclo. Los cambios siguen en cola y " +
+        "El vínculo puede seguir activo: este ciclo no encontró ruta. Los cambios siguen en cola y " +
             "se reintentarán solos. Comprueba la Wi-Fi (sin aislamiento de punto de acceso) y que el " +
             "servidor relay siga accesible si los dispositivos están en redes distintas. Si uno es " +
             "WSA/emulador, publica desde el teléfono y escanea su QR desde WSA."
@@ -93,13 +96,22 @@ object DeviceSyncEngine {
     const val MAILBOX_QUEUED = "MAILBOX_QUEUED"
     const val MESSAGE_TOO_LARGE = "MESSAGE_TOO_LARGE"
 
+    /** A failed cycle is not a broken link when a verified answer was already observed. */
+    const val NO_PATH_LINK_OK = "NO_PATH_LINK_OK"
+
     // One envelope with thousands of entries tried to allocate ~129 MB in a single char array
     // and crashed the app. Every message below is bounded well under that limit.
     private const val MAX_EVENTS_PER_BATCH = 24
     private const val MAX_CHARS_PER_BATCH = 256_000
-    private const val MAX_BATCHES_PER_TICK = 32
-    private const val MAX_INBOX_PER_DRAIN = 96
+
+    // Sending faster than the receiver applies only grows the inbox counter. Five batches of 24
+    // events per 2 s tick matches a 128-event drain and stays under the 16-replies/3 s mailbox poll.
+    private const val MAX_BATCHES_PER_TICK = 5
+    private const val MAX_INBOX_PER_DRAIN = 128
     private const val MAX_ACKS_PER_MESSAGE = 500
+
+    /** Entry events are split before enqueueing, so a single chapter list can never block the outbox. */
+    private const val MAX_EVENT_CHARS = 200_000
     private const val MAX_MESSAGE_CHARS = 400_000
     private const val MAX_ENVELOPE_CHARS = 800_000
 
@@ -157,6 +169,9 @@ object DeviceSyncEngine {
             config = config.copy(hosting = false)
             requireStore().saveConfig(config)
         }
+        // Repair outboxes created before large entries were split. Without this a single
+        // thousands-of-chapters event could never be delivered and stayed pending forever.
+        syncMutex.withLock { requireStore().splitOversizedOutbox(MAX_EVENT_CHARS) }
         val active = activePeers(config.peers)
         val verified = active.any { it.isVerifiedFor(config.code) }
         val phase = when {
@@ -447,6 +462,7 @@ object DeviceSyncEngine {
                 phase = DeviceSyncPhase.JOIN_WAITING_ACK,
                 error = when (result) {
                     DeviceSyncDelivery.MAILBOX -> MAILBOX_QUEUED
+                    DeviceSyncDelivery.TOO_LARGE -> MESSAGE_TOO_LARGE
                     DeviceSyncDelivery.FAILED -> NO_PATH_ERROR
                     else -> null
                 },
@@ -601,12 +617,18 @@ object DeviceSyncEngine {
             refreshCounts(peers)
             val anyDelivered = results.any { it.isDelivered }
             val anyQueued = results.any { it == DeviceSyncDelivery.MAILBOX }
+            val anyTooLarge = results.any { it == DeviceSyncDelivery.TOO_LARGE }
+            val linked = _state.value.linkCheck == DeviceSyncLinkCheck.OK ||
+                _state.value.peers.any { it.isVerifiedFor(config.code) }
             _state.value = _state.value.copy(
                 lastSyncAt = if (anyDelivered) System.currentTimeMillis() else _state.value.lastSyncAt,
+                // Keep the specific reason: a single oversized event is not "no route", and a
+                // verified peer that was unreachable this cycle is not an ineffective link.
                 error = when {
                     anyDelivered -> null
+                    anyTooLarge -> MESSAGE_TOO_LARGE
                     anyQueued -> MAILBOX_QUEUED
-                    results.isNotEmpty() -> NO_PATH_ERROR
+                    results.isNotEmpty() -> if (linked) NO_PATH_LINK_OK else NO_PATH_ERROR
                     else -> null
                 },
             )
@@ -640,7 +662,11 @@ object DeviceSyncEngine {
                     sentAt = System.currentTimeMillis(),
                 ),
             )
-            if (result.isDelivered) requireStore().removePendingAcks(peerId, ops)
+            // A queued ACK is not a confirmed delivery, but the peer polls our mailbox. Keeping it
+            // pending forever made every tick resend hundreds of ACKs and drowned the EVENTS batches.
+            if (result.isDelivered || result == DeviceSyncDelivery.MAILBOX) {
+                requireStore().removePendingAcks(peerId, ops)
+            }
         }
     }
 
@@ -679,15 +705,19 @@ object DeviceSyncEngine {
             snapshot.entries.forEach { entry ->
                 val fingerprint = requireStore().fingerprint(entry)
                 if (hashes[entry.key] != fingerprint) {
-                    requireStore().enqueue(
-                        DeviceSyncEvent(
-                            opId = UUID.randomUUID().toString(),
-                            author = config.deviceId,
-                            seq = ++seq,
-                            createdAt = System.currentTimeMillis(),
-                            entry = entry,
-                        ),
+                    val baseSeq = ++seq
+                    val event = DeviceSyncEvent(
+                        opId = UUID.randomUUID().toString(),
+                        author = config.deviceId,
+                        seq = baseSeq,
+                        createdAt = System.currentTimeMillis(),
+                        entry = entry,
                     )
+                    val chunks = event.splitForSize(MAX_EVENT_CHARS)
+                    chunks.forEachIndexed { index, chunk ->
+                        requireStore().enqueue(chunk.copy(seq = baseSeq + index))
+                    }
+                    seq = baseSeq + chunks.lastIndex
                     hashes[entry.key] = fingerprint
                     changed = true
                 }
@@ -1294,7 +1324,12 @@ object DeviceSyncEngine {
                         sentAt = System.currentTimeMillis(),
                     ),
                 )
-                if (!result.isDelivered) requireStore().addPendingAcks(peerId, opIds)
+                // A mailbox ACK is already waiting for the peer to collect it. Do not also keep it
+                // in the retry queue: it would be re-enqueued every tick until the 32-reply cap
+                // evicted newer events. A lost reply makes the peer resend the event anyway.
+                if (!result.isDelivered && result != DeviceSyncDelivery.MAILBOX) {
+                    requireStore().addPendingAcks(peerId, opIds)
+                }
             }
             refreshCounts(requireStore().loadConfig().peers)
         }
@@ -1397,7 +1432,7 @@ object DeviceSyncEngine {
         val plaintext = message.toJson()
         if (plaintext.length > MAX_MESSAGE_CHARS) {
             _state.value = _state.value.copy(error = MESSAGE_TOO_LARGE)
-            return DeviceSyncDelivery.FAILED.also { setDelivery(it) }
+            return DeviceSyncDelivery.TOO_LARGE.also { setDelivery(it) }
         }
         val (iv, ciphertext) = DeviceSyncCrypto.encrypt(plaintext, activeKey)
         val messageCode = target.code.ifBlank { config.code }

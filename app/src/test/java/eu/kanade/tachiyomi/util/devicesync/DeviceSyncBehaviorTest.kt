@@ -418,6 +418,79 @@ class DeviceSyncBehaviorTest {
     }
 
     @Test
+    fun `an oversized event keeps its specific error instead of being hidden by no route`() = runTest {
+        val store = store()
+        val config = DeviceSyncConfig(
+            deviceId = "host-id",
+            code = code,
+            password = password,
+            peers = listOf(
+                DeviceSyncPeer(
+                    deviceId = "wsa-id",
+                    name = "WSA",
+                    model = "WSA",
+                    endpoint = "",
+                    code = code,
+                ),
+            ),
+        )
+        store.saveConfig(config)
+        prepareEngine(store, config)
+        store.enqueue(
+            DeviceSyncEvent(
+                opId = "huge-op",
+                author = "host-id",
+                seq = 1L,
+                createdAt = 1L,
+                entry = DeviceSyncEntry(
+                    key = "anime:1:/huge",
+                    kind = "anime",
+                    sourceId = 1L,
+                    url = "/huge",
+                    title = "Huge",
+                    updatedAt = 1L,
+                    chapters = (0 until 4_000).map { index ->
+                        DeviceSyncChapter(url = "/chapter/$index", name = "x".repeat(120))
+                    },
+                ),
+            ),
+        )
+
+        DeviceSyncEngine.syncNow()
+
+        // The heartbeat also queued locally, but that must not replace the real reason with
+        // "no route": the link is fine, one payload was simply too big for one envelope.
+        assertEquals(DeviceSyncEngine.MESSAGE_TOO_LARGE, DeviceSyncEngine.state.value.error)
+    }
+
+    @Test
+    fun `a failed cycle with a verified link does not report a broken link`() = runTest {
+        val store = store()
+        val config = DeviceSyncConfig(
+            deviceId = "host-id",
+            code = code,
+            password = password,
+            // No addressee: sendEncrypted fails without touching the network.
+            peers = listOf(
+                DeviceSyncPeer(
+                    deviceId = "",
+                    name = "",
+                    model = "",
+                    endpoint = "",
+                    code = code,
+                ),
+            ),
+        )
+        store.saveConfig(config)
+        prepareEngine(store, config)
+        setState(DeviceSyncEngine.state.value.copy(linkCheck = DeviceSyncLinkCheck.OK))
+
+        DeviceSyncEngine.syncNow()
+
+        assertEquals(DeviceSyncEngine.NO_PATH_LINK_OK, DeviceSyncEngine.state.value.error)
+    }
+
+    @Test
     fun `an oversized body is reported as a failed send instead of a silent success`() = runTest {
         val receiver = DeviceSyncTransport()
         val sender = DeviceSyncTransport()

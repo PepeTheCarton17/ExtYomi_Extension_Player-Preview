@@ -349,6 +349,38 @@ class DeviceSyncFoundationTest {
     }
 
     @Test
+    fun `an oversized entry is split into independent chunks without losing chapters`() {
+        val chapters = (0 until 500).map { index ->
+            DeviceSyncChapter(
+                url = "/chapter/$index",
+                name = "Chapter $index with a name long enough to matter ${"x".repeat(40)}",
+                seen = index % 3 == 0,
+            )
+        }
+        val original = DeviceSyncEvent(
+            opId = "huge-op",
+            author = "phone",
+            seq = 7L,
+            createdAt = 1_000L,
+            entry = entry(updatedAt = 2L).copy(chapters = chapters),
+        )
+        assertTrue(original.toJson().length > 40_000)
+
+        val chunks = original.splitForSize(maxChars = 20_000)
+        assertTrue(chunks.size > 1)
+        assertTrue(chunks.all { it.toJson().length <= 20_000 })
+        assertEquals("huge-op", chunks.first().opId)
+        assertEquals(chunks.size, chunks.map { it.opId }.toSet().size)
+        assertEquals(chapters, chunks.flatMap { it.entry!!.chapters })
+        assertTrue(chunks.all { it.entry!!.key == original.entry!!.key })
+        assertTrue(chunks.all { it.createdAt == original.createdAt })
+
+        // A normal event must not be rewritten: its opId is what peers acknowledge.
+        val small = original.copy(entry = original.entry!!.copy(chapters = chapters.take(1)))
+        assertEquals(listOf(small), small.splitForSize(20_000))
+    }
+
+    @Test
     fun `dateFetch survives serialization and merges monotonically`() {
         val original = entry(updatedAt = 1L).copy(
             chapters = listOf(
