@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.join
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -881,6 +882,25 @@ object DeviceSyncEngine {
             lastDelivery = DeviceSyncDelivery.NONE,
             linkCheck = DeviceSyncLinkCheck.IDLE,
         )
+    }
+
+    /**
+     * Cancellation is asynchronous: a loop already inside `requireStore()` can finish after
+     * `stop()` returned. Tests reset the singleton between cases, so they must wait for every job
+     * before replacing its dependencies; otherwise a late exception leaks into the next test.
+     */
+    internal suspend fun stopAndJoin() {
+        val jobs = listOfNotNull(
+            collector,
+            pollJob,
+            relayJob,
+            syncJob,
+            outboundJob,
+            drainJob,
+            joinRetryJob,
+        ) + backgroundJobs
+        stop()
+        jobs.distinct().forEach { runCatching { it.join() } }
     }
 
     private fun watchMessages() {

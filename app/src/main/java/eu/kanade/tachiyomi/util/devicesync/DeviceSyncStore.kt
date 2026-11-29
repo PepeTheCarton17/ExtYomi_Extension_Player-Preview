@@ -294,7 +294,7 @@ class DeviceSyncStore(context: Context) {
         val generations = LinkedHashMap<String, MutableList<DeviceSyncEvent>>()
         events.forEach { event ->
             val key = when {
-                event.entry != null -> "entry:${event.entry.key}:${event.revision}"
+                event.entry != null -> "entry:${event.entry.key}"
                 event.filter != null -> "filter:${event.filter.key}"
                 event.categoryOp != null -> {
                     val op = event.categoryOp
@@ -304,22 +304,12 @@ class DeviceSyncStore(context: Context) {
             }
             generations.getOrPut(key) { mutableListOf() } += event
         }
-        // Several events sharing one entry and revision are chunks of a split entry, not
-        // superseded generations. Each chunk carries different chapters and its own opId.
-        val groups = LinkedHashMap<String, MutableList<DeviceSyncEvent>>()
-        generations.forEach { (key, generation) ->
-            if (key.startsWith("entry:") && generation.size > 1) {
-                generation.forEach { chunk ->
-                    groups["$key:${chunk.opId}"] = mutableListOf(chunk)
-                }
-            } else {
-                groups[key] = generation
-            }
+        // A split entry is several events with the same key AND revision but different chapters
+        // and opIds. They are one generation: keep every chunk. Only older revisions are redundant.
+        val kept = generations.values.flatMap { generation ->
+            val newest = generation.maxOf { it.revision }
+            generation.filter { it.revision == newest }
         }
-        val order = compareBy<DeviceSyncEvent> { it.revision }
-            .thenBy { it.createdAt }
-            .thenBy { it.opId }
-        val kept = groups.values.map { generation -> generation.maxWith(order) }
         val keptIds = kept.map { it.opId }.toSet()
         val discarded = events.map { it.opId }.minus(keptIds).toSet()
         discarded.forEach { File(outbox, "$it.json").delete() }

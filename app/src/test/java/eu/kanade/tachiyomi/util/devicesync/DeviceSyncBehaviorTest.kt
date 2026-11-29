@@ -5,6 +5,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkClass
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -64,12 +65,14 @@ class DeviceSyncBehaviorTest {
 
     @AfterEach
     fun resetEngine() {
+        // Cancel alone is asynchronous; a loop already inside requireStore() could throw after
+        // the dependencies below are replaced and leak into the next test as an uncaught exception.
+        runBlocking { DeviceSyncEngine.stopAndJoin() }
         setField("store", null)
         setField("key", null)
         setField("config", DeviceSyncConfig())
         setField("joinTarget", null)
         setField("pendingVerify", null)
-        DeviceSyncEngine.stop()
         resetState()
         Injekt = originalInjekt
     }
