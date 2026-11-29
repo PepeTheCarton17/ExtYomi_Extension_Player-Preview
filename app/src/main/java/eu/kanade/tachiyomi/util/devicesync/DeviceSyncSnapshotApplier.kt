@@ -1,5 +1,11 @@
 package eu.kanade.tachiyomi.util.devicesync
 
+import eu.kanade.domain.source.service.SourcePreferences
+import kotlinx.coroutines.sync.withLock
+import mihon.domain.extensionrepo.anime.repository.AnimeExtensionRepoRepository
+import mihon.domain.extensionrepo.manga.repository.MangaExtensionRepoRepository
+import mihon.domain.extensionrepo.service.ExtensionRepoService
+import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.category.anime.repository.AnimeCategoryRepository
 import tachiyomi.domain.category.manga.repository.MangaCategoryRepository
 import tachiyomi.domain.category.model.Category
@@ -39,6 +45,10 @@ class DeviceSyncSnapshotApplier(
     private val mangaCategoryRepository: MangaCategoryRepository = Injekt.get(),
     private val novelCategoryRepository: NovelCategoryRepository = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
+    private val animeRepoRepository: AnimeExtensionRepoRepository = Injekt.get(),
+    private val mangaRepoRepository: MangaExtensionRepoRepository = Injekt.get(),
+    private val sourcePreferences: SourcePreferences = Injekt.get(),
+    private val repoService: ExtensionRepoService = Injekt.get(),
 ) {
 
     suspend fun apply(entry: DeviceSyncEntry) {
@@ -75,6 +85,148 @@ class DeviceSyncSnapshotApplier(
         }
         states[op.name] = DeviceSyncCategoryState(name = op.name).withOp(op)
         store.saveCategoryStates(states)
+    }
+
+    /**
+     * ADD is a union: a URL from the peer is never dropped just because this device edited another
+     * repo later. REMOVE only wins over a local pending edit when it is not older, so a repo the
+     * user just re-added here survives an outdated deletion from the peer.
+     */
+    suspend fun applyRepoDelta(delta: DeviceSyncRepoDelta, eventAuthor: String): Boolean =
+        DeviceSyncRepoLock.mutex.withLock {
+            if (delta.kind !in setOf(REPO_KIND_ANIME, REPO_KIND_MANGA, REPO_KIND_NOVEL)) {
+                return@withLock true
+            }
+            val markers = store.loadRepoMarkers().toMutableMap()
+            val marker = markers[delta.kind] ?: DeviceSyncRepoMarker()
+            // pendingEditedAt is the local generation still waiting for ACKs. A remote apply may
+            // advance lastEditedAt, but must not be mistaken for confirmation of that generation.
+            val pendingLocalEdit = marker.pendingOpIds.isNotEmpty() &&
+                marker.lastEditedAt > marker.lastSyncedAt
+            val localEditAt = if (pendingLocalEdit) {
+                maxOf(marker.pendingEditedAt, marker.lastEditedAt)
+            } else {
+                marker.lastEditedAt
+            }
+            if (delta.op == REPO_OP_REMOVE && delta.lastEditedAt < localEditAt) {
+                return@withLock true
+            }
+
+            val urls = delta.urls.map(::normalizeRepoUrl).filter { it.isNotBlank() }.distinct()
+            val current = DeviceSyncRepoReader.current(
+                animeRepoRepository,
+                mangaRepoRepository,
+                sourcePreferences,
+            )[delta.kind].orEmpty()
+            val targets = if (delta.op == REPO_OP_REMOVE) {
+                urls.intersect(current).toList()
+            } else {
+                (urls - current).toList()
+            }
+            val applied = when (delta.kind) {
+                REPO_KIND_ANIME -> applyRepoUrls(
+                    targets,
+                    delta.op,
+                    upsert = { url ->
+                        val repo = runCatching { repoService.fetchRepoDetails(url) }.getOrNull()
+                        repo != null && runCatching { animeRepoRepository.upsertRepo(repo) }.isSuccess
+                    },
+                    delete = { url -> deleteAnimeRepo(url) },
+                )
+                REPO_KIND_MANGA -> applyRepoUrls(
+                    targets,
+                    delta.op,
+                    upsert = { url ->
+                        val repo = runCatching { repoService.fetchRepoDetails(url) }.getOrNull()
+                        repo != null && runCatching { mangaRepoRepository.upsertRepo(repo) }.isSuccess
+                    },
+                    delete = { url -> deleteMangaRepo(url) },
+                )
+                // Always pass the full list: the URL may already be present while its fingerprint
+                // mirror is still missing from a previous failed fetch.
+                REPO_KIND_NOVEL -> applyNovelRepoUrls(urls, delta.op)
+                else -> true
+            }
+            if (!applied) return@withLock false
+
+            val after = DeviceSyncRepoReader.current(
+                animeRepoRepository,
+                mangaRepoRepository,
+                sourcePreferences,
+            )[delta.kind].orEmpty()
+            val newer = delta.lastEditedAt > marker.lastEditedAt
+            markers[delta.kind] = marker.copy(
+                lastEditedAt = if (newer) delta.lastEditedAt else marker.lastEditedAt,
+                lastEditedAuthor = if (newer) {
+                    delta.author.ifBlank { eventAuthor }
+                } else {
+                    marker.lastEditedAuthor
+                },
+                // Only confirmRepoDeltas() advances lastSyncedAt for a local generation.
+                lastSyncedAt = if (marker.pendingOpIds.isEmpty()) {
+                    maxOf(marker.lastSyncedAt, delta.lastEditedAt)
+                } else {
+                    marker.lastSyncedAt
+                },
+                syncedUrls = after,
+            )
+            store.saveRepoMarkers(markers)
+            true
+        }
+
+    private suspend fun applyRepoUrls(
+        urls: List<String>,
+        op: String,
+        upsert: suspend (String) -> Boolean,
+        delete: suspend (String) -> Boolean,
+    ): Boolean {
+        urls.forEach { url ->
+            val ok = if (op == REPO_OP_REMOVE) delete(url) else upsert(url)
+            if (!ok) return false
+        }
+        return true
+    }
+
+    private suspend fun deleteAnimeRepo(url: String): Boolean {
+        val stored = runCatching { animeRepoRepository.getAll() }
+            .getOrDefault(emptyList())
+            .firstOrNull { normalizeRepoUrl(it.baseUrl) == url }
+            ?.baseUrl
+            ?: url
+        return runCatching { animeRepoRepository.deleteRepo(stored) }.isSuccess
+    }
+
+    private suspend fun deleteMangaRepo(url: String): Boolean {
+        val stored = runCatching { mangaRepoRepository.getAll() }
+            .getOrDefault(emptyList())
+            .firstOrNull { normalizeRepoUrl(it.baseUrl) == url }
+            ?.baseUrl
+            ?: url
+        return runCatching { mangaRepoRepository.deleteRepo(stored) }.isSuccess
+    }
+
+    private suspend fun applyNovelRepoUrls(urls: List<String>, op: String): Boolean {
+        val normalized = urls.toSet()
+        if (op == REPO_OP_ADD) {
+            // Fetch and register the fingerprint first. If a fetch fails, the URL is not written to
+            // the preference yet, so the inbox retry will try the whole operation again.
+            val repos = normalized.map { url ->
+                runCatching { repoService.fetchRepoDetails(url) }.getOrNull() ?: return false
+            }
+            repos.forEach { repo ->
+                if (!runCatching { mangaRepoRepository.upsertRepo(repo) }.isSuccess) return false
+            }
+        }
+        return runCatching {
+            sourcePreferences.novelExtensionRepos().getAndSet { current ->
+                if (op == REPO_OP_REMOVE) {
+                    // Stored URLs may still have a trailing slash; compare normalized forms.
+                    current.filterNot { normalizeRepoUrl(it) in normalized }.toSet()
+                } else {
+                    current + normalized
+                }
+            }
+        }.isSuccess
     }
 
     private suspend fun applyAnime(entry: DeviceSyncEntry, newer: Boolean) {

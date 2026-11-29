@@ -23,6 +23,14 @@ categorías, categorías ocultas, agrupación, columnas, series fijadas/agrupada
 (no leído, marcador, descargado, iniciado, completado, géneros e intervalo, para anime, manga y
 novela).
 
+También se sincronizan las URLs de **repositorios de extensiones** de Ajustes → **Explorar**:
+anime, manga y novela. Cada apartado guarda su propia hora de última edición y de última
+sincronización. Mientras ambas coinciden no se calcula nada; cuando difieren se comprueba solo ese
+apartado y se envían **dos eventos por lado**: uno con las URLs añadidas y otro con las borradas.
+Así un cambio en los repos de novela no obliga a comparar los de anime/manga. Solo viajan las URLs
+dentro del sobre cifrado: cada dispositivo vuelve a descargar `repo.json` y se queda con la huella
+de firma que obtuvo por sí mismo.
+
 **No se sincronizan** los archivos descargados. El **decodificador**, el **reproductor interno**, el
 **visor/lector** y los **ajustes avanzados** quedan fuera por defecto. Hay una opción
 **Sincronizar también ajustes del dispositivo** (desactivada por defecto y con confirmación al
@@ -234,3 +242,8 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
   Por eso «borrar A con 1 elemento» no gana a «A existe con 3 elementos». Si aún hay empate, un
   evento `FLAGS` que oculta/autooculta la carpeta gana sobre el evento que la deja visible.
 - Filtros: LWW por clave.
+- Repositorios: las altas se unen (si el otro dispositivo añadió una URL, se conserva aunque este
+  haya editado otra después). Los borrados solo ganan a una edición local pendiente cuando su hora
+  no es más antigua, para que volver a añadir un repo aquí no sea deshecho por un borrado viejo.
+  Cada borrado/alta incrementa la hora de edición de su apartado; la de sincronización avanza solo
+  cuando todos los peers activos confirmaron los dos eventos.

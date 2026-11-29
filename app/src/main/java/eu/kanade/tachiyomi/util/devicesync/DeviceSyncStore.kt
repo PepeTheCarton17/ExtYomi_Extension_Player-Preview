@@ -41,6 +41,7 @@ class DeviceSyncStore(context: Context) {
     private val activityFile = File(root, "last-activity.txt")
     private val cursorsFile = File(root, "outbox-cursors.json")
     private val deliveryCursorsFile = File(root, "delivery-cursors.json")
+    private val repoMetaFile = File(root, "repo-sync.json")
     private val splitMarker = File(root, "outbox-split-v2.json")
 
     /** One-shot migration: teach the peer about folders that were private before this build. */
@@ -167,6 +168,50 @@ class DeviceSyncStore(context: Context) {
 
     suspend fun saveCategoryStates(states: Map<String, DeviceSyncCategoryState>) = withLock {
         write(categoryStateFile, deviceSyncJson.encodeToString(states))
+    }
+
+    internal suspend fun loadRepoMarkers(): Map<String, DeviceSyncRepoMarker> = withLock {
+        readRepoMarkersLocked()
+    }
+
+    internal suspend fun saveRepoMarkers(markers: Map<String, DeviceSyncRepoMarker>) = withLock {
+        writeRepoMarkersLocked(markers)
+    }
+
+    /**
+     * Advances a repo section's "last synced" watermark only when the ACKs pruned every event of
+     * that edit from the outbox. The URL baseline is left untouched: it was captured when the
+     * events were queued (or applied), so an edit made meanwhile is still detected afterwards.
+     */
+    internal suspend fun confirmRepoDeltas() = DeviceSyncRepoLock.mutex.withLock {
+        withLock {
+            val markers = readRepoMarkersLocked()
+            if (markers.isEmpty()) return@withLock
+            val liveOps = outbox.listFiles { file -> file.extension == "json" }
+                .orEmpty()
+                .map { it.nameWithoutExtension }
+                .toSet()
+            val confirmed = markers.mapValues { (_, marker) ->
+                if (marker.pendingOpIds.isNotEmpty() && marker.pendingOpIds.none { it in liveOps }) {
+                    marker.copy(
+                        lastSyncedAt = maxOf(marker.lastSyncedAt, marker.pendingEditedAt),
+                        pendingOpIds = emptyList(),
+                        pendingEditedAt = 0L,
+                    )
+                } else {
+                    marker
+                }
+            }
+            if (confirmed != markers) writeRepoMarkersLocked(confirmed)
+        }
+    }
+
+    private fun readRepoMarkersLocked(): Map<String, DeviceSyncRepoMarker> = runCatching {
+        deviceSyncJson.decodeFromString<Map<String, DeviceSyncRepoMarker>>(read(repoMetaFile).orEmpty())
+    }.getOrDefault(emptyMap())
+
+    private fun writeRepoMarkersLocked(markers: Map<String, DeviceSyncRepoMarker>) {
+        write(repoMetaFile, deviceSyncJson.encodeToString(markers))
     }
 
     /**
@@ -321,6 +366,12 @@ class DeviceSyncStore(context: Context) {
                 event.categoryOp != null -> {
                     val op = event.categoryOp
                     "category:${op.name}:${op.entryKey}"
+                }
+                event.repoDelta != null -> {
+                    val delta = event.repoDelta
+                    // Tiny repo events are kept until every active peer ACKs them. Compaction must
+                    // never remove one: confirmRepoDeltas would then think it was acknowledged.
+                    "repo:${delta.kind}:${delta.op}:${delta.lastEditedAt}:${event.opId}"
                 }
                 else -> "event:${event.opId}"
             }

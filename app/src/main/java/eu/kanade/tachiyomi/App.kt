@@ -25,6 +25,7 @@ import dev.mihon.injekt.patchInjekt
 import eu.kanade.domain.DomainModule
 import eu.kanade.domain.SYDomainModule
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
@@ -48,6 +49,7 @@ import eu.kanade.tachiyomi.ui.main.AppIconManager
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncBackgroundScheduler
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncEngine
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncStore
+import eu.kanade.tachiyomi.util.devicesync.normalizeRepoUrl
 import eu.kanade.tachiyomi.util.standalone.sync.StandaloneAutoSync
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.GLUtil
@@ -71,6 +73,8 @@ import logcat.LogPriority
 import logcat.LogcatLogger
 import mihon.core.migration.Migrator
 import mihon.core.migration.migrations.migrations
+import mihon.domain.extensionrepo.anime.repository.AnimeExtensionRepoRepository
+import mihon.domain.extensionrepo.manga.repository.MangaExtensionRepoRepository
 import org.conscrypt.Conscrypt
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
@@ -159,6 +163,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             }
         }
         observeStandaloneChanges(scope)
+        observeRepoChanges(scope)
 
         // Restore a paired session at process start: derive the key, restart the transport and
         // keep polling the relay/mailboxes even if the user never opens the sync settings screen.
@@ -394,6 +399,38 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
         scope.launchIO {
             libraryPreferences.autoHideMangaCategories().changes()
+                .drop(1)
+                .collect { DeviceSyncEngine.requestLocalChange(this@App) }
+        }
+    }
+
+    /**
+     * Repos under Ajustes → Explorar used to be invisible to device-sync. The first emission is
+     * the baseline and is dropped, so opening the app does not invent a repo edit.
+     */
+    private fun observeRepoChanges(scope: CoroutineScope) {
+        scope.launchIO {
+            Injekt.get<AnimeExtensionRepoRepository>().subscribeAll()
+                .map { repos ->
+                    repos.map { normalizeRepoUrl(it.baseUrl) }.sorted().joinToString(";")
+                }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { DeviceSyncEngine.requestLocalChange(this@App) }
+        }
+        scope.launchIO {
+            Injekt.get<MangaExtensionRepoRepository>().subscribeAll()
+                .map { repos ->
+                    repos.map { normalizeRepoUrl(it.baseUrl) }.sorted().joinToString(";")
+                }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { DeviceSyncEngine.requestLocalChange(this@App) }
+        }
+        scope.launchIO {
+            Injekt.get<SourcePreferences>().novelExtensionRepos().changes()
+                .map { urls -> urls.map(::normalizeRepoUrl).sorted().joinToString(";") }
+                .distinctUntilChanged()
                 .drop(1)
                 .collect { DeviceSyncEngine.requestLocalChange(this@App) }
         }

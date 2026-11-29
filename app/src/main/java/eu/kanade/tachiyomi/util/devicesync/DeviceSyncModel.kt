@@ -153,6 +153,36 @@ data class DeviceSyncSettingValue(
     val value: String,
 )
 
+/**
+ * One half of a repository edit under Ajustes → Explorar. A single edit produces an ADD and a
+ * REMOVE event, so each side sends two small deltas instead of comparing the whole section.
+ * Only portable URLs cross the encrypted link: every device fetches repo.json again and trusts
+ * the fingerprint it obtained itself.
+ */
+@Serializable
+data class DeviceSyncRepoDelta(
+    /** ADD or REMOVE. */
+    val op: String,
+    /** anime, manga or novel. */
+    val kind: String,
+    val urls: List<String> = emptyList(),
+    /** Wall clock of the local edit; compared with the receiver's last synced watermark. */
+    val lastEditedAt: Long = 0L,
+    val author: String = "",
+)
+
+/** Persistent watermark of one repository section. Never contains a secret. */
+@Serializable
+internal data class DeviceSyncRepoMarker(
+    val lastEditedAt: Long = 0L,
+    val lastEditedAuthor: String = "",
+    val lastSyncedAt: Long = 0L,
+    val syncedUrls: Set<String> = emptySet(),
+    /** The two events of a local edit stay pending until every active peer acknowledges them. */
+    val pendingOpIds: List<String> = emptyList(),
+    val pendingEditedAt: Long = 0L,
+)
+
 @Serializable
 data class DeviceSyncSnapshot(
     val deviceId: String,
@@ -175,6 +205,7 @@ data class DeviceSyncEvent(
     val entry: DeviceSyncEntry? = null,
     val filter: DeviceSyncFilter? = null,
     val categoryOp: DeviceSyncCategoryOp? = null,
+    val repoDelta: DeviceSyncRepoDelta? = null,
     val snapshot: DeviceSyncSnapshot? = null,
 )
 
