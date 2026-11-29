@@ -81,6 +81,12 @@ class DeviceSyncBehaviorTest {
         (field.get(DeviceSyncEngine) as MutableStateFlow<Any?>).value = DeviceSyncUiState()
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun setState(state: DeviceSyncUiState) {
+        val field = DeviceSyncEngine::class.java.getDeclaredField("_state").apply { isAccessible = true }
+        (field.get(DeviceSyncEngine) as MutableStateFlow<DeviceSyncUiState>).value = state
+    }
+
     private fun setField(name: String, value: Any?) {
         DeviceSyncEngine::class.java.getDeclaredField(name).apply { isAccessible = true }
             .set(DeviceSyncEngine, value)
@@ -289,6 +295,78 @@ class DeviceSyncBehaviorTest {
 
         assertTrue(store.loadConfig().peers.single().isVerifiedFor(code))
         assertEquals(DeviceSyncPhase.PAIRED, DeviceSyncEngine.state.value.phase)
+    }
+
+    @Test
+    fun `early ciphertext does not claim a link that WSA has not completed`() = runTest {
+        val store = store()
+        prepareEngine(
+            store,
+            DeviceSyncConfig(
+                deviceId = "host-id",
+                code = code,
+                password = password,
+                hosting = true,
+            ),
+        )
+        val verify = DeviceSyncMessage(
+            type = "VERIFY",
+            from = "joiner-id",
+            to = "host-id",
+            deviceName = "Pixel 8",
+            deviceModel = "Pixel 8",
+            sentAt = 1_000L,
+        )
+        assertTrue(handleSync(envelope(verify, from = "joiner-id", to = "host-id")))
+        val ackSentAt = store.loadConfig().verifyAckSentAt
+        assertTrue(ackSentAt > 0L)
+
+        // WSA sends its own changes right after entering the password, before it can have
+        // received VERIFY_ACK. That traffic must not make the host declare the link complete.
+        val early = DeviceSyncMessage(
+            type = "EVENTS",
+            from = "joiner-id",
+            to = "host-id",
+            sentAt = ackSentAt - 1L,
+        )
+        assertTrue(handleSync(envelope(early, from = "joiner-id", to = "host-id")))
+        assertFalse(store.loadConfig().peers.single().isVerifiedFor(code))
+
+        val late = DeviceSyncMessage(
+            type = "EVENTS",
+            from = "joiner-id",
+            to = "host-id",
+            sentAt = ackSentAt + 1L,
+        )
+        assertTrue(handleSync(envelope(late, from = "joiner-id", to = "host-id")))
+        assertTrue(store.loadConfig().peers.single().isVerifiedFor(code))
+    }
+
+    @Test
+    fun `a delivered reply clears the stale failed link check`() = runTest {
+        val store = store()
+        prepareEngine(
+            store,
+            DeviceSyncConfig(
+                deviceId = "host-id",
+                code = code,
+                password = password,
+                hosting = true,
+            ),
+        )
+        setState(DeviceSyncEngine.state.value.copy(linkCheck = DeviceSyncLinkCheck.FAILED))
+        val reply = DeviceSyncMessage(
+            type = "HEARTBEAT_ACK",
+            from = "joiner-id",
+            to = "host-id",
+            sentAt = System.currentTimeMillis(),
+        )
+
+        assertTrue(handleSync(envelope(reply, from = "joiner-id", to = "host-id")))
+
+        assertEquals(DeviceSyncLinkCheck.OK, DeviceSyncEngine.state.value.linkCheck)
+        // Liveness is not the handshake: without a VERIFY_ACK the peer stays unverified.
+        assertFalse(store.loadConfig().peers.single().isVerifiedFor(code))
     }
 
     @Test

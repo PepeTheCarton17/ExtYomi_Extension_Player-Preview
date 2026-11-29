@@ -229,6 +229,12 @@ data class DeviceSyncConfig(
      * screen instead of silently appearing paired while the host never verified the secret.
      */
     val joinTarget: DevicePairingMessage? = null,
+    /**
+     * When this device sent VERIFY_ACK. A legacy peer that never sends VERIFY_ACK_ACK is only
+     * considered linked after ciphertext it produced following that answer. Persisted so a
+     * restart cannot downgrade a link that was already complete.
+     */
+    val verifyAckSentAt: Long = 0L,
 )
 
 fun DeviceSyncSnapshot.toJson(): String = deviceSyncJson.encodeToString(this)

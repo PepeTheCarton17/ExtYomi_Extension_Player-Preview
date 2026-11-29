@@ -52,8 +52,9 @@ automáticamente. El propio interruptor es local a cada dispositivo.
    B espera, de modo que un primer envío fallido no deja la contraseña manual sin efecto. B pasa a
    **vinculado solo cuando A confirma que descifró el VERIFY** (`VERIFY_ACK`). A, a su vez, solo se
    declara vinculado cuando B responde que procesó esa confirmación (`VERIFY_ACK_ACK`), o cuando
-   llega el primer `EVENTS`/`ACK`/`HEARTBEAT` cifrado del emparejamiento actual. Un envío correcto,
-   una cola local, un `CONFIRM` o un peer guardado no son prueba de vinculación: así una contraseña
+   llega un `EVENTS`/`ACK`/`HEARTBEAT` cifrado **producido después** de ese `VERIFY_ACK`. El `EVENTS`
+   que B envía al introducir la contraseña, antes de recibir la respuesta, no basta. Un envío
+   correcto, una cola local, un `CONFIRM` o un peer guardado no son prueba de vinculación: así una contraseña
    errónea o un intento a medias no aparece falsamente como «Vinculado». `VERIFY_ACK` incluye el
    nombre y modelo del publicador, y `rememberPeer()` repara esos campos en mensajes posteriores.
 
@@ -79,6 +80,12 @@ La cola está en memoria, se clavea por id de dispositivo, se deduplica, caduca 
 solo se borra cuando el receptor confirma los ids recibidos en el siguiente `/poll`. Si WSA se
 quedara como anfitrión, el teléfono no podría llegar a él: por eso la inversión de roles es
 obligatoria, no opcional.
+
+La comprobación **Verificar vínculo** sondea el buzón y el relay durante hasta 9 segundos y termina
+en cuanto llega un mensaje cifrado del otro dispositivo. Antes esperaba solo 2,5 segundos, menos que
+el ciclo de 3 segundos del `/poll` de WSA, y mostraba «Sin respuesta» aunque la respuesta estuviera
+a punto de llegar. Cualquier mensaje cifrado recibido también limpia ese aviso, para que un fallo
+antiguo no siga apareciendo después de que el enlace se haya recuperado.
 
 ## Relay (redes distintas)
 
