@@ -135,6 +135,9 @@ internal fun DeviceSyncEvent.splitForSize(maxChars: Int): List<DeviceSyncEvent> 
     val chunks = mutableListOf<DeviceSyncEvent>()
     var start = 0
     while (start < entry.chapters.size) {
+        // Size the payload with the opId it will actually carry: a fresh UUID is 29 chars longer
+        // than the original id, and ignoring that made the last chunk exceed maxChars.
+        val chunkOpId = if (chunks.isEmpty()) opId else UUID.randomUUID().toString()
         var low = start + 1
         var high = entry.chapters.size
         // Always make progress, even if one chapter alone cannot fit under the limit.
@@ -142,6 +145,7 @@ internal fun DeviceSyncEvent.splitForSize(maxChars: Int): List<DeviceSyncEvent> 
         while (low <= high) {
             val end = (low + high) / 2
             val size = copy(
+                opId = chunkOpId,
                 entry = entry.copy(chapters = entry.chapters.subList(start, end).toList()),
             ).toJson().length
             if (size <= maxChars) {
@@ -152,11 +156,7 @@ internal fun DeviceSyncEvent.splitForSize(maxChars: Int): List<DeviceSyncEvent> 
             }
         }
         val chunk = entry.copy(chapters = entry.chapters.subList(start, best).toList())
-        chunks += if (chunks.isEmpty()) {
-            copy(entry = chunk)
-        } else {
-            copy(opId = UUID.randomUUID().toString(), entry = chunk)
-        }
+        chunks += copy(opId = chunkOpId, entry = chunk)
         start = best
     }
     return chunks
