@@ -426,10 +426,12 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     override fun onStop(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStopped()
         DeviceSyncEngine.setForeground(false)
-        // A cached process must not keep polling after the user leaves the app. With the opt-in on,
-        // the bounded WorkManager chain resumes the work; with it off, nothing restarts until the
-        // app is opened again.
+        // A cached process must not keep polling after the user leaves the app. Hand off to the
+        // worker first and with zero delay: with the opt-in on the chain must continue immediately,
+        // not three seconds later (or never, if the old chain had already hit its idle timeout).
+        // With the opt-in off this cancels the chain and nothing restarts until the app is opened.
         ProcessLifecycleOwner.get().lifecycleScope.launchIO {
+            DeviceSyncBackgroundScheduler.rescheduleIfEnabled(this@App, immediate = true)
             DeviceSyncEngine.stop()
         }
         reHideAutoHiddenCategories()
