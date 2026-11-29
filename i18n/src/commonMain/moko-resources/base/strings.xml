@@ -721,7 +721,7 @@
     <string name="device_sync_relay">Relay server (optional, for different networks)</string>
     <string name="device_sync_paste_qr">Paste QR code</string>
     <string name="device_sync_camera_permission">Allow camera</string>
-    <string name="device_sync_ack_info">An event is one changed work, not one chapter. The number drops only when every paired device confirms it, not when it is sent.</string>
+    <string name="device_sync_ack_info">An event is one generation of a work, not one chapter. The number drops only when every paired device confirms it, not when it is sent. Confirmations ride inside the next batch and older generations are compacted without losing state.</string>
     <string name="device_sync_settings_toggle">Also sync device settings (decoder, reader, player, advanced; off by default)</string>
     <string name="device_sync_device_settings_title">Sync device settings?</string>
     <string name="device_sync_device_settings_warning">Decoder, reader, internal player and advanced settings will be copied between paired devices. Their values depend on each device's codecs, screen and controls, so this is off by default. Library settings are always synced.</string>
@@ -741,10 +741,10 @@
     <string name="device_sync_wsa_host_hint">This device is behind NAT (Windows Subsystem for Android/emulator), so the other device cannot connect here. Publish from the phone instead and scan its QR here. Replies are collected automatically.</string>
     <string name="device_sync_wsa_join_hint">This device is behind NAT (Windows Subsystem for Android/emulator). Keep this screen open: confirmations and sync replies are collected automatically over this connection.</string>
     <string name="device_sync_status_idle">Not synced yet. Publish from one device and join from the other.</string>
-    <string name="device_sync_status_working">Checking the connection and exchanging changes…</string>
+    <string name="device_sync_status_working">Checking the connection, receiving and sending changes in parallel…</string>
     <string name="device_sync_status_connected">Linked. Waiting for new changes.</string>
     <string name="device_sync_status_waiting_ack">Sent, waiting for confirmation from every paired device.</string>
-    <string name="device_sync_status_incoming">Applying received changes in batches of 128…</string>
+    <string name="device_sync_status_incoming">Applying received changes in batches of 128 while outgoing changes keep flowing…</string>
     <string name="device_sync_status_mailbox">No route right now. Changes are queued locally on this device; delivery is not confirmed yet.</string>
     <string name="device_sync_status_no_path">No route found in this cycle. Changes stay queued and will be retried automatically. The link may still be active; use Check link to confirm.</string>
     <string name="device_sync_status_no_path_link_ok">Link verified, but this delivery attempt found no route. Changes stay queued and will be retried automatically.</string>

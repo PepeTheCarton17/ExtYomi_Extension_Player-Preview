@@ -40,7 +40,10 @@ class DeviceSyncSnapshotApplier(
 
     suspend fun apply(entry: DeviceSyncEntry) {
         val applied = store.loadApplied().toMutableMap()
-        val newer = entry.updatedAt > (applied[entry.key] ?: 0L)
+        val revisions = store.loadAppliedRevisions().toMutableMap()
+        val appliedRevision = revisions[entry.key] ?: 0L
+        val newer = entry.revision > appliedRevision ||
+            (entry.revision == appliedRevision && entry.updatedAt > (applied[entry.key] ?: 0L))
         when (entry.kind) {
             "anime" -> applyAnime(entry, newer)
             "manga" -> applyManga(entry, newer, novel = false)
@@ -49,8 +52,25 @@ class DeviceSyncSnapshotApplier(
         }
         if (newer) {
             applied[entry.key] = entry.updatedAt
+            revisions[entry.key] = entry.revision
             store.saveApplied(applied)
+            store.saveAppliedRevisions(revisions)
         }
+    }
+
+    /** Applies one CREATE/DELETE/MOVE only when it wins the deterministic category merge. */
+    suspend fun applyCategoryOp(op: DeviceSyncCategoryOp) {
+        val states = store.loadCategoryStates().toMutableMap()
+        val current = states[op.name]
+        if (!op.winsOver(current)) return
+        when (op.type) {
+            "CREATE" -> ensureCategory(op.name)
+            "DELETE" -> deleteCategory(op.name)
+            "MOVE" -> moveEntry(op)
+            else -> return
+        }
+        states[op.name] = DeviceSyncCategoryState(name = op.name).withOp(op)
+        store.saveCategoryStates(states)
     }
 
     private suspend fun applyAnime(entry: DeviceSyncEntry, newer: Boolean) {
@@ -265,6 +285,114 @@ class DeviceSyncSnapshotApplier(
                 mangaHistoryRepository.upsertMangaHistory(
                     MangaHistoryUpdate(chapter.id, Date(readAt), 0L),
                 )
+            }
+        }
+    }
+
+    private suspend fun ensureCategory(name: String) {
+        val anime = animeCategoryRepository.getAllAnimeCategories()
+        if (anime.none { it.name.equals(name, ignoreCase = true) }) {
+            resolveCategory(
+                name,
+                anime,
+                { animeCategoryRepository.insertAnimeCategory(it) },
+                { animeCategoryRepository.getAllAnimeCategories() },
+            )
+        }
+        val manga = mangaCategoryRepository.getAllMangaCategories()
+        if (manga.none { it.name.equals(name, ignoreCase = true) }) {
+            resolveCategory(
+                name,
+                manga,
+                { mangaCategoryRepository.insertMangaCategory(it) },
+                { mangaCategoryRepository.getAllMangaCategories() },
+            )
+        }
+        val novel = novelCategoryRepository.getAllNovelCategories()
+        if (novel.none { it.name.equals(name, ignoreCase = true) }) {
+            resolveCategory(
+                name,
+                novel,
+                { novelCategoryRepository.insertNovelCategory(it) },
+                { novelCategoryRepository.getAllNovelCategories() },
+            )
+        }
+    }
+
+    private suspend fun deleteCategory(name: String) {
+        animeCategoryRepository.getAllAnimeCategories()
+            .firstOrNull { it.name.equals(name, ignoreCase = true) }
+            ?.let { animeCategoryRepository.deleteAnimeCategory(it.id) }
+        mangaCategoryRepository.getAllMangaCategories()
+            .firstOrNull { it.name.equals(name, ignoreCase = true) }
+            ?.let { mangaCategoryRepository.deleteMangaCategory(it.id) }
+        novelCategoryRepository.getAllNovelCategories()
+            .firstOrNull { it.name.equals(name, ignoreCase = true) }
+            ?.let { novelCategoryRepository.deleteNovelCategory(it.id) }
+    }
+
+    /** Moves one library entry between folders in a single database update. */
+    private suspend fun moveEntry(op: DeviceSyncCategoryOp) {
+        val parts = op.entryKey.split(":", limit = 3)
+        if (parts.size != 3) return
+        val sourceId = parts[1].toLongOrNull() ?: return
+        val url = parts[2]
+        when (parts[0]) {
+            "anime" -> {
+                val anime = animeRepository.getAnimeByUrlAndSourceId(url, sourceId) ?: return
+                val names = animeCategoryRepository.getCategoriesByAnimeId(anime.id)
+                    .filter { !it.isSystemCategory }
+                    .map { it.name }
+                    .toMutableList()
+                names.removeAll { it.equals(op.from, ignoreCase = true) }
+                if (names.none { it.equals(op.name, ignoreCase = true) }) names += op.name
+                val ids = names.map { name ->
+                    resolveCategory(
+                        name,
+                        animeCategoryRepository.getAllAnimeCategories(),
+                        { animeCategoryRepository.insertAnimeCategory(it) },
+                        { animeCategoryRepository.getAllAnimeCategories() },
+                    ).id
+                }
+                animeRepository.setAnimeCategories(anime.id, ids)
+            }
+            "manga", "novel" -> {
+                val manga = mangaRepository.getMangaByUrlAndSourceId(url, sourceId) ?: return
+                val novel = parts[0] == "novel"
+                val names = (
+                    if (novel) {
+                        novelCategoryRepository.getCategoriesByNovelId(manga.id)
+                    } else {
+                        mangaCategoryRepository.getCategoriesByMangaId(manga.id)
+                    }
+                    )
+                    .filter { !it.isSystemCategory }
+                    .map { it.name }
+                    .toMutableList()
+                names.removeAll { it.equals(op.from, ignoreCase = true) }
+                if (names.none { it.equals(op.name, ignoreCase = true) }) names += op.name
+                val ids = names.map { name ->
+                    if (novel) {
+                        resolveCategory(
+                            name,
+                            novelCategoryRepository.getAllNovelCategories(),
+                            { novelCategoryRepository.insertNovelCategory(it) },
+                            { novelCategoryRepository.getAllNovelCategories() },
+                        ).id
+                    } else {
+                        resolveCategory(
+                            name,
+                            mangaCategoryRepository.getAllMangaCategories(),
+                            { mangaCategoryRepository.insertMangaCategory(it) },
+                            { mangaCategoryRepository.getAllMangaCategories() },
+                        ).id
+                    }
+                }
+                if (novel) {
+                    novelCategoryRepository.setNovelCategories(manga.id, ids)
+                } else {
+                    mangaRepository.setMangaCategories(manga.id, ids)
+                }
             }
         }
     }

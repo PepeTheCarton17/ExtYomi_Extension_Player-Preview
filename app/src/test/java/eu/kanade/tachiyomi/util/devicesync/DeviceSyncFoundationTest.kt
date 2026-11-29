@@ -203,6 +203,42 @@ class DeviceSyncFoundationTest {
     }
 
     @Test
+    fun `a logical category add with more members wins an exact tie with a delete`() {
+        val added = entry(updatedAt = 100L).copy(
+            categories = listOf("Shonen"),
+            categoryVersions = mapOf("Shonen" to 5L),
+            categoryAuthors = mapOf("Shonen" to "phone"),
+            categoryCounts = mapOf("Shonen" to 3),
+        )
+        val removed = entry(updatedAt = 100L).copy(
+            categories = emptyList(),
+            categoryVersions = mapOf("Shonen" to -5L),
+            categoryAuthors = mapOf("Shonen" to "phone"),
+            categoryCounts = mapOf("Shonen" to 1),
+        )
+
+        assertEquals(listOf("Shonen"), DeviceSyncMerge.mergeEntry(added, removed).categories)
+        assertEquals(listOf("Shonen"), DeviceSyncMerge.mergeEntry(removed, added).categories)
+    }
+
+    @Test
+    fun `category operations compare revision author and member count deterministically`() {
+        val delete = DeviceSyncCategoryOp(
+            type = "DELETE",
+            name = "Shonen",
+            revision = 5L,
+            author = "phone",
+            memberCount = 1,
+        )
+        val create = delete.copy(type = "CREATE", memberCount = 3)
+        assertTrue(create.winsOver(DeviceSyncCategoryState(name = "Shonen").withOp(delete)))
+        assertFalse(delete.winsOver(DeviceSyncCategoryState(name = "Shonen").withOp(create)))
+
+        val older = create.copy(revision = 4L)
+        assertFalse(older.winsOver(DeviceSyncCategoryState(name = "Shonen").withOp(delete)))
+    }
+
+    @Test
     fun `library settings sync always but device settings require consent`() {
         val libraryKeys = listOf(
             "pref_display_mode_library",

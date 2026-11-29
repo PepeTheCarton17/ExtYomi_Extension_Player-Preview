@@ -491,6 +491,53 @@ class DeviceSyncBehaviorTest {
     }
 
     @Test
+    fun `acks piggybacked on EVENTS prune the outbox`() = runTest {
+        val store = store()
+        val config = DeviceSyncConfig(
+            deviceId = "phone-id",
+            code = code,
+            password = password,
+            peers = listOf(
+                DeviceSyncPeer(
+                    deviceId = "wsa-id",
+                    name = "WSA",
+                    model = "WSA",
+                    endpoint = "",
+                    code = code,
+                ),
+            ),
+        )
+        store.saveConfig(config)
+        prepareEngine(store, config)
+        store.enqueue(
+            DeviceSyncEvent(
+                opId = "op-1",
+                author = "phone-id",
+                seq = 1L,
+                createdAt = 1L,
+                revision = 1L,
+                entry = DeviceSyncEntry(
+                    key = "anime:1:/show-1",
+                    kind = "anime",
+                    sourceId = 1L,
+                    url = "/show-1",
+                    updatedAt = 1L,
+                ),
+            ),
+        )
+        assertEquals(1, store.outgoingPending())
+
+        val message = DeviceSyncMessage(
+            type = "EVENTS",
+            from = "wsa-id",
+            to = "phone-id",
+            acks = listOf("op-1"),
+        )
+        assertTrue(handleSync(envelope(message, from = "wsa-id", to = "phone-id")))
+        assertEquals(0, store.outgoingPending())
+    }
+
+    @Test
     fun `an oversized body is reported as a failed send instead of a silent success`() = runTest {
         val receiver = DeviceSyncTransport()
         val sender = DeviceSyncTransport()

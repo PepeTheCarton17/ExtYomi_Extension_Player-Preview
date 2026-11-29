@@ -47,11 +47,72 @@ data class DeviceSyncEntry(
     val lastUpdate: Long = 0L,
     val status: Long = -1L,
     val updatedAt: Long = 0L,
+    /** Lamport counter of the local change that produced this generation. */
+    val revision: Long = 0L,
+    val author: String = "",
     val categories: List<String> = emptyList(),
-    /** Positive timestamp = category added, negative = removed. LWW per category name. */
+    /**
+     * Positive revision = category added, negative = removed. The absolute value is now a logical
+     * counter, not wall-clock time, so a device with a skewed clock cannot undo a migration.
+     */
     val categoryVersions: Map<String, Long> = emptyMap(),
+    /** Author of each category revision; breaks ties deterministically between devices. */
+    val categoryAuthors: Map<String, String> = emptyMap(),
+    /** Number of entries in each category, used only as a final tie-breaker. */
+    val categoryCounts: Map<String, Int> = emptyMap(),
     val deleted: Boolean = false,
     val chapters: List<DeviceSyncChapter> = emptyList(),
+)
+
+/**
+ * Atomic category change. A move removes an entry from [from] and adds it to [name] in one step,
+ * so a deleted folder and a folder with content can no longer arrive as unrelated wall-clock
+ * timestamps. CREATE/DELETE describe the folder itself; MOVE describes membership.
+ */
+@Serializable
+data class DeviceSyncCategoryOp(
+    val type: String,
+    val name: String,
+    val from: String = "",
+    val entryKey: String = "",
+    val revision: Long = 0L,
+    val author: String = "",
+    val memberCount: Int = 0,
+)
+
+/** Last known authoritative state of a category folder, independent of one library entry. */
+@Serializable
+data class DeviceSyncCategoryState(
+    val name: String,
+    val revision: Long = 0L,
+    val author: String = "",
+    val deleted: Boolean = false,
+    val memberCount: Int = 0,
+)
+
+/** Deterministic winner for two category states or operations. Adds win exact ties to avoid data loss. */
+internal fun DeviceSyncCategoryOp.winsOver(current: DeviceSyncCategoryState?): Boolean {
+    if (current == null) return true
+    if (revision != current.revision) return revision > current.revision
+    if (author != current.author) return author > current.author
+    if (memberCount != current.memberCount) return memberCount > current.memberCount
+    val incomingDeleted = type == "DELETE"
+    return current.deleted && !incomingDeleted
+}
+
+internal fun DeviceSyncCategoryState.winsOver(current: DeviceSyncCategoryState?): Boolean {
+    if (current == null) return true
+    if (revision != current.revision) return revision > current.revision
+    if (author != current.author) return author > current.author
+    if (memberCount != current.memberCount) return memberCount > current.memberCount
+    return current.deleted && !deleted
+}
+
+internal fun DeviceSyncCategoryState.withOp(op: DeviceSyncCategoryOp): DeviceSyncCategoryState = copy(
+    revision = op.revision,
+    author = op.author,
+    deleted = op.type == "DELETE",
+    memberCount = op.memberCount,
 )
 
 /** Last-write-wins per filter key; `deleted` is the tombstone. */
@@ -74,8 +135,11 @@ data class DeviceSyncSettingValue(
 data class DeviceSyncSnapshot(
     val deviceId: String,
     val generatedAt: Long = 0L,
+    val revision: Long = 0L,
     val entries: List<DeviceSyncEntry> = emptyList(),
     val filters: List<DeviceSyncFilter> = emptyList(),
+    val categoryOps: List<DeviceSyncCategoryOp> = emptyList(),
+    val categoryStates: List<DeviceSyncCategoryState> = emptyList(),
 )
 
 /** Small delta record kept in the outbox until every known peer acknowledges it. */
@@ -85,8 +149,10 @@ data class DeviceSyncEvent(
     val author: String,
     val seq: Long = 0L,
     val createdAt: Long = 0L,
+    val revision: Long = 0L,
     val entry: DeviceSyncEntry? = null,
     val filter: DeviceSyncFilter? = null,
+    val categoryOp: DeviceSyncCategoryOp? = null,
     val snapshot: DeviceSyncSnapshot? = null,
 )
 

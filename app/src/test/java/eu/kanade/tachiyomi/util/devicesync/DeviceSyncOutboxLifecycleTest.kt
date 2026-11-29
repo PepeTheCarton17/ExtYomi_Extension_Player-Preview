@@ -148,6 +148,56 @@ class DeviceSyncOutboxLifecycleTest {
     }
 
     @Test
+    fun `compaction keeps only the newest generation and drops stale acks`() = runTest {
+        val store = store()
+        store.configure(peer("wsa"), peer("phone2"))
+        val old = event("op-old", 1L).copy(
+            entry = event("op-old", 1L).entry!!.copy(
+                key = "anime:1:/show",
+                url = "/show",
+                revision = 1L,
+            ),
+            revision = 1L,
+        )
+        val newer = event("op-new", 2L).copy(
+            entry = event("op-new", 2L).entry!!.copy(
+                key = "anime:1:/show",
+                url = "/show",
+                revision = 2L,
+            ),
+            revision = 2L,
+        )
+        store.enqueue(old)
+        store.enqueue(newer)
+        store.acknowledge("wsa", listOf("op-old"))
+        store.addPendingAcks("wsa", listOf("op-old"))
+
+        assertEquals(1, store.compactOutbox())
+        assertEquals(1, store.outgoingPending())
+        assertEquals(listOf("op-new"), store.outboxBatchForPeer("wsa", 24, 400_000).map { it.opId })
+        assertTrue(store.pendingAcks("wsa", 10).isEmpty())
+    }
+
+    @Test
+    fun `compaction does not merge split chunks of the same generation`() = runTest {
+        val store = store()
+        store.configure(peer("wsa"))
+        val chapters = (0 until 500).map { index ->
+            DeviceSyncChapter(url = "/chapter/$index", name = "Chapter $index ${"x".repeat(40)}")
+        }
+        val source = event("huge-op", 1L).copy(
+            entry = event("huge-op", 1L).entry!!.copy(chapters = chapters, revision = 1L),
+            revision = 1L,
+        )
+        store.enqueue(source)
+        val chunks = store.splitOversizedOutbox(20_000)
+
+        assertTrue(chunks > 1)
+        assertEquals(0, store.compactOutbox())
+        assertEquals(chunks, store.outgoingPending())
+    }
+
+    @Test
     fun `pending join survives a restart as waiting for password`() = runTest {
         val store = store()
         val target = DevicePairingMessage(

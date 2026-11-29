@@ -122,7 +122,10 @@ object DeviceSyncEngine {
 
     private val transport = DeviceSyncTransport()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val syncMutex = Mutex()
+
+    /** Sending, local scanning and applying are independent pumps: inbound still wins, but outbound never waits for it. */
+    private val outboundMutex = Mutex()
+    private val localMutex = Mutex()
     private val inboxMutex = Mutex()
     private val pollMutex = Mutex()
     private val _state = MutableStateFlow(DeviceSyncUiState())
@@ -139,12 +142,16 @@ object DeviceSyncEngine {
     private var backgroundJobs: List<Job> = emptyList()
     private var pollJob: Job? = null
     private var relayJob: Job? = null
+
+    /** Periodic inbound pump; EVENTS also trigger an immediate drain. */
     private var syncJob: Job? = null
+    private var outboundJob: Job? = null
     private var drainJob: Job? = null
     private var joinRetryJob: Job? = null
     private var seq = 0L
     private var collector: Job? = null
     private val scheduled = AtomicBoolean(false)
+    private val outboundScheduled = AtomicBoolean(false)
 
     suspend fun init(context: Context) = withContext(Dispatchers.IO) {
         if (store == null) store = DeviceSyncStore(context)
@@ -169,9 +176,13 @@ object DeviceSyncEngine {
             config = config.copy(hosting = false)
             requireStore().saveConfig(config)
         }
-        // Repair outboxes created before large entries were split. Without this a single
-        // thousands-of-chapters event could never be delivered and stayed pending forever.
-        syncMutex.withLock { requireStore().splitOversizedOutbox(MAX_EVENT_CHARS) }
+        // Repair outboxes created before large entries were split, then keep one generation per
+        // entry. Without this a single thousands-of-chapters event could never be delivered and
+        // thousands of superseded deltas stayed pending forever.
+        outboundMutex.withLock {
+            requireStore().splitOversizedOutbox(MAX_EVENT_CHARS)
+            requireStore().compactOutbox()
+        }
         val active = activePeers(config.peers)
         val verified = active.any { it.isVerifiedFor(config.code) }
         val phase = when {
@@ -555,18 +566,20 @@ object DeviceSyncEngine {
     private fun activePeers(peers: List<DeviceSyncPeer>): List<DeviceSyncPeer> =
         if (config.code.isBlank()) peers else peers.filter { it.code == config.code }
 
-    /** UI entry point: scans local changes and exposes a real loading state while it runs. */
+    /** UI entry point: drains first, then scans and pumps in that order without blocking either. */
     suspend fun syncNowManually() {
         _state.value = _state.value.copy(syncBusy = true, error = null)
         try {
+            runCatching { drainInbox() }
             recordLocalChanges()
+            syncNow()
         } finally {
             _state.value = _state.value.copy(syncBusy = false)
         }
     }
 
     suspend fun syncNow() = withContext(Dispatchers.IO) {
-        syncMutex.withLock {
+        outboundMutex.withLock {
             if (key == null) return@withLock
             val peers = activePeers(requireStore().loadConfig().peers)
             if (peers.isEmpty()) return@withLock
@@ -582,7 +595,10 @@ object DeviceSyncEngine {
                         MAX_EVENTS_PER_BATCH,
                         MAX_CHARS_PER_BATCH,
                     )
-                    if (events.isEmpty()) break
+                    // ACKs ride inside EVENTS instead of competing with them for the 32-reply
+                    // mailbox slot. An ACK-only message is still one bounded EVENTS envelope.
+                    val acks = requireStore().pendingAcks(peer.deviceId, MAX_ACKS_PER_MESSAGE)
+                    if (events.isEmpty() && acks.isEmpty()) break
                     val message = DeviceSyncMessage(
                         type = "EVENTS",
                         from = config.deviceId,
@@ -590,14 +606,19 @@ object DeviceSyncEngine {
                         endpoint = transport.endpoint,
                         endpoints = transport.endpoints,
                         events = events,
+                        acks = acks,
                         sentAt = System.currentTimeMillis(),
                     )
                     val result = sendEncrypted(target, message)
                     results += result
+                    if (acks.isNotEmpty() && (result.isDelivered || result == DeviceSyncDelivery.MAILBOX)) {
+                        requireStore().removePendingAcks(peer.deviceId, acks)
+                    }
                     // A batch that was only queued locally or failed stays in the outbox. It is
                     // selected again next tick because ACK, not a send cursor, drives selection.
                     if (!result.isDelivered) break
                     batches++
+                    if (events.isEmpty()) break
                 }
                 if (batches == 0) {
                     results += sendEncrypted(
@@ -613,6 +634,7 @@ object DeviceSyncEngine {
                     )
                 }
             }
+            // Only peers outside the active session need the legacy standalone ACK message.
             flushPendingAcks(peers)
             refreshCounts(peers)
             val anyDelivered = results.any { it.isDelivered }
@@ -635,11 +657,13 @@ object DeviceSyncEngine {
         }
     }
 
-    /** Retries ACKs whose first delivery failed, aggregated to stay inside the mailbox cap. */
+    /** Retries ACKs for peers outside the active session; active peers receive them with EVENTS. */
     private suspend fun flushPendingAcks(peers: List<DeviceSyncPeer>) {
         // An ACK can arrive from a peer that is not in config.peers any more (reinstalled device).
-        // Iterating only known peers used to leave those buckets forever unsent.
-        val peerIds = (peers.map { it.deviceId } + requireStore().pendingAckPeers()).distinct()
+        // Iterating only known peers used to leave those buckets forever unsent. Active peers are
+        // handled by syncNow(), so sending here as well would double their mailbox traffic.
+        val activeIds = peers.map { it.deviceId }.toSet()
+        val peerIds = requireStore().pendingAckPeers().minus(activeIds)
         peerIds.forEach { peerId ->
             val ops = requireStore().pendingAcks(peerId, MAX_ACKS_PER_MESSAGE)
             if (ops.isEmpty()) return@forEach
@@ -695,11 +719,12 @@ object DeviceSyncEngine {
 
     /** Diffs the local library against the last snapshot and queues only changed entries. */
     suspend fun recordLocalChanges() = withContext(Dispatchers.IO) {
-        syncMutex.withLock {
+        localMutex.withLock {
             if (activePeers(requireStore().loadConfig().peers).isEmpty()) return@withLock
             val snapshot = DeviceSyncSnapshotBuilder(requireStore(), config.deviceId).build()
             val hashes = requireStore().loadHashes().toMutableMap()
             val liveKeys = snapshot.entries.map { it.key }.toSet()
+            val now = System.currentTimeMillis()
             var changed = false
 
             snapshot.entries.forEach { entry ->
@@ -710,7 +735,8 @@ object DeviceSyncEngine {
                         opId = UUID.randomUUID().toString(),
                         author = config.deviceId,
                         seq = baseSeq,
-                        createdAt = System.currentTimeMillis(),
+                        createdAt = now,
+                        revision = snapshot.revision,
                         entry = entry,
                     )
                     val chunks = event.splitForSize(MAX_EVENT_CHARS)
@@ -730,14 +756,17 @@ object DeviceSyncEngine {
                         opId = UUID.randomUUID().toString(),
                         author = config.deviceId,
                         seq = ++seq,
-                        createdAt = System.currentTimeMillis(),
+                        createdAt = now,
+                        revision = snapshot.revision,
                         entry = DeviceSyncEntry(
                             key = key,
                             kind = parts[0],
                             sourceId = parts[1].toLongOrNull() ?: 0L,
                             url = parts[2],
                             deleted = true,
-                            updatedAt = System.currentTimeMillis(),
+                            updatedAt = now,
+                            revision = snapshot.revision,
+                            author = config.deviceId,
                         ),
                     ),
                 )
@@ -746,7 +775,6 @@ object DeviceSyncEngine {
             }
             if (changed) requireStore().saveHashes(hashes)
 
-            val now = System.currentTimeMillis()
             val (filters, settingHashes) = DeviceSyncSettings.collect(
                 requireStore().loadSettingHashes(),
                 now,
@@ -759,14 +787,43 @@ object DeviceSyncEngine {
                         author = config.deviceId,
                         seq = ++seq,
                         createdAt = now,
+                        revision = snapshot.revision,
                         filter = filter,
                     ),
                 )
             }
             if (filters.isNotEmpty()) requireStore().saveSettingHashes(settingHashes)
+            snapshot.categoryOps.forEach { op ->
+                requireStore().enqueue(
+                    DeviceSyncEvent(
+                        opId = UUID.randomUUID().toString(),
+                        author = op.author.ifBlank { config.deviceId },
+                        seq = ++seq,
+                        createdAt = now,
+                        revision = op.revision,
+                        categoryOp = op,
+                    ),
+                )
+                changed = true
+            }
+            // Superseded generations are redundant state, not lost data. Compact once per scan so
+            // a backlog of thousands of deltas cannot grow faster than the receiver applies them.
+            if (changed) requireStore().compactOutbox()
             refreshCounts(requireStore().loadConfig().peers)
         }
-        syncNow()
+        scheduleOutbound()
+    }
+
+    private fun scheduleOutbound() {
+        if (!outboundScheduled.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                delay(150L)
+                syncNow()
+            } finally {
+                outboundScheduled.set(false)
+            }
+        }
     }
 
     /** Device-specific settings sync is per device and off by default. */
@@ -803,6 +860,8 @@ object DeviceSyncEngine {
         relayJob = null
         syncJob?.cancel()
         syncJob = null
+        outboundJob?.cancel()
+        outboundJob = null
         drainJob?.cancel()
         drainJob = null
         joinRetryJob?.cancel()
@@ -812,6 +871,8 @@ object DeviceSyncEngine {
         joinEndpoints = emptyList()
         pendingVerify = null
         pollAckIds = emptySet()
+        scheduled.set(false)
+        outboundScheduled.set(false)
         transport.stop()
         _state.value = _state.value.copy(
             // Never invent a verified link when jobs are cancelled. The next init() decides the
@@ -968,6 +1029,12 @@ object DeviceSyncEngine {
                 }
                 if (message.to.isNotBlank() && message.to != config.deviceId) return false
                 rememberPeer(message)
+                // ACKs now ride inside EVENTS/HEARTBEAT, but the old standalone ACK type and
+                // retransmissions must still prune the outbox. Process them once for every type.
+                if (message.acks.isNotEmpty()) {
+                    requireStore().acknowledge(message.from, message.acks)
+                    refreshCounts(requireStore().loadConfig().peers)
+                }
                 when (message.type) {
                     "VERIFY" -> {
                         // Decrypting VERIFY proves the other side knows the secret, but not that it
@@ -1073,10 +1140,7 @@ object DeviceSyncEngine {
                         refreshCounts(requireStore().loadConfig().peers)
                         scheduleInboxDrain()
                     }
-                    "ACK" -> {
-                        requireStore().acknowledge(message.from, message.acks)
-                        refreshCounts(requireStore().loadConfig().peers)
-                    }
+                    "ACK" -> Unit
                     "HEARTBEAT" -> {
                         // Answer so the sender can verify the link instead of trusting lastSyncAt.
                         sendEncrypted(
@@ -1252,36 +1316,58 @@ object DeviceSyncEngine {
     }
 
     /**
-     * Periodic drain so EVENTS and ACKs keep flowing. This must not depend on the UI phase: a
-     * restart used to leave the engine in IDLE and silently stop all synchronization.
+     * Two independent pumps. Inbound runs first and EVENTS trigger an immediate drain, but outbound
+     * keeps scanning and sending while a batch is being applied instead of waiting for it. This
+     * must not depend on the UI phase: a restart used to leave the engine in IDLE and stop sync.
      */
     private fun ensureSyncLoop() {
-        if (syncJob?.isActive == true) return
-        syncJob = scope.launch {
-            while (isActive) {
-                delay(2_000L)
-                if (activePeers(requireStore().loadConfig().peers).isEmpty()) continue
-                runCatching { drainInbox() }
-                syncNow()
+        if (syncJob?.isActive != true) {
+            syncJob = scope.launch {
+                while (isActive) {
+                    delay(2_000L)
+                    if (activePeers(requireStore().loadConfig().peers).isEmpty()) continue
+                    runCatching { drainInbox() }
+                }
+            }
+        }
+        if (outboundJob?.isActive != true) {
+            outboundJob = scope.launch {
+                while (isActive) {
+                    delay(2_000L)
+                    if (activePeers(requireStore().loadConfig().peers).isEmpty()) continue
+                    runCatching { syncNow() }
+                }
             }
         }
     }
 
     /**
      * Applies a bounded number of received events. Only applied events are ACKed, so an event is
-     * never dropped before its data made it into the local database.
+     * never dropped before its data made it into the local database. ACKs are queued here and
+     * piggyback on the next outbound EVENTS message instead of competing for the mailbox cap.
      */
     private suspend fun drainInbox() = withContext(Dispatchers.IO) {
         inboxMutex.withLock {
             val batch = requireStore().inboxBatch(MAX_INBOX_PER_DRAIN)
             if (batch.isEmpty()) return@withLock
             val applier = DeviceSyncSnapshotApplier(requireStore())
-            val acksByPeer = mutableMapOf<String, MutableList<String>>()
             val appliedOps = mutableListOf<String>()
+            val affectedKeys = mutableSetOf<String>()
+            var highestRevision = 0L
             batch.forEach { incoming ->
                 val event = incoming.event
                 val applied = runCatching {
-                    event.entry?.let { applier.apply(it) }
+                    // A category migration is atomic and outranks a stale entry timestamp.
+                    event.categoryOp?.let { op ->
+                        applier.applyCategoryOp(op)
+                        op.entryKey.takeIf { it.isNotBlank() }?.let { affectedKeys += it }
+                        highestRevision = maxOf(highestRevision, op.revision)
+                    }
+                    event.entry?.let { entry ->
+                        applier.apply(entry)
+                        affectedKeys += entry.key
+                        highestRevision = maxOf(highestRevision, entry.revision)
+                    }
                     event.filter?.let { filter ->
                         // Filters are LWW by key and use the same applied cursor as entries.
                         val appliedFilters = requireStore().loadApplied().toMutableMap()
@@ -1291,48 +1377,52 @@ object DeviceSyncEngine {
                             requireStore().saveApplied(appliedFilters)
                         }
                     }
-                    event.snapshot?.entries?.forEach { applier.apply(it) }
+                    event.snapshot?.categoryOps?.forEach { op ->
+                        applier.applyCategoryOp(op)
+                        op.entryKey.takeIf { it.isNotBlank() }?.let { affectedKeys += it }
+                        highestRevision = maxOf(highestRevision, op.revision)
+                    }
+                    event.snapshot?.entries?.forEach { entry ->
+                        applier.apply(entry)
+                        affectedKeys += entry.key
+                        highestRevision = maxOf(highestRevision, entry.revision)
+                    }
                 }.isSuccess
                 // A failed event stays in the inbox for the next tick and is not acknowledged.
                 if (applied) {
                     appliedOps += event.opId
-                    acksByPeer.getOrPut(incoming.from) { mutableListOf() }.add(event.opId)
+                    requireStore().addPendingAcks(incoming.from, listOf(event.opId))
                 }
             }
+            if (highestRevision > 0L) requireStore().observeRevision(highestRevision)
+            if (affectedKeys.isNotEmpty()) refreshAppliedHashes(affectedKeys)
             requireStore().dropIncoming(appliedOps)
-            acksByPeer.forEach { (peerId, opIds) ->
-                val peer = activePeers(requireStore().loadConfig().peers)
-                    .firstOrNull { it.deviceId == peerId }
-                // Even an unknown sender must get its ACK. Without a target the ACK went straight
-                // to pendingAcks, but flushPendingAcks only knew about config.peers, so the sender
-                // retried the same event forever.
-                val target = peer?.toPairingTarget() ?: DevicePairingMessage(
-                    type = "PEER",
-                    from = peerId,
-                    code = config.code,
-                    relayUrl = transport.relayUrl,
-                )
-                val result = sendEncrypted(
-                    target,
-                    DeviceSyncMessage(
-                        type = "ACK",
-                        from = config.deviceId,
-                        to = peerId,
-                        endpoint = transport.endpoint,
-                        endpoints = transport.endpoints,
-                        acks = opIds,
-                        sentAt = System.currentTimeMillis(),
-                    ),
-                )
-                // A mailbox ACK is already waiting for the peer to collect it. Do not also keep it
-                // in the retry queue: it would be re-enqueued every tick until the 32-reply cap
-                // evicted newer events. A lost reply makes the peer resend the event anyway.
-                if (!result.isDelivered && result != DeviceSyncDelivery.MAILBOX) {
-                    requireStore().addPendingAcks(peerId, opIds)
-                }
-            }
+            if (appliedOps.isNotEmpty()) scheduleOutbound()
             refreshCounts(requireStore().loadConfig().peers)
         }
+    }
+
+    /**
+     * After a remote apply the local observer would otherwise diff the same data against the old
+     * hash, enqueue it as a local change and send it straight back. Refresh affected hashes from
+     * the real local state, not from the incoming payload.
+     */
+    private suspend fun refreshAppliedHashes(keys: Set<String>) {
+        val snapshot = DeviceSyncSnapshotBuilder(
+            store = requireStore(),
+            deviceId = config.deviceId,
+            emitLocalOps = false,
+        ).build()
+        val fresh = snapshot.entries.associateBy { it.key }
+        val hashes = requireStore().loadHashes().toMutableMap()
+        keys.forEach { key ->
+            val entry = fresh[key]
+            if (entry == null) hashes.remove(key) else hashes[key] = requireStore().fingerprint(entry)
+        }
+        requireStore().saveHashes(hashes)
+        // The category diff for the next local scan reads this file. Without refreshing it, a
+        // remote move would be detected again as a local move and echoed back to the sender.
+        requireStore().saveCategoryVersions(fresh.values.associate { it.key to it.categoryVersions })
     }
 
     /** Collects replies the host could not push to us, over the connection we opened. */

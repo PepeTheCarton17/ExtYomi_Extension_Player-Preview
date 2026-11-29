@@ -35,6 +35,9 @@ class DeviceSyncStore(context: Context) {
     private val categoriesFile = File(root, "categories.json")
     private val settingHashesFile = File(root, "setting-hashes.json")
     private val appliedFile = File(root, "applied.json")
+    private val appliedRevisionsFile = File(root, "applied-revisions.json")
+    private val revisionFile = File(root, "revision.json")
+    private val categoryStateFile = File(root, "category-state.json")
     private val cursorsFile = File(root, "outbox-cursors.json")
     private val deliveryCursorsFile = File(root, "delivery-cursors.json")
     private val splitMarker = File(root, "outbox-split-v2.json")
@@ -100,6 +103,49 @@ class DeviceSyncStore(context: Context) {
 
     suspend fun saveApplied(applied: Map<String, Long>) = withLock {
         write(appliedFile, deviceSyncJson.encodeToString(applied))
+    }
+
+    /**
+     * Logical revisions travel with events; wall-clock timestamps alone let a skewed clock undo a
+     * newer migration. Keep them in a separate file so legacy `applied.json` values stay valid.
+     */
+    suspend fun loadAppliedRevisions(): Map<String, Long> = withLock {
+        runCatching {
+            deviceSyncJson.decodeFromString<Map<String, Long>>(read(appliedRevisionsFile).orEmpty())
+        }.getOrDefault(emptyMap())
+    }
+
+    suspend fun saveAppliedRevisions(revisions: Map<String, Long>) = withLock {
+        write(appliedRevisionsFile, deviceSyncJson.encodeToString(revisions))
+    }
+
+    suspend fun loadRevision(): Long = withLock {
+        read(revisionFile)?.toLongOrNull() ?: 0L
+    }
+
+    /** Advances to the highest revision seen locally or from a peer. */
+    suspend fun observeRevision(value: Long) = withLock {
+        if (value > (read(revisionFile)?.toLongOrNull() ?: 0L)) {
+            write(revisionFile, value.toString())
+        }
+    }
+
+    suspend fun saveRevision(value: Long) = withLock {
+        write(revisionFile, value.toString())
+    }
+
+    suspend fun categoryStateInitialized(): Boolean = withLock { categoryStateFile.exists() }
+
+    suspend fun loadCategoryStates(): Map<String, DeviceSyncCategoryState> = withLock {
+        runCatching {
+            deviceSyncJson.decodeFromString<Map<String, DeviceSyncCategoryState>>(
+                read(categoryStateFile).orEmpty(),
+            )
+        }.getOrDefault(emptyMap())
+    }
+
+    suspend fun saveCategoryStates(states: Map<String, DeviceSyncCategoryState>) = withLock {
+        write(categoryStateFile, deviceSyncJson.encodeToString(states))
     }
 
     /**
@@ -234,6 +280,76 @@ class DeviceSyncStore(context: Context) {
             }
         write(splitMarker, "1")
         splits
+    }
+
+    /**
+     * Keeps only the newest generation of each entry/filter/category in the outbox. Older events
+     * carry the same full state, so removing them drops redundant history, not data. Split chunks
+     * stay separate because they share revision and createdAt but hold different chapters.
+     */
+    internal suspend fun compactOutbox(): Int = withLock {
+        val events = outbox.listFiles { file -> file.extension == "json" }
+            .orEmpty()
+            .mapNotNull { file -> runCatching { read(file)?.toDeviceSyncEvent() }.getOrNull() }
+        val generations = LinkedHashMap<String, MutableList<DeviceSyncEvent>>()
+        events.forEach { event ->
+            val key = when {
+                event.entry != null ->
+                    "entry:${event.entry.key}:${event.revision}:${event.createdAt}"
+                event.filter != null -> "filter:${event.filter.key}"
+                event.categoryOp != null -> {
+                    val op = event.categoryOp
+                    "category:${op.name}:${op.entryKey}"
+                }
+                else -> "event:${event.opId}"
+            }
+            generations.getOrPut(key) { mutableListOf() } += event
+        }
+        // Several events sharing one entry/revision/timestamp are chunks of a split entry, not
+        // superseded generations. Each chunk carries different chapters and its own opId.
+        val groups = LinkedHashMap<String, MutableList<DeviceSyncEvent>>()
+        generations.forEach { (key, generation) ->
+            if (key.startsWith("entry:") && generation.size > 1) {
+                generation.forEach { chunk ->
+                    groups["$key:${chunk.opId}"] = mutableListOf(chunk)
+                }
+            } else {
+                groups[key] = generation
+            }
+        }
+        val order = compareBy<DeviceSyncEvent> { it.revision }
+            .thenBy { it.createdAt }
+            .thenBy { it.opId }
+        val kept = groups.values.map { generation -> generation.maxWith(order) }
+        val keptIds = kept.map { it.opId }.toSet()
+        val discarded = events.map { it.opId }.minus(keptIds).toSet()
+        discarded.forEach { File(outbox, "$it.json").delete() }
+
+        if (discarded.isNotEmpty()) {
+            val acks = readAcks()
+            acks.values.forEach { it.keys.removeAll(discarded) }
+            write(acksFile, deviceSyncJson.encodeToString(acks))
+
+            val pending = readPendingAcks()
+            pending.values.forEach { it.removeAll(discarded) }
+            val pendingIterator = pending.entries.iterator()
+            while (pendingIterator.hasNext()) {
+                if (pendingIterator.next().value.isEmpty()) pendingIterator.remove()
+            }
+            writePendingAcks(pending)
+
+            val deliveryCursors = readDeliveryCursors()
+            val cleanedDelivery = deliveryCursors.filterValues { it !in discarded }
+            if (cleanedDelivery != deliveryCursors) {
+                write(deliveryCursorsFile, deviceSyncJson.encodeToString(cleanedDelivery))
+            }
+            val cursors = readCursors()
+            val cleaned = cursors.filterValues { it.opId !in discarded }
+            if (cleaned != cursors) {
+                write(cursorsFile, deviceSyncJson.encodeToString(cleaned))
+            }
+        }
+        discarded.size
     }
 
     /** Remote events are persisted before they are applied, so a crash cannot lose changes. */
@@ -375,8 +491,15 @@ class DeviceSyncStore(context: Context) {
     }
 
     suspend fun fingerprint(entry: DeviceSyncEntry): String = withContext(Dispatchers.Default) {
+        // Revision metadata is conflict-control data, not library state. Including it made a
+        // received event look like a new local change and produced an endless echo.
         val normalized = entry.copy(
             updatedAt = 0L,
+            revision = 0L,
+            author = "",
+            categoryVersions = emptyMap(),
+            categoryAuthors = emptyMap(),
+            categoryCounts = emptyMap(),
             chapters = entry.chapters.map { it.copy(updatedAt = 0L) },
         )
         val bytes = MessageDigest.getInstance("SHA-256")
