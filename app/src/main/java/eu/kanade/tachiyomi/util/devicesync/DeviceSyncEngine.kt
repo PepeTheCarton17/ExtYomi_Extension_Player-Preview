@@ -122,7 +122,6 @@ object DeviceSyncEngine {
     private var joinTarget: DevicePairingMessage? = null
     private var joinEndpoints: List<String> = emptyList()
     private var pendingVerify: DeviceSyncMessage? = null
-    private var verifyAckSentAt: Long = 0L
     private var pollAckIds: Set<String> = emptySet()
     private var confirmedCandidates: Set<String> = emptySet()
     private var backgroundJobs: List<Job> = emptyList()
@@ -139,7 +138,6 @@ object DeviceSyncEngine {
         if (store == null) store = DeviceSyncStore(context)
         val id = requireStore().deviceId()
         config = requireStore().loadConfig()
-        verifyAckSentAt = config.verifyAckSentAt
         if (config.deviceId != id) {
             config = config.copy(deviceId = id)
             requireStore().saveConfig(config)
@@ -253,7 +251,6 @@ object DeviceSyncEngine {
             // A published session is new: old ciphertext must not prove this handshake.
             verifyAckSentAt = 0L,
         )
-        verifyAckSentAt = 0L
         requireStore().saveConfig(config)
         key = DeviceSyncCrypto.deriveKey(config.code, config.password)
         transport.relayUrl = config.relayUrl
@@ -341,7 +338,6 @@ object DeviceSyncEngine {
             // would let unrelated ciphertext claim a handshake that never happened here.
             verifyAckSentAt = 0L,
         )
-        verifyAckSentAt = 0L
         requireStore().saveConfig(config)
         // Use only the relay carried by the invite: a stale local relay would send the
         // confirmation to a mailbox the host is not polling.
@@ -756,7 +752,6 @@ object DeviceSyncEngine {
     suspend fun forgetPeer(peerId: String) {
         requireStore().forgetPeer(peerId)
         config = requireStore().loadConfig()
-        verifyAckSentAt = config.verifyAckSentAt
         val phase = if (config.peers.isEmpty() && _state.value.phase != DeviceSyncPhase.IDLE) {
             DeviceSyncPhase.IDLE
         } else {
@@ -959,8 +954,7 @@ object DeviceSyncEngine {
                         // From now on, ciphertext this peer produced is evidence that it received
                         // our answer. Stored so a restart cannot forget the boundary; clear only
                         // when a brand-new host session is published.
-                        verifyAckSentAt = System.currentTimeMillis()
-                        config = config.copy(verifyAckSentAt = verifyAckSentAt)
+                        config = config.copy(verifyAckSentAt = System.currentTimeMillis())
                         requireStore().saveConfig(config)
                         sendEncrypted(
                             DevicePairingMessage(
@@ -1094,8 +1088,8 @@ object DeviceSyncEngine {
             "HEARTBEAT",
             "HEARTBEAT_ACK",
         ) &&
-            verifyAckSentAt > 0L &&
-            message.sentAt >= verifyAckSentAt
+            config.verifyAckSentAt > 0L &&
+            message.sentAt >= config.verifyAckSentAt
         val provesHandshake = message.type == "VERIFY_ACK_ACK" || postAckMessage
         upsertPeer(
             deviceId = message.from,
