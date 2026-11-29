@@ -20,14 +20,14 @@ internal object DeviceSyncBackgroundScheduler {
     const val IDLE_TIMEOUT_MS = 5 * 60_000L
     const val CYCLE_DELAY_MS = 3_000L
 
-    fun schedule(context: Context) {
+    fun schedule(context: Context, immediate: Boolean = false) {
         val request = OneTimeWorkRequestBuilder<DeviceSyncBackgroundWorker>()
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build(),
             )
-            .setInitialDelay(CYCLE_DELAY_MS, TimeUnit.MILLISECONDS)
+            .setInitialDelay(if (immediate) 0L else CYCLE_DELAY_MS, TimeUnit.MILLISECONDS)
             .addTag(TAG)
             .build()
         context.applicationContext.workManager.enqueueUniqueWork(
@@ -42,11 +42,16 @@ internal object DeviceSyncBackgroundScheduler {
     }
 
     /**
-     * Called at process start, whenever the app returns to the foreground, and when the toggle
+     * Called at process start, when the app enters and leaves the foreground, and when the toggle
      * changes. [force] restarts the idle window: opening the app must resume a paused chain even
-     * when nothing changed while it was closed.
+     * when nothing changed while it was closed. [immediate] hands off from the foreground loops
+     * without a three second gap when the app goes to the background.
      */
-    suspend fun rescheduleIfEnabled(context: Context, force: Boolean = false) {
+    suspend fun rescheduleIfEnabled(
+        context: Context,
+        force: Boolean = false,
+        immediate: Boolean = false,
+    ) {
         val appContext = context.applicationContext
         val store = DeviceSyncStore(appContext)
         if (!store.loadConfig().backgroundSync) {
@@ -54,6 +59,6 @@ internal object DeviceSyncBackgroundScheduler {
             return
         }
         if (force) store.touchActivity()
-        schedule(appContext)
+        schedule(appContext, immediate = immediate)
     }
 }

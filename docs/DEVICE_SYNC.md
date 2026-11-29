@@ -178,6 +178,9 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
 - Al activarlo se encola un trabajo único de WorkManager con red disponible. Cada ejecución hace un
   ciclo acotado (sondeo único del buzón/relay, bandeja saliente y entrante) y se reprograma solo si
   quedan eventos pendientes o hubo un cambio/confirmación real en los últimos 5 minutos.
+- Al pasar la app a segundo plano se encola el trabajo **sin retardo** antes de detener los loops
+  en primer plano, para que no haya hueco de sincronización. Si la cadena anterior ya había caducado
+  por inactividad, este traspaso la reinicia mientras la ventana de 5 minutos siga abierta.
 - La actividad se guarda en `filesDir/device-sync/last-activity.txt` y solo la escriben eventos
   reales, ACKs y el propio toggle. **No** cuentan los heartbeats, el sondeo periódico ni
   `peers.lastSeen`: un dispositivo sin cambios deja de sincronizar a los 5 minutos y no se vuelve a
