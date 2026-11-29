@@ -141,7 +141,11 @@ object DeviceSyncEngine {
         if (key == null && config.password.isNotBlank() && config.code.isNotBlank()) {
             key = runCatching { DeviceSyncCrypto.deriveKey(config.code, config.password) }.getOrNull()
         }
-        val natHint = DeviceSyncNat.isVirtualAndroid(Build.MANUFACTURER, Build.MODEL, Build.BRAND)
+        val natHint = DeviceSyncNat.isVirtualAndroid(
+            Build.MANUFACTURER.orEmpty(),
+            Build.MODEL.orEmpty(),
+            Build.BRAND.orEmpty(),
+        )
         // WSA/emulators cannot be reached from the phone, so never restore a host session there.
         if (natHint && config.hosting) {
             config = config.copy(hosting = false)
@@ -187,14 +191,17 @@ object DeviceSyncEngine {
         }
         _state.value = _state.value.copy(
             deviceId = id,
-            deviceName = Build.MODEL,
-            deviceModel = Build.MODEL,
+            deviceName = localDeviceLabel(),
+            deviceModel = localDeviceLabel(),
             phase = phase,
             peers = config.peers,
             syncDeviceSettings = config.syncDeviceSettings,
             natHint = natHint,
             relayUrl = config.relayUrl,
             code = config.code,
+            // A published invite outlives the process. Restore the local secret too, otherwise
+            // the QR comes back after a restart with an empty password underneath it.
+            password = config.password,
             endpoint = transport.endpoint,
             endpoints = transport.endpoints,
             passwordVisible = phase == DeviceSyncPhase.HOST_PASSWORD_READY,
@@ -270,8 +277,8 @@ object DeviceSyncEngine {
                         DevicePairingMessage(
                             type = "OFFER",
                             from = config.deviceId,
-                            deviceName = Build.MODEL,
-                            deviceModel = Build.MODEL,
+                            deviceName = localDeviceLabel(),
+                            deviceModel = localDeviceLabel(),
                             endpoint = transport.endpoint,
                             endpoints = transport.endpoints,
                             code = config.code,
@@ -445,8 +452,8 @@ object DeviceSyncEngine {
         type = "VERIFY",
         from = config.deviceId,
         to = target.from,
-        deviceName = Build.MODEL,
-        deviceModel = Build.MODEL,
+        deviceName = localDeviceLabel(),
+        deviceModel = localDeviceLabel(),
         endpoint = transport.endpoint,
         endpoints = transport.endpoints,
     )
@@ -1302,8 +1309,8 @@ object DeviceSyncEngine {
         val pairing = DevicePairingMessage(
             type = type,
             from = config.deviceId,
-            deviceName = Build.MODEL,
-            deviceModel = Build.MODEL,
+            deviceName = localDeviceLabel(),
+            deviceModel = localDeviceLabel(),
             endpoint = transport.endpoint,
             endpoints = transport.endpoints,
             code = target.code,

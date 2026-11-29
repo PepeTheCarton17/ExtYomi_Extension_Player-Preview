@@ -2,7 +2,6 @@ package eu.kanade.presentation.more.settings.screen
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -100,8 +99,8 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                 DevicePairingQr(
                     code = state.code,
                     deviceId = state.deviceId,
-                    name = Build.MODEL,
-                    model = Build.MODEL,
+                    name = state.deviceName,
+                    model = state.deviceModel,
                     endpoint = state.endpoint,
                     endpoints = state.endpoints,
                     relayUrl = state.relayUrl,
