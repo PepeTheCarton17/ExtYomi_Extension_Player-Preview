@@ -4,6 +4,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import kotlinx.coroutines.sync.withLock
 import mihon.domain.extensionrepo.anime.repository.AnimeExtensionRepoRepository
 import mihon.domain.extensionrepo.manga.repository.MangaExtensionRepoRepository
+import mihon.domain.extensionrepo.model.ExtensionRepo
 import mihon.domain.extensionrepo.service.ExtensionRepoService
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.category.anime.repository.AnimeCategoryRepository
@@ -128,8 +129,8 @@ class DeviceSyncSnapshotApplier(
                     targets,
                     delta.op,
                     upsert = { url ->
-                        val repo = runCatching { repoService.fetchRepoDetails(url) }.getOrNull()
-                        repo != null && runCatching { animeRepoRepository.upsertRepo(repo) }.isSuccess
+                        val repo = repoWithFallback(url)
+                        runCatching { animeRepoRepository.upsertRepo(repo) }.isSuccess
                     },
                     delete = { url -> deleteAnimeRepo(url) },
                 )
@@ -137,8 +138,8 @@ class DeviceSyncSnapshotApplier(
                     targets,
                     delta.op,
                     upsert = { url ->
-                        val repo = runCatching { repoService.fetchRepoDetails(url) }.getOrNull()
-                        repo != null && runCatching { mangaRepoRepository.upsertRepo(repo) }.isSuccess
+                        val repo = repoWithFallback(url)
+                        runCatching { mangaRepoRepository.upsertRepo(repo) }.isSuccess
                     },
                     delete = { url -> deleteMangaRepo(url) },
                 )
@@ -208,13 +209,12 @@ class DeviceSyncSnapshotApplier(
     private suspend fun applyNovelRepoUrls(urls: List<String>, op: String): Boolean {
         val normalized = urls.toSet()
         if (op == REPO_OP_ADD) {
-            // Fetch and register the fingerprint first. If a fetch fails, the URL is not written to
-            // the preference yet, so the inbox retry will try the whole operation again.
-            val repos = normalized.map { url ->
-                runCatching { repoService.fetchRepoDetails(url) }.getOrNull() ?: return false
-            }
-            repos.forEach { repo ->
-                if (!runCatching { mangaRepoRepository.upsertRepo(repo) }.isSuccess) return false
+            // The URL is the synced state; the fingerprint mirror is only an enrichment. A repo
+            // host that WSA cannot validate with TLS must never hold the inbox event hostage.
+            normalized.forEach { url ->
+                runCatching { repoService.fetchRepoDetails(url) }.getOrNull()?.let { repo ->
+                    runCatching { mangaRepoRepository.upsertRepo(repo) }
+                }
             }
         }
         return runCatching {
@@ -227,6 +227,57 @@ class DeviceSyncSnapshotApplier(
                 }
             }
         }.isSuccess
+    }
+
+    /**
+     * Membership travels as a URL only. If repo.json is unreachable (a WSA trust store without the
+     * host's CA is the real case), store the URL with an empty fingerprint so the event can be ACKed
+     * and the link keeps moving. [refreshRepoDetails] fills the real metadata later, off the inbox
+     * path, so a failing host cannot stall delivery of unrelated changes.
+     */
+    private suspend fun repoWithFallback(url: String): ExtensionRepo =
+        runCatching { repoService.fetchRepoDetails(url) }.getOrNull() ?: ExtensionRepo(
+            baseUrl = url,
+            name = url,
+            shortName = null,
+            website = url,
+            signingKeyFingerprint = "",
+        )
+
+    /**
+     * Bounded, best-effort enrichment for repos that were synced while repo.json was unreachable.
+     * Called from the engine on a timer, never from the inbox apply, so a failed fetch only skips
+     * one metadata refresh instead of blocking ACKs and the paired link.
+     */
+    suspend fun refreshRepoDetails(limit: Int = 8): Int {
+        if (limit <= 0) return 0
+        val novelUrls = runCatching { sourcePreferences.novelExtensionRepos().get() }
+            .getOrDefault(emptySet())
+            .map(::normalizeRepoUrl)
+            .filter { it.isNotBlank() }
+            .toSet()
+        val anime = runCatching { animeRepoRepository.getAll() }.getOrDefault(emptyList())
+        val manga = runCatching { mangaRepoRepository.getAll() }.getOrDefault(emptyList())
+        val mangaByUrl = manga.associateBy { normalizeRepoUrl(it.baseUrl) }
+
+        val candidates = mutableListOf<Pair<String, String>>()
+        anime.filter { it.signingKeyFingerprint.isBlank() }.forEach { candidates += it.baseUrl to REPO_KIND_ANIME }
+        manga.filter { it.signingKeyFingerprint.isBlank() && normalizeRepoUrl(it.baseUrl) !in novelUrls }
+            .forEach { candidates += it.baseUrl to REPO_KIND_MANGA }
+        novelUrls.filter { url ->
+            mangaByUrl[url]?.signingKeyFingerprint?.isBlank() != false
+        }.forEach { candidates += it to REPO_KIND_NOVEL }
+
+        var refreshed = 0
+        candidates.take(limit).forEach { (url, kind) ->
+            val detail = runCatching { repoService.fetchRepoDetails(url) }.getOrNull() ?: return@forEach
+            val stored = when (kind) {
+                REPO_KIND_ANIME -> runCatching { animeRepoRepository.upsertRepo(detail) }.isSuccess
+                else -> runCatching { mangaRepoRepository.upsertRepo(detail) }.isSuccess
+            }
+            if (stored) refreshed++
+        }
+        return refreshed
     }
 
     private suspend fun applyAnime(entry: DeviceSyncEntry, newer: Boolean) {
