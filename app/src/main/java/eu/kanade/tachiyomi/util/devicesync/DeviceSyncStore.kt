@@ -206,7 +206,8 @@ class DeviceSyncStore(context: Context) {
                 val chunks = event.splitForSize(maxChars)
                 if (chunks.size < 2) return@forEach
                 chunks.forEach { write(File(outbox, "${it.opId}.json"), it.toJson()) }
-                file.delete()
+                // The first chunk keeps the original opId and overwrites that file in place.
+                if (chunks.none { it.opId == event.opId }) file.delete()
 
                 // The original event was a superset of every chunk, so an ACK for it proves all of them.
                 val acks = readAcks()
