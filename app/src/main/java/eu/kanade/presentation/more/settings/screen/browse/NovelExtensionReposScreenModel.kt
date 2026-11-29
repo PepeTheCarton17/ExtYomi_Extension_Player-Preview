@@ -48,7 +48,7 @@ class NovelExtensionReposScreenModel(
     }
 
     fun createRepo(baseUrl: String) {
-        val url = baseUrl.trim().normalizeRepoUrl()
+        val url = repoBaseUrl(baseUrl)
         screenModelScope.launchIO {
             if (!url.startsWith("http://") && !url.startsWith("https://")) {
                 _events.send(RepoEvent.InvalidUrl)
@@ -63,6 +63,7 @@ class NovelExtensionReposScreenModel(
                 return@launchIO
             }
             preferences.novelExtensionRepos().getAndSet { it + url }
+            preferences.rememberRepoSourceUrl(url, baseUrl.trim())
             // Trust is decided against the manga repo table, so register the real fingerprint here.
             registerTrustFingerprint(url)
             runCatching { extensionManager.findAvailableExtensions() }
@@ -97,9 +98,12 @@ class NovelExtensionReposScreenModel(
     fun deleteRepo(baseUrl: String) {
         screenModelScope.launchIO {
             preferences.novelExtensionRepos().getAndSet { it - baseUrl }
+            preferences.forgetRepoSourceUrl(baseUrl)
             runCatching { extensionManager.findAvailableExtensions() }
         }
     }
+
+    fun sourceUrlFor(baseUrl: String): String? = preferences.repoSourceUrl(baseUrl)
 
     fun showDialog(dialog: RepoDialog) {
         mutableState.update {
@@ -118,16 +122,6 @@ class NovelExtensionReposScreenModel(
             }
         }
     }
-
-    /**
-     * Strips a trailing index file (index.min.json / index.json / index.pb) and slashes, so pasting
-     * the full index URL still stores the repo base — matching how anime/manga repos normalize.
-     */
-    private fun String.normalizeRepoUrl(): String = trimEnd('/')
-        .removeSuffix("/index.min.json")
-        .removeSuffix("/index.json")
-        .removeSuffix("/index.pb")
-        .trimEnd('/')
 
     /**
      * Detects the popular Mangayomi / LNReader novel repos users keep trying to add. Those are

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.source.service.SourcePreferences
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.channels.Channel
@@ -28,6 +29,7 @@ class MangaExtensionReposScreenModel(
     private val deleteExtensionRepo: DeleteMangaExtensionRepo = Injekt.get(),
     private val replaceExtensionRepo: ReplaceMangaExtensionRepo = Injekt.get(),
     private val updateExtensionRepo: UpdateMangaExtensionRepo = Injekt.get(),
+    private val sourcePreferences: SourcePreferences = Injekt.get(),
 ) : StateScreenModel<RepoScreenState>(RepoScreenState.Loading) {
 
     private val _events: Channel<RepoEvent> = Channel(Int.MAX_VALUE)
@@ -59,10 +61,15 @@ class MangaExtensionReposScreenModel(
                 is CreateMangaExtensionRepo.Result.DuplicateFingerprint -> {
                     showDialog(RepoDialog.Conflict(result.oldRepo, result.newRepo))
                 }
+                CreateMangaExtensionRepo.Result.Success -> {
+                    sourcePreferences.rememberRepoSourceUrl(repoBaseUrl(baseUrl), baseUrl.trim())
+                }
                 else -> {}
             }
         }
     }
+
+    fun sourceUrlFor(baseUrl: String): String? = sourcePreferences.repoSourceUrl(baseUrl)
 
     /**
      * Inserts a repo to the database, replace a matching repo with the same signing key fingerprint if found.
@@ -94,6 +101,7 @@ class MangaExtensionReposScreenModel(
     fun deleteRepo(baseUrl: String) {
         screenModelScope.launchIO {
             deleteExtensionRepo.await(baseUrl)
+            sourcePreferences.forgetRepoSourceUrl(baseUrl)
         }
     }
 

@@ -29,6 +29,7 @@ fun ExtensionReposScreen(
     state: RepoScreenState.Success,
     onClickCreate: () -> Unit,
     onOpenWebsite: (ExtensionRepo) -> Unit,
+    onCopyUrl: (ExtensionRepo) -> Unit,
     onClickDelete: (String) -> Unit,
     onClickRefresh: () -> Unit,
     navigateUp: () -> Unit,
@@ -71,6 +72,7 @@ fun ExtensionReposScreen(
             paddingValues = paddingValues + topSmallPaddingValues +
                 PaddingValues(horizontal = MaterialTheme.padding.medium),
             onOpenWebsite = onOpenWebsite,
+            onCopyUrl = onCopyUrl,
             onClickDelete = onClickDelete,
         )
     }

@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.settings.screen.browse
 
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import eu.kanade.domain.source.service.SourcePreferences
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
@@ -23,6 +24,7 @@ class AnimeExtensionReposScreenModel(
     private val deleteExtensionRepo: DeleteAnimeExtensionRepo = Injekt.get(),
     private val replaceExtensionRepo: ReplaceAnimeExtensionRepo = Injekt.get(),
     private val updateExtensionRepo: UpdateAnimeExtensionRepo = Injekt.get(),
+    private val sourcePreferences: SourcePreferences = Injekt.get(),
 ) : StateScreenModel<RepoScreenState>(RepoScreenState.Loading) {
 
     private val _events: Channel<RepoEvent> = Channel(Int.MAX_VALUE)
@@ -54,10 +56,15 @@ class AnimeExtensionReposScreenModel(
                 is CreateAnimeExtensionRepo.Result.DuplicateFingerprint -> {
                     showDialog(RepoDialog.Conflict(result.oldRepo, result.newRepo))
                 }
+                CreateAnimeExtensionRepo.Result.Success -> {
+                    sourcePreferences.rememberRepoSourceUrl(repoBaseUrl(baseUrl), baseUrl.trim())
+                }
                 else -> {}
             }
         }
     }
+
+    fun sourceUrlFor(baseUrl: String): String? = sourcePreferences.repoSourceUrl(baseUrl)
 
     /**
      * Inserts a repo to the database, replace a matching repo with the same signing key fingerprint if found.
@@ -89,6 +96,7 @@ class AnimeExtensionReposScreenModel(
     fun deleteRepo(baseUrl: String) {
         screenModelScope.launchIO {
             deleteExtensionRepo.await(baseUrl)
+            sourcePreferences.forgetRepoSourceUrl(baseUrl)
         }
     }
 
