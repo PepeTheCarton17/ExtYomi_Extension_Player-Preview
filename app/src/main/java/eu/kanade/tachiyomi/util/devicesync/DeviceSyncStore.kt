@@ -228,7 +228,9 @@ class DeviceSyncStore(context: Context) {
                 if (repaired != cursors) {
                     write(deliveryCursorsFile, deviceSyncJson.encodeToString(repaired))
                 }
-                splits++
+                // Report the number of chunks created: that is the number of outbox files a
+                // caller must expect, and it makes the one-time repair observable in tests.
+                splits += chunks.size
             }
         write(splitMarker, "1")
         splits
