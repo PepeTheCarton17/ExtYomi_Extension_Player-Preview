@@ -103,10 +103,16 @@ object DeviceSyncEngine {
     private const val MAX_MESSAGE_CHARS = 400_000
     private const val MAX_ENVELOPE_CHARS = 800_000
 
+    // WSA collects mailbox replies every 3 s. A shorter window reported "no answer" even when the
+    // reply was already on its way, so an active check must outlast one full poll cycle.
+    private const val LINK_CHECK_TIMEOUT_MS = 9_000L
+    private const val LINK_CHECK_POLL_MS = 500L
+
     private val transport = DeviceSyncTransport()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncMutex = Mutex()
     private val inboxMutex = Mutex()
+    private val pollMutex = Mutex()
     private val _state = MutableStateFlow(DeviceSyncUiState())
     val state = _state.asStateFlow()
 
@@ -116,6 +122,7 @@ object DeviceSyncEngine {
     private var joinTarget: DevicePairingMessage? = null
     private var joinEndpoints: List<String> = emptyList()
     private var pendingVerify: DeviceSyncMessage? = null
+    private var verifyAckSentAt: Long = 0L
     private var pollAckIds: Set<String> = emptySet()
     private var confirmedCandidates: Set<String> = emptySet()
     private var backgroundJobs: List<Job> = emptyList()
@@ -132,6 +139,7 @@ object DeviceSyncEngine {
         if (store == null) store = DeviceSyncStore(context)
         val id = requireStore().deviceId()
         config = requireStore().loadConfig()
+        verifyAckSentAt = config.verifyAckSentAt
         if (config.deviceId != id) {
             config = config.copy(deviceId = id)
             requireStore().saveConfig(config)
@@ -242,7 +250,10 @@ object DeviceSyncEngine {
             peers = emptyList(),
             hosting = true,
             joinTarget = null,
+            // A published session is new: old ciphertext must not prove this handshake.
+            verifyAckSentAt = 0L,
         )
+        verifyAckSentAt = 0L
         requireStore().saveConfig(config)
         key = DeviceSyncCrypto.deriveKey(config.code, config.password)
         transport.relayUrl = config.relayUrl
@@ -326,7 +337,11 @@ object DeviceSyncEngine {
             peers = config.peers.filter { it.code == invite.code },
             hosting = false,
             password = "",
+            // A joiner never sends VERIFY_ACK; a leftover timestamp from a previous host session
+            // would let unrelated ciphertext claim a handshake that never happened here.
+            verifyAckSentAt = 0L,
         )
+        verifyAckSentAt = 0L
         requireStore().saveConfig(config)
         // Use only the relay carried by the invite: a stale local relay would send the
         // confirmation to a mailbox the host is not polling.
@@ -741,6 +756,7 @@ object DeviceSyncEngine {
     suspend fun forgetPeer(peerId: String) {
         requireStore().forgetPeer(peerId)
         config = requireStore().loadConfig()
+        verifyAckSentAt = config.verifyAckSentAt
         val phase = if (config.peers.isEmpty() && _state.value.phase != DeviceSyncPhase.IDLE) {
             DeviceSyncPhase.IDLE
         } else {
@@ -940,6 +956,12 @@ object DeviceSyncEngine {
                             endpoints = message.endpoints,
                             verified = false,
                         )
+                        // From now on, ciphertext this peer produced is evidence that it received
+                        // our answer. Stored so a restart cannot forget the boundary; clear only
+                        // when a brand-new host session is published.
+                        verifyAckSentAt = System.currentTimeMillis()
+                        config = config.copy(verifyAckSentAt = verifyAckSentAt)
+                        requireStore().saveConfig(config)
                         sendEncrypted(
                             DevicePairingMessage(
                                 type = "PEER",
@@ -1063,12 +1085,18 @@ object DeviceSyncEngine {
     /** Refresh addresses, identity and presence from an authenticated message: ports change. */
     private suspend fun rememberPeer(message: DeviceSyncMessage) {
         if (message.from.isBlank()) return
-        // An old joiner does not send VERIFY_ACK_ACK. Its first EVENTS/ACK/HEARTBEAT after our
-        // VERIFY_ACK is still proof that it decrypted the answer, so accept those as verification.
-        val provesHandshake = when (message.type) {
-            "VERIFY_ACK_ACK", "EVENTS", "ACK", "HEARTBEAT" -> true
-            else -> false
-        }
+        // VERIFY_ACK_ACK is explicit proof. A legacy joiner that never sends it is accepted only
+        // when its ciphertext was produced after we sent VERIFY_ACK. Accepting an early EVENTS
+        // made the host claim "Vinculado" while the joiner was still waiting for that answer.
+        val postAckMessage = message.type in setOf(
+            "EVENTS",
+            "ACK",
+            "HEARTBEAT",
+            "HEARTBEAT_ACK",
+        ) &&
+            verifyAckSentAt > 0L &&
+            message.sentAt >= verifyAckSentAt
+        val provesHandshake = message.type == "VERIFY_ACK_ACK" || postAckMessage
         upsertPeer(
             deviceId = message.from,
             name = message.deviceName,
@@ -1077,6 +1105,11 @@ object DeviceSyncEngine {
             endpoints = message.endpoints,
             verified = provesHandshake,
         )
+        // Decrypting a message from this peer is proof of liveness. A FAILED check must not keep
+        // showing "Sin respuesta" once its mailbox reply finally arrives.
+        if (_state.value.linkCheck == DeviceSyncLinkCheck.FAILED) {
+            _state.value = _state.value.copy(linkCheck = DeviceSyncLinkCheck.OK)
+        }
     }
 
     private fun joinTargetEndpoints(): List<String> =
@@ -1162,9 +1195,19 @@ object DeviceSyncEngine {
                 ),
             )
         }
-        delay(2_500L)
+        // WSA cannot be reached directly: its answer sits in our mailbox until it polls us.
+        // Collect it here instead of waiting for the periodic 3 s loop to happen to run inside
+        // a 2.5 s window, and stop as soon as an authenticated message advances lastSeen.
+        val deadline = System.currentTimeMillis() + LINK_CHECK_TIMEOUT_MS
+        var answered = false
+        while (!answered && System.currentTimeMillis() < deadline) {
+            pollHost()
+            if (transport.relayUrl.isNotBlank()) pollRelay()
+            val fresh = requireStore().loadConfig().peers
+            answered = fresh.any { (before[it.deviceId] ?: 0L) < it.lastSeen }
+            if (!answered) delay(LINK_CHECK_POLL_MS)
+        }
         val fresh = requireStore().loadConfig().peers
-        val answered = fresh.any { (before[it.deviceId] ?: 0L) < it.lastSeen }
         _state.value = _state.value.copy(
             peers = fresh,
             linkCheck = if (answered) DeviceSyncLinkCheck.OK else DeviceSyncLinkCheck.FAILED,
@@ -1264,7 +1307,7 @@ object DeviceSyncEngine {
     }
 
     /** Collects replies the host could not push to us, over the connection we opened. */
-    private suspend fun pollHost() {
+    private suspend fun pollHost() = pollMutex.withLock {
         val targets = mutableListOf<DevicePairingMessage>().apply {
             joinTarget?.let { add(it) }
             addAll(requireStore().loadConfig().peers.map { it.toPairingTarget() })
