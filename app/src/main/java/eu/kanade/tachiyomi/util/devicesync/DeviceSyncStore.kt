@@ -38,6 +38,7 @@ class DeviceSyncStore(context: Context) {
     private val appliedRevisionsFile = File(root, "applied-revisions.json")
     private val revisionFile = File(root, "revision.json")
     private val categoryStateFile = File(root, "category-state.json")
+    private val activityFile = File(root, "last-activity.txt")
     private val cursorsFile = File(root, "outbox-cursors.json")
     private val deliveryCursorsFile = File(root, "delivery-cursors.json")
     private val splitMarker = File(root, "outbox-split-v2.json")
@@ -53,6 +54,19 @@ class DeviceSyncStore(context: Context) {
     }
 
     suspend fun saveConfig(config: DeviceSyncConfig) = withLock { write(configFile, config.toJson()) }
+
+    /**
+     * Wall clock of the last real sync activity: a library event arriving or leaving, or an ACK.
+     * Heartbeats, peer heartbeats (`lastSeen`) and polling never touch this, so the background
+     * worker can stop after a quiet period instead of keeping the device awake forever.
+     */
+    suspend fun touchActivity() = withLock { touchActivityLocked() }
+
+    private fun touchActivityLocked() {
+        write(activityFile, System.currentTimeMillis().toString())
+    }
+
+    suspend fun lastActivityAt(): Long = withLock { read(activityFile)?.toLongOrNull() ?: 0L }
 
     suspend fun deviceId(): String = withLock {
         val current = read(configFile)?.toDeviceSyncConfig() ?: DeviceSyncConfig()
@@ -234,6 +248,7 @@ class DeviceSyncStore(context: Context) {
 
     suspend fun enqueue(event: DeviceSyncEvent) = withLock {
         write(File(outbox, "${event.opId}.json"), event.toJson())
+        touchActivityLocked()
     }
 
     /**
@@ -348,6 +363,7 @@ class DeviceSyncStore(context: Context) {
             val wrapper = DeviceIncomingEvent(from, event, System.currentTimeMillis())
             write(File(inbox, "${event.opId}.json"), deviceSyncJson.encodeToString(wrapper))
         }
+        if (events.isNotEmpty()) touchActivityLocked()
     }
 
     internal suspend fun inboxBatch(maxEvents: Int): List<DeviceIncomingEvent> = withLock {
@@ -377,6 +393,7 @@ class DeviceSyncStore(context: Context) {
         val bucket = acks.getOrPut(peerId) { mutableListOf() }
         opIds.forEach { if (it !in bucket) bucket += it }
         writePendingAcks(acks)
+        touchActivityLocked()
     }
 
     suspend fun pendingAcks(peerId: String, limit: Int): List<String> = withLock {
@@ -393,6 +410,7 @@ class DeviceSyncStore(context: Context) {
         bucket.removeAll(opIds.toSet())
         if (bucket.isEmpty()) acks.remove(peerId) else acks[peerId] = bucket
         writePendingAcks(acks)
+        touchActivityLocked()
     }
 
     suspend fun acknowledge(peerId: String, opIds: List<String>) = withLock {
@@ -429,6 +447,7 @@ class DeviceSyncStore(context: Context) {
         val survived = liveOps - ackedByAll.toSet()
         val cleaned = cursors.filterValues { it in survived }
         if (cleaned != cursors) write(deliveryCursorsFile, deviceSyncJson.encodeToString(cleaned))
+        touchActivityLocked()
     }
 
     /** Local changes that are still waiting for an ACK from every paired device. */

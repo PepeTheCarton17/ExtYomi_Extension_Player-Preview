@@ -10,7 +10,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.join
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -67,6 +66,7 @@ data class DeviceSyncUiState(
     val joinConfirmed: Boolean = false,
     val peers: List<DeviceSyncPeer> = emptyList(),
     val syncDeviceSettings: Boolean = false,
+    val backgroundSync: Boolean = false,
     val natHint: Boolean = false,
     /** Own changes that have not been confirmed by every paired device yet. */
     val outgoingPending: Int = 0,
@@ -141,6 +141,8 @@ object DeviceSyncEngine {
     private var pollAckIds: Set<String> = emptySet()
     private var confirmedCandidates: Set<String> = emptySet()
     private var backgroundJobs: List<Job> = emptyList()
+
+    @Volatile private var foreground = false
     private var pollJob: Job? = null
     private var relayJob: Job? = null
 
@@ -154,7 +156,10 @@ object DeviceSyncEngine {
     private val scheduled = AtomicBoolean(false)
     private val outboundScheduled = AtomicBoolean(false)
 
-    suspend fun init(context: Context) = withContext(Dispatchers.IO) {
+    suspend fun init(context: Context) = init(context, startLoops = true)
+
+    /** The background worker restores state but must not leave the foreground loops behind. */
+    internal suspend fun init(context: Context, startLoops: Boolean) = withContext(Dispatchers.IO) {
         if (store == null) store = DeviceSyncStore(context)
         val id = requireStore().deviceId()
         config = requireStore().loadConfig()
@@ -229,6 +234,7 @@ object DeviceSyncEngine {
             phase = phase,
             peers = config.peers,
             syncDeviceSettings = config.syncDeviceSettings,
+            backgroundSync = config.backgroundSync,
             natHint = natHint,
             relayUrl = config.relayUrl,
             code = config.code,
@@ -247,12 +253,17 @@ object DeviceSyncEngine {
         if (config.peers.isNotEmpty() || config.code.isNotBlank() || config.relayUrl.isNotBlank()) {
             transport.relayUrl = config.relayUrl
             transport.start()
-            if (collector?.isActive != true) watchMessages()
-            ensureRelayLoop()
-            ensurePollLoop()
-            ensureSyncLoop()
+            // A background worker only needs one bounded cycle; leaving these loops alive would
+            // keep the process syncing after the worker finished, even when no events are coming.
+            if (startLoops) {
+                if (collector?.isActive != true) watchMessages()
+                ensureRelayLoop()
+                ensurePollLoop()
+                ensureSyncLoop()
+            }
         }
-        if ((
+        if (startLoops &&
+            (
                 phase == DeviceSyncPhase.JOIN_WAITING_PASSWORD ||
                     phase == DeviceSyncPhase.JOIN_WAITING_ACK
                 ) &&
@@ -835,6 +846,35 @@ object DeviceSyncEngine {
         _state.value = _state.value.copy(syncDeviceSettings = enabled)
         requireStore().saveSettingHashes(emptyMap())
         recordLocalChanges()
+    }
+
+    /** The app is in the foreground; only then may engine loops keep running between worker cycles. */
+    fun setForeground(active: Boolean) {
+        foreground = active
+    }
+
+    /** Opt-in for syncing while the app is closed. Off by default; the secret never leaves config.json. */
+    suspend fun setBackgroundSync(context: Context, enabled: Boolean) {
+        init(context)
+        config = config.copy(backgroundSync = enabled)
+        requireStore().saveConfig(config)
+        _state.value = _state.value.copy(backgroundSync = enabled)
+        DeviceSyncBackgroundScheduler.rescheduleIfEnabled(context, force = enabled)
+    }
+
+    /**
+     * One bounded cycle for WorkManager. It polls the mailbox/relay once for ACKs, drains and sends,
+     * then stops the engine unless the app is in the foreground. It deliberately does not start the
+     * 2 s/3 s loops: they would outlive the worker and defeat the idle timeout.
+     */
+    internal suspend fun syncOnceForBackground(context: Context) {
+        init(context, startLoops = false)
+        runCatching {
+            pollHost()
+            if (transport.relayUrl.isNotBlank()) pollRelay()
+        }
+        syncNowManually()
+        if (!foreground) stop()
     }
 
     suspend fun forgetPeer(peerId: String) {

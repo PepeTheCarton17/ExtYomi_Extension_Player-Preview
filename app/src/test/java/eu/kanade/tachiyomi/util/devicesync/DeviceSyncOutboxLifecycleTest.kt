@@ -258,4 +258,42 @@ class DeviceSyncOutboxLifecycleTest {
         val legacy = """{"deviceId":"phone","code":"12345678","password":"ABCDEF23456","peers":[]}"""
         assertEquals(false, deviceSyncJson.decodeFromString<DeviceSyncConfig>(legacy).hosting)
     }
+
+    @Test
+    fun `background sync is opt in and survives a config round trip`() {
+        assertEquals(false, DeviceSyncConfig().backgroundSync)
+        val legacy = """{"deviceId":"phone","code":"12345678","password":"ABCDEF23456","peers":[]}"""
+        assertEquals(false, deviceSyncJson.decodeFromString<DeviceSyncConfig>(legacy).backgroundSync)
+        val enabled = DeviceSyncConfig(backgroundSync = true)
+        assertEquals(true, deviceSyncJson.decodeFromString<DeviceSyncConfig>(enabled.toJson()).backgroundSync)
+    }
+
+    @Test
+    fun `background activity ignores heartbeats and tracks real events`() = runTest {
+        val store = store()
+        val activity = File(filesDir, "device-sync/last-activity.txt")
+        activity.parentFile?.mkdirs()
+        val stale = System.currentTimeMillis() - 10 * 60_000L
+        activity.writeText(stale.toString())
+
+        // Heartbeats are sent directly and never persisted; reads and polling must not reset the
+        // five minute quiet window either.
+        store.inboxCount()
+        store.outgoingPending()
+        store.pendingAckPeers()
+        store.outboxCursor("wsa")
+        assertEquals(stale, store.lastActivityAt())
+
+        store.enqueue(event("real-change", 1L))
+        assertTrue(store.lastActivityAt() > stale)
+
+        activity.writeText(stale.toString())
+        store.addPendingAcks("wsa", listOf("real-change"))
+        assertTrue(store.lastActivityAt() > stale)
+
+        // The toggle and opening the app explicitly restart the window.
+        activity.writeText(stale.toString())
+        store.touchActivity()
+        assertTrue(store.lastActivityAt() > stale)
+    }
 }

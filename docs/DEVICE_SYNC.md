@@ -171,6 +171,20 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
 - No se envían instantáneas completas salvo el primer emparejamiento y la recuperación; el cursor
   de transporte es solo un puntero de reintento, nunca una confirmación de entrega.
 
+## App cerrada (opcional)
+
+- **Sincronizar con la app cerrada** está **desactivado por defecto**. Si no lo activas, cerrar la
+  app detiene la sincronización: no queda ningún trabajo del sistema ni proceso en segundo plano.
+- Al activarlo se encola un trabajo único de WorkManager con red disponible. Cada ejecución hace un
+  ciclo acotado (sondeo único del buzón/relay, bandeja saliente y entrante) y se reprograma solo si
+  quedan eventos pendientes o hubo un cambio/confirmación real en los últimos 5 minutos.
+- La actividad se guarda en `filesDir/device-sync/last-activity.txt` y solo la escriben eventos
+  reales, ACKs y el propio toggle. **No** cuentan los heartbeats, el sondeo periódico ni
+  `peers.lastSeen`: un dispositivo sin cambios deja de sincronizar a los 5 minutos y no se vuelve a
+  despertar solo. Abrir la app reinicia la ventana y reanuda la cadena.
+- El trabajo es *one-shot* encadenado, no periódico: cuando expira el silencio termina y no se
+  reprograma. La contraseña sigue guardada solo en `config.json`; no viaja en el trabajo ni en el QR.
+
 ## Resolución de conflictos
 
 - Progreso: `seen`/`bookmark` se unen (OR) y la posición/fecha se quedan con el valor mayor.

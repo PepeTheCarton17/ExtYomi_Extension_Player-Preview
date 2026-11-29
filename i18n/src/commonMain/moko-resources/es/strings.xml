@@ -849,6 +849,8 @@
     <string name="device_sync_camera_permission">Permitir cámara</string>
     <string name="device_sync_ack_info">Un evento es una generación de una obra, no un capítulo. El número baja solo cuando todos los dispositivos vinculados lo confirman, no al enviarlo. Las confirmaciones viajan dentro del siguiente lote y las generaciones antiguas se compactan sin borrar estado.</string>
     <string name="device_sync_settings_toggle">Sincronizar también ajustes del dispositivo (decodificador, visor, reproductor y avanzadas; desactivado por defecto)</string>
+    <string name="device_sync_background_toggle">Sincronizar con la app cerrada (desactivado por defecto)</string>
+    <string name="device_sync_background_hint">Si lo activas, la sincronización continúa 5 minutos tras el último cambio o confirmación real y luego se detiene para ahorrar batería. Vuelve a abrir la app para reanudarla.</string>
     <string name="device_sync_device_settings_title">¿Sincronizar ajustes del dispositivo?</string>
     <string name="device_sync_device_settings_warning">Los ajustes del decodificador, visor, reproductor interno y avanzados se copiarán entre los dispositivos vinculados. Sus valores dependen de los códecs, la pantalla y los controles de cada equipo, por eso están desactivados por defecto. Los ajustes de biblioteca siempre se sincronizan.</string>
     <string name="device_sync_scan">Escanear QR</string>

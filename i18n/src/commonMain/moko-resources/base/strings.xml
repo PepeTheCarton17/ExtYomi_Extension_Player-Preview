@@ -723,6 +723,8 @@
     <string name="device_sync_camera_permission">Allow camera</string>
     <string name="device_sync_ack_info">An event is one generation of a work, not one chapter. The number drops only when every paired device confirms it, not when it is sent. Confirmations ride inside the next batch and older generations are compacted without losing state.</string>
     <string name="device_sync_settings_toggle">Also sync device settings (decoder, reader, player, advanced; off by default)</string>
+    <string name="device_sync_background_toggle">Sync with the app closed (off by default)</string>
+    <string name="device_sync_background_hint">When enabled, syncing continues for 5 minutes after the last real change or confirmation, then stops to save battery. Open the app again to resume it.</string>
     <string name="device_sync_device_settings_title">Sync device settings?</string>
     <string name="device_sync_device_settings_warning">Decoder, reader, internal player and advanced settings will be copied between paired devices. Their values depend on each device's codecs, screen and controls, so this is off by default. Library settings are always synced.</string>
     <string name="device_sync_scan">Scan QR</string>

@@ -325,6 +325,12 @@ data class DeviceSyncConfig(
     val password: String = "",
     val relayUrl: String = "",
     val syncDeviceSettings: Boolean = false,
+    /**
+     * Opt-in: with this off, closing the app stops syncing. With this on, a WorkManager job keeps
+     * syncing for five minutes after the last real event/ACK, then stops until the app is opened.
+     * The password stays local and is never part of a job request or QR.
+     */
+    val backgroundSync: Boolean = false,
     val peers: List<DeviceSyncPeer> = emptyList(),
     /**
      * True only after the user published this device. A leftover code/password must never turn a
