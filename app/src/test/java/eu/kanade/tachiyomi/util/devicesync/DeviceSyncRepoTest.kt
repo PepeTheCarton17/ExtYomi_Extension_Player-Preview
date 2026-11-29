@@ -282,7 +282,7 @@ class DeviceSyncRepoTest {
     }
 
     @Test
-    fun `a failing repo.json does not block the novel url or its ack`() = runTest {
+    fun `a failing repo metadata fetch does not block the novel url or its ack`() = runTest {
         val store = store()
         val url = "https://novel.example/repo"
         val mutableNovel = mutableSetOf<String>()
@@ -290,7 +290,7 @@ class DeviceSyncRepoTest {
         val mangaRepo = mockk<MangaExtensionRepoRepository>(relaxed = true)
         val repoService = mockk<ExtensionRepoService>(relaxed = true)
         coEvery { repoService.fetchRepoDetails(url) } returnsMany listOf<ExtensionRepo?>(null, repo(url))
-        val app = applier(store, novelPref, mangaRepo, repoService)
+        val app = applier(store, novelPref, mangaRepo = mangaRepo, repoService = repoService)
         val delta = DeviceSyncRepoDelta(
             op = REPO_OP_ADD,
             kind = REPO_KIND_NOVEL,
@@ -311,7 +311,7 @@ class DeviceSyncRepoTest {
     }
 
     @Test
-    fun `a failing repo.json still applies an anime add so the event can be acked`() = runTest {
+    fun `a failing repo metadata fetch still applies an anime add so the event can be acked`() = runTest {
         val store = store()
         val url = "https://anime.example/repo"
         val animeRepo = mockk<AnimeExtensionRepoRepository>(relaxed = true)
@@ -319,7 +319,12 @@ class DeviceSyncRepoTest {
         coEvery { repoService.fetchRepoDetails(url) } returnsMany listOf<ExtensionRepo?>(null, repo(url))
         val shim = repo(url).copy(signingKeyFingerprint = "")
         coEvery { animeRepo.getAll() } returnsMany listOf(emptyList<ExtensionRepo>(), listOf(shim))
-        val app = applier(store, novelPreference(mutableSetOf()), animeRepo, repoService)
+        val app = applier(
+            store,
+            novelPreference(mutableSetOf()),
+            animeRepo = animeRepo,
+            repoService = repoService,
+        )
         val delta = DeviceSyncRepoDelta(
             op = REPO_OP_ADD,
             kind = REPO_KIND_ANIME,
