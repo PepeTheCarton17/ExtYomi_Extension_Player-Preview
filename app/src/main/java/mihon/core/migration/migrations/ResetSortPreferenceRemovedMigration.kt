@@ -1,7 +1,7 @@
 package mihon.core.migration.migrations
 
 import android.app.Application
-import androidx.core.content.edit
+import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
 import mihon.core.migration.Migration
 import mihon.core.migration.MigrationContext
@@ -16,28 +16,31 @@ class ResetSortPreferenceRemovedMigration : Migration {
         val libraryPreferences = migrationContext.get<LibraryPreferences>() ?: return false
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
 
-        val oldMangaSortingMode = prefs.getInt(
-            libraryPreferences.mangaSortingMode().key(),
-            0,
-        )
-
-        if (oldMangaSortingMode == 5) { // SOURCE = 5
-            prefs.edit {
-                putInt(libraryPreferences.mangaSortingMode().key(), 0) // ALPHABETICAL = 0
-            }
-        }
-
-        val oldAnimeSortingMode = prefs.getInt(
-            libraryPreferences.animeSortingMode().key(),
-            0,
-        )
-
-        if (oldAnimeSortingMode == 5) { // SOURCE = 5
-            prefs.edit {
-                putInt(libraryPreferences.animeSortingMode().key(), 0) // ALPHABETICAL = 0
-            }
-        }
+        resetLegacySourceSort(prefs, libraryPreferences.mangaSortingMode().key())
+        resetLegacySourceSort(prefs, libraryPreferences.animeSortingMode().key())
 
         return true
     }
+}
+
+/**
+ * This migration predates the enum-based sort preference. Newer builds (and device sync) store
+ * the same keys as Strings, so a blind getInt() crashes startup on devices that still have this
+ * migration pending. Only the original numeric SOURCE value is reset; modern strings are left
+ * for the migrations that own them.
+ */
+internal fun legacySourceSortValue(raw: Any?): Int? = when (raw) {
+    is Int -> raw.takeIf { it == LEGACY_SOURCE_SORT }
+    is Long -> raw.takeIf { it == LEGACY_SOURCE_SORT.toLong() }?.toInt()
+    is String -> raw.trim().toIntOrNull()?.takeIf { it == LEGACY_SOURCE_SORT }
+    else -> null
+}
+
+private const val LEGACY_SOURCE_SORT = 5
+
+internal fun resetLegacySourceSort(prefs: SharedPreferences, key: String) {
+    if (legacySourceSortValue(prefs.all[key]) == null) return
+    val editor = prefs.edit()
+    editor.putInt(key, 0) // ALPHABETICAL = 0
+    editor.apply()
 }

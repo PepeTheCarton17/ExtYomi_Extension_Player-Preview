@@ -53,12 +53,14 @@ class DeviceSyncBehaviorTest {
         }
     }
 
-    private fun store(): DeviceSyncStore {
+    private fun mockContext(): Context {
         val context = mockk<Context>()
         every { context.applicationContext } returns context
         every { context.filesDir } returns filesDir
-        return DeviceSyncStore(context)
+        return context
     }
+
+    private fun store(): DeviceSyncStore = DeviceSyncStore(mockContext())
 
     @AfterEach
     fun resetEngine() {
@@ -136,6 +138,56 @@ class DeviceSyncBehaviorTest {
         } catch (error: Throwable) {
             continuation.resumeWith(Result.failure(error))
         }
+    }
+
+    /** Calls the real suspend init(), including config restoration, on the singleton engine. */
+    private suspend fun initEngine(context: Context) = suspendCoroutine<Unit> { continuation ->
+        val method: Method = DeviceSyncEngine::class.java.getDeclaredMethod(
+            "init",
+            Context::class.java,
+            Continuation::class.java,
+        ).apply { isAccessible = true }
+        try {
+            method.invoke(
+                DeviceSyncEngine,
+                context,
+                object : Continuation<Any?> {
+                    override val context = continuation.context
+                    override fun resumeWith(result: Result<Any?>) {
+                        @Suppress("UNCHECKED_CAST")
+                        continuation.resumeWith(result as Result<Unit>)
+                    }
+                },
+            )
+        } catch (error: Throwable) {
+            continuation.resumeWith(Result.failure(error))
+        }
+    }
+
+    @Test
+    fun `init restores the saved host password after a restart`() = runTest {
+        val store = store()
+        store.saveConfig(
+            DeviceSyncConfig(
+                deviceId = store.deviceId(),
+                code = code,
+                password = password,
+                hosting = true,
+            ),
+        )
+        setField("store", null)
+        setField("key", null)
+        setField("config", DeviceSyncConfig())
+        setField("joinTarget", null)
+        setField("pendingVerify", null)
+        resetState()
+
+        initEngine(mockContext())
+
+        val state = DeviceSyncEngine.state.value
+        assertEquals(DeviceSyncPhase.HOST_PASSWORD_READY, state.phase)
+        assertTrue(state.passwordVisible)
+        assertEquals(password, state.password)
     }
 
     @Test
