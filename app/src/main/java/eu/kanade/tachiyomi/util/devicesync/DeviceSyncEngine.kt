@@ -877,6 +877,41 @@ object DeviceSyncEngine {
                 )
             }
             if (filters.isNotEmpty()) requireStore().saveSettingHashes(settingHashes)
+
+            // Repos are diffed only when their own "last edited" marker moved. One edit becomes
+            // two tiny events (ADD and REMOVE), never a comparison of the whole Explorar section.
+            val repoChanges = DeviceSyncRepoCollector(requireStore()).changes(now, config.deviceId)
+            if (repoChanges.isNotEmpty()) {
+                DeviceSyncRepoLock.mutex.withLock {
+                    val repoMarkers = requireStore().loadRepoMarkers().toMutableMap()
+                    repoChanges.forEach { change ->
+                        val addOpId = UUID.randomUUID().toString()
+                        val removeOpId = UUID.randomUUID().toString()
+                        listOf(change.add to addOpId, change.remove to removeOpId).forEach { (delta, opId) ->
+                            requireStore().enqueue(
+                                DeviceSyncEvent(
+                                    opId = opId,
+                                    author = config.deviceId,
+                                    seq = ++seq,
+                                    createdAt = now,
+                                    revision = snapshot.revision,
+                                    repoDelta = delta,
+                                ),
+                            )
+                        }
+                        val marker = repoMarkers[change.kind] ?: DeviceSyncRepoMarker()
+                        repoMarkers[change.kind] = marker.copy(
+                            // An edit made while an older generation is unconfirmed must not make
+                            // us forget its two opIds; ACKs prune each file independently.
+                            pendingOpIds = marker.pendingOpIds + listOf(addOpId, removeOpId),
+                            pendingEditedAt = maxOf(marker.pendingEditedAt, change.add.lastEditedAt),
+                        )
+                        changed = true
+                    }
+                    requireStore().saveRepoMarkers(repoMarkers)
+                }
+            }
+
             snapshot.categoryOps.forEach { op ->
                 requireStore().enqueue(
                     DeviceSyncEvent(
@@ -965,6 +1000,7 @@ object DeviceSyncEngine {
 
     suspend fun forgetPeer(peerId: String) {
         requireStore().forgetPeer(peerId)
+        requireStore().confirmRepoDeltas()
         config = requireStore().loadConfig()
         val phase = if (config.peers.isEmpty() && _state.value.phase != DeviceSyncPhase.IDLE) {
             DeviceSyncPhase.IDLE
@@ -1193,6 +1229,8 @@ object DeviceSyncEngine {
                     // An ACK that actually prunes our outbox is proof the peer is alive, even when
                     // this device's own send attempts currently have no route.
                     if (requireStore().outgoingPending() < before) markProgress()
+                    // A repo edit counts as synced only after every active peer ACKed both events.
+                    requireStore().confirmRepoDeltas()
                     refreshCounts(requireStore().loadConfig().peers)
                 }
                 when (message.type) {
@@ -1529,6 +1567,13 @@ object DeviceSyncEngine {
                         applier.apply(entry)
                         affectedKeys += entry.key
                         highestRevision = maxOf(highestRevision, entry.revision)
+                    }
+                    event.repoDelta?.let { delta ->
+                        // A repo that cannot be fetched yet stays in the inbox and is not ACKed.
+                        check(applier.applyRepoDelta(delta, event.author.ifBlank { incoming.from })) {
+                            "Repo delta ${event.opId} is waiting for repo.json"
+                        }
+                        highestRevision = maxOf(highestRevision, event.revision)
                     }
                     event.filter?.let { filter ->
                         // Filters are LWW by key and use the same applied cursor as entries.
