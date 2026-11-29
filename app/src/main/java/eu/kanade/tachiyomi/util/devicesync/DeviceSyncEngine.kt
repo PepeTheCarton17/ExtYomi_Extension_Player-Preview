@@ -151,6 +151,8 @@ object DeviceSyncEngine {
     private var outboundJob: Job? = null
     private var drainJob: Job? = null
     private var joinRetryJob: Job? = null
+    private var scheduledOutboundJob: Job? = null
+    private var localChangeJob: Job? = null
     private var seq = 0L
     private var collector: Job? = null
     private val scheduled = AtomicBoolean(false)
@@ -718,7 +720,7 @@ object DeviceSyncEngine {
     /** Coalesced entry point used by library/category observers in [android.app.Application]. */
     fun requestLocalChange(context: Context) {
         if (!scheduled.compareAndSet(false, true)) return
-        scope.launch {
+        localChangeJob = scope.launch {
             try {
                 delay(350L)
                 init(context)
@@ -828,7 +830,7 @@ object DeviceSyncEngine {
 
     private fun scheduleOutbound() {
         if (!outboundScheduled.compareAndSet(false, true)) return
-        scope.launch {
+        scheduledOutboundJob = scope.launch {
             try {
                 delay(150L)
                 syncNow()
@@ -907,6 +909,10 @@ object DeviceSyncEngine {
         drainJob = null
         joinRetryJob?.cancel()
         joinRetryJob = null
+        scheduledOutboundJob?.cancel()
+        scheduledOutboundJob = null
+        localChangeJob?.cancel()
+        localChangeJob = null
         collector?.cancel()
         collector = null
         joinEndpoints = emptyList()
@@ -938,6 +944,8 @@ object DeviceSyncEngine {
             outboundJob,
             drainJob,
             joinRetryJob,
+            scheduledOutboundJob,
+            localChangeJob,
         ) + backgroundJobs
         stop()
         jobs.distinct().forEach { runCatching { it.join() } }
