@@ -370,3 +370,11 @@ buildscript {
         classpath(kotlinx.gradle)
     }
 }
+
+// Temporary diagnostics for the outbox repair test; removed before merge.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging {
+        showStandardStreams = true
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
