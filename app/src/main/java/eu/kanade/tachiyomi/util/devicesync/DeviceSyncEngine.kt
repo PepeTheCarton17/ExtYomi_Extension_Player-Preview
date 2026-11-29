@@ -131,6 +131,10 @@ object DeviceSyncEngine {
     private const val LINK_CHECK_TIMEOUT_MS = 9_000L
     private const val LINK_CHECK_POLL_MS = 500L
 
+    // Repo metadata is an enrichment, not synced state. Retrying it inside drainInbox used to
+    // forge an unacknowledged event loop on WSA whenever its trust store rejected repo.json.
+    private const val REPO_DETAIL_RETRY_MS = 60_000L
+
     private val transport = DeviceSyncTransport()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -149,6 +153,7 @@ object DeviceSyncEngine {
 
     /** Volatile progress clock: opening the app always grants a fresh grace period. */
     private var lastProgressAt = System.currentTimeMillis()
+    private var nextRepoDetailRetryAt = 0L
     private var joinTarget: DevicePairingMessage? = null
     private var joinEndpoints: List<String> = emptyList()
     private var pendingVerify: DeviceSyncMessage? = null
@@ -1557,6 +1562,7 @@ object DeviceSyncEngine {
      * piggyback on the next outbound EVENTS message instead of competing for the mailbox cap.
      */
     private suspend fun drainInbox() = withContext(Dispatchers.IO) {
+        refreshRepoDetailsIfDue()
         inboxMutex.withLock {
             val batch = requireStore().inboxBatch(MAX_INBOX_PER_DRAIN)
             if (batch.isEmpty()) return@withLock
@@ -1620,6 +1626,17 @@ object DeviceSyncEngine {
             }
             refreshCounts(requireStore().loadConfig().peers)
         }
+    }
+
+    /**
+     * Repo deltas are applied and ACKed without waiting for repo.json. Metadata is retried on a
+     * timer instead, outside the inbox lock, so an unreachable repo host cannot stall the link.
+     */
+    private suspend fun refreshRepoDetailsIfDue() {
+        val now = System.currentTimeMillis()
+        if (now < nextRepoDetailRetryAt || !networkAllowed()) return
+        nextRepoDetailRetryAt = now + REPO_DETAIL_RETRY_MS
+        runCatching { DeviceSyncSnapshotApplier(requireStore()).refreshRepoDetails() }
     }
 
     /**

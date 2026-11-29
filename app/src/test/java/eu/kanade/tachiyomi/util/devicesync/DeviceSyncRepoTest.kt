@@ -12,7 +12,6 @@ import mihon.domain.extensionrepo.manga.repository.MangaExtensionRepoRepository
 import mihon.domain.extensionrepo.model.ExtensionRepo
 import mihon.domain.extensionrepo.service.ExtensionRepoService
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -103,6 +102,7 @@ class DeviceSyncRepoTest {
     private fun applier(
         store: DeviceSyncStore,
         novelPref: Preference<Set<String>>,
+        animeRepo: AnimeExtensionRepoRepository = mockk(relaxed = true),
         mangaRepo: MangaExtensionRepoRepository = mockk(relaxed = true),
         repoService: ExtensionRepoService = mockk(relaxed = true),
     ): DeviceSyncSnapshotApplier = DeviceSyncSnapshotApplier(
@@ -117,7 +117,7 @@ class DeviceSyncRepoTest {
         mangaCategoryRepository = mockk(relaxed = true),
         novelCategoryRepository = mockk(relaxed = true),
         libraryPreferences = mockk(relaxed = true),
-        animeRepoRepository = mockk(relaxed = true),
+        animeRepoRepository = animeRepo,
         mangaRepoRepository = mangaRepo,
         sourcePreferences = sourcePreferences(novelPref),
         repoService = repoService,
@@ -282,7 +282,7 @@ class DeviceSyncRepoTest {
     }
 
     @Test
-    fun `a failed novel fingerprint fetch is retried before the url is written`() = runTest {
+    fun `a failing repo.json does not block the novel url or its ack`() = runTest {
         val store = store()
         val url = "https://novel.example/repo"
         val mutableNovel = mutableSetOf<String>()
@@ -299,11 +299,45 @@ class DeviceSyncRepoTest {
             author = "peer",
         )
 
-        assertFalse(app.applyRepoDelta(delta, "peer"))
-        assertTrue(mutableNovel.isEmpty())
+        // WSA cannot validate repo.json's certificate. The URL is the synced state, so the event
+        // must be applied and ACKed even though its fingerprint mirror is still unavailable.
         assertTrue(app.applyRepoDelta(delta, "peer"))
         assertEquals(setOf(url), mutableNovel)
+        coVerify(exactly = 0) { mangaRepo.upsertRepo(any()) }
+
+        // Metadata is retried off the inbox path and only enriches the stored repo.
+        assertEquals(1, app.refreshRepoDetails())
         coVerify(exactly = 1) { mangaRepo.upsertRepo(any()) }
+    }
+
+    @Test
+    fun `a failing repo.json still applies an anime add so the event can be acked`() = runTest {
+        val store = store()
+        val url = "https://anime.example/repo"
+        val animeRepo = mockk<AnimeExtensionRepoRepository>(relaxed = true)
+        val repoService = mockk<ExtensionRepoService>(relaxed = true)
+        coEvery { repoService.fetchRepoDetails(url) } returnsMany listOf<ExtensionRepo?>(null, repo(url))
+        val shim = repo(url).copy(signingKeyFingerprint = "")
+        coEvery { animeRepo.getAll() } returnsMany listOf(emptyList<ExtensionRepo>(), listOf(shim))
+        val app = applier(store, novelPreference(mutableSetOf()), animeRepo, repoService)
+        val delta = DeviceSyncRepoDelta(
+            op = REPO_OP_ADD,
+            kind = REPO_KIND_ANIME,
+            urls = listOf(url),
+            lastEditedAt = 4_000L,
+            author = "peer",
+        )
+
+        assertTrue(app.applyRepoDelta(delta, "peer"))
+        coVerify(exactly = 1) {
+            animeRepo.upsertRepo(match<ExtensionRepo> { it.signingKeyFingerprint.isBlank() })
+        }
+
+        // The next metadata retry replaces the shim with the real name and fingerprint.
+        assertEquals(1, app.refreshRepoDetails())
+        coVerify(exactly = 1) {
+            animeRepo.upsertRepo(match<ExtensionRepo> { it.signingKeyFingerprint == "fingerprint-$url" })
+        }
     }
 
     @Test

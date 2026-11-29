@@ -28,8 +28,11 @@ anime, manga y novela. Cada apartado guarda su propia hora de última edición y
 sincronización. Mientras ambas coinciden no se calcula nada; cuando difieren se comprueba solo ese
 apartado y se envían **dos eventos por lado**: uno con las URLs añadidas y otro con las borradas.
 Así un cambio en los repos de novela no obliga a comparar los de anime/manga. Solo viajan las URLs
-dentro del sobre cifrado: cada dispositivo vuelve a descargar `repo.json` y se queda con la huella
-de firma que obtuvo por sí mismo.
+dentro del sobre cifrado: cada dispositivo descarga `repo.json` por su cuenta y se queda con la
+huella de firma que obtuvo por sí mismo. Ese download es solo un enriquecimiento local: si el host
+no es alcanzable (por ejemplo, WSA no confía en su certificado), la URL se guarda igualmente, el
+evento se confirma y el enlace sigue avanzando. Los metadatos se reintentan después, fuera de la
+bandeja de entrada, sin bloquear confirmaciones ni otros cambios.
 
 **No se sincronizan** los archivos descargados. El **decodificador**, el **reproductor interno**, el
 **visor/lector** y los **ajustes avanzados** quedan fuera por defecto. Hay una opción
