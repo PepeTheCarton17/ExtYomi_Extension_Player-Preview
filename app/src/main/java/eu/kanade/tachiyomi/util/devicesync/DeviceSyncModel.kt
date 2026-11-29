@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.UUID
 
 internal val deviceSyncJson = Json {
     ignoreUnknownKeys = true
@@ -119,6 +120,46 @@ internal fun List<DeviceSyncEvent>.nextBatch(maxEvents: Int, maxChars: Int): Lis
         chars += size
     }
     return batch
+}
+
+/**
+ * Splits one library entry with too many chapters into several independent events. The applier
+ * merges chapter keys, so a partial entry is safe: missing chapters are inserted and known ones are
+ * updated without deleting anything. Every chunk gets its own opId because pruning is per event;
+ * the first keeps the original id so an ACK already received for it still counts.
+ */
+internal fun DeviceSyncEvent.splitForSize(maxChars: Int): List<DeviceSyncEvent> {
+    val entry = entry ?: return listOf(this)
+    if (toJson().length <= maxChars || entry.chapters.size <= 1) return listOf(this)
+
+    val chunks = mutableListOf<DeviceSyncEvent>()
+    var start = 0
+    while (start < entry.chapters.size) {
+        var low = start + 1
+        var high = entry.chapters.size
+        // Always make progress, even if one chapter alone cannot fit under the limit.
+        var best = start + 1
+        while (low <= high) {
+            val end = (low + high) / 2
+            val size = copy(
+                entry = entry.copy(chapters = entry.chapters.subList(start, end).toList()),
+            ).toJson().length
+            if (size <= maxChars) {
+                best = end
+                low = end + 1
+            } else {
+                high = end - 1
+            }
+        }
+        val chunk = entry.copy(chapters = entry.chapters.subList(start, best).toList())
+        chunks += if (chunks.isEmpty()) {
+            copy(entry = chunk)
+        } else {
+            copy(opId = UUID.randomUUID().toString(), entry = chunk)
+        }
+        start = best
+    }
+    return chunks
 }
 
 /**

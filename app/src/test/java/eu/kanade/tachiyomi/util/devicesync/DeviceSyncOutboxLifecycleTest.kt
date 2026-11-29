@@ -108,6 +108,38 @@ class DeviceSyncOutboxLifecycleTest {
     }
 
     @Test
+    fun `an old oversized outbox event is repaired in place`() = runTest {
+        val store = store()
+        store.configure(peer("wsa"), peer("phone2"))
+        val chapters = (0 until 500).map { index ->
+            DeviceSyncChapter(
+                url = "/chapter/$index",
+                name = "Chapter $index ${"x".repeat(40)}",
+            )
+        }
+        val huge = event("huge-op", 1L).copy(
+            entry = event("huge-op", 1L).entry!!.copy(chapters = chapters),
+        )
+        store.enqueue(huge)
+        // An ACK that arrived before the repair must keep protecting the split chunks.
+        store.acknowledge("wsa", listOf("huge-op"))
+        assertEquals(1, store.outgoingPending())
+
+        val splits = store.splitOversizedOutbox(20_000)
+
+        assertTrue(splits > 1)
+        assertEquals(splits, store.outgoingPending())
+        val repaired = store.outboxBatchForPeer("phone2", 100, Int.MAX_VALUE)
+        assertEquals(
+            chapters.map { it.url }.toSet(),
+            repaired.flatMap { it.entry!!.chapters }.map { it.url }.toSet(),
+        )
+        assertTrue(repaired.all { it.toJson().length <= 20_000 })
+        // The scan is one-time: library observers call init() many times.
+        assertEquals(0, store.splitOversizedOutbox(20_000))
+    }
+
+    @Test
     fun `pending join survives a restart as waiting for password`() = runTest {
         val store = store()
         val target = DevicePairingMessage(

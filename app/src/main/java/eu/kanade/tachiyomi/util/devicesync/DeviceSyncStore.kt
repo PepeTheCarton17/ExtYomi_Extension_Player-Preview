@@ -37,6 +37,7 @@ class DeviceSyncStore(context: Context) {
     private val appliedFile = File(root, "applied.json")
     private val cursorsFile = File(root, "outbox-cursors.json")
     private val deliveryCursorsFile = File(root, "delivery-cursors.json")
+    private val splitMarker = File(root, "outbox-split-v2.json")
     private val mutex = Mutex()
 
     init {
@@ -187,6 +188,49 @@ class DeviceSyncStore(context: Context) {
 
     suspend fun enqueue(event: DeviceSyncEvent) = withLock {
         write(File(outbox, "${event.opId}.json"), event.toJson())
+    }
+
+    /**
+     * One-time repair for outboxes written before entries were split: an entry with thousands of
+     * chapters could never fit in an encrypted message, so its opId stayed pending forever. The
+     * marker keeps this scan off the hot path of library observers.
+     */
+    internal suspend fun splitOversizedOutbox(maxChars: Int): Int = withLock {
+        if (splitMarker.exists()) return@withLock 0
+        var splits = 0
+        outbox.listFiles { file -> file.extension == "json" }
+            .orEmpty()
+            .forEach { file ->
+                val event = runCatching { read(file)?.toDeviceSyncEvent() }.getOrNull() ?: return@forEach
+                if (event.toJson().length <= maxChars) return@forEach
+                val chunks = event.splitForSize(maxChars)
+                if (chunks.size < 2) return@forEach
+                chunks.forEach { write(File(outbox, "${it.opId}.json"), it.toJson()) }
+                file.delete()
+
+                // The original event was a superset of every chunk, so an ACK for it proves all of them.
+                val acks = readAcks()
+                var ackChanged = false
+                acks.values.forEach { bucket ->
+                    val at = bucket.remove(event.opId)
+                    if (at != null) {
+                        chunks.forEach { bucket[it.opId] = at }
+                        ackChanged = true
+                    }
+                }
+                if (ackChanged) write(acksFile, deviceSyncJson.encodeToString(acks))
+
+                val cursors = readDeliveryCursors()
+                val repaired = cursors.mapValues {
+                    if (it.value == event.opId) chunks.last().opId else it.value
+                }
+                if (repaired != cursors) {
+                    write(deliveryCursorsFile, deviceSyncJson.encodeToString(repaired))
+                }
+                splits++
+            }
+        write(splitMarker, "1")
+        splits
     }
 
     /** Remote events are persisted before they are applied, so a crash cannot lose changes. */

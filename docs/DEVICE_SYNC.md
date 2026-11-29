@@ -119,10 +119,19 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
 - Cada cambio se guarda como un evento pequeño en `device-sync/outbox/` y se envía en lotes de como
   máximo 24 eventos / 256 KB de JSON. Un solo evento con miles de capítulos hizo que
   `Json.encodeToString` intentara reservar ~129 MB de una sola vez y tumbara la app; ahora cada
-  sobre cifrado queda por debajo de 1 MB. El envío rota por dispositivo el último lote intentado:
-  si no llega ningún ACK, el siguiente ciclo continúa por eventos distintos en vez de reenviar
-  siempre los mismos 24. Esa rotación **no poda nada**: el archivo solo se borra cuando confirman
-  todos los dispositivos activos del código actual.
+  sobre cifrado queda por debajo de 1 MB. Una entrada con muchos capítulos se **divide en varios
+  eventos** (cada uno con su propio opId) antes de encolarse; el primer arranque también repara los
+  eventos gigantes que quedaron en cola en versiones anteriores. Como el aplicador combina los
+  capítulos por clave, un fragmento nunca borra los demás. El envío rota por dispositivo el último
+  lote intentado: si no llega ningún ACK, el siguiente ciclo continúa por eventos distintos en vez
+  de reenviar siempre los mismos 24. Esa rotación **no poda nada**: el archivo solo se borra cuando
+  confirman todos los dispositivos activos del código actual.
+- El ritmo está limitado por quien aplica, no por quien envía: como máximo 5 lotes por ciclo de 2 s
+  (hasta 120 eventos) frente a 128 eventos aplicados por ciclo. Antes se enviaban hasta 32 lotes
+  (768 eventos) cada 2 s mientras el receptor aplicaba 96: la cola «Recibidos sin aplicar» crecía
+  sin límite y los ACK se acumulaban hasta desbordar el buzón (32 respuestas por dispositivo). Los
+  ACK encolados en el buzón se retiran de la cola de reintento: si se pierden, el emisor vuelve a
+  enviar el evento y se generan de nuevo.
 - El receptor guarda cada evento en `device-sync/inbox/` **antes** de aplicarlo y confirma solo los
   que ha aplicado. Los ACKs se agrupan por dispositivo para no desbordar el buzón. Los ACKs que no
   se pueden entregar se guardan y se reintentan en el siguiente ciclo.
@@ -137,11 +146,14 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
   a medias ya no basta. La dirección del relay del QR también se guarda en el segundo dispositivo.
   Cualquiera de los dos puede dejar respuestas cifradas en el buzón del otro si la conexión directa
   falla: el flujo es bidireccional. La contraseña sigue sin viajar por la red ni aparecer en el QR.
-- **Cambios por recibir** se muestra durante ~2 s mientras llega la bandeja y se aplica en el
-  siguiente ciclo; si se aplica todo al instante, el contador vuelve a 0. **Cambios por enviar**
-  baja cuando llegan los ACK de todos los dispositivos, no cuando se envía el lote.
+- **Cambios por recibir** se muestra mientras llega la bandeja y se aplica en lotes de 128 cada
+  2 s; un primer emparejamiento con bibliotecas grandes puede tardar un par de minutos en bajar,
+  pero ya no crece más rápido de lo que se aplica. **Cambios por enviar** baja cuando llegan los
+  ACK de todos los dispositivos, no cuando se envía el lote.
 - La pantalla explica el estado real: «comprobando conexión», «conectado», «esperando ACK»,
-  «cambios recibidos», «en el buzón del otro dispositivo» o «sin ruta este ciclo (se reintentará)».
+  «cambios recibidos», «en el buzón del otro dispositivo», «evento demasiado grande (se divide)» o
+  «sin ruta este ciclo (se reintentará)». Si el vínculo ya estaba verificado, el mensaje lo dice
+  explícitamente: un ciclo sin ruta **no** significa que el emparejamiento haya dejado de servir.
   **Confirmar contraseña** y **Sincronizar ahora** muestran un indicador de carga mientras se
   comprueba el secreto o se recorre la biblioteca. Un fallo parcial (un dispositivo dormido) ya no
   se muestra como «no se pudo conectar» mientras otros cambios sí se entregan.
