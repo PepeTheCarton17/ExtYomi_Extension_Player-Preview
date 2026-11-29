@@ -241,6 +241,18 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                             )
                             Text(stringResource(MR.strings.device_sync_settings_toggle))
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = state.backgroundSync,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        DeviceSyncEngine.setBackgroundSync(context, enabled)
+                                    }
+                                },
+                            )
+                            Text(stringResource(MR.strings.device_sync_background_toggle))
+                        }
+                        Text(stringResource(MR.strings.device_sync_background_hint))
                         Spacer(Modifier.height(8.dp))
 
                         OutlinedTextField(

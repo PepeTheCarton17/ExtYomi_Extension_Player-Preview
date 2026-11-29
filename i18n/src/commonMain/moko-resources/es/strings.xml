@@ -847,8 +847,10 @@
     <string name="device_sync_relay">Servidor relay (opcional, para redes distintas)</string>
     <string name="device_sync_paste_qr">Pegar código QR</string>
     <string name="device_sync_camera_permission">Permitir cámara</string>
-    <string name="device_sync_ack_info">Un evento es un cambio de una obra, no un capítulo. El número baja solo cuando todos los dispositivos vinculados lo confirman, no al enviarlo.</string>
+    <string name="device_sync_ack_info">Un evento es una generación de una obra, no un capítulo. El número baja solo cuando todos los dispositivos vinculados lo confirman, no al enviarlo. Las confirmaciones viajan dentro del siguiente lote y las generaciones antiguas se compactan sin borrar estado.</string>
     <string name="device_sync_settings_toggle">Sincronizar también ajustes del dispositivo (decodificador, visor, reproductor y avanzadas; desactivado por defecto)</string>
+    <string name="device_sync_background_toggle">Sincronizar con la app cerrada (desactivado por defecto)</string>
+    <string name="device_sync_background_hint">Si lo activas, la sincronización continúa 5 minutos tras el último cambio o confirmación real y luego se detiene para ahorrar batería. Vuelve a abrir la app para reanudarla.</string>
     <string name="device_sync_device_settings_title">¿Sincronizar ajustes del dispositivo?</string>
     <string name="device_sync_device_settings_warning">Los ajustes del decodificador, visor, reproductor interno y avanzados se copiarán entre los dispositivos vinculados. Sus valores dependen de los códecs, la pantalla y los controles de cada equipo, por eso están desactivados por defecto. Los ajustes de biblioteca siempre se sincronizan.</string>
     <string name="device_sync_scan">Escanear QR</string>
@@ -867,10 +869,10 @@
     <string name="device_sync_wsa_host_hint">Este dispositivo está detrás de NAT (WSA/emulador), así que el otro no puede conectarse aquí. Publica desde el teléfono y escanea su QR desde aquí. Las respuestas se recogen automáticamente.</string>
     <string name="device_sync_wsa_join_hint">Este dispositivo está detrás de NAT (WSA/emulador). Mantén esta pantalla abierta: las confirmaciones y las respuestas de sincronización se recogen automáticamente por esta conexión.</string>
     <string name="device_sync_status_idle">Aún no hay sincronización. Publica desde un dispositivo y únete desde el otro.</string>
-    <string name="device_sync_status_working">Comprobando la conexión e intercambiando cambios…</string>
+    <string name="device_sync_status_working">Comprobando la conexión, recibiendo y enviando cambios en paralelo…</string>
     <string name="device_sync_status_connected">Vinculado. Esperando cambios nuevos.</string>
     <string name="device_sync_status_waiting_ack">Enviado; esperando confirmación de todos los dispositivos vinculados.</string>
-    <string name="device_sync_status_incoming">Aplicando cambios recibidos en lotes de 128…</string>
+    <string name="device_sync_status_incoming">Aplicando cambios recibidos en lotes de 128 mientras se siguen enviando los propios…</string>
     <string name="device_sync_status_mailbox">Sin ruta ahora mismo. Los cambios quedaron en la cola local de este dispositivo; la entrega aún no está confirmada.</string>
     <string name="device_sync_status_no_path">No se encontró ruta en este ciclo. Los cambios siguen en cola y se reintentarán solos. El vínculo puede seguir activo; usa Comprobar vínculo para confirmarlo.</string>
     <string name="device_sync_status_no_path_link_ok">Vínculo verificado, pero este intento de entrega no encontró ruta. Los cambios siguen en cola y se reintentarán solos.</string>

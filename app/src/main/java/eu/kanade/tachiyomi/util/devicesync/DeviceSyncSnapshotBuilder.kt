@@ -12,7 +12,11 @@ import tachiyomi.domain.items.episode.repository.EpisodeRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-/** Builds a full cross-device snapshot as the baseline and the source of small delta events. */
+/**
+ * Builds a full cross-device snapshot as the baseline and the source of small delta events.
+ * [emitLocalOps] is false when we only need to refresh hashes after applying a remote batch:
+ * that pass must not advance the revision or invent new local category operations.
+ */
 class DeviceSyncSnapshotBuilder(
     private val store: DeviceSyncStore,
     private val deviceId: String,
@@ -25,15 +29,51 @@ class DeviceSyncSnapshotBuilder(
     private val animeCategoryRepository: AnimeCategoryRepository = Injekt.get(),
     private val mangaCategoryRepository: MangaCategoryRepository = Injekt.get(),
     private val novelCategoryRepository: NovelCategoryRepository = Injekt.get(),
+    private val emitLocalOps: Boolean = true,
 ) {
 
     suspend fun build(): DeviceSyncSnapshot {
         val now = System.currentTimeMillis()
-        val entries = buildAnime(now) + buildManga(now, novel = false) + buildManga(now, novel = true)
-        return DeviceSyncSnapshot(deviceId = deviceId, generatedAt = now, entries = entries)
+        val revision = if (emitLocalOps) {
+            store.loadRevision() + 1L
+        } else {
+            maxOf(store.loadRevision(), 1L)
+        }
+        val categoryOps = mutableListOf<DeviceSyncCategoryOp>()
+        val existingStates = store.loadCategoryStates()
+        val rawEntries = buildAnime(now, revision, categoryOps, existingStates) +
+            buildManga(now, revision, false, categoryOps, existingStates) +
+            buildManga(now, revision, true, categoryOps, existingStates)
+        val counts = rawEntries.flatMap { it.categories }.groupingBy { it }.eachCount()
+        val entries = rawEntries.map { it.copy(categoryCounts = counts) }
+        val states = buildCategoryStates(counts, revision, categoryOps, existingStates)
+        val normalizedOps = if (emitLocalOps) {
+            categoryOps.map { op ->
+                if (op.type == "MOVE") op.copy(memberCount = counts[op.name] ?: 0) else op
+            }
+        } else {
+            emptyList()
+        }
+        if (emitLocalOps) {
+            store.saveRevision(revision)
+            store.saveCategoryStates(states)
+        }
+        return DeviceSyncSnapshot(
+            deviceId = deviceId,
+            generatedAt = now,
+            revision = revision,
+            entries = entries,
+            categoryOps = normalizedOps,
+            categoryStates = states.values.toList().sortedBy { it.name },
+        )
     }
 
-    private suspend fun buildAnime(now: Long): List<DeviceSyncEntry> {
+    private suspend fun buildAnime(
+        now: Long,
+        revision: Long,
+        categoryOps: MutableList<DeviceSyncCategoryOp>,
+        existingStates: Map<String, DeviceSyncCategoryState>,
+    ): List<DeviceSyncEntry> {
         val items = (animeRepository.getLibraryAnime().map { it.anime } + animeRepository.getWatchedAnimeNotInLibrary())
             .distinctBy { it.url }
         val previous = store.loadCategoryVersions()
@@ -46,8 +86,12 @@ class DeviceSyncSnapshotBuilder(
                 .filter { !it.isSystemCategory }
                 .map { it.name }
             val key = deviceEntryKey("anime", item.source, item.url)
-            val versions = updatedVersions(updated[key].orEmpty(), categories, now)
+            val oldVersions = updated[key].orEmpty()
+            val previousActive = oldVersions.filterValues { it > 0L }.keys.toSet()
+            val versions = updatedVersions(oldVersions, categories, revision)
             updated[key] = versions
+            val active = versions.filterValues { it > 0L }.keys.toList().sorted()
+            recordMove(categoryOps, key, previousActive, active.toSet(), revision)
             DeviceSyncEntry(
                 key = key,
                 kind = "anime",
@@ -60,8 +104,11 @@ class DeviceSyncSnapshotBuilder(
                 lastUpdate = item.lastUpdate,
                 status = item.status,
                 updatedAt = now,
-                categories = versions.filterValues { it > 0L }.keys.toList().sorted(),
+                revision = revision,
+                author = deviceId,
+                categories = active,
                 categoryVersions = versions,
+                categoryAuthors = active.associateWith { existingStates[it]?.author ?: deviceId },
                 chapters = episodes.map { episode ->
                     val chapterKey = episode.url.ifBlank { episode.name }
                     DeviceSyncChapter(
@@ -81,11 +128,17 @@ class DeviceSyncSnapshotBuilder(
                 },
             )
         }
-        store.saveCategoryVersions(updated)
+        if (emitLocalOps) store.saveCategoryVersions(updated)
         return result
     }
 
-    private suspend fun buildManga(now: Long, novel: Boolean): List<DeviceSyncEntry> {
+    private suspend fun buildManga(
+        now: Long,
+        revision: Long,
+        novel: Boolean,
+        categoryOps: MutableList<DeviceSyncCategoryOp>,
+        existingStates: Map<String, DeviceSyncCategoryState>,
+    ): List<DeviceSyncEntry> {
         val kind = if (novel) "novel" else "manga"
         val items = (
             if (novel) mangaRepository.getNovelLibraryManga() else mangaRepository.getLibraryManga()
@@ -112,8 +165,12 @@ class DeviceSyncSnapshotBuilder(
                 .filter { !it.isSystemCategory }
                 .map { it.name }
             val key = deviceEntryKey(kind, item.source, item.url)
-            val versions = updatedVersions(updated[key].orEmpty(), categories, now)
+            val oldVersions = updated[key].orEmpty()
+            val previousActive = oldVersions.filterValues { it > 0L }.keys.toSet()
+            val versions = updatedVersions(oldVersions, categories, revision)
             updated[key] = versions
+            val active = versions.filterValues { it > 0L }.keys.toList().sorted()
+            recordMove(categoryOps, key, previousActive, active.toSet(), revision)
             DeviceSyncEntry(
                 key = key,
                 kind = kind,
@@ -126,8 +183,11 @@ class DeviceSyncSnapshotBuilder(
                 lastUpdate = item.lastUpdate,
                 status = item.status,
                 updatedAt = now,
-                categories = versions.filterValues { it > 0L }.keys.toList().sorted(),
+                revision = revision,
+                author = deviceId,
+                categories = active,
                 categoryVersions = versions,
+                categoryAuthors = active.associateWith { existingStates[it]?.author ?: deviceId },
                 chapters = chapters.map { chapter ->
                     val chapterKey = chapter.url.ifBlank { chapter.name }
                     DeviceSyncChapter(
@@ -146,21 +206,113 @@ class DeviceSyncSnapshotBuilder(
                 },
             )
         }
-        store.saveCategoryVersions(updated)
+        if (emitLocalOps) store.saveCategoryVersions(updated)
+        return result
+    }
+
+    /** A single source plus a single destination is one atomic migration, not two LWW races. */
+    private fun recordMove(
+        categoryOps: MutableList<DeviceSyncCategoryOp>,
+        entryKey: String,
+        previous: Set<String>,
+        current: Set<String>,
+        revision: Long,
+    ) {
+        if (!emitLocalOps) return
+        val removed = previous - current
+        val added = current - previous
+        if (removed.size == 1 && added.size == 1) {
+            categoryOps += DeviceSyncCategoryOp(
+                type = "MOVE",
+                name = added.first(),
+                from = removed.first(),
+                entryKey = entryKey,
+                revision = revision,
+                author = deviceId,
+            )
+        }
+    }
+
+    private suspend fun buildCategoryStates(
+        counts: Map<String, Int>,
+        revision: Long,
+        categoryOps: MutableList<DeviceSyncCategoryOp>,
+        existing: Map<String, DeviceSyncCategoryState>,
+    ): Map<String, DeviceSyncCategoryState> {
+        if (!emitLocalOps) return existing
+        val names = (
+            animeCategoryRepository.getAllAnimeCategories() +
+                mangaCategoryRepository.getAllMangaCategories() +
+                novelCategoryRepository.getAllNovelCategories()
+            )
+            .filter { !it.isSystemCategory }
+            .map { it.name }
+            .toSet()
+        // The first build after an upgrade seeds the baseline. Otherwise every pre-existing
+        // folder would be announced as a new creation and flood the outbox.
+        if (!store.categoryStateInitialized()) {
+            return names.associateWith { name ->
+                DeviceSyncCategoryState(
+                    name = name,
+                    author = deviceId,
+                    memberCount = counts[name] ?: 0,
+                )
+            }
+        }
+        val result = existing.toMutableMap()
+        names.forEach { name ->
+            val old = result[name]
+            if (old == null || old.deleted) {
+                val members = counts[name] ?: 0
+                result[name] = DeviceSyncCategoryState(
+                    name = name,
+                    revision = revision,
+                    author = deviceId,
+                    deleted = false,
+                    memberCount = members,
+                )
+                categoryOps += DeviceSyncCategoryOp(
+                    type = "CREATE",
+                    name = name,
+                    revision = revision,
+                    author = deviceId,
+                    memberCount = members,
+                )
+            } else {
+                result[name] = old.copy(memberCount = counts[name] ?: 0)
+            }
+        }
+        existing.keys.minus(names).forEach { name ->
+            val old = result[name] ?: return@forEach
+            if (!old.deleted) {
+                result[name] = old.copy(
+                    revision = revision,
+                    author = deviceId,
+                    deleted = true,
+                )
+                categoryOps += DeviceSyncCategoryOp(
+                    type = "DELETE",
+                    name = name,
+                    revision = revision,
+                    author = deviceId,
+                    memberCount = old.memberCount,
+                )
+            }
+        }
         return result
     }
 
     private fun updatedVersions(
         previous: Map<String, Long>,
         current: List<String>,
-        now: Long,
+        revision: Long,
     ): Map<String, Long> {
         val result = previous.toMutableMap()
         current.forEach { name ->
-            if ((result[name] ?: 0L) <= 0L) result[name] = now
+            if ((result[name] ?: 0L) <= 0L) result[name] = revision
         }
         previous.filterValues { it > 0L }.keys.minus(current.toSet()).forEach { name ->
-            result[name] = -now
+            result[name] = -revision
         }
         return result
     }

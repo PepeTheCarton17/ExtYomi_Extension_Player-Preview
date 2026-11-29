@@ -45,6 +45,7 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegate
 import eu.kanade.tachiyomi.ui.main.AppIconManager
+import eu.kanade.tachiyomi.util.devicesync.DeviceSyncBackgroundScheduler
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncEngine
 import eu.kanade.tachiyomi.util.standalone.sync.StandaloneAutoSync
 import eu.kanade.tachiyomi.util.system.DeviceUtil
@@ -159,7 +160,15 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
         // Restore a paired session at process start: derive the key, restart the transport and
         // keep polling the relay/mailboxes even if the user never opens the sync settings screen.
-        scope.launchIO { DeviceSyncEngine.init(this@App) }
+        scope.launchIO {
+            // A process can be started by WorkManager while the app is closed: restore state and
+            // credentials, but do not start the 2 s/3 s loops here. onStart() starts them only when
+            // the user actually opens the app.
+            DeviceSyncEngine.init(this@App, startLoops = false)
+            // A process started only for WorkManager must not reset the idle window: force is
+            // reserved for an actual onStart(), i.e. the user opening the app.
+            DeviceSyncBackgroundScheduler.rescheduleIfEnabled(this@App, force = false)
+        }
 
         // Show notification to disable Incognito Mode when it's enabled
         basePreferences.incognitoMode().changes()
@@ -405,13 +414,24 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     override fun onStart(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStart()
+        DeviceSyncEngine.setForeground(true)
         ProcessLifecycleOwner.get().lifecycleScope.launchIO {
             StandaloneAutoSync.runIfEnabled(this@App)
+            // Opening the app resumes a paused background chain and restarts the foreground loops.
+            DeviceSyncEngine.init(this@App)
+            DeviceSyncBackgroundScheduler.rescheduleIfEnabled(this@App, force = true)
         }
     }
 
     override fun onStop(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStopped()
+        DeviceSyncEngine.setForeground(false)
+        // A cached process must not keep polling after the user leaves the app. With the opt-in on,
+        // the bounded WorkManager chain resumes the work; with it off, nothing restarts until the
+        // app is opened again.
+        ProcessLifecycleOwner.get().lifecycleScope.launchIO {
+            DeviceSyncEngine.stop()
+        }
         reHideAutoHiddenCategories()
     }
 

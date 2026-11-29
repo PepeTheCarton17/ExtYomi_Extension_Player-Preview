@@ -129,12 +129,23 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
 - El ritmo está limitado por quien aplica, no por quien envía: como máximo 5 lotes por ciclo de 2 s
   (hasta 120 eventos) frente a 128 eventos aplicados por ciclo. Antes se enviaban hasta 32 lotes
   (768 eventos) cada 2 s mientras el receptor aplicaba 96: la cola «Recibidos sin aplicar» crecía
-  sin límite y los ACK se acumulaban hasta desbordar el buzón (32 respuestas por dispositivo). Los
-  ACK encolados en el buzón se retiran de la cola de reintento: si se pierden, el emisor vuelve a
-  enviar el evento y se generan de nuevo.
+  sin límite y los ACK se acumulaban hasta desbordar el buzón (32 respuestas por dispositivo).
+- Envío y recepción son **dos bombas independientes**. Al llegar un `EVENTS` se programa un drenaje
+  inmediato (prioridad de entrada), pero la bomba de salida sigue escaneando y enviando su propio
+  lote: ninguno espera a que el otro termine. Un ciclo sin ruta no detiene el análisis local ni la
+  recepción posterior.
 - El receptor guarda cada evento en `device-sync/inbox/` **antes** de aplicarlo y confirma solo los
-  que ha aplicado. Los ACKs se agrupan por dispositivo para no desbordar el buzón. Los ACKs que no
-  se pueden entregar se guardan y se reintentan en el siguiente ciclo.
+  que ha aplicado. Los ACK ya no se envían como mensajes separados: viajan **dentro del siguiente
+  mensaje `EVENTS`** (o en un `EVENTS` solo con ACKs), agrupados por dispositivo para no desbordar
+  el buzón. Los que no se pueden entregar se guardan y se reintentan con el próximo envío.
+- Tras aplicar un lote se recalculan los hashes de las entradas afectadas leyendo el **estado local
+  real**. Antes el observador local volvía a detectar ese mismo cambio como propio y lo devolvía al
+  emisor: era el «eco» que hacía lento el registro en el teléfono.
+- El outbox se **compacta por clave**: de cada entrada/filtro/categoría se conserva solo la
+  generación más reciente (misma revisión y timestamp para los fragmentos de una entrada gigante).
+  Un tombstone sustituye al alta anterior y un re‑alta sustituye al tombstone. Se limpian los ACK y
+  cursores de los eventos descartados. Esto elimina historial redundante, no estado: el evento que
+  queda lleva la generación completa.
 - El emisor **borra el archivo del evento solo cuando todos los dispositivos vinculados han
   confirmado**. Si un dispositivo está apagado, su evento permanece en cola y se reenvía al volver.
 - La pantalla muestra **Cambios por enviar** (eventos locales sin confirmación de todos) y
@@ -160,9 +171,31 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
 - No se envían instantáneas completas salvo el primer emparejamiento y la recuperación; el cursor
   de transporte es solo un puntero de reintento, nunca una confirmación de entrega.
 
+## App cerrada (opcional)
+
+- **Sincronizar con la app cerrada** está **desactivado por defecto**. Si no lo activas, cerrar la
+  app detiene la sincronización: no queda ningún trabajo del sistema ni proceso en segundo plano.
+- Al activarlo se encola un trabajo único de WorkManager con red disponible. Cada ejecución hace un
+  ciclo acotado (sondeo único del buzón/relay, bandeja saliente y entrante) y se reprograma solo si
+  quedan eventos pendientes o hubo un cambio/confirmación real en los últimos 5 minutos.
+- La actividad se guarda en `filesDir/device-sync/last-activity.txt` y solo la escriben eventos
+  reales, ACKs y el propio toggle. **No** cuentan los heartbeats, el sondeo periódico ni
+  `peers.lastSeen`: un dispositivo sin cambios deja de sincronizar a los 5 minutos y no se vuelve a
+  despertar solo. Abrir la app reinicia la ventana y reanuda la cadena.
+- El trabajo es *one-shot* encadenado, no periódico: cuando expira el silencio termina y no se
+  reprograma. La contraseña sigue guardada solo en `config.json`; no viaja en el trabajo ni en el QR.
+
 ## Resolución de conflictos
 
 - Progreso: `seen`/`bookmark` se unen (OR) y la posición/fecha se quedan con el valor mayor.
-- Favorito y borrados: último cambio por timestamp (LWW).
-- Categorías: LWW por nombre, así una eliminación no resucita por un add antiguo.
+- Favorito y borrados: gana la **revisión lógica** mayor (contador Lamport); el timestamp de pared
+  solo desempata revisiones iguales, así un reloj desfasado no deshace una migración recibida.
+- Categorías: una migración se envía como `CATEGORY_MOVE(entryKey, from, to, revision)` y se aplica
+  en una sola operación: quita de la carpeta origen, añade a la destino y crea la destino si falta.
+  La creación y el borrado de la carpeta también son eventos atómicos (`CATEGORY_CREATE` /
+  `CATEGORY_DELETE`). El signo de `categoryVersions` indica alta (`+`) o baja (`-`) y su valor
+  absoluto es la revisión, no un timestamp.
+- Desempate de categorías con la misma revisión: primero por autor (orden determinista), después
+  por número de elementos y, si todo empata, gana **la carpeta que existe** para no perder datos.
+  Por eso «borrar A con 1 elemento» no gana a «A existe con 3 elementos».
 - Filtros: LWW por clave.

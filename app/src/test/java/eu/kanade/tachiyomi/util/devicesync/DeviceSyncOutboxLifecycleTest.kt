@@ -148,6 +148,56 @@ class DeviceSyncOutboxLifecycleTest {
     }
 
     @Test
+    fun `compaction keeps only the newest generation and drops stale acks`() = runTest {
+        val store = store()
+        store.configure(peer("wsa"), peer("phone2"))
+        val old = event("op-old", 1L).copy(
+            entry = event("op-old", 1L).entry!!.copy(
+                key = "anime:1:/show",
+                url = "/show",
+                revision = 1L,
+            ),
+            revision = 1L,
+        )
+        val newer = event("op-new", 2L).copy(
+            entry = event("op-new", 2L).entry!!.copy(
+                key = "anime:1:/show",
+                url = "/show",
+                revision = 2L,
+            ),
+            revision = 2L,
+        )
+        store.enqueue(old)
+        store.enqueue(newer)
+        store.acknowledge("wsa", listOf("op-old"))
+        store.addPendingAcks("wsa", listOf("op-old"))
+
+        assertEquals(1, store.compactOutbox())
+        assertEquals(1, store.outgoingPending())
+        assertEquals(listOf("op-new"), store.outboxBatchForPeer("wsa", 24, 400_000).map { it.opId })
+        assertTrue(store.pendingAcks("wsa", 10).isEmpty())
+    }
+
+    @Test
+    fun `compaction does not merge split chunks of the same generation`() = runTest {
+        val store = store()
+        store.configure(peer("wsa"))
+        val chapters = (0 until 500).map { index ->
+            DeviceSyncChapter(url = "/chapter/$index", name = "Chapter $index ${"x".repeat(40)}")
+        }
+        val source = event("huge-op", 1L).copy(
+            entry = event("huge-op", 1L).entry!!.copy(chapters = chapters, revision = 1L),
+            revision = 1L,
+        )
+        store.enqueue(source)
+        val chunks = store.splitOversizedOutbox(20_000)
+
+        assertTrue(chunks > 1)
+        assertEquals(0, store.compactOutbox())
+        assertEquals(chunks, store.outgoingPending())
+    }
+
+    @Test
     fun `pending join survives a restart as waiting for password`() = runTest {
         val store = store()
         val target = DevicePairingMessage(
@@ -207,5 +257,43 @@ class DeviceSyncOutboxLifecycleTest {
     fun `configs written before the hosting flag do not publish a QR`() {
         val legacy = """{"deviceId":"phone","code":"12345678","password":"ABCDEF23456","peers":[]}"""
         assertEquals(false, deviceSyncJson.decodeFromString<DeviceSyncConfig>(legacy).hosting)
+    }
+
+    @Test
+    fun `background sync is opt in and survives a config round trip`() {
+        assertEquals(false, DeviceSyncConfig().backgroundSync)
+        val legacy = """{"deviceId":"phone","code":"12345678","password":"ABCDEF23456","peers":[]}"""
+        assertEquals(false, deviceSyncJson.decodeFromString<DeviceSyncConfig>(legacy).backgroundSync)
+        val enabled = DeviceSyncConfig(backgroundSync = true)
+        assertEquals(true, deviceSyncJson.decodeFromString<DeviceSyncConfig>(enabled.toJson()).backgroundSync)
+    }
+
+    @Test
+    fun `background activity ignores heartbeats and tracks real events`() = runTest {
+        val store = store()
+        val activity = File(filesDir, "device-sync/last-activity.txt")
+        activity.parentFile?.mkdirs()
+        val stale = System.currentTimeMillis() - 10 * 60_000L
+        activity.writeText(stale.toString())
+
+        // Heartbeats are sent directly and never persisted; reads and polling must not reset the
+        // five minute quiet window either.
+        store.inboxCount()
+        store.outgoingPending()
+        store.pendingAckPeers()
+        store.outboxCursor("wsa")
+        assertEquals(stale, store.lastActivityAt())
+
+        store.enqueue(event("real-change", 1L))
+        assertTrue(store.lastActivityAt() > stale)
+
+        activity.writeText(stale.toString())
+        store.addPendingAcks("wsa", listOf("real-change"))
+        assertTrue(store.lastActivityAt() > stale)
+
+        // The toggle and opening the app explicitly restart the window.
+        activity.writeText(stale.toString())
+        store.touchActivity()
+        assertTrue(store.lastActivityAt() > stale)
     }
 }

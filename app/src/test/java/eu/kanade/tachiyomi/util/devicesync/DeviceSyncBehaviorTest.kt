@@ -5,6 +5,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkClass
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -64,12 +65,14 @@ class DeviceSyncBehaviorTest {
 
     @AfterEach
     fun resetEngine() {
+        // Cancel alone is asynchronous; a loop already inside requireStore() could throw after
+        // the dependencies below are replaced and leak into the next test as an uncaught exception.
+        runBlocking { DeviceSyncEngine.stopAndJoin() }
         setField("store", null)
         setField("key", null)
         setField("config", DeviceSyncConfig())
         setField("joinTarget", null)
         setField("pendingVerify", null)
-        DeviceSyncEngine.stop()
         resetState()
         Injekt = originalInjekt
     }
@@ -488,6 +491,53 @@ class DeviceSyncBehaviorTest {
         DeviceSyncEngine.syncNow()
 
         assertEquals(DeviceSyncEngine.NO_PATH_LINK_OK, DeviceSyncEngine.state.value.error)
+    }
+
+    @Test
+    fun `acks piggybacked on EVENTS prune the outbox`() = runTest {
+        val store = store()
+        val config = DeviceSyncConfig(
+            deviceId = "phone-id",
+            code = code,
+            password = password,
+            peers = listOf(
+                DeviceSyncPeer(
+                    deviceId = "wsa-id",
+                    name = "WSA",
+                    model = "WSA",
+                    endpoint = "",
+                    code = code,
+                ),
+            ),
+        )
+        store.saveConfig(config)
+        prepareEngine(store, config)
+        store.enqueue(
+            DeviceSyncEvent(
+                opId = "op-1",
+                author = "phone-id",
+                seq = 1L,
+                createdAt = 1L,
+                revision = 1L,
+                entry = DeviceSyncEntry(
+                    key = "anime:1:/show-1",
+                    kind = "anime",
+                    sourceId = 1L,
+                    url = "/show-1",
+                    updatedAt = 1L,
+                ),
+            ),
+        )
+        assertEquals(1, store.outgoingPending())
+
+        val message = DeviceSyncMessage(
+            type = "EVENTS",
+            from = "wsa-id",
+            to = "phone-id",
+            acks = listOf("op-1"),
+        )
+        assertTrue(handleSync(envelope(message, from = "wsa-id", to = "phone-id")))
+        assertEquals(0, store.outgoingPending())
     }
 
     @Test
