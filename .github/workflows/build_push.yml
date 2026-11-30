@@ -44,9 +44,11 @@ jobs:
         timeout-minutes: 20
         run: ./gradlew assembleDebug
 
-      - name: Run unit tests
-        timeout-minutes: 15
-        run: ./gradlew testDebugUnitTest
+      # No test step: `build_pull_request.yml` already runs the same JVM tests against the
+      # release variant, from the same `src/test` sources. This job only produces the side-by-side
+      # `.dev` debug APK. Running the debug tests here was the only job that ever wedged inside
+      # `DeviceSyncBehaviorTest`: every test passed, the worker never exited, and with the old
+      # 6 h job limit it kept the run "loading" all afternoon.
 
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
