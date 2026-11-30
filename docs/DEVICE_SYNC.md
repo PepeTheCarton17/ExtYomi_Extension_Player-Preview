@@ -210,8 +210,9 @@ Cada intercambio es una sesión corta y correlacionada, no un latido permanente:
    comparación**: dos dispositivos que ya estaban sincronizados no reenvían ni recalculan cambios,
    solo comprueban una huella. Sin embargo A solo puede continuar cuando B aceptó el inicio.
 3. A envía sus `EVENTS` (con los ACK pendientes dentro) y, al terminar el lote, envía `SYNC_END`
-   con el digest final. B aplica la bandeja **antes** de responder y devuelve `SYNC_END_ACK` —el
-   «comprobado»— con su digest y si quedaron iguales.
+   con el digest final. Cada cambio se ofrece una sola vez por sesión. B aplica la bandeja **antes**
+   de responder y devuelve `SYNC_END_ACK` —el «comprobado»— con su digest, si quedaron iguales y
+   los ACK de lo que acaba de aplicar, para no abrir otra sesión solo para confirmar.
 4. El siguiente lote de A empieza con otro `SYNC_START`. B hace lo mismo en su dirección, con sus
    propios eventos de inicio y final. No hay sesiones infinitas: al terminar se cierran y solo se
    abre una nueva si hay un cambio real, un ACK pendiente o se pulsa **Sincronizar ahora**.

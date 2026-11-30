@@ -17,6 +17,8 @@ internal data class SyncSession(
     var stateMatches: Boolean = false,
     /** Older peers ignore SYNC_* control messages and keep the legacy event pump. */
     var legacy: Boolean = false,
+    /** Each delta is offered at most once per session; ACKs prune it before the next one. */
+    val sentOpIds: MutableSet<String> = mutableSetOf(),
 )
 
 /** Pure timing rules, kept separate from the engine so they can be tested without Android. */

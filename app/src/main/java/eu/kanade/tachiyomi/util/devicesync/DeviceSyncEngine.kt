@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.spec.SecretKeySpec
 
@@ -179,9 +180,10 @@ object DeviceSyncEngine {
     private val outboundScheduled = AtomicBoolean(false)
 
     /** One bounded exchange per peer. Absent means idle: no session and no traffic to send. */
-    private val sessions = mutableMapOf<String, SyncSession>()
-    private val sessionCooldown = mutableMapOf<String, Long>()
-    private val legacyPeers = mutableSetOf<String>()
+    // Transport callbacks and the outbound pump touch these from different coroutines.
+    private val sessions = ConcurrentHashMap<String, SyncSession>()
+    private val sessionCooldown = ConcurrentHashMap<String, Long>()
+    private val legacyPeers = ConcurrentHashMap.newKeySet<String>()
 
     suspend fun init(context: Context) = init(context, startLoops = true)
 
@@ -673,8 +675,8 @@ object DeviceSyncEngine {
             val now = System.currentTimeMillis()
             peers.forEach { peer ->
                 val target = peer.toPairingTarget()
-                when (sessions[peer.deviceId]?.state ?: SyncSessionState.NONE) {
-                    SyncSessionState.NONE -> {
+                when (sessions[peer.deviceId]?.state) {
+                    null -> {
                         // Nothing to say means no session at all: no heartbeat, no periodic probe.
                         if (!DeviceSyncSessionRules.canOpen(
                                 now,
@@ -728,12 +730,13 @@ object DeviceSyncEngine {
                                 peer.deviceId,
                                 MAX_EVENTS_PER_BATCH,
                                 MAX_CHARS_PER_BATCH,
-                            )
+                            ).filterNot { it.opId in session.sentOpIds }
                             // ACKs ride inside EVENTS instead of competing with them for the
                             // 32-reply mailbox slot. An ACK-only message is one bounded envelope.
                             val acks = requireStore().pendingAcks(peer.deviceId, MAX_ACKS_PER_MESSAGE)
                             remaining = events.isNotEmpty() || acks.isNotEmpty()
                             if (!remaining) break
+                            session.sentOpIds += events.map { it.opId }
                             val message = DeviceSyncMessage(
                                 type = "EVENTS",
                                 from = config.deviceId,
@@ -1533,7 +1536,10 @@ object DeviceSyncEngine {
                         // for, so it must never be sent ahead of the data it certifies.
                         runCatching { drainInbox() }
                         val digest = stateDigest()
-                        sendEncrypted(
+                        // Confirmation and the ACKs for what we just applied ride together, so a
+                        // one-way exchange does not need a second session just to deliver them.
+                        val acks = requireStore().pendingAcks(message.from, MAX_ACKS_PER_MESSAGE)
+                        val result = sendEncrypted(
                             DevicePairingMessage(
                                 type = "PEER",
                                 from = message.from,
@@ -1551,9 +1557,13 @@ object DeviceSyncEngine {
                                 sessionId = message.sessionId,
                                 stateDigest = digest,
                                 sessionVerified = digest == message.stateDigest,
+                                acks = acks,
                                 sentAt = System.currentTimeMillis(),
                             ),
                         )
+                        if (acks.isNotEmpty() && (result.isDelivered || result == DeviceSyncDelivery.MAILBOX)) {
+                            requireStore().removePendingAcks(message.from, acks)
+                        }
                         refreshCounts(requireStore().loadConfig().peers)
                     }
                     "SYNC_END_ACK" -> {

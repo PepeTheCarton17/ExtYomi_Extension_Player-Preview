@@ -22,6 +22,7 @@ import uy.kohesive.injekt.registry.default.DefaultRegistrar
 import java.io.File
 import java.lang.reflect.Method
 import java.lang.reflect.Type
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.spec.SecretKeySpec
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.suspendCoroutine
@@ -76,6 +77,11 @@ class DeviceSyncBehaviorTest {
         setField("config", DeviceSyncConfig())
         setField("joinTarget", null)
         setField("pendingVerify", null)
+        // Session state lives on the singleton too; one test's half-open exchange must not make
+        // the next test skip its first bounded START.
+        setField("sessions", ConcurrentHashMap<String, SyncSession>())
+        setField("sessionCooldown", ConcurrentHashMap<String, Long>())
+        setField("legacyPeers", ConcurrentHashMap.newKeySet<String>())
         setField("lastProgressAt", System.currentTimeMillis())
         resetState()
         Injekt = originalInjekt
@@ -466,11 +472,26 @@ class DeviceSyncBehaviorTest {
                 ),
             ),
         )
+        // The first tick only opens the bounded session. Jump to the ACTIVE phase so this test
+        // measures the EVENTS envelope itself, not the START handshake that precedes it.
+        setField(
+            "sessions",
+            ConcurrentHashMap<String, SyncSession>().apply {
+                put(
+                    "wsa-id",
+                    SyncSession(
+                        id = "oversized-session",
+                        state = SyncSessionState.ACTIVE,
+                        lastSentAt = System.currentTimeMillis(),
+                    ),
+                )
+            },
+        )
 
         DeviceSyncEngine.syncNow()
 
-        // The heartbeat also queued locally, but that must not replace the real reason with
-        // "no route": the link is fine, one payload was simply too big for one envelope.
+        // The oversized EVENTS envelope must keep its specific error instead of being reported as
+        // "no route": the session is open, one payload simply cannot fit in a single envelope.
         assertEquals(DeviceSyncEngine.MESSAGE_TOO_LARGE, DeviceSyncEngine.state.value.error)
     }
 
@@ -494,6 +515,17 @@ class DeviceSyncBehaviorTest {
         )
         store.saveConfig(config)
         prepareEngine(store, config)
+        // A quiet link is healthy, not broken. Give the bounded session real work so the
+        // diagnosis below is about a failed delivery rather than an empty mailbox.
+        store.enqueue(
+            DeviceSyncEvent(
+                opId = "pending-op",
+                author = "host-id",
+                seq = 1L,
+                createdAt = 1L,
+                entry = DeviceSyncEntry(key = "anime:1:/pending", kind = "anime", sourceId = 1L, url = "/pending"),
+            ),
+        )
         setState(DeviceSyncEngine.state.value.copy(linkCheck = DeviceSyncLinkCheck.OK))
         // This test checks the honest "dead link" diagnosis, so simulate several minutes without
         // any real progress. A fresh app start gets the same grace period in production.
@@ -523,6 +555,15 @@ class DeviceSyncBehaviorTest {
         )
         store.saveConfig(config)
         prepareEngine(store, config)
+        store.enqueue(
+            DeviceSyncEvent(
+                opId = "pending-op",
+                author = "host-id",
+                seq = 1L,
+                createdAt = 1L,
+                entry = DeviceSyncEntry(key = "anime:1:/pending", kind = "anime", sourceId = 1L, url = "/pending"),
+            ),
+        )
         setField("lastProgressAt", System.currentTimeMillis())
 
         DeviceSyncEngine.syncNow()
