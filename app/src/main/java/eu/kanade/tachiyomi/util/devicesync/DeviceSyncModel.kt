@@ -345,6 +345,18 @@ data class DeviceSyncMessage(
     val events: List<DeviceSyncEvent> = emptyList(),
     val acks: List<String> = emptyList(),
     val snapshot: DeviceSyncSnapshot? = null,
+    /**
+     * Bounded sync session: START -> START_ACK -> EVENTS -> END -> END_ACK. A peer only sends its
+     * deltas after the other side accepted the start, and a new session is needed for the next
+     * batch, so an idle link stops generating traffic instead of heartbeating forever.
+     */
+    val sessionId: String = "",
+    /** Compact digest of the sender's library, used as the "already in sync" comparison event. */
+    val stateDigest: String = "",
+    /** True in START_ACK when both digests matched: no delta replay is needed. */
+    val stateMatches: Boolean = false,
+    /** True in END_ACK when the receiver's state matched the digest after applying the batch. */
+    val sessionVerified: Boolean = false,
     val sentAt: Long = 0L,
 )
 
