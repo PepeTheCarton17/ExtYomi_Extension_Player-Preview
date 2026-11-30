@@ -82,6 +82,17 @@ dispositivo** (y sigue tras un reinicio si esa publicación sigue pendiente). Ol
 dispositivo lo retira y devuelve la pantalla a «sin sincronizar». Quien se une nunca muestra QR,
 aunque tenga guardados el código y su contraseña.
 
+La contraseña del anfitrión es estado local y **sigue disponible durante toda la sesión publicada**:
+también después de quedar `PAIRED` o de reiniciar la app. Si la pantalla se cerró o el proceso se
+detuvo, el anfitrión puede volver a mostrarla con **Mostrar contraseña**; el QR y el enlace vuelven
+a aparecer con la misma sesión (no se genera un código nuevo). Nunca se añade al QR ni al enlace.
+
+Un intento de unión a medias (por ejemplo, una contraseña equivocada o un enlace viejo guardado en
+`joinTarget`) ya no bloquea la pantalla: **Cancelar** abandona ese intento, borra solo el peer no
+verificado de ese invite y vuelve a `IDLE`, de modo que se puede escanear o pegar un QR nuevo sin
+editar archivos privados ni borrar los datos de la app. Si al cancelar ya existía un vínculo
+verificado con ese código, se conserva y la pantalla vuelve a `PAIRED`.
+
 ## WSA / emuladores (sin configurar nada)
 
 Windows Subsystem for Android comparte la IP del PC y **no publica su propio puerto en la LAN**: el
