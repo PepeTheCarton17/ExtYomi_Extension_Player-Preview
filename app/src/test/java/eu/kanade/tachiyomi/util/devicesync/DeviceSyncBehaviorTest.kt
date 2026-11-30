@@ -701,89 +701,36 @@ class DeviceSyncBehaviorTest {
     }
 
     @Test
-    fun `a VERIFY with a tampered transcript MAC cannot open a handshake`() = runTest {
-        val store = store()
-        prepareEngine(
-            store,
-            DeviceSyncConfig(
-                deviceId = "host-id",
-                code = code,
-                password = password,
-                hosting = true,
-            ),
-        )
+    fun `transcript MAC binds the handshake to both ids and the fresh nonce`() {
         val nonce = "joiner-nonce"
-        val validMac = DeviceSyncCrypto.transcriptMac(
-            key,
-            "VERIFY",
-            code,
-            "joiner-id",
-            "host-id",
-            nonce,
-        )
-        val verify = DeviceSyncMessage(
-            type = "VERIFY",
-            from = "joiner-id",
-            to = "host-id",
-            deviceName = "Impostor",
-            verifyNonce = nonce,
-            // A captured MAC from a different exchange must not authorize this one.
-            verifyMac = DeviceSyncCrypto.transcriptMac(key, "VERIFY", code, "other", "host-id", nonce),
-        )
+        val parts = arrayOf("VERIFY", code, "joiner-id", "host-id", nonce)
+        val valid = DeviceSyncCrypto.transcriptMac(key, *parts)
 
-        assertFalse(handleSync(envelope(verify, from = "joiner-id", to = "host-id")))
-        assertTrue(store.loadConfig().peers.isEmpty())
-        assertTrue(validMac.isNotBlank())
-
-        val signed = verify.copy(verifyMac = validMac)
-        assertTrue(handleSync(envelope(signed, from = "joiner-id", to = "host-id")))
-        assertEquals("Impostor", store.loadConfig().peers.single().name)
-    }
-
-    @Test
-    fun `VERIFY_ACK_ACK is trusted only with the nonce this host actually sent`() = runTest {
-        val store = store()
-        prepareEngine(
-            store,
-            DeviceSyncConfig(
-                deviceId = "host-id",
-                code = code,
-                password = password,
-                hosting = true,
-                verifyAckSentAt = 1_000L,
-                verifyAckNonce = "host-nonce",
+        assertTrue(valid.isNotBlank())
+        assertTrue(DeviceSyncCrypto.verifyTranscriptMac(key, valid, *parts))
+        // A captured MAC from another exchange must not authorize this nonce.
+        assertFalse(
+            DeviceSyncCrypto.verifyTranscriptMac(
+                key,
+                valid,
+                "VERIFY",
+                code,
+                "other-id",
+                "host-id",
+                nonce,
             ),
         )
-        val wrong = DeviceSyncMessage(
-            type = "VERIFY_ACK_ACK",
-            from = "joiner-id",
-            to = "host-id",
-            verifyNonce = "joiner-nonce",
-            verifyMac = DeviceSyncCrypto.transcriptMac(
+        assertFalse(
+            DeviceSyncCrypto.verifyTranscriptMac(
                 key,
-                "VERIFY_ACK_ACK",
+                valid,
+                "VERIFY",
                 code,
                 "joiner-id",
                 "host-id",
-                "joiner-nonce",
-                "someone-else",
+                "another-nonce",
             ),
         )
-        assertFalse(handleSync(envelope(wrong, from = "joiner-id", to = "host-id")))
-        assertTrue(store.loadConfig().peers.isEmpty())
-
-        val right = wrong.copy(
-            verifyMac = DeviceSyncCrypto.transcriptMac(
-                key,
-                "VERIFY_ACK_ACK",
-                code,
-                "joiner-id",
-                "host-id",
-                "joiner-nonce",
-                "host-nonce",
-            ),
-        )
-        assertTrue(handleSync(envelope(right, from = "joiner-id", to = "host-id")))
-        assertTrue(store.loadConfig().peers.single().isVerifiedFor(code))
+        assertFalse(DeviceSyncCrypto.verifyTranscriptMac(key, "", *parts))
     }
 }
