@@ -16,6 +16,9 @@ jobs:
   build:
     name: Build check
     runs-on: ubuntu-latest
+    # Hard cap: with the 6 h default a wedged Gradle daemon or test worker keeps the
+    # job "loading" forever instead of failing.
+    timeout-minutes: 30
 
     steps:
       - name: Clone repo
@@ -31,12 +34,15 @@ jobs:
         uses: gradle/actions/setup-gradle@94baf225fe0a508e581a564467443d0e2379123b # v4.3.0
 
       - name: Check code format
+        timeout-minutes: 10
         run: ./gradlew spotlessCheck
 
       - name: Build app
+        timeout-minutes: 20
         run: ./gradlew assembleDebug
 
       - name: Run unit tests
+        timeout-minutes: 15
         run: ./gradlew testDebugUnitTest
 
       - name: Upload APK
