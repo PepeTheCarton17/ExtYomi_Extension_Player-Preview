@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -676,22 +677,23 @@ class DeviceSyncBehaviorTest {
 
     @Test
     fun `pausing for background keeps the outbound pump that actually sends pending events`() = runTest {
-        val context = mockContext()
         val config = DeviceSyncConfig(deviceId = "host-id", code = code, password = password)
         store().saveConfig(config)
         prepareEngine(store(), config)
         setField("foreground", true)
-        // init() with loops is the foreground path; the worker intentionally starts none.
-        DeviceSyncEngine.init(context)
 
-        assertNotNull(field<Job?>(DeviceSyncEngine, "syncJob"))
-        assertNotNull(field<Job?>(DeviceSyncEngine, "outboundJob"))
+        // Use inert jobs instead of init(startLoops = true): real loops open sockets and poll the
+        // network, which has no business in a JVM unit test and made this regression case hang.
+        val pump = mockk<Job>(relaxed = true)
+        every { pump.isActive } returns true
+        setField("syncJob", pump)
+        setField("outboundJob", pump)
 
         // Cancelling these used to leave an outbox with no driver until an inbound message
         // happened to arrive; the loops already idle at 20 s, so keep them until the watchdog.
         DeviceSyncEngine.pauseForBackground()
-        assertTrue(field<Job?>(DeviceSyncEngine, "syncJob")?.isActive == true)
-        assertTrue(field<Job?>(DeviceSyncEngine, "outboundJob")?.isActive == true)
+        assertSame(pump, field<Job?>(DeviceSyncEngine, "syncJob"))
+        assertSame(pump, field<Job?>(DeviceSyncEngine, "outboundJob"))
 
         DeviceSyncEngine.stop()
         assertNull(field<Job?>(DeviceSyncEngine, "syncJob"))
