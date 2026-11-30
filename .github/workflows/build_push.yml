@@ -6,7 +6,10 @@ permissions:
 on:
   push:
     branches: [main]
-  pull_request:
+  # No `pull_request`: on a PR, `build_pull_request.yml` already runs
+  # `assembleRelease` + `testReleaseUnitTest`, which compiles the same sources and
+  # exercises the same JVM unit tests. Running this debug job in parallel duplicated
+  # every PR build (and its dependency downloads, which is what got rate-limited).
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
