@@ -200,6 +200,41 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
 - No se envían instantáneas completas salvo el primer emparejamiento y la recuperación; el cursor
   de transporte es solo un puntero de reintento, nunca una confirmación de entrega.
 
+## Sesiones acotadas y batería
+
+Cada intercambio es una sesión corta y correlacionada, no un latido permanente:
+
+1. A envía `SYNC_START` con un **digest** compacto de su biblioteca (un SHA‑256 sobre las huellas
+   de las entradas que ya se calculan para detectar cambios). No viaja la biblioteca, solo el hash.
+2. B responde `SYNC_START_ACK` con su propio digest y si coinciden. Ese es el **evento de
+   comparación**: dos dispositivos que ya estaban sincronizados no reenvían ni recalculan cambios,
+   solo comprueban una huella. Sin embargo A solo puede continuar cuando B aceptó el inicio.
+3. A envía sus `EVENTS` (con los ACK pendientes dentro) y, al terminar el lote, envía `SYNC_END`
+   con el digest final. Cada cambio se ofrece una sola vez por sesión. B aplica la bandeja **antes**
+   de responder y devuelve `SYNC_END_ACK` —el «comprobado»— con su digest, si quedaron iguales y
+   los ACK de lo que acaba de aplicar, para no abrir otra sesión solo para confirmar.
+4. El siguiente lote de A empieza con otro `SYNC_START`. B hace lo mismo en su dirección, con sus
+   propios eventos de inicio y final. No hay sesiones infinitas: al terminar se cierran y solo se
+   abre una nueva si hay un cambio real, un ACK pendiente o se pulsa **Sincronizar ahora**.
+
+El sondeo baja de 3 s a 20 s cuando no hay sesión ni trabajo pendiente, y el escaneo local de 2 s a
+20 s. Ya no se envía un `HEARTBEAT` en cada ciclo vacío: **Comprobar vínculo** sigue siendo el único
+sondeo explícito. Un inicio/final sin respuesta se reintenta como máximo 3 veces con 12 s de
+espera; después la sesión se cierra y ese par entra en enfriamiento de 60 s hasta un cambio real.
+Un vínculo muerto de forma permanente deja de «refrescarse» en vez de consumir batería
+indefinidamente.
+
+Los timeouts son de sesión, **no de datos**: un evento solo se poda del outbox cuando todos los
+peers activos confirman, igual que antes. Los ACK siguen viajando dentro de los eventos y del
+`SYNC_END`, así que el borrado sigue siendo seguro. Los peers con una versión anterior que ignoran
+`SYNC_*` caen automáticamente al bombeo de eventos clásico, para que actualizar solo un dispositivo
+no rompa el enlace durante la transición.
+
+«Sin ruta» solo aparece si **queda trabajo pendiente** y no hay prueba real de avance durante
+varios minutos (o si **Comprobar vínculo** falla). Si no hay eventos que enviar ni recibir, el
+silencio es un estado normal, no un error: los cambios siguen guardados localmente y se enviarán
+con la próxima sesión.
+
 ## App cerrada (opcional)
 
 - **Sincronizar con la app cerrada** está **desactivado por defecto**. Si no lo activas, cerrar la

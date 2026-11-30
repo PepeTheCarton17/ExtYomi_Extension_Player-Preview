@@ -15,7 +15,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.spec.SecretKeySpec
 
@@ -176,6 +178,12 @@ object DeviceSyncEngine {
     private var collector: Job? = null
     private val scheduled = AtomicBoolean(false)
     private val outboundScheduled = AtomicBoolean(false)
+
+    /** One bounded exchange per peer. Absent means idle: no session and no traffic to send. */
+    // Transport callbacks and the outbound pump touch these from different coroutines.
+    private var sessions = ConcurrentHashMap<String, SyncSession>()
+    private var sessionCooldown = ConcurrentHashMap<String, Long>()
+    private var legacyPeers = ConcurrentHashMap.newKeySet<String>()
 
     suspend fun init(context: Context) = init(context, startLoops = true)
 
@@ -664,52 +672,130 @@ object DeviceSyncEngine {
             // Never let the previous cycle's transport leak into the current UI state.
             _state.value = _state.value.copy(lastDelivery = DeviceSyncDelivery.NONE)
             val results = mutableListOf<DeviceSyncDelivery>()
+            val now = System.currentTimeMillis()
             peers.forEach { peer ->
                 val target = peer.toPairingTarget()
-                var batches = 0
-                while (batches < MAX_BATCHES_PER_TICK) {
-                    val events = requireStore().outboxBatchForPeer(
-                        peer.deviceId,
-                        MAX_EVENTS_PER_BATCH,
-                        MAX_CHARS_PER_BATCH,
-                    )
-                    // ACKs ride inside EVENTS instead of competing with them for the 32-reply
-                    // mailbox slot. An ACK-only message is still one bounded EVENTS envelope.
-                    val acks = requireStore().pendingAcks(peer.deviceId, MAX_ACKS_PER_MESSAGE)
-                    if (events.isEmpty() && acks.isEmpty()) break
-                    val message = DeviceSyncMessage(
-                        type = "EVENTS",
-                        from = config.deviceId,
-                        to = peer.deviceId,
-                        endpoint = transport.endpoint,
-                        endpoints = transport.endpoints,
-                        events = events,
-                        acks = acks,
-                        sentAt = System.currentTimeMillis(),
-                    )
-                    val result = sendEncrypted(target, message)
-                    results += result
-                    if (acks.isNotEmpty() && (result.isDelivered || result == DeviceSyncDelivery.MAILBOX)) {
-                        requireStore().removePendingAcks(peer.deviceId, acks)
+                when (sessions[peer.deviceId]?.state) {
+                    null -> {
+                        // Nothing to say means no session at all: no heartbeat, no periodic probe.
+                        if (!DeviceSyncSessionRules.canOpen(
+                                now,
+                                sessionCooldown[peer.deviceId] ?: 0L,
+                                _state.value.linkCheck == DeviceSyncLinkCheck.FAILED,
+                            )
+                        ) {
+                            return@forEach
+                        }
+                        if (requireStore().pendingAcks(peer.deviceId, 1).isEmpty() &&
+                            !requireStore().hasOutboundForPeer(peer.deviceId)
+                        ) {
+                            return@forEach
+                        }
+                        val legacy = peer.deviceId in legacyPeers
+                        val session = SyncSession(
+                            id = UUID.randomUUID().toString(),
+                            lastSentAt = now,
+                            legacy = legacy,
+                        )
+                        sessions[peer.deviceId] = session
+                        session.state = if (legacy) SyncSessionState.ACTIVE else SyncSessionState.OPENING
+                        // A peer still on an older build never answers SYNC_START. Keep its legacy
+                        // event pump instead of freezing the link during a rolling update.
+                        if (!legacy) results += sendSessionControl(target, session.id, "SYNC_START", stateDigest())
                     }
-                    // A batch that was only queued locally or failed stays in the outbox. It is
-                    // selected again next tick because ACK, not a send cursor, drives selection.
-                    if (!result.isDelivered) break
-                    batches++
-                    if (events.isEmpty()) break
-                }
-                if (batches == 0) {
-                    results += sendEncrypted(
-                        target,
-                        DeviceSyncMessage(
-                            type = "HEARTBEAT",
-                            from = config.deviceId,
-                            to = peer.deviceId,
-                            endpoint = transport.endpoint,
-                            endpoints = transport.endpoints,
-                            sentAt = System.currentTimeMillis(),
-                        ),
-                    )
+                    SyncSessionState.OPENING -> {
+                        val session = requireNotNull(sessions[peer.deviceId])
+                        if (!DeviceSyncSessionRules.isTimedOut(now, session.lastSentAt)) return@forEach
+                        if (DeviceSyncSessionRules.isExhausted(now, session.lastSentAt, session.attempts)) {
+                            legacyPeers += peer.deviceId
+                            sessions.remove(peer.deviceId)
+                            scheduleOutbound()
+                            return@forEach
+                        }
+                        session.attempts++
+                        session.lastSentAt = now
+                        results += sendSessionControl(target, session.id, "SYNC_START", stateDigest())
+                    }
+                    SyncSessionState.ACTIVE -> {
+                        val session = requireNotNull(sessions[peer.deviceId])
+                        if (DeviceSyncSessionRules.isExpired(now, session.startedAt)) {
+                            failSession(peer.deviceId, now)
+                            return@forEach
+                        }
+                        var batches = 0
+                        var remaining = true
+                        var queuedThisCycle = false
+                        while (batches < MAX_BATCHES_PER_TICK && remaining && !queuedThisCycle) {
+                            val events = requireStore().outboxBatchForPeer(
+                                peer.deviceId,
+                                MAX_EVENTS_PER_BATCH,
+                                MAX_CHARS_PER_BATCH,
+                            ).filterNot { it.opId in session.sentOpIds }
+                            // ACKs ride inside EVENTS instead of competing with them for the
+                            // 32-reply mailbox slot. An ACK-only message is one bounded envelope.
+                            val acks = requireStore().pendingAcks(peer.deviceId, MAX_ACKS_PER_MESSAGE)
+                            remaining = events.isNotEmpty() || acks.isNotEmpty()
+                            if (!remaining) break
+                            session.sentOpIds += events.map { it.opId }
+                            val message = DeviceSyncMessage(
+                                type = "EVENTS",
+                                from = config.deviceId,
+                                to = peer.deviceId,
+                                endpoint = transport.endpoint,
+                                endpoints = transport.endpoints,
+                                sessionId = session.id,
+                                events = events,
+                                acks = acks,
+                                sentAt = now,
+                            )
+                            val result = sendEncrypted(target, message)
+                            results += result
+                            if (acks.isNotEmpty() && (result.isDelivered || result == DeviceSyncDelivery.MAILBOX)) {
+                                requireStore().removePendingAcks(peer.deviceId, acks)
+                            }
+                            if (result.isDelivered) {
+                                markProgress()
+                                batches++
+                            } else if (result == DeviceSyncDelivery.MAILBOX) {
+                                // The envelope keeps its mailbox order and arrives in due course,
+                                // but one queued batch per cycle avoids WSA's 32-reply cap. Close
+                                // this session; the next batch opens a fresh one.
+                                queuedThisCycle = true
+                            } else {
+                                break
+                            }
+                        }
+                        if (!remaining || queuedThisCycle) {
+                            if (session.legacy) {
+                                sessions.remove(peer.deviceId)
+                            } else {
+                                session.state = SyncSessionState.CLOSING
+                                session.lastSentAt = now
+                                session.attempts = 0
+                                // The final message carries the last ACKs too, so a quiet peer
+                                // does not need another delivery just to receive them.
+                                val acks = requireStore().pendingAcks(peer.deviceId, MAX_ACKS_PER_MESSAGE)
+                                val result = sendSessionControl(target, session.id, "SYNC_END", stateDigest(), acks)
+                                results += result
+                                if (acks.isNotEmpty() &&
+                                    (result.isDelivered || result == DeviceSyncDelivery.MAILBOX)
+                                ) {
+                                    requireStore().removePendingAcks(peer.deviceId, acks)
+                                }
+                            }
+                        }
+                    }
+                    SyncSessionState.CLOSING -> {
+                        val session = requireNotNull(sessions[peer.deviceId])
+                        if (!DeviceSyncSessionRules.isTimedOut(now, session.lastSentAt)) return@forEach
+                        if (DeviceSyncSessionRules.isExhausted(now, session.lastSentAt, session.attempts)) {
+                            failSession(peer.deviceId, now)
+                            return@forEach
+                        }
+                        session.attempts++
+                        session.lastSentAt = now
+                        results += sendSessionControl(target, session.id, "SYNC_END", stateDigest())
+                    }
                 }
             }
             // Only peers outside the active session need the legacy standalone ACK message.
@@ -721,23 +807,71 @@ object DeviceSyncEngine {
             val linked = _state.value.linkCheck == DeviceSyncLinkCheck.OK ||
                 _state.value.peers.any { it.isVerifiedFor(config.code) }
             if (anyDelivered) markProgress()
-            // A delivery attempt failing once is routine: ACKs and mailbox replies arrive out of
-            // phase with our own sends. "Sin ruta" is only honest after a sustained silence, or
-            // after an explicit link check failed.
+            // A quiet link is not a broken link: with nothing pending we do not even try to send,
+            // so "Sin ruta" would be a lie. Only sustained silence while work exists is a death.
+            val hasWork = hasPendingWork()
             val stalled = _state.value.linkCheck == DeviceSyncLinkCheck.FAILED ||
-                System.currentTimeMillis() - lastProgressAt >= NO_PATH_AFTER_MS
+                (hasWork && System.currentTimeMillis() - lastProgressAt >= NO_PATH_AFTER_MS)
             _state.value = _state.value.copy(
                 lastSyncAt = if (anyDelivered) System.currentTimeMillis() else _state.value.lastSyncAt,
                 error = when {
-                    anyDelivered -> null
+                    !hasWork -> null
                     anyTooLarge -> MESSAGE_TOO_LARGE
                     !stalled -> WAITING_CONFIRMATION
                     anyQueued -> if (linked) NO_PATH_LINK_OK else NO_PATH_ERROR
                     results.isNotEmpty() -> if (linked) NO_PATH_LINK_OK else NO_PATH_ERROR
-                    else -> null
+                    else -> WAITING_CONFIRMATION
                 },
             )
         }
+    }
+
+    private suspend fun sendSessionControl(
+        target: DevicePairingMessage,
+        sessionId: String,
+        type: String,
+        digest: String,
+        acks: List<String> = emptyList(),
+    ): DeviceSyncDelivery = sendEncrypted(
+        target,
+        DeviceSyncMessage(
+            type = type,
+            from = config.deviceId,
+            to = target.from,
+            endpoint = transport.endpoint,
+            endpoints = transport.endpoints,
+            sessionId = sessionId,
+            stateDigest = digest,
+            acks = acks,
+            sentAt = System.currentTimeMillis(),
+        ),
+    )
+
+    /** One SHA-256 over the persisted per-entry fingerprints: one tiny event proves equality. */
+    private suspend fun stateDigest(): String {
+        val canonical = requireStore().loadHashes().toSortedMap().entries
+            .joinToString("\n") { (key, hash) -> "$key=$hash" }
+        val bytes = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray())
+        return bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
+    private fun failSession(peerId: String, now: Long) {
+        sessions.remove(peerId)
+        sessionCooldown[peerId] = now + DeviceSyncSessionRules.RETRY_COOLDOWN_MS
+    }
+
+    /** True only while a session is open or real work is waiting outside a failure cooldown. */
+    private fun activeWork(): Boolean {
+        if (!hasPendingWork()) return false
+        val now = System.currentTimeMillis()
+        return sessions.isNotEmpty() || sessionCooldown.values.none { it > now }
+    }
+
+    /** Pending data, even while a dead link is cooling down: it still drives the error message. */
+    private fun hasPendingWork(): Boolean {
+        if (sessions.isNotEmpty()) return true
+        val ui = _state.value
+        return ui.incomingPending > 0 || ui.outgoingPending > 0
     }
 
     /** Retries ACKs for peers outside the active session; active peers receive them with EVENTS. */
@@ -933,6 +1067,11 @@ object DeviceSyncEngine {
             // Superseded generations are redundant state, not lost data. Compact once per scan so
             // a backlog of thousands of deltas cannot grow faster than the receiver applies them.
             if (changed) requireStore().compactOutbox()
+            // A new real change is worth one fresh attempt even after a failed link check; the
+            // old failure must not freeze pending events forever.
+            if (changed && _state.value.linkCheck == DeviceSyncLinkCheck.FAILED) {
+                _state.value = _state.value.copy(linkCheck = DeviceSyncLinkCheck.IDLE)
+            }
             refreshCounts(requireStore().loadConfig().peers)
         }
         scheduleOutbound()
@@ -1053,6 +1192,11 @@ object DeviceSyncEngine {
         joinEndpoints = emptyList()
         pendingVerify = null
         pollAckIds = emptySet()
+        // A stopped engine must not resume a half-open session with stale port addresses.
+        sessions.clear()
+        sessionCooldown.clear()
+        // A restart is a chance to use the bounded protocol again if the peer was updated too.
+        legacyPeers.clear()
         scheduled.set(false)
         outboundScheduled.set(false)
         transport.stop()
@@ -1345,6 +1489,91 @@ object DeviceSyncEngine {
                         )
                         _state.value = _state.value.copy(phase = DeviceSyncPhase.PAIRED)
                     }
+                    "SYNC_START" -> {
+                        // First handshake of a bounded exchange. The digest is the comparison
+                        // event: two devices that were already in sync answer "matches" and skip
+                        // the delta replay entirely.
+                        val digest = stateDigest()
+                        sendEncrypted(
+                            DevicePairingMessage(
+                                type = "PEER",
+                                from = message.from,
+                                endpoint = message.endpoint,
+                                endpoints = message.endpoints,
+                                code = config.code,
+                                relayUrl = transport.relayUrl,
+                            ),
+                            DeviceSyncMessage(
+                                type = "SYNC_START_ACK",
+                                from = config.deviceId,
+                                to = message.from,
+                                endpoint = transport.endpoint,
+                                endpoints = transport.endpoints,
+                                sessionId = message.sessionId,
+                                stateDigest = digest,
+                                stateMatches = digest == message.stateDigest,
+                                sentAt = System.currentTimeMillis(),
+                            ),
+                        )
+                        // This device may have its own changes: its session opens on the next tick.
+                        scheduleOutbound()
+                    }
+                    "SYNC_START_ACK" -> {
+                        val session = sessions[message.from]
+                        if (session != null &&
+                            session.id == message.sessionId &&
+                            session.state == SyncSessionState.OPENING
+                        ) {
+                            session.state = SyncSessionState.ACTIVE
+                            session.peerDigest = message.stateDigest
+                            session.stateMatches = message.stateMatches
+                            markProgress()
+                            scheduleOutbound()
+                        }
+                    }
+                    "SYNC_END" -> {
+                        // Apply before confirming: END_ACK is the "comprobado" the sender waits
+                        // for, so it must never be sent ahead of the data it certifies.
+                        runCatching { drainInbox() }
+                        val digest = stateDigest()
+                        // Confirmation and the ACKs for what we just applied ride together, so a
+                        // one-way exchange does not need a second session just to deliver them.
+                        val acks = requireStore().pendingAcks(message.from, MAX_ACKS_PER_MESSAGE)
+                        val result = sendEncrypted(
+                            DevicePairingMessage(
+                                type = "PEER",
+                                from = message.from,
+                                endpoint = message.endpoint,
+                                endpoints = message.endpoints,
+                                code = config.code,
+                                relayUrl = transport.relayUrl,
+                            ),
+                            DeviceSyncMessage(
+                                type = "SYNC_END_ACK",
+                                from = config.deviceId,
+                                to = message.from,
+                                endpoint = transport.endpoint,
+                                endpoints = transport.endpoints,
+                                sessionId = message.sessionId,
+                                stateDigest = digest,
+                                sessionVerified = digest == message.stateDigest,
+                                acks = acks,
+                                sentAt = System.currentTimeMillis(),
+                            ),
+                        )
+                        if (acks.isNotEmpty() && (result.isDelivered || result == DeviceSyncDelivery.MAILBOX)) {
+                            requireStore().removePendingAcks(message.from, acks)
+                        }
+                        refreshCounts(requireStore().loadConfig().peers)
+                    }
+                    "SYNC_END_ACK" -> {
+                        val session = sessions[message.from]
+                        if (session != null && session.id == message.sessionId) {
+                            sessions.remove(message.from)
+                            markProgress()
+                            refreshCounts(requireStore().loadConfig().peers)
+                        }
+                    }
                     "EVENTS" -> {
                         // Persist first, apply in bounded chunks on the next sync tick. This keeps
                         // the "Changes to receive" counter visible and means a crash mid-apply
@@ -1394,6 +1623,10 @@ object DeviceSyncEngine {
             "ACK",
             "HEARTBEAT",
             "HEARTBEAT_ACK",
+            "SYNC_START",
+            "SYNC_START_ACK",
+            "SYNC_END",
+            "SYNC_END_ACK",
         ) &&
             config.verifyAckSentAt > 0L &&
             message.sentAt >= config.verifyAckSentAt
@@ -1406,10 +1639,15 @@ object DeviceSyncEngine {
             endpoints = message.endpoints,
             verified = provesHandshake,
         )
-        // Decrypting a message from this peer is proof of liveness. A FAILED check must not keep
-        // showing "Sin respuesta" once its mailbox reply finally arrives, and one quiet sending
-        // cycle must not turn into "Sin ruta" while the peer is still answering.
-        markProgress()
+        // Only real traffic counts as progress. A heartbeat or a session control answer proves
+        // liveness for the UI, but must not keep an otherwise dead link "fresh" forever.
+        val realProgress = when (message.type) {
+            "EVENTS" -> message.events.isNotEmpty()
+            "ACK" -> message.acks.isNotEmpty()
+            "SYNC_START", "SYNC_END" -> true
+            else -> false
+        }
+        if (realProgress) markProgress()
         if (_state.value.linkCheck == DeviceSyncLinkCheck.FAILED) {
             _state.value = _state.value.copy(linkCheck = DeviceSyncLinkCheck.OK)
         }
@@ -1430,7 +1668,7 @@ object DeviceSyncEngine {
         pollJob = scope.launch {
             while (isActive) {
                 pollHost()
-                delay(3_000L)
+                delay(DeviceSyncSessionRules.pollDelay(activeWork()))
             }
         }
     }
@@ -1441,7 +1679,7 @@ object DeviceSyncEngine {
         relayJob = scope.launch {
             while (isActive) {
                 pollRelay()
-                delay(3_000L)
+                delay(DeviceSyncSessionRules.pollDelay(activeWork()))
             }
         }
     }
@@ -1539,7 +1777,7 @@ object DeviceSyncEngine {
         if (syncJob?.isActive != true) {
             syncJob = scope.launch {
                 while (isActive) {
-                    delay(2_000L)
+                    delay(DeviceSyncSessionRules.syncDelay(activeWork()))
                     if (activePeers(requireStore().loadConfig().peers).isEmpty()) continue
                     runCatching { drainInbox() }
                 }
@@ -1548,7 +1786,7 @@ object DeviceSyncEngine {
         if (outboundJob?.isActive != true) {
             outboundJob = scope.launch {
                 while (isActive) {
-                    delay(2_000L)
+                    delay(DeviceSyncSessionRules.syncDelay(activeWork()))
                     if (activePeers(requireStore().loadConfig().peers).isEmpty()) continue
                     runCatching { syncNow() }
                 }

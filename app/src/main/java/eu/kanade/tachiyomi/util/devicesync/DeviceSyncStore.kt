@@ -285,6 +285,18 @@ class DeviceSyncStore(context: Context) {
         }
     }
 
+    /**
+     * Non-mutating work check for session opening. [outboxBatchForPeer] advances the delivery
+     * cursor, so using it just to ask "is there anything to send?" would skip the first event when
+     * the real send happened later in the same cycle.
+     */
+    internal suspend fun hasOutboundForPeer(peerId: String): Boolean = withLock {
+        val acked = readAcks()[peerId]?.keys.orEmpty()
+        outbox.listFiles { file -> file.extension == "json" }
+            .orEmpty()
+            .any { it.nameWithoutExtension !in acked }
+    }
+
     internal suspend fun outboxCursor(peerId: String): OutboxCursor? = withLock { readCursors()[peerId] }
 
     internal suspend fun saveOutboxCursor(peerId: String, cursor: OutboxCursor) = withLock {
