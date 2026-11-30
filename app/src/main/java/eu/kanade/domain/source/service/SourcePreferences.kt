@@ -4,8 +4,11 @@ import eu.kanade.domain.source.interactor.SetMigrateSorting
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.domain.library.model.LibraryDisplayMode
+import java.net.URLDecoder
+import java.net.URLEncoder
 
 class SourcePreferences(
     private val preferenceStore: PreferenceStore,
@@ -44,6 +47,42 @@ class SourcePreferences(
     // Novel extension repos (tsundoku / NovelSourcery format). Novels install through the manga
     // extension system, so MangaExtensionApi fetches these in addition to the manga repos.
     fun novelExtensionRepos() = preferenceStore.getStringSet("novel_extension_repos", emptySet())
+
+    /**
+     * Base URL -> exact URL the user pasted. The repo tables keep only the canonical base, so
+     * without this the Copy button invents `index.min.json` even when the user pasted `index.pb`.
+     * This map is local-only: it never crosses the device-sync link.
+     */
+    private fun repoSourceUrls() = preferenceStore.getObject(
+        key = "repo_source_urls",
+        defaultValue = emptyMap<String, String>(),
+        serializer = { urls ->
+            urls.toSortedMap().entries.joinToString("\n") { (base, source) ->
+                "${encodeUrlPart(base)}\t${encodeUrlPart(source)}"
+            }
+        },
+        deserializer = { raw ->
+            raw.lineSequence().mapNotNull { line ->
+                val parts = line.split("\t", limit = 2)
+                if (parts.size != 2) return@mapNotNull null
+                runCatching { decodeUrlPart(parts[0]) to decodeUrlPart(parts[1]) }.getOrNull()
+            }.toMap()
+        },
+    )
+
+    fun rememberRepoSourceUrl(baseUrl: String, sourceUrl: String) {
+        repoSourceUrls().getAndSet { it + (baseUrl to sourceUrl) }
+    }
+
+    fun repoSourceUrl(baseUrl: String): String? = repoSourceUrls().get()[baseUrl]
+
+    fun forgetRepoSourceUrl(baseUrl: String) {
+        repoSourceUrls().getAndSet { it - baseUrl }
+    }
+
+    private fun encodeUrlPart(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    private fun decodeUrlPart(value: String): String = URLDecoder.decode(value, "UTF-8")
 
     fun trustedExtensions() = preferenceStore.getStringSet(
         Preference.appStateKey("trusted_extensions"),
