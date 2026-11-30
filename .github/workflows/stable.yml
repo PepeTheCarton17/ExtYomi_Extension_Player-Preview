@@ -17,6 +17,8 @@ jobs:
   build:
     if: github.repository == 'PepeTheCarton17/ExtYomi_Extension_Player'
     runs-on: ubuntu-latest
+    # Same cap as preview: a wedged build must fail instead of loading forever.
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -39,6 +41,7 @@ jobs:
           echo "KEYSTORE_FILE=$RUNNER_TEMP/extyomi-stable.p12" >> "$GITHUB_ENV"
 
       - name: Build signed stable APKs
+        timeout-minutes: 40
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -52,6 +55,7 @@ jobs:
 
       - name: Publish to Releases
         if: github.event_name == 'push' || inputs.publish
+        timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
