@@ -1,8 +1,10 @@
 [versions]
-# AGP 8.10 is the first line whose bundled R8 (8.10.21+) can parse Kotlin 2.2 metadata.
-# Older AGP ships an R8 that prints "An error occurred when parsing kotlin metadata" for
-# every Kotlin 2.2 class: https://developer.android.com/build/kotlin-support
-agp_version = "8.10.1"
+# AGP 8.13.2 bundles R8 8.13.19, the first R8 that parses Kotlin 2.3 metadata. Some
+# dependencies are already compiled with Kotlin 2.3, and older R8 versions (8.10.x, 8.11.x,
+# 8.12.x) print "An error occurred when parsing kotlin metadata" for each of their classes,
+# hundreds of lines per build. AGP 8.13 requires Gradle 8.13, which the wrapper already uses.
+# https://developer.android.com/build/kotlin-support
+agp_version = "8.13.2"
 lifecycle_version = "2.8.7"
 paging_version = "3.3.6"
 interpolator_version = "1.0.0"
