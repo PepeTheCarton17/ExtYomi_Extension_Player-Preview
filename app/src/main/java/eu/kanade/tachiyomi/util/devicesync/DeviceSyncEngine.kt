@@ -341,6 +341,7 @@ object DeviceSyncEngine {
             // A published session is new: old ciphertext must not prove this handshake.
             verifyAckSentAt = 0L,
             verifyAckNonce = "",
+            verifyAckNonces = emptyList(),
         )
         requireStore().saveConfig(config)
         key = DeviceSyncCrypto.deriveKey(config.code, config.password)
@@ -429,6 +430,7 @@ object DeviceSyncEngine {
             // would let unrelated ciphertext claim a handshake that never happened here.
             verifyAckSentAt = 0L,
             verifyAckNonce = "",
+            verifyAckNonces = emptyList(),
         )
         requireStore().saveConfig(config)
         // Use only the relay carried by the invite: a stale local relay would send the
@@ -561,6 +563,22 @@ object DeviceSyncEngine {
         if (message.verifyMac.isBlank()) return true
         val activeKey = key ?: return false
         return DeviceSyncCrypto.verifyTranscriptMac(activeKey, message.verifyMac, *parts)
+    }
+
+    /** Like [handshakeMacValid], but any nonce from a still-open handshake may be the right one. */
+    private fun handshakeMacValidAny(
+        message: DeviceSyncMessage,
+        candidates: Collection<String>,
+        vararg parts: String,
+    ): Boolean {
+        if (message.verifyMac.isBlank()) return true
+        val activeKey = key ?: return false
+        return DeviceSyncCrypto.verifyTranscriptMacAny(
+            activeKey,
+            message.verifyMac,
+            candidates,
+            *parts,
+        )
     }
 
     private fun handshakeMac(type: String, vararg parts: String): String =
@@ -1479,14 +1497,14 @@ object DeviceSyncEngine {
                         message.verifyNonce,
                         pendingVerify?.verifyNonce.orEmpty(),
                     )
-                    "VERIFY_ACK_ACK" -> handshakeMacValid(
+                    "VERIFY_ACK_ACK" -> handshakeMacValidAny(
                         message,
+                        config.verifyAckNonceCandidates(),
                         "VERIFY_ACK_ACK",
                         config.code,
                         message.from,
                         message.to,
                         message.verifyNonce,
-                        config.verifyAckNonce,
                     )
                     else -> true
                 }
@@ -1521,9 +1539,8 @@ object DeviceSyncEngine {
                         // our answer. Stored so a restart cannot forget the boundary; clear only
                         // when a brand-new host session is published.
                         val ackNonce = UUID.randomUUID().toString()
-                        config = config.copy(
+                        config = config.rememberVerifyAckNonce(ackNonce).copy(
                             verifyAckSentAt = System.currentTimeMillis(),
-                            verifyAckNonce = ackNonce,
                         )
                         requireStore().saveConfig(config)
                         sendEncrypted(
@@ -1582,8 +1599,8 @@ object DeviceSyncEngine {
                         // Tell the host we actually processed its answer. Without this it could
                         // never distinguish "VERIFY decrypted" from "pairing complete".
                         val finalNonce = UUID.randomUUID().toString()
-                        // Bound to the nonce we received in VERIFY_ACK; the host stored the same
-                        // value in config.verifyAckNonce when it answered.
+                        // Bound to the nonce we received in VERIFY_ACK; the host keeps every recent
+                        // answer nonce so a retried VERIFY cannot make this reply stale.
                         val finalMac = handshakeMac(
                             "VERIFY_ACK_ACK",
                             config.code,

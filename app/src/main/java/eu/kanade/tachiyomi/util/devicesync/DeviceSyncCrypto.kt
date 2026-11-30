@@ -133,4 +133,17 @@ object DeviceSyncCrypto {
             expected.toByteArray(Charsets.UTF_8),
         )
     }
+
+    /**
+     * A retried handshake can produce several valid answers. Any recent nonce may be the one the
+     * joiner just confirmed, so verify against all of them without leaking which one matched.
+     */
+    fun verifyTranscriptMacAny(
+        key: SecretKeySpec,
+        expected: String,
+        candidates: Collection<String>,
+        vararg parts: String,
+    ): Boolean = candidates.any { candidate ->
+        verifyTranscriptMac(key, expected, *(parts.toList() + candidate).toTypedArray())
+    }
 }
