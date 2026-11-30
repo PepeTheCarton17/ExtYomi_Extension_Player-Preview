@@ -428,7 +428,30 @@ data class DeviceSyncConfig(
     val verifyAckSentAt: Long = 0L,
     /** The nonce we put in VERIFY_ACK, needed to bind the joiner's final confirmation. */
     val verifyAckNonce: String = "",
+    /**
+     * Recent VERIFY_ACK nonces that may still be confirmed. The joiner retries VERIFY every few
+     * seconds, so several answers are in flight at once; accepting only the newest one made the
+     * final confirmation arrive "too late" and left the host permanently unverified.
+     */
+    val verifyAckNonces: List<String> = emptyList(),
 )
+
+/** Keep only a small, bounded window of handshake answers. */
+internal const val MAX_VERIFY_ACK_NONCES = 8
+
+internal fun DeviceSyncConfig.rememberVerifyAckNonce(nonce: String): DeviceSyncConfig {
+    if (nonce.isBlank()) return this
+    return copy(
+        verifyAckNonce = nonce,
+        verifyAckNonces = (verifyAckNonces + nonce).takeLast(MAX_VERIFY_ACK_NONCES),
+    )
+}
+
+/** Include the compatibility field so a config saved by 0.1.57 keeps working after the upgrade. */
+internal fun DeviceSyncConfig.verifyAckNonceCandidates(): List<String> =
+    (verifyAckNonces + verifyAckNonce)
+        .filter { it.isNotBlank() }
+        .distinct()
 
 fun DeviceSyncSnapshot.toJson(): String = deviceSyncJson.encodeToString(this)
 fun String.toDeviceSyncSnapshot(): DeviceSyncSnapshot = deviceSyncJson.decodeFromString(this)

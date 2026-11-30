@@ -73,7 +73,9 @@ automáticamente. El propio interruptor es local a cada dispositivo.
     MAC se deriva localmente de la clave PBKDF2; la contraseña sigue sin viajar. El motor **rechaza**
     un paso con MAC inválido antes de tocar `verifiedAt`, así que no basta con repetir un `VERIFY`
     cifrado capturado de otro intercambio. Un peer anterior a 0.1.57 no envía MAC y se acepta por
-    compatibilidad; su ciphertext sigue autenticado por AES-GCM.
+    compatibilidad; su ciphertext sigue autenticado por AES-GCM. Como B reintenta `VERIFY` cada pocos
+    segundos, A conserva los últimos ocho nonces de `VERIFY_ACK` y acepta el `VERIFY_ACK_ACK` contra
+    cualquiera de ellos: un duplicado en vuelo ya no deja el vínculo sin verificar para siempre.
 
 El QR pertenece a una acción explícita: solo se muestra mientras se pulsa **Publicar este
 dispositivo** (y sigue tras un reinicio si esa publicación sigue pendiente). Olvidar el último
