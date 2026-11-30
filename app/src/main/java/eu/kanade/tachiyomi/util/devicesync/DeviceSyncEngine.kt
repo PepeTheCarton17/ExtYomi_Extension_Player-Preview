@@ -174,6 +174,9 @@ object DeviceSyncEngine {
     private var joinRetryJob: Job? = null
     private var scheduledOutboundJob: Job? = null
     private var localChangeJob: Job? = null
+
+    /** Bounds the background link so a quiet paired device does not poll forever. */
+    private var backgroundGuardJob: Job? = null
     private var seq = 0L
     private var collector: Job? = null
     private val scheduled = AtomicBoolean(false)
@@ -1102,6 +1105,67 @@ object DeviceSyncEngine {
     /** The app is in the foreground; only then may engine loops keep running between worker cycles. */
     fun setForeground(active: Boolean) {
         foreground = active
+        if (active) {
+            // Opening the app resumes everything; the background watchdog is no longer needed.
+            backgroundGuardJob?.cancel()
+            backgroundGuardJob = null
+        }
+    }
+
+    /**
+     * Screen off / app background is not a reason to tear down a live link. Keep the encrypted
+     * transport, the mailbox/relay pollers and an unfinished handshake alive, and stop only the
+     * fast 2 s / 3 s foreground pumps. A quiet link still expires after the normal idle window,
+     * so this does not turn into an unconditional background service.
+     */
+    suspend fun pauseForBackground() {
+        setForeground(false)
+        if (!shouldKeepBackgroundLink()) {
+            stop()
+            return
+        }
+        cancelForegroundPumps()
+        ensureBackgroundGuard()
+    }
+
+    private fun cancelForegroundPumps() {
+        listOf(syncJob, outboundJob, drainJob, localChangeJob, scheduledOutboundJob)
+            .forEach { it?.cancel() }
+        syncJob = null
+        outboundJob = null
+        drainJob = null
+        localChangeJob = null
+        scheduledOutboundJob = null
+        scheduled.set(false)
+        outboundScheduled.set(false)
+    }
+
+    private suspend fun shouldKeepBackgroundLink(): Boolean {
+        val phase = _state.value.phase
+        val pairing = phase == DeviceSyncPhase.HOST_WAITING ||
+            phase == DeviceSyncPhase.HOST_PASSWORD_READY ||
+            phase == DeviceSyncPhase.JOIN_WAITING_PASSWORD ||
+            phase == DeviceSyncPhase.JOIN_WAITING_ACK
+        if (pairing) return true
+        val pending = (store?.outgoingPending() ?: 0) + (store?.inboxCount() ?: 0)
+        if (pending > 0) return true
+        // A freshly linked device must answer a change made on the other side right after the
+        // screen goes off. After five quiet minutes the watchdog releases the listener.
+        return System.currentTimeMillis() - lastProgressAt < DeviceSyncBackgroundScheduler.IDLE_TIMEOUT_MS
+    }
+
+    private fun ensureBackgroundGuard() {
+        if (backgroundGuardJob?.isActive == true) return
+        backgroundGuardJob = scope.launch {
+            while (isActive && !foreground) {
+                delay(30_000L)
+                if (!shouldKeepBackgroundLink()) {
+                    stop()
+                    break
+                }
+            }
+            backgroundGuardJob = null
+        }
     }
 
     /** Opt-in for syncing while the app is closed. Off by default; the secret never leaves config.json. */
@@ -1169,6 +1233,8 @@ object DeviceSyncEngine {
     }
 
     fun stop() {
+        backgroundGuardJob?.cancel()
+        backgroundGuardJob = null
         backgroundJobs.forEach { it.cancel() }
         backgroundJobs = emptyList()
         pollJob?.cancel()
@@ -1225,6 +1291,7 @@ object DeviceSyncEngine {
             joinRetryJob,
             scheduledOutboundJob,
             localChangeJob,
+            backgroundGuardJob,
         ) + backgroundJobs
         stop()
         jobs.distinct().forEach { runCatching { it.join() } }

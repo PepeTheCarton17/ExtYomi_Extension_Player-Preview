@@ -503,7 +503,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         // With the opt-in off this cancels the chain and nothing restarts until the app is opened.
         ProcessLifecycleOwner.get().lifecycleScope.launchIO {
             DeviceSyncBackgroundScheduler.rescheduleIfEnabled(this@App, immediate = true)
-            DeviceSyncEngine.stop()
+            // Keep the encrypted link, mailbox and an unfinished pairing alive across screen-off.
+            // Only the fast foreground pumps are cancelled; a quiet link still expires on its own.
+            DeviceSyncEngine.pauseForBackground()
         }
         reHideAutoHiddenCategories()
     }

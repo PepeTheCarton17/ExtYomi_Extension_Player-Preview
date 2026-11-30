@@ -237,8 +237,11 @@ con la próxima sesión.
 
 ## App cerrada (opcional)
 
-- **Sincronizar con la app cerrada** está **desactivado por defecto**. Si no lo activas, cerrar la
-  app detiene la sincronización: no queda ningún trabajo del sistema ni proceso en segundo plano.
+- **Sincronizar con la app cerrada** está **desactivado por defecto**, pero apagar la pantalla ya
+  no rompe el vínculo: al pasar a segundo plano se paran solo los loops rápidos y se conservan el
+  transporte cifrado, el buzón/relay y cualquier emparejamiento a medias. Un enlace sin actividad
+  real, eventos pendientes ni handshake abierto se cierra a los 5 minutos; con el toggle activo,
+  WorkManager continúa la cadena más allá de esa ventana mientras haya trabajo.
 - Al activarlo se encola un trabajo único de WorkManager. Cada ejecución hace un ciclo acotado
   (sondeo único del buzón/relay, bandeja saliente y entrante) y se reprograma si quedan eventos sin
   confirmar o hubo un cambio/confirmación real en los últimos 5 minutos. **Los eventos sin
@@ -248,9 +251,11 @@ con la próxima sesión.
   esa elección en cada ciclo.
 - Un cambio real de la biblioteca hecho con la app cerrada vuelve a encolar el trabajo, incluso si
   la cadena anterior ya había caducado por inactividad.
-- Al pasar la app a segundo plano se encola el trabajo **sin retardo** antes de detener los loops
-  en primer plano, para que no haya hueco de sincronización. Si la cadena anterior ya había caducado
-  por inactividad, este traspaso la reinicia mientras la ventana de 5 minutos siga abierta.
+- Al pasar la app a segundo plano se encola el trabajo **sin retardo** y se llama a
+  `pauseForBackground()`, que no cierra el receptor HTTP ni cancela la espera de `VERIFY_ACK`.
+  Así un cambio del otro dispositivo o la contraseña escrita justo después de bloquear siguen
+  llegando. Si la cadena anterior ya había caducado por inactividad, este traspaso la reinicia
+  mientras la ventana de 5 minutos siga abierta.
 - El ciclo del worker **no cierra el servidor ni borra el buzón** al terminar: un dispositivo detrás
   de NAT (WSA) solo puede recibir sondeando el buzón del publicador, y cerrarlo tras cada ciclo
   destruía las respuestas que acababan de encolarse. El receptor HTTP sigue disponible entre ciclos
@@ -268,6 +273,12 @@ con la próxima sesión.
   dirección con el primer mensaje. El anuncio **no** prueba identidad: nunca cambia `verifiedAt`,
   `lastSeen` ni el estado del vínculo. Sin relay y sin LAN compartida no hay canal común para
   reaprender la ruta; el QR solo copia la URL de relay que el publicador haya configurado.
+
+- Un apagón real sí detiene cualquier proceso: ningún sistema puede sincronizar con el teléfono
+  apagado. Al volver, la recuperación de una red usable y la apertura de la app rearman el enlace
+  con el **mismo código y los mismos peers**. Por eso el botón **Publicar este dispositivo** solo
+  crea una sesión nueva la primera vez; si la invitación ya está publicada, reanuda la existente
+  en vez de olvidar los dispositivos vinculados.
 
 ## Resolución de conflictos
 
