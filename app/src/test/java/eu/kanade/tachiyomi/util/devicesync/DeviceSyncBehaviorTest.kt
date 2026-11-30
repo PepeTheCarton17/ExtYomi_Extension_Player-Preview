@@ -651,4 +651,25 @@ class DeviceSyncBehaviorTest {
         DeviceSyncEngine.stopBackground()
         assertNull(field<Any?>(transport, "server"))
     }
+
+    @Test
+    fun `pausing for background keeps the linked mailbox alive`() = runTest {
+        val context = mockContext()
+        val config = DeviceSyncConfig(deviceId = "phone-id", code = code, password = password)
+        store().saveConfig(config)
+        prepareEngine(store(), config)
+        setField("foreground", true)
+        DeviceSyncEngine.syncOnceForBackground(context)
+
+        val transport = field<Any>(DeviceSyncEngine, "transport")
+        assertNotNull(field<Any?>(transport, "server"))
+
+        // Screen off used to call stop(), closing the mailbox and ending the pairing handshake.
+        DeviceSyncEngine.pauseForBackground()
+        assertNotNull(field<Any?>(transport, "server"))
+
+        // A genuinely quiet link still releases the listener instead of polling forever.
+        DeviceSyncEngine.stop()
+        assertNull(field<Any?>(transport, "server"))
+    }
 }

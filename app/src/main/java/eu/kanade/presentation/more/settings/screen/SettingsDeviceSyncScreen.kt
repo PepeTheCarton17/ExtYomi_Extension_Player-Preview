@@ -297,7 +297,17 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                         Spacer(Modifier.height(8.dp))
 
                         Button(
-                            onClick = { scope.launch { DeviceSyncEngine.startHost(context, relay) } },
+                            // Reopening the panel must resume the published invite, not mint a new
+                            // code and forget every peer. Only a real first publish starts a host.
+                            onClick = {
+                                scope.launch {
+                                    if (showInvite) {
+                                        DeviceSyncEngine.init(context)
+                                    } else {
+                                        DeviceSyncEngine.startHost(context, relay)
+                                    }
+                                }
+                            },
                             // WSA/emulators cannot accept an inbound connection from the LAN.
                             enabled = !pairingBusy && !state.natHint,
                             modifier = Modifier.fillMaxWidth(),
