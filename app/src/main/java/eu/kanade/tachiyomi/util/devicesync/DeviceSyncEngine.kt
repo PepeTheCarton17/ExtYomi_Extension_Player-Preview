@@ -181,9 +181,9 @@ object DeviceSyncEngine {
 
     /** One bounded exchange per peer. Absent means idle: no session and no traffic to send. */
     // Transport callbacks and the outbound pump touch these from different coroutines.
-    private val sessions = ConcurrentHashMap<String, SyncSession>()
-    private val sessionCooldown = ConcurrentHashMap<String, Long>()
-    private val legacyPeers = ConcurrentHashMap.newKeySet<String>()
+    private var sessions = ConcurrentHashMap<String, SyncSession>()
+    private var sessionCooldown = ConcurrentHashMap<String, Long>()
+    private var legacyPeers = ConcurrentHashMap.newKeySet<String>()
 
     suspend fun init(context: Context) = init(context, startLoops = true)
 
