@@ -21,6 +21,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
@@ -155,7 +156,7 @@ class DeviceSyncTransport {
 
     fun start() {
         if (server != null) return
-        val socket = ServerSocket(0, 50, InetAddress.getByName("0.0.0.0"))
+        val socket = stableServerSocket()
         server = socket
         val addresses = lanAddresses()
         endpoints = addresses.map { "$it:${socket.localPort}" }
@@ -171,6 +172,23 @@ class DeviceSyncTransport {
             scope.launch { acceptLoop(socket) },
             udp?.let { scope.launch { discoveryLoop(it) } },
         )
+    }
+
+    /**
+     * A stable listening port keeps the published QR/link and every paired endpoint valid across
+     * app restarts. With an ephemeral port a restarted host became unreachable: WSA cannot learn
+     * the new address (the phone cannot connect into WSA and its UDP discovery is broken), so the
+     * old link and the already-paired peer both kept dialing a port that no longer existed.
+     * If another process owns this port, fall back to an ephemeral one so sync still works.
+     */
+    private fun stableServerSocket(): ServerSocket {
+        val preferred = runCatching {
+            ServerSocket().apply {
+                reuseAddress = true
+                bind(InetSocketAddress(STABLE_PORT), 50)
+            }
+        }.getOrNull()
+        return preferred ?: ServerSocket(0, 50, InetAddress.getByName("0.0.0.0"))
     }
 
     fun stop() {
@@ -352,6 +370,8 @@ class DeviceSyncTransport {
         .distinct()
 
     private companion object {
+        /** Stable port in the private/dynamic range; the QR/link must survive an app restart. */
+        const val STABLE_PORT = 51827
         const val DISCOVERY_PORT = 8788
         const val DISCOVERY_PATH = "/discovery"
         const val POLL_PATH = "/poll"
