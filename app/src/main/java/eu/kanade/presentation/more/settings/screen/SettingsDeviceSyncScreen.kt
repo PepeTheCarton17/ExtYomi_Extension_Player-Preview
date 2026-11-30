@@ -80,9 +80,9 @@ object SettingsDeviceSyncScreen : SearchableSettings {
 
         LaunchedEffect(Unit) { DeviceSyncEngine.init(context) }
 
-        val isHost = state.phase == DeviceSyncPhase.HOST_WAITING ||
-            state.phase == DeviceSyncPhase.HOST_PASSWORD_READY ||
-            (state.phase == DeviceSyncPhase.PAIRED && state.passwordVisible)
+        // The published session belongs to `hosting`, not to the transient phase: after PAIRED or
+        // a restart the host must still be able to show its QR and password again.
+        val isHost = state.hosting
         val showInvite = isHost && state.code.length == 8 && state.endpoint.isNotBlank()
         val pairingQr = remember(
             showInvite,
@@ -339,6 +339,16 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                                         .align(Alignment.CenterHorizontally),
                                 )
                             }
+                            // A restart or leaving the screen can hide the secret; keep an
+                            // explicit way back to the local password, even after PAIRED.
+                            if (!state.passwordVisible) {
+                                OutlinedButton(
+                                    onClick = { DeviceSyncEngine.revealPassword() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(stringResource(MR.strings.device_sync_show_password))
+                                }
+                            }
                             if (pendingConfirmations.isNotEmpty() && unconfirmed.isNotEmpty()) {
                                 Text(stringResource(MR.strings.device_sync_select_device))
                                 pendingConfirmations.forEach { candidate ->
@@ -436,6 +446,14 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                                 } else {
                                     Text(stringResource(MR.strings.device_sync_password))
                                 }
+                            }
+                            // Escape a stale half-finished join instead of editing private files:
+                            // cancelling returns to IDLE and re-enables scanning a new QR.
+                            OutlinedButton(
+                                onClick = { scope.launch { DeviceSyncEngine.cancelJoin() } },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(MR.strings.action_cancel))
                             }
                         }
 

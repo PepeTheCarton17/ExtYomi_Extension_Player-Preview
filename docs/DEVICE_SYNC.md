@@ -82,6 +82,17 @@ dispositivo** (y sigue tras un reinicio si esa publicación sigue pendiente). Ol
 dispositivo lo retira y devuelve la pantalla a «sin sincronizar». Quien se une nunca muestra QR,
 aunque tenga guardados el código y su contraseña.
 
+La contraseña del anfitrión es estado local y **sigue disponible durante toda la sesión publicada**:
+también después de quedar `PAIRED` o de reiniciar la app. Si la pantalla se cerró o el proceso se
+detuvo, el anfitrión puede volver a mostrarla con **Mostrar contraseña**; el QR y el enlace vuelven
+a aparecer con la misma sesión (no se genera un código nuevo). Nunca se añade al QR ni al enlace.
+
+Un intento de unión a medias (por ejemplo, una contraseña equivocada o un enlace viejo guardado en
+`joinTarget`) ya no bloquea la pantalla: **Cancelar** abandona ese intento, borra solo el peer no
+verificado de ese invite y vuelve a `IDLE`, de modo que se puede escanear o pegar un QR nuevo sin
+editar archivos privados ni borrar los datos de la app. Si al cancelar ya existía un vínculo
+verificado con ese código, se conserva y la pantalla vuelve a `PAIRED`.
+
 ## WSA / emuladores (sin configurar nada)
 
 Windows Subsystem for Android comparte la IP del PC y **no publica su propio puerto en la LAN**: el
@@ -171,7 +182,9 @@ una sola bandeja por código y seguirá descartando mensajes aunque las apps est
   **Cambios por recibir** (eventos remotos guardados en la bandeja y aún no aplicados). No son el
   mismo contador ni tienen por qué coincidir: cada dispositivo mantiene su propia cola.
 - Tras reiniciar se deriva la clave de la contraseña guardada localmente y se reinician el
-  transporte, el sondeo del relay y el buzón, sin depender de abrir Ajustes. El estado **vinculado**
+  transporte, el sondeo del relay y el buzón, sin depender de abrir Ajustes. El puerto de escucha
+  es estable, así que el enlace copiado y el peer ya vinculado reconectan sin volver a escanear el
+  QR. El estado **vinculado**
   solo se restaura si queda un peer verificado del código actual; un peer huérfano de un intento
   a medias ya no basta. La dirección del relay del QR también se guarda en el segundo dispositivo.
   Cualquiera de los dos puede dejar respuestas cifradas en el buzón del otro si la conexión directa
@@ -280,11 +293,17 @@ con la próxima sesión.
   `REPLACE` desde el propio worker cancelaba la ejecución en curso antes de que terminara el ciclo
   (visible en logcat como `WorkerStoppedException` cada pocos segundos). La contraseña sigue
   guardada solo en `config.json`; no viaja en el trabajo ni en el QR.
-- Tras un apagón/reinicio el puerto de escucha cambia. Cada `init` vuelve a anunciar el `OFFER` por
-  LAN y los mensajes cifrados llevan los endpoints actuales, así que el peer vinculado repara la
-  dirección con el primer mensaje. El anuncio **no** prueba identidad: nunca cambia `verifiedAt`,
-  `lastSeen` ni el estado del vínculo. Sin relay y sin LAN compartida no hay canal común para
-  reaprender la ruta; el QR solo copia la URL de relay que el publicador haya configurado.
+- El transporte escucha en un **puerto estable** (51827 por defecto; si otro proceso lo ocupa usa
+  uno efímero) para que el QR/enlace publicado y los endpoints guardados sigan siendo válidos tras
+  cerrar y reabrir la app. Con un puerto aleatorio, un publicador reiniciado quedaba inalcanzable:
+  el teléfono no puede abrir conexiones hacia WSA y el descubrimiento UDP de WSA no funciona, así
+  que el dispositivo ya vinculado seguía llamando al puerto viejo y la sesión parecía caducada.
+  Si el puerto estable no está disponible y se usa uno efímero, el QR nuevo vuelve a mostrar la
+  dirección correcta y el peer puede reparar la ruta con el primer `OFFER` o mensaje cifrado.
+  Cada `init` vuelve a anunciar el `OFFER` por LAN y los mensajes cifrados llevan los endpoints
+  actuales. El anuncio **no** prueba identidad: nunca cambia `verifiedAt`, `lastSeen` ni el estado
+  del vínculo. Sin relay y sin LAN compartida no hay canal común para reaprender la ruta; el QR
+  solo copia la URL de relay que el publicador haya configurado.
 
 - Un apagón real sí detiene cualquier proceso: ningún sistema puede sincronizar con el teléfono
   apagado. Al volver, la recuperación de una red usable y la apertura de la app rearman el enlace

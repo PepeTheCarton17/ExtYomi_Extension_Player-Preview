@@ -72,6 +72,8 @@ data class DeviceSyncUiState(
     val backgroundSync: Boolean = false,
     val wifiOnly: Boolean = true,
     val natHint: Boolean = false,
+    /** This device still owns the published session, even after it became PAIRED. */
+    val hosting: Boolean = false,
     /** Own changes that have not been confirmed by every paired device yet. */
     val outgoingPending: Int = 0,
     /** Remote changes received on this device but not applied yet. */
@@ -271,6 +273,7 @@ object DeviceSyncEngine {
             backgroundSync = config.backgroundSync,
             wifiOnly = config.wifiOnly,
             natHint = natHint,
+            hosting = config.hosting,
             relayUrl = config.relayUrl,
             code = config.code,
             // A published invite outlives the process. Restore the local secret too, otherwise
@@ -278,7 +281,11 @@ object DeviceSyncEngine {
             password = config.password,
             endpoint = transport.endpoint,
             endpoints = transport.endpoints,
-            passwordVisible = phase == DeviceSyncPhase.HOST_PASSWORD_READY,
+            // The host's password stays available for the whole published session, not only on
+            // the first screen: becoming PAIRED or restarting must not hide the only copy.
+            passwordVisible = config.hosting &&
+                config.code.isNotBlank() &&
+                config.password.isNotBlank(),
             outgoingPending = requireStore().outgoingPending(),
             incomingPending = requireStore().inboxCount(),
             // Do not erase a real error every time a library observer calls init().
@@ -353,6 +360,7 @@ object DeviceSyncEngine {
             // The secret is already on this device; waiting for an inbound CODE_CONFIRM
             // to reveal it created a deadlock on NAT/WSA networks.
             phase = DeviceSyncPhase.HOST_PASSWORD_READY,
+            hosting = true,
             code = config.code,
             password = config.password,
             passwordVisible = true,
@@ -456,6 +464,7 @@ object DeviceSyncEngine {
         key = null
         _state.value = _state.value.copy(
             phase = DeviceSyncPhase.JOIN_WAITING_PASSWORD,
+            hosting = false,
             code = invite.code,
             password = "",
             passwordVisible = false,
@@ -502,10 +511,55 @@ object DeviceSyncEngine {
 
     /** Fallback for when the join request never arrives: the password is the real secret. */
     fun revealPassword() {
-        if (_state.value.phase != DeviceSyncPhase.HOST_WAITING) return
+        if (!config.hosting || config.code.isBlank() || config.password.isBlank()) return
         _state.value = _state.value.copy(
-            phase = DeviceSyncPhase.HOST_PASSWORD_READY,
+            phase = if (_state.value.phase == DeviceSyncPhase.HOST_WAITING) {
+                DeviceSyncPhase.HOST_PASSWORD_READY
+            } else {
+                _state.value.phase
+            },
+            password = config.password,
             passwordVisible = true,
+            hosting = true,
+        )
+    }
+
+    /**
+     * Abandon a half-finished join. Without this the persisted JOIN_WAITING_PASSWORD kept the QR
+     * button disabled and only accepted the old password, with no way back except private files.
+     */
+    suspend fun cancelJoin() {
+        val abandoned = joinTarget
+        stop()
+        joinTarget = null
+        pendingVerify = null
+        // Remove only the unverified peer created for this invite; a real link must survive.
+        config.peers
+            .filter { it.code == abandoned?.code && !it.isVerifiedFor(config.code) }
+            .forEach { requireStore().forgetPeer(it.deviceId) }
+        config = requireStore().loadConfig()
+        val verified = config.peers.any { it.isVerifiedFor(config.code) }
+        if (!verified) {
+            key = null
+            config = config.copy(joinTarget = null, password = "", hosting = false, code = "")
+        } else {
+            config = config.copy(joinTarget = null)
+        }
+        requireStore().saveConfig(config)
+        confirmedCandidates = emptySet()
+        _state.value = _state.value.copy(
+            phase = if (verified) DeviceSyncPhase.PAIRED else DeviceSyncPhase.IDLE,
+            hosting = config.hosting,
+            code = config.code,
+            password = if (verified) config.password else "",
+            passwordVisible = verified && config.hosting,
+            joinConfirmed = false,
+            candidates = emptyList(),
+            confirmedCandidates = emptySet(),
+            peers = config.peers,
+            error = null,
+            lastDelivery = DeviceSyncDelivery.NONE,
+            linkCheck = DeviceSyncLinkCheck.IDLE,
         )
     }
 
@@ -1258,7 +1312,10 @@ object DeviceSyncEngine {
         _state.value = _state.value.copy(
             phase = phase,
             peers = config.peers,
-            passwordVisible = phase == DeviceSyncPhase.HOST_PASSWORD_READY,
+            hosting = config.hosting,
+            passwordVisible = config.hosting &&
+                config.code.isNotBlank() &&
+                config.password.isNotBlank(),
         )
     }
 
