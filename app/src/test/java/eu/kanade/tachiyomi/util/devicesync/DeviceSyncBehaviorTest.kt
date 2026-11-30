@@ -4,6 +4,7 @@ import android.content.Context
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkClass
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -671,5 +672,116 @@ class DeviceSyncBehaviorTest {
         // A genuinely quiet link still releases the listener instead of polling forever.
         DeviceSyncEngine.stop()
         assertNull(field<Any?>(transport, "server"))
+    }
+
+    @Test
+    fun `pausing for background keeps the outbound pump that actually sends pending events`() = runTest {
+        val context = mockContext()
+        val config = DeviceSyncConfig(deviceId = "host-id", code = code, password = password)
+        store().saveConfig(config)
+        prepareEngine(store(), config)
+        setField("foreground", true)
+        // init() with loops is the foreground path; the worker intentionally starts none.
+        DeviceSyncEngine.init(context)
+
+        assertNotNull(field<Job?>(DeviceSyncEngine, "syncJob"))
+        assertNotNull(field<Job?>(DeviceSyncEngine, "outboundJob"))
+
+        // Cancelling these used to leave an outbox with no driver until an inbound message
+        // happened to arrive; the loops already idle at 20 s, so keep them until the watchdog.
+        DeviceSyncEngine.pauseForBackground()
+        assertTrue(field<Job?>(DeviceSyncEngine, "syncJob")?.isActive == true)
+        assertTrue(field<Job?>(DeviceSyncEngine, "outboundJob")?.isActive == true)
+
+        DeviceSyncEngine.stop()
+        assertNull(field<Job?>(DeviceSyncEngine, "syncJob"))
+        assertNull(field<Job?>(DeviceSyncEngine, "outboundJob"))
+    }
+
+    @Test
+    fun `a VERIFY with a tampered transcript MAC cannot open a handshake`() = runTest {
+        val store = store()
+        prepareEngine(
+            store,
+            DeviceSyncConfig(
+                deviceId = "host-id",
+                code = code,
+                password = password,
+                hosting = true,
+            ),
+        )
+        val nonce = "joiner-nonce"
+        val validMac = DeviceSyncCrypto.transcriptMac(
+            key,
+            "VERIFY",
+            code,
+            "joiner-id",
+            "host-id",
+            nonce,
+        )
+        val verify = DeviceSyncMessage(
+            type = "VERIFY",
+            from = "joiner-id",
+            to = "host-id",
+            deviceName = "Impostor",
+            verifyNonce = nonce,
+            // A captured MAC from a different exchange must not authorize this one.
+            verifyMac = DeviceSyncCrypto.transcriptMac(key, "VERIFY", code, "other", "host-id", nonce),
+        )
+
+        assertFalse(handleSync(envelope(verify, from = "joiner-id", to = "host-id")))
+        assertTrue(store.loadConfig().peers.isEmpty())
+        assertTrue(validMac.isNotBlank())
+
+        val signed = verify.copy(verifyMac = validMac)
+        assertTrue(handleSync(envelope(signed, from = "joiner-id", to = "host-id")))
+        assertEquals("Impostor", store.loadConfig().peers.single().name)
+    }
+
+    @Test
+    fun `VERIFY_ACK_ACK is trusted only with the nonce this host actually sent`() = runTest {
+        val store = store()
+        prepareEngine(
+            store,
+            DeviceSyncConfig(
+                deviceId = "host-id",
+                code = code,
+                password = password,
+                hosting = true,
+                verifyAckSentAt = 1_000L,
+                verifyAckNonce = "host-nonce",
+            ),
+        )
+        val wrong = DeviceSyncMessage(
+            type = "VERIFY_ACK_ACK",
+            from = "joiner-id",
+            to = "host-id",
+            verifyNonce = "joiner-nonce",
+            verifyMac = DeviceSyncCrypto.transcriptMac(
+                key,
+                "VERIFY_ACK_ACK",
+                code,
+                "joiner-id",
+                "host-id",
+                "joiner-nonce",
+                "someone-else",
+            ),
+        )
+        assertFalse(handleSync(envelope(wrong, from = "joiner-id", to = "host-id")))
+        assertTrue(store.loadConfig().peers.isEmpty())
+
+        val right = wrong.copy(
+            verifyMac = DeviceSyncCrypto.transcriptMac(
+                key,
+                "VERIFY_ACK_ACK",
+                code,
+                "joiner-id",
+                "host-id",
+                "joiner-nonce",
+                "host-nonce",
+            ),
+        )
+        assertTrue(handleSync(envelope(right, from = "joiner-id", to = "host-id")))
+        assertTrue(store.loadConfig().peers.single().isVerifiedFor(code))
     }
 }

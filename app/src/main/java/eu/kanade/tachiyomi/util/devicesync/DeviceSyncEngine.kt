@@ -340,6 +340,7 @@ object DeviceSyncEngine {
             joinTarget = null,
             // A published session is new: old ciphertext must not prove this handshake.
             verifyAckSentAt = 0L,
+            verifyAckNonce = "",
         )
         requireStore().saveConfig(config)
         key = DeviceSyncCrypto.deriveKey(config.code, config.password)
@@ -427,6 +428,7 @@ object DeviceSyncEngine {
             // A joiner never sends VERIFY_ACK; a leftover timestamp from a previous host session
             // would let unrelated ciphertext claim a handshake that never happened here.
             verifyAckSentAt = 0L,
+            verifyAckNonce = "",
         )
         requireStore().saveConfig(config)
         // Use only the relay carried by the invite: a stale local relay would send the
@@ -550,15 +552,36 @@ object DeviceSyncEngine {
         }
     }
 
-    private fun buildVerifyMessage(target: DevicePairingMessage) = DeviceSyncMessage(
-        type = "VERIFY",
-        from = config.deviceId,
-        to = target.from,
-        deviceName = localDeviceLabel(),
-        deviceModel = localDeviceLabel(),
-        endpoint = transport.endpoint,
-        endpoints = transport.endpoints,
-    )
+    /**
+     * HMAC over one step of the handshake. A blank MAC is accepted only from a pre-0.1.57 peer:
+     * its ciphertext is still AEAD-authenticated, and requiring the new field would break a rolling
+     * update between devices that have not both been upgraded yet.
+     */
+    private fun handshakeMacValid(message: DeviceSyncMessage, vararg parts: String): Boolean {
+        if (message.verifyMac.isBlank()) return true
+        val activeKey = key ?: return false
+        return DeviceSyncCrypto.verifyTranscriptMac(activeKey, message.verifyMac, *parts)
+    }
+
+    private fun handshakeMac(type: String, vararg parts: String): String =
+        key?.let { DeviceSyncCrypto.transcriptMac(it, type, *parts) }.orEmpty()
+
+    private fun buildVerifyMessage(target: DevicePairingMessage): DeviceSyncMessage {
+        val nonce = UUID.randomUUID().toString()
+        val from = config.deviceId
+        val to = target.from
+        return DeviceSyncMessage(
+            type = "VERIFY",
+            from = from,
+            to = to,
+            deviceName = localDeviceLabel(),
+            deviceModel = localDeviceLabel(),
+            endpoint = transport.endpoint,
+            endpoints = transport.endpoints,
+            verifyNonce = nonce,
+            verifyMac = handshakeMac("VERIFY", config.code, from, to, nonce),
+        )
+    }
 
     private suspend fun persistJoinerPeer(target: DevicePairingMessage, verified: Boolean) {
         upsertPeer(
@@ -1114,9 +1137,11 @@ object DeviceSyncEngine {
 
     /**
      * Screen off / app background is not a reason to tear down a live link. Keep the encrypted
-     * transport, the mailbox/relay pollers and an unfinished handshake alive, and stop only the
-     * fast 2 s / 3 s foreground pumps. A quiet link still expires after the normal idle window,
-     * so this does not turn into an unconditional background service.
+     * transport, the mailbox/relay pollers, the join retry loop and the outbound/inbound pumps
+     * alive: the pumps already slow themselves to [DeviceSyncSessionRules.IDLE_SYNC_MS] when there
+     * is nothing to send. Cancelling them here left an outbox with no driver until an inbound
+     * message happened to arrive, which is why the link looked dead after locking the screen.
+     * A quiet link still expires after the normal idle window via [ensureBackgroundGuard].
      */
     suspend fun pauseForBackground() {
         setForeground(false)
@@ -1124,20 +1149,7 @@ object DeviceSyncEngine {
             stop()
             return
         }
-        cancelForegroundPumps()
         ensureBackgroundGuard()
-    }
-
-    private fun cancelForegroundPumps() {
-        listOf(syncJob, outboundJob, drainJob, localChangeJob, scheduledOutboundJob)
-            .forEach { it?.cancel() }
-        syncJob = null
-        outboundJob = null
-        drainJob = null
-        localChangeJob = null
-        scheduledOutboundJob = null
-        scheduled.set(false)
-        outboundScheduled.set(false)
     }
 
     private suspend fun shouldKeepBackgroundLink(): Boolean {
@@ -1446,6 +1458,39 @@ object DeviceSyncEngine {
                     return false
                 }
                 if (message.to.isNotBlank() && message.to != config.deviceId) return false
+                // Bind each handshake step to this session and both device ids before it can
+                // advance trust. The transcript MAC is derived locally from the pairing key, so
+                // neither the password nor a verifier chosen by the sender crosses the link.
+                val handshakeValid = when (message.type) {
+                    "VERIFY" -> handshakeMacValid(
+                        message,
+                        "VERIFY",
+                        config.code,
+                        message.from,
+                        message.to,
+                        message.verifyNonce,
+                    )
+                    "VERIFY_ACK" -> handshakeMacValid(
+                        message,
+                        "VERIFY_ACK",
+                        config.code,
+                        message.from,
+                        message.to,
+                        message.verifyNonce,
+                        pendingVerify?.verifyNonce.orEmpty(),
+                    )
+                    "VERIFY_ACK_ACK" -> handshakeMacValid(
+                        message,
+                        "VERIFY_ACK_ACK",
+                        config.code,
+                        message.from,
+                        message.to,
+                        message.verifyNonce,
+                        config.verifyAckNonce,
+                    )
+                    else -> true
+                }
+                if (!handshakeValid) return false
                 rememberPeer(message)
                 // ACKs now ride inside EVENTS/HEARTBEAT, but the old standalone ACK type and
                 // retransmissions must still prune the outbox. Process them once for every type.
@@ -1475,7 +1520,11 @@ object DeviceSyncEngine {
                         // From now on, ciphertext this peer produced is evidence that it received
                         // our answer. Stored so a restart cannot forget the boundary; clear only
                         // when a brand-new host session is published.
-                        config = config.copy(verifyAckSentAt = System.currentTimeMillis())
+                        val ackNonce = UUID.randomUUID().toString()
+                        config = config.copy(
+                            verifyAckSentAt = System.currentTimeMillis(),
+                            verifyAckNonce = ackNonce,
+                        )
                         requireStore().saveConfig(config)
                         sendEncrypted(
                             DevicePairingMessage(
@@ -1496,6 +1545,15 @@ object DeviceSyncEngine {
                                 deviceModel = localDeviceLabel(),
                                 endpoint = transport.endpoint,
                                 endpoints = transport.endpoints,
+                                verifyNonce = ackNonce,
+                                verifyMac = handshakeMac(
+                                    "VERIFY_ACK",
+                                    config.code,
+                                    config.deviceId,
+                                    message.from,
+                                    ackNonce,
+                                    message.verifyNonce,
+                                ),
                             ),
                         )
                         recordLocalChanges()
@@ -1523,6 +1581,17 @@ object DeviceSyncEngine {
                         )
                         // Tell the host we actually processed its answer. Without this it could
                         // never distinguish "VERIFY decrypted" from "pairing complete".
+                        val finalNonce = UUID.randomUUID().toString()
+                        // Bound to the nonce we received in VERIFY_ACK; the host stored the same
+                        // value in config.verifyAckNonce when it answered.
+                        val finalMac = handshakeMac(
+                            "VERIFY_ACK_ACK",
+                            config.code,
+                            config.deviceId,
+                            message.from,
+                            finalNonce,
+                            message.verifyNonce,
+                        )
                         sendEncrypted(
                             DevicePairingMessage(
                                 type = "PEER",
@@ -1541,6 +1610,8 @@ object DeviceSyncEngine {
                                 deviceModel = localDeviceLabel(),
                                 endpoint = transport.endpoint,
                                 endpoints = transport.endpoints,
+                                verifyNonce = finalNonce,
+                                verifyMac = finalMac,
                             ),
                         )
                         recordLocalChanges()

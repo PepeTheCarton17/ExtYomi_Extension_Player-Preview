@@ -357,6 +357,13 @@ data class DeviceSyncMessage(
     val stateMatches: Boolean = false,
     /** True in END_ACK when the receiver's state matched the digest after applying the batch. */
     val sessionVerified: Boolean = false,
+    /** Fresh nonce of this handshake step; blank only for a pre-MAC peer. */
+    val verifyNonce: String = "",
+    /**
+     * HMAC-SHA256 over the handshake transcript, derived locally from the pairing key. Unlike a
+     * displayed fingerprint, this is checked by the engine before a peer becomes "Vinculado".
+     */
+    val verifyMac: String = "",
     val sentAt: Long = 0L,
 )
 
@@ -419,6 +426,8 @@ data class DeviceSyncConfig(
      * restart cannot downgrade a link that was already complete.
      */
     val verifyAckSentAt: Long = 0L,
+    /** The nonce we put in VERIFY_ACK, needed to bind the joiner's final confirmation. */
+    val verifyAckNonce: String = "",
 )
 
 fun DeviceSyncSnapshot.toJson(): String = deviceSyncJson.encodeToString(this)
