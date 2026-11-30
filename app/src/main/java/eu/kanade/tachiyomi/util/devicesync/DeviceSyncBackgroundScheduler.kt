@@ -31,9 +31,13 @@ internal object DeviceSyncBackgroundScheduler {
             .setInitialDelay(if (immediate) 0L else CYCLE_DELAY_MS, TimeUnit.MILLISECONDS)
             .addTag(TAG)
             .build()
+        // The worker re-arms itself from inside doWork(). REPLACE there cancels the worker that
+        // is still running, so the cycle was interrupted before it could send its batch and the
+        // chain churned every few seconds. APPEND_OR_REPLACE queues the next run after the current
+        // one finishes and still replaces a cancelled/expired chain when the app resumes.
         context.applicationContext.workManager.enqueueUniqueWork(
             WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request,
         )
     }

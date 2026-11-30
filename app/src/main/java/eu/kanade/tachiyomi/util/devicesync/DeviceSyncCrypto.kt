@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.util.devicesync
 
+import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
+import javax.crypto.Mac
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
@@ -106,5 +108,29 @@ object DeviceSyncCrypto {
             GCMParameterSpec(TAG_BITS, DeviceBase64.decode(iv)),
         )
         return String(cipher.doFinal(DeviceBase64.decode(ciphertext)), Charsets.UTF_8)
+    }
+
+    /**
+     * Pairing transcript MAC. AES-GCM already authenticates a message with the shared key, but it
+     * does not bind that message to the identities and the nonces of this specific handshake. The
+     * MAC does: a captured VERIFY cannot be presented as the answer to a different exchange, even
+     * when both devices use the same code and password. Only bytes derived from the local secret
+     * are used here; the password itself is never part of a message or a QR.
+     */
+    fun transcriptMac(key: SecretKeySpec, vararg parts: String): String {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(key.encoded, "HmacSHA256"))
+        val transcript = parts.joinToString("\u0001")
+        return DeviceBase64.encode(mac.doFinal(transcript.toByteArray(Charsets.UTF_8)))
+    }
+
+    /** Constant-time comparison; a blank MAC means "legacy peer", handled by the caller. */
+    fun verifyTranscriptMac(key: SecretKeySpec, expected: String, vararg parts: String): Boolean {
+        if (expected.isBlank()) return false
+        val actual = transcriptMac(key, *parts)
+        return MessageDigest.isEqual(
+            actual.toByteArray(Charsets.UTF_8),
+            expected.toByteArray(Charsets.UTF_8),
+        )
     }
 }

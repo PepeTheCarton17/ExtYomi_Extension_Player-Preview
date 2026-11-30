@@ -68,6 +68,12 @@ automáticamente. El propio interruptor es local a cada dispositivo.
    correcto, una cola local, un `CONFIRM` o un peer guardado no son prueba de vinculación: así una contraseña
    errónea o un intento a medias no aparece falsamente como «Vinculado». `VERIFY_ACK` incluye el
    nombre y modelo del publicador, y `rememberPeer()` repara esos campos en mensajes posteriores.
+ 6. Cada paso del handshake lleva un **nonce nuevo y un MAC HMAC-SHA256 del transcript**
+    (`VERIFY`, `VERIFY_ACK` y `VERIFY_ACK_ACK`: código + ambos ids + los nonces de esa sesión). El
+    MAC se deriva localmente de la clave PBKDF2; la contraseña sigue sin viajar. El motor **rechaza**
+    un paso con MAC inválido antes de tocar `verifiedAt`, así que no basta con repetir un `VERIFY`
+    cifrado capturado de otro intercambio. Un peer anterior a 0.1.57 no envía MAC y se acepta por
+    compatibilidad; su ciphertext sigue autenticado por AES-GCM.
 
 El QR pertenece a una acción explícita: solo se muestra mientras se pulsa **Publicar este
 dispositivo** (y sigue tras un reinicio si esa publicación sigue pendiente). Olvidar el último
@@ -238,10 +244,12 @@ con la próxima sesión.
 ## App cerrada (opcional)
 
 - **Sincronizar con la app cerrada** está **desactivado por defecto**, pero apagar la pantalla ya
-  no rompe el vínculo: al pasar a segundo plano se paran solo los loops rápidos y se conservan el
-  transporte cifrado, el buzón/relay y cualquier emparejamiento a medias. Un enlace sin actividad
-  real, eventos pendientes ni handshake abierto se cierra a los 5 minutos; con el toggle activo,
-  WorkManager continúa la cadena más allá de esa ventana mientras haya trabajo.
+  no rompe el vínculo: se conservan el transporte cifrado, el buzón/relay, el reintento de
+  emparejamiento y las bombas de envío/recepción. Estas últimas ya bajan solas a 20 s cuando no hay
+  trabajo; cancelarlas al bloquear dejaba eventos pendientes sin ningún motor que los enviara. Un
+  enlace sin actividad real, eventos pendientes ni handshake abierto se cierra a los 5 minutos;
+  con el toggle activo, WorkManager continúa la cadena más allá de esa ventana mientras haya
+  trabajo.
 - Al activarlo se encola un trabajo único de WorkManager. Cada ejecución hace un ciclo acotado
   (sondeo único del buzón/relay, bandeja saliente y entrante) y se reprograma si quedan eventos sin
   confirmar o hubo un cambio/confirmación real en los últimos 5 minutos. **Los eventos sin
@@ -266,8 +274,10 @@ con la próxima sesión.
   recuperar una red usable (Wi‑Fi/Ethernet con «Solo Wi‑Fi») vuelve a encolarla; WorkManager no
   despierta trabajo que ya se canceló.
 - El trabajo es *one-shot* encadenado, no periódico: cuando expira el silencio termina y no se
-  reprograma salvo por los disparos anteriores. La contraseña sigue guardada solo en `config.json`;
-  no viaja en el trabajo ni en el QR.
+  reprograma salvo por los disparos anteriores. La cadena se rearma con `APPEND_OR_REPLACE`:
+  `REPLACE` desde el propio worker cancelaba la ejecución en curso antes de que terminara el ciclo
+  (visible en logcat como `WorkerStoppedException` cada pocos segundos). La contraseña sigue
+  guardada solo en `config.json`; no viaja en el trabajo ni en el QR.
 - Tras un apagón/reinicio el puerto de escucha cambia. Cada `init` vuelve a anunciar el `OFFER` por
   LAN y los mensajes cifrados llevan los endpoints actuales, así que el peer vinculado repara la
   dirección con el primer mensaje. El anuncio **no** prueba identidad: nunca cambia `verifiedAt`,

@@ -4,6 +4,7 @@ import android.content.Context
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkClass
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -671,5 +673,64 @@ class DeviceSyncBehaviorTest {
         // A genuinely quiet link still releases the listener instead of polling forever.
         DeviceSyncEngine.stop()
         assertNull(field<Any?>(transport, "server"))
+    }
+
+    @Test
+    fun `pausing for background keeps the outbound pump that actually sends pending events`() = runTest {
+        val config = DeviceSyncConfig(deviceId = "host-id", code = code, password = password)
+        store().saveConfig(config)
+        prepareEngine(store(), config)
+        setField("foreground", true)
+
+        // Use inert jobs instead of init(startLoops = true): real loops open sockets and poll the
+        // network, which has no business in a JVM unit test and made this regression case hang.
+        val pump = mockk<Job>(relaxed = true)
+        every { pump.isActive } returns true
+        setField("syncJob", pump)
+        setField("outboundJob", pump)
+
+        // Cancelling these used to leave an outbox with no driver until an inbound message
+        // happened to arrive; the loops already idle at 20 s, so keep them until the watchdog.
+        DeviceSyncEngine.pauseForBackground()
+        assertSame(pump, field<Job?>(DeviceSyncEngine, "syncJob"))
+        assertSame(pump, field<Job?>(DeviceSyncEngine, "outboundJob"))
+
+        DeviceSyncEngine.stop()
+        assertNull(field<Job?>(DeviceSyncEngine, "syncJob"))
+        assertNull(field<Job?>(DeviceSyncEngine, "outboundJob"))
+    }
+
+    @Test
+    fun `transcript MAC binds the handshake to both ids and the fresh nonce`() {
+        val nonce = "joiner-nonce"
+        val parts = arrayOf("VERIFY", code, "joiner-id", "host-id", nonce)
+        val valid = DeviceSyncCrypto.transcriptMac(key, *parts)
+
+        assertTrue(valid.isNotBlank())
+        assertTrue(DeviceSyncCrypto.verifyTranscriptMac(key, valid, *parts))
+        // A captured MAC from another exchange must not authorize this nonce.
+        assertFalse(
+            DeviceSyncCrypto.verifyTranscriptMac(
+                key,
+                valid,
+                "VERIFY",
+                code,
+                "other-id",
+                "host-id",
+                nonce,
+            ),
+        )
+        assertFalse(
+            DeviceSyncCrypto.verifyTranscriptMac(
+                key,
+                valid,
+                "VERIFY",
+                code,
+                "joiner-id",
+                "host-id",
+                "another-nonce",
+            ),
+        )
+        assertFalse(DeviceSyncCrypto.verifyTranscriptMac(key, "", *parts))
     }
 }
