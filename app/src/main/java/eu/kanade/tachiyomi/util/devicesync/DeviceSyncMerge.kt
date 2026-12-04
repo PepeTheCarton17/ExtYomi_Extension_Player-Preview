@@ -32,10 +32,11 @@ object DeviceSyncMerge {
         }
 
         val categoryStates = LinkedHashMap<String, DeviceSyncCategoryState>()
-        current?.categoryStates?.forEach { categoryStates[it.name] = it }
+        current?.categoryStates?.forEach { categoryStates[categoryKey(it.kind, it.name)] = it }
         incoming.categoryStates.forEach { state ->
-            val old = categoryStates[state.name]
-            categoryStates[state.name] = if (old == null) state else mergeCategoryState(old, state)
+            val key = categoryKey(state.kind, state.name)
+            val old = categoryStates[key]
+            categoryStates[key] = if (old == null) state else mergeCategoryState(old, state)
         }
 
         return DeviceSyncSnapshot(
@@ -44,7 +45,7 @@ object DeviceSyncMerge {
             revision = maxOf(current?.revision ?: 0L, incoming.revision),
             entries = entries.values.toList().sortedBy { it.key },
             filters = filters.values.toList().sortedBy { it.key },
-            categoryStates = categoryStates.values.toList().sortedBy { it.name },
+            categoryStates = categoryStates.values.toList().sortedBy { categoryKey(it.kind, it.name) },
         )
     }
 
@@ -111,21 +112,34 @@ object DeviceSyncMerge {
     private fun mergeChapter(
         current: DeviceSyncChapter,
         incoming: DeviceSyncChapter,
-    ): DeviceSyncChapter = DeviceSyncChapter(
-        url = current.url.ifBlank { incoming.url },
-        name = listOf(current.name, incoming.name).firstOrNull { it.isNotBlank() }.orEmpty(),
-        seen = current.seen || incoming.seen,
-        bookmark = current.bookmark || incoming.bookmark,
-        fillermark = current.fillermark || incoming.fillermark,
-        count = maxOf(current.count, incoming.count),
-        scanlator = current.scanlator.ifBlank { incoming.scanlator },
-        position = maxOf(current.position, incoming.position),
-        readAt = maxOf(current.readAt, incoming.readAt),
-        dateFetch = maxOf(current.dateFetch, incoming.dateFetch),
-        dateUpload = maxOf(current.dateUpload, incoming.dateUpload),
-        updatedAt = maxOf(current.updatedAt, incoming.updatedAt),
-        sourceOrder = if (incoming.sourceOrder >= 0L) incoming.sourceOrder else current.sourceOrder,
-        episodeNumber = if (incoming.episodeNumber >= 0.0) incoming.episodeNumber else current.episodeNumber,
-        totalSeconds = maxOf(current.totalSeconds, incoming.totalSeconds),
-    )
+    ): DeviceSyncChapter {
+        val newer = incoming.updatedAt >= current.updatedAt
+        return DeviceSyncChapter(
+            url = current.url.ifBlank { incoming.url },
+            name = listOf(current.name, incoming.name).firstOrNull { it.isNotBlank() }.orEmpty(),
+            seen = current.seen || incoming.seen,
+            bookmark = current.bookmark || incoming.bookmark,
+            fillermark = current.fillermark || incoming.fillermark,
+            count = maxOf(current.count, incoming.count),
+            scanlator = if (newer && incoming.scanlator.isNotBlank()) incoming.scanlator else current.scanlator,
+            position = maxOf(current.position, incoming.position),
+            readAt = maxOf(current.readAt, incoming.readAt),
+            dateFetch = maxOf(current.dateFetch, incoming.dateFetch),
+            dateUpload = maxOf(current.dateUpload, incoming.dateUpload),
+            updatedAt = maxOf(current.updatedAt, incoming.updatedAt),
+            // Order/number are authoritative per-generation state. Accept from a newer event, or only
+            // to fill missing legacy values; never let a late/out-of-order event invert the list.
+            sourceOrder = when {
+                incoming.sourceOrder < 0L -> current.sourceOrder
+                current.sourceOrder < 0L || newer -> incoming.sourceOrder
+                else -> current.sourceOrder
+            },
+            episodeNumber = when {
+                incoming.episodeNumber < 0.0 -> current.episodeNumber
+                current.episodeNumber < 0.0 || newer -> incoming.episodeNumber
+                else -> current.episodeNumber
+            },
+            totalSeconds = maxOf(current.totalSeconds, incoming.totalSeconds),
+        )
+    }
 }

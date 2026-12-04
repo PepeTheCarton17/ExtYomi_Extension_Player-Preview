@@ -484,6 +484,49 @@ class DeviceSyncFoundationTest {
         )
     }
 
+
+    @Test
+    fun `category op and state keep kind through json round trip`() {
+        val op = DeviceSyncCategoryOp(
+            type = "CREATE",
+            kind = "novel",
+            name = "Lecturas",
+            revision = 4L,
+            author = "phone",
+        )
+        val event = DeviceSyncEvent(opId = "op-cat", author = "phone", categoryOp = op)
+        assertEquals("novel", event.toJson().toDeviceSyncEvent().categoryOp?.kind)
+
+        val state = DeviceSyncCategoryState(kind = "novel", name = "Lecturas", revision = 4L, author = "phone")
+        val encoded = deviceSyncJson.encodeToString(state)
+        assertEquals("novel", deviceSyncJson.decodeFromString<DeviceSyncCategoryState>(encoded).kind)
+    }
+
+    @Test
+    fun `legacy category state without kind decodes blank`() {
+        val decoded = deviceSyncJson.decodeFromString<DeviceSyncCategoryState>(
+            """{"name":"Lecturas","revision":4,"author":"phone"}""",
+        )
+        assertEquals("", decoded.kind)
+        assertFalse(categoryKey("anime", "Lecturas") == categoryKey("novel", "Lecturas"))
+    }
+
+    @Test
+    fun `withOp preserves kind and merge keeps same name in different libraries`() {
+        val op = DeviceSyncCategoryOp(type = "CREATE", kind = "novel", name = "X", revision = 1L, author = "p")
+        assertEquals("novel", DeviceSyncCategoryState(name = "X").withOp(op).kind)
+
+        val anime = DeviceSyncCategoryState(kind = "anime", name = "X", revision = 1L, author = "a")
+        val novel = DeviceSyncCategoryState(kind = "novel", name = "X", revision = 1L, author = "b")
+        val merged = DeviceSyncMerge.merge(
+            DeviceSyncSnapshot(deviceId = "a", categoryStates = listOf(anime)),
+            DeviceSyncSnapshot(deviceId = "b", categoryStates = listOf(novel)),
+        )
+        assertEquals(2, merged.categoryStates.size)
+        assertTrue(merged.categoryStates.any { it.kind == "anime" && it.name == "X" })
+        assertTrue(merged.categoryStates.any { it.kind == "novel" && it.name == "X" })
+    }
+
     @Test
     fun `send cursor keeps advancing when acknowledged files disappear`() {
         val events = (0 until 6).map { index ->

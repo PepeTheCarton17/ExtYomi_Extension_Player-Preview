@@ -13,8 +13,8 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-/** Privacy state of a folder, keyed by its portable name (local category ids differ per device). */
-private data class CategoryFlags(val hidden: Boolean, val autoHide: Boolean)
+/** Privacy state of a folder, keyed by its portable (kind, name) identity. */
+private data class CategoryFlags(val kind: String, val hidden: Boolean, val autoHide: Boolean)
 
 /**
  * Builds a full cross-device snapshot as the baseline and the source of small delta events.
@@ -50,12 +50,16 @@ class DeviceSyncSnapshotBuilder(
         val rawEntries = buildAnime(now, revision, categoryOps, existingStates, flags) +
             buildManga(now, revision, false, categoryOps, existingStates, flags) +
             buildManga(now, revision, true, categoryOps, existingStates, flags)
-        val counts = rawEntries.flatMap { it.categories }.groupingBy { it }.eachCount()
-        val entries = rawEntries.map { it.copy(categoryCounts = counts) }
+        val counts = rawEntries.flatMap { entry ->
+            entry.categories.map { categoryKey(entry.kind, it) }
+        }.groupingBy { it }.eachCount()
+        val entries = rawEntries.map { entry ->
+            entry.copy(categoryCounts = entry.categories.associateWith { counts[categoryKey(entry.kind, it)] ?: 0 })
+        }
         val states = buildCategoryStates(counts, flags, revision, categoryOps, existingStates)
         val normalizedOps = if (emitLocalOps) {
             categoryOps.map { op ->
-                if (op.type == "MOVE") op.copy(memberCount = counts[op.name] ?: 0) else op
+                if (op.type == "MOVE") op.copy(memberCount = counts[categoryKey(op.kind, op.name)] ?: 0) else op
             }
         } else {
             emptyList()
@@ -70,13 +74,13 @@ class DeviceSyncSnapshotBuilder(
             revision = revision,
             entries = entries,
             categoryOps = normalizedOps,
-            categoryStates = states.values.toList().sortedBy { it.name },
+            categoryStates = states.values.toList().sortedBy { categoryKey(it.kind, it.name) },
         )
     }
 
     /**
      * `hidden` lives in the category table and `autoHide` in preferences keyed by LOCAL id. Both
-     * are translated to the portable folder name before they enter the sync protocol.
+     * are translated to the portable (kind, name) folder identity before they enter the sync protocol.
      */
     private suspend fun buildCategoryFlags(): Map<String, CategoryFlags> {
         // Relaxed DI mocks in protocol tests have no backing store, so get() may return null.
@@ -85,21 +89,35 @@ class DeviceSyncSnapshotBuilder(
             .getOrDefault(emptySet())
         val mangaIds: Set<String> = runCatching { libraryPreferences.autoHideMangaCategories().get() }
             .getOrDefault(emptySet())
-        val flagged = animeCategoryRepository.getAllAnimeCategories()
+        val result = mutableMapOf<String, CategoryFlags>()
+        animeCategoryRepository.getAllAnimeCategories()
             .filter { !it.isSystemCategory }
-            .map { it to (it.id.toString() in animeIds) } +
-            mangaCategoryRepository.getAllMangaCategories()
-                .filter { !it.isSystemCategory }
-                .map { it to (it.id.toString() in mangaIds) } +
-            novelCategoryRepository.getAllNovelCategories()
-                .filter { !it.isSystemCategory }
-                .map { it to false }
-        return flagged.groupBy { it.first.name }.mapValues { (_, entries) ->
-            CategoryFlags(
-                hidden = entries.any { it.first.hidden },
-                autoHide = entries.any { it.second },
-            )
-        }
+            .forEach { category ->
+                result[categoryKey("anime", category.name)] = CategoryFlags(
+                    kind = "anime",
+                    hidden = category.hidden,
+                    autoHide = category.id.toString() in animeIds,
+                )
+            }
+        mangaCategoryRepository.getAllMangaCategories()
+            .filter { !it.isSystemCategory }
+            .forEach { category ->
+                result[categoryKey("manga", category.name)] = CategoryFlags(
+                    kind = "manga",
+                    hidden = category.hidden,
+                    autoHide = category.id.toString() in mangaIds,
+                )
+            }
+        novelCategoryRepository.getAllNovelCategories()
+            .filter { !it.isSystemCategory }
+            .forEach { category ->
+                result[categoryKey("novel", category.name)] = CategoryFlags(
+                    kind = "novel",
+                    hidden = category.hidden,
+                    autoHide = false,
+                )
+            }
+        return result
     }
 
     private suspend fun buildAnime(
@@ -126,7 +144,7 @@ class DeviceSyncSnapshotBuilder(
             val versions = updatedVersions(oldVersions, categories, revision)
             updated[key] = versions
             val active = versions.filterValues { it > 0L }.keys.toList().sorted()
-            recordMove(categoryOps, key, previousActive, active.toSet(), revision, flags)
+            recordMove(categoryOps, "anime", key, previousActive, active.toSet(), revision, flags)
             DeviceSyncEntry(
                 key = key,
                 kind = "anime",
@@ -143,7 +161,9 @@ class DeviceSyncSnapshotBuilder(
                 author = deviceId,
                 categories = active,
                 categoryVersions = versions,
-                categoryAuthors = active.associateWith { existingStates[it]?.author ?: deviceId },
+                categoryAuthors = active.associateWith {
+                    existingStates[categoryKey("anime", it)]?.author ?: deviceId
+                },
                 chapters = episodes.map { episode ->
                     val chapterKey = episode.url.ifBlank { episode.name }
                     DeviceSyncChapter(
@@ -209,7 +229,7 @@ class DeviceSyncSnapshotBuilder(
             val versions = updatedVersions(oldVersions, categories, revision)
             updated[key] = versions
             val active = versions.filterValues { it > 0L }.keys.toList().sorted()
-            recordMove(categoryOps, key, previousActive, active.toSet(), revision, flags)
+            recordMove(categoryOps, kind, key, previousActive, active.toSet(), revision, flags)
             DeviceSyncEntry(
                 key = key,
                 kind = kind,
@@ -226,7 +246,9 @@ class DeviceSyncSnapshotBuilder(
                 author = deviceId,
                 categories = active,
                 categoryVersions = versions,
-                categoryAuthors = active.associateWith { existingStates[it]?.author ?: deviceId },
+                categoryAuthors = active.associateWith {
+                    existingStates[categoryKey(kind, it)]?.author ?: deviceId
+                },
                 chapters = chapters.map { chapter ->
                     val chapterKey = chapter.url.ifBlank { chapter.name }
                     DeviceSyncChapter(
@@ -254,6 +276,7 @@ class DeviceSyncSnapshotBuilder(
     /** A single source plus a single destination is one atomic migration, not two LWW races. */
     private fun recordMove(
         categoryOps: MutableList<DeviceSyncCategoryOp>,
+        kind: String,
         entryKey: String,
         previous: Set<String>,
         current: Set<String>,
@@ -265,9 +288,10 @@ class DeviceSyncSnapshotBuilder(
         val added = current - previous
         if (removed.size == 1 && added.size == 1) {
             val destination = added.first()
-            val desired = flags[destination] ?: CategoryFlags(false, false)
+            val desired = flags[categoryKey(kind, destination)] ?: CategoryFlags(kind, false, false)
             categoryOps += DeviceSyncCategoryOp(
                 type = "MOVE",
+                kind = kind,
                 name = destination,
                 from = removed.first(),
                 entryKey = entryKey,
@@ -287,34 +311,38 @@ class DeviceSyncSnapshotBuilder(
         existing: Map<String, DeviceSyncCategoryState>,
     ): Map<String, DeviceSyncCategoryState> {
         if (!emitLocalOps) return existing
-        val names = flags.keys
+        val localKeys = flags.keys
         // The first build after an upgrade seeds the baseline. Otherwise every pre-existing
         // folder would be announced as a new creation and flood the outbox.
         if (!store.categoryStateInitialized()) {
             if (!store.categoryPrivacyInitialized()) {
                 // One-time exception: a folder that was already private before sync existed must
                 // still teach the other device its privacy state, otherwise it arrives visible.
-                names.forEach { name -> emitPrivacyOp(categoryOps, name, flags, revision) }
+                localKeys.forEach { key -> emitPrivacyOp(categoryOps, key, flags, revision) }
                 store.markCategoryPrivacyInitialized()
             }
-            return names.associateWith { name ->
-                val desired = flags.getValue(name)
+            return localKeys.associateWith { key ->
+                val desired = flags.getValue(key)
+                val (kind, name) = parseCategoryKey(key)
                 DeviceSyncCategoryState(
+                    kind = kind,
                     name = name,
                     author = deviceId,
-                    memberCount = counts[name] ?: 0,
+                    memberCount = counts[key] ?: 0,
                     hidden = desired.hidden,
                     autoHide = desired.autoHide,
                 )
             }
         }
         val result = existing.toMutableMap()
-        names.forEach { name ->
-            val old = result[name]
-            val desired = flags.getValue(name)
-            val members = counts[name] ?: 0
+        localKeys.forEach { key ->
+            val old = result[key]
+            val desired = flags.getValue(key)
+            val members = counts[key] ?: 0
+            val (kind, name) = parseCategoryKey(key)
             if (old == null || old.deleted) {
-                result[name] = DeviceSyncCategoryState(
+                result[key] = DeviceSyncCategoryState(
+                    kind = kind,
                     name = name,
                     revision = revision,
                     author = deviceId,
@@ -325,6 +353,7 @@ class DeviceSyncSnapshotBuilder(
                 )
                 categoryOps += DeviceSyncCategoryOp(
                     type = "CREATE",
+                    kind = kind,
                     name = name,
                     revision = revision,
                     author = deviceId,
@@ -333,7 +362,8 @@ class DeviceSyncSnapshotBuilder(
                     autoHide = desired.autoHide,
                 )
             } else if (old.hidden != desired.hidden || old.autoHide != desired.autoHide) {
-                result[name] = old.copy(
+                result[key] = old.copy(
+                    kind = kind,
                     revision = revision,
                     author = deviceId,
                     memberCount = members,
@@ -342,6 +372,7 @@ class DeviceSyncSnapshotBuilder(
                 )
                 categoryOps += DeviceSyncCategoryOp(
                     type = "FLAGS",
+                    kind = kind,
                     name = name,
                     revision = revision,
                     author = deviceId,
@@ -350,19 +381,26 @@ class DeviceSyncSnapshotBuilder(
                     autoHide = desired.autoHide,
                 )
             } else {
-                result[name] = old.copy(memberCount = members)
+                result[key] = old.copy(kind = kind, memberCount = members)
             }
         }
-        existing.keys.minus(names).forEach { name ->
-            val old = result[name] ?: return@forEach
+        existing.keys.minus(localKeys).forEach { key ->
+            val old = result[key] ?: return@forEach
             if (!old.deleted) {
-                result[name] = old.copy(
+                val (kind, name) = if (old.kind.isNotBlank()) {
+                    old.kind to old.name
+                } else {
+                    parseCategoryKey(key)
+                }
+                result[key] = old.copy(
+                    kind = kind,
                     revision = revision,
                     author = deviceId,
                     deleted = true,
                 )
                 categoryOps += DeviceSyncCategoryOp(
                     type = "DELETE",
+                    kind = kind,
                     name = name,
                     revision = revision,
                     author = deviceId,
@@ -377,14 +415,16 @@ class DeviceSyncSnapshotBuilder(
 
     private fun emitPrivacyOp(
         categoryOps: MutableList<DeviceSyncCategoryOp>,
-        name: String,
+        key: String,
         flags: Map<String, CategoryFlags>,
         revision: Long,
     ) {
-        val desired = flags.getValue(name)
+        val desired = flags.getValue(key)
         if (!desired.hidden && !desired.autoHide) return
+        val (kind, name) = parseCategoryKey(key)
         categoryOps += DeviceSyncCategoryOp(
             type = "FLAGS",
+            kind = kind,
             name = name,
             revision = revision,
             author = deviceId,

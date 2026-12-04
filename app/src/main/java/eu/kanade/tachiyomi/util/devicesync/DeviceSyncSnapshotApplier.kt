@@ -74,18 +74,31 @@ class DeviceSyncSnapshotApplier(
 
     /** Applies one CREATE/DELETE/MOVE only when it wins the deterministic category merge. */
     suspend fun applyCategoryOp(op: DeviceSyncCategoryOp) {
+        val kind = resolveCategoryKind(op) ?: return
+        val typedOp = if (op.kind == kind) op else op.copy(kind = kind)
+        val key = categoryKey(kind, op.name)
         val states = store.loadCategoryStates().toMutableMap()
-        val current = states[op.name]
-        if (!op.winsOver(current)) return
-        when (op.type) {
-            "CREATE" -> ensureCategory(op.name)
-            "DELETE" -> deleteCategory(op.name)
-            "MOVE" -> moveEntry(op)
-            "FLAGS" -> applyCategoryFlags(op)
+        val current = states[key]
+        if (!typedOp.winsOver(current)) return
+        when (typedOp.type) {
+            "CREATE" -> ensureCategory(kind, op.name)
+            "DELETE" -> deleteCategory(kind, op.name)
+            "MOVE" -> moveEntry(typedOp)
+            "FLAGS" -> applyCategoryFlags(typedOp)
             else -> return
         }
-        states[op.name] = DeviceSyncCategoryState(name = op.name).withOp(op)
+        states[key] = DeviceSyncCategoryState(kind = kind, name = op.name).withOp(typedOp)
         store.saveCategoryStates(states)
+    }
+
+    private fun resolveCategoryKind(op: DeviceSyncCategoryOp): String? {
+        if (op.kind.isNotBlank()) return op.kind
+        return if (op.type == "MOVE") {
+            op.entryKey.substringBefore(':', missingDelimiterValue = "").takeIf { it.isNotBlank() }
+        } else {
+            // Legacy plain-name ops cannot be applied safely to a single library.
+            null
+        }
     }
 
     /**
@@ -364,10 +377,16 @@ class DeviceSyncSnapshotApplier(
                     // "3:10 / 0:00". The duration now travels with the episode and is repaired here
                     // for rows already inserted by an older build.
                     totalSeconds = incoming.totalSeconds.takeIf { it > 0L && it != episode.totalSeconds },
-                    sourceOrder = incoming.sourceOrder.takeIf { it >= 0L && it != episode.sourceOrder },
-                    episodeNumber = incoming.episodeNumber.takeIf { it >= 0.0 && it != episode.episodeNumber },
+                    // Order is authoritative state: only accept it from a newer generation or to fill
+                    // a missing/legacy local value, otherwise a late/out-of-order event re-inverts it.
+                    sourceOrder = incoming.sourceOrder.takeIf {
+                        it >= 0L && it != episode.sourceOrder && (newer || episode.sourceOrder < 0L)
+                    },
+                    episodeNumber = incoming.episodeNumber.takeIf {
+                        it >= 0.0 && it != episode.episodeNumber && (newer || episode.episodeNumber < 0.0)
+                    },
                     dateFetch = incoming.dateFetch.takeIf { it > episode.dateFetch },
-                    scanlator = incoming.scanlator.ifBlank { null },
+                    scanlator = incoming.scanlator.takeIf { newer && it.isNotBlank() && it != episode.scanlator },
                 )
             },
         )
@@ -485,10 +504,14 @@ class DeviceSyncSnapshotApplier(
                     read = chapter.read || incoming.seen,
                     bookmark = chapter.bookmark || incoming.bookmark,
                     lastPageRead = maxOf(chapter.lastPageRead, incoming.position),
-                    sourceOrder = incoming.sourceOrder.takeIf { it >= 0L && it != chapter.sourceOrder },
-                    chapterNumber = incoming.episodeNumber.takeIf { it >= 0.0 && it != chapter.chapterNumber },
+                    sourceOrder = incoming.sourceOrder.takeIf {
+                        it >= 0L && it != chapter.sourceOrder && (newer || chapter.sourceOrder < 0L)
+                    },
+                    chapterNumber = incoming.episodeNumber.takeIf {
+                        it >= 0.0 && it != chapter.chapterNumber && (newer || chapter.chapterNumber < 0.0)
+                    },
                     dateFetch = incoming.dateFetch.takeIf { it > chapter.dateFetch },
-                    scanlator = incoming.scanlator.ifBlank { null },
+                    scanlator = incoming.scanlator.takeIf { newer && it.isNotBlank() && it != chapter.scanlator },
                 )
             },
         )
@@ -510,84 +533,92 @@ class DeviceSyncSnapshotApplier(
     }
 
     /**
-     * Applies ocultar/autoocultar by portable folder name. Auto-hide preferences store LOCAL ids,
+     * Applies ocultar/autoocultar by portable (kind, name). Auto-hide preferences store LOCAL ids,
      * so they are rewritten with the id this device actually uses for that folder.
      */
     private suspend fun applyCategoryFlags(op: DeviceSyncCategoryOp) {
-        ensureCategory(op.name)
-        val anime = animeCategoryRepository.getAllAnimeCategories()
-            .firstOrNull { it.name.equals(op.name, ignoreCase = true) }
-        val manga = mangaCategoryRepository.getAllMangaCategories()
-            .firstOrNull { it.name.equals(op.name, ignoreCase = true) }
-        val novel = novelCategoryRepository.getAllNovelCategories()
-            .firstOrNull { it.name.equals(op.name, ignoreCase = true) }
-        if (anime != null) {
-            animeCategoryRepository.updatePartialAnimeCategories(
-                listOf(CategoryUpdate(id = anime.id, hidden = op.hidden)),
-            )
-        }
-        if (manga != null) {
-            mangaCategoryRepository.updatePartialMangaCategories(
-                listOf(CategoryUpdate(id = manga.id, hidden = op.hidden)),
-            )
-        }
-        if (novel != null) {
-            novelCategoryRepository.updatePartialNovelCategories(
-                listOf(CategoryUpdate(id = novel.id, hidden = op.hidden)),
-            )
-        }
-        val animeAuto = libraryPreferences.autoHideAnimeCategories().get().toMutableSet()
-        if (anime != null) {
-            if (op.autoHide) animeAuto += anime.id.toString() else animeAuto -= anime.id.toString()
-        }
-        libraryPreferences.autoHideAnimeCategories().set(animeAuto)
-        val mangaAuto = libraryPreferences.autoHideMangaCategories().get().toMutableSet()
-        if (manga != null) {
-            if (op.autoHide) mangaAuto += manga.id.toString() else mangaAuto -= manga.id.toString()
-        }
-        libraryPreferences.autoHideMangaCategories().set(mangaAuto)
-    }
-
-    private suspend fun ensureCategory(name: String) {
-        val anime = animeCategoryRepository.getAllAnimeCategories()
-        if (anime.none { it.name.equals(name, ignoreCase = true) }) {
-            resolveCategory(
-                name,
-                anime,
-                { animeCategoryRepository.insertAnimeCategory(it) },
-                { animeCategoryRepository.getAllAnimeCategories() },
-            )
-        }
-        val manga = mangaCategoryRepository.getAllMangaCategories()
-        if (manga.none { it.name.equals(name, ignoreCase = true) }) {
-            resolveCategory(
-                name,
-                manga,
-                { mangaCategoryRepository.insertMangaCategory(it) },
-                { mangaCategoryRepository.getAllMangaCategories() },
-            )
-        }
-        val novel = novelCategoryRepository.getAllNovelCategories()
-        if (novel.none { it.name.equals(name, ignoreCase = true) }) {
-            resolveCategory(
-                name,
-                novel,
-                { novelCategoryRepository.insertNovelCategory(it) },
-                { novelCategoryRepository.getAllNovelCategories() },
-            )
+        ensureCategory(op.kind, op.name)
+        when (op.kind) {
+            "anime" -> {
+                val anime = animeCategoryRepository.getAllAnimeCategories()
+                    .firstOrNull { it.name.equals(op.name, ignoreCase = true) } ?: return
+                animeCategoryRepository.updatePartialAnimeCategories(
+                    listOf(CategoryUpdate(id = anime.id, hidden = op.hidden)),
+                )
+                val animeAuto = libraryPreferences.autoHideAnimeCategories().get().toMutableSet()
+                if (op.autoHide) animeAuto += anime.id.toString() else animeAuto -= anime.id.toString()
+                libraryPreferences.autoHideAnimeCategories().set(animeAuto)
+            }
+            "manga" -> {
+                val manga = mangaCategoryRepository.getAllMangaCategories()
+                    .firstOrNull { it.name.equals(op.name, ignoreCase = true) } ?: return
+                mangaCategoryRepository.updatePartialMangaCategories(
+                    listOf(CategoryUpdate(id = manga.id, hidden = op.hidden)),
+                )
+                val mangaAuto = libraryPreferences.autoHideMangaCategories().get().toMutableSet()
+                if (op.autoHide) mangaAuto += manga.id.toString() else mangaAuto -= manga.id.toString()
+                libraryPreferences.autoHideMangaCategories().set(mangaAuto)
+            }
+            "novel" -> {
+                val novel = novelCategoryRepository.getAllNovelCategories()
+                    .firstOrNull { it.name.equals(op.name, ignoreCase = true) } ?: return
+                novelCategoryRepository.updatePartialNovelCategories(
+                    listOf(CategoryUpdate(id = novel.id, hidden = op.hidden)),
+                )
+            }
         }
     }
 
-    private suspend fun deleteCategory(name: String) {
-        animeCategoryRepository.getAllAnimeCategories()
-            .firstOrNull { it.name.equals(name, ignoreCase = true) }
-            ?.let { animeCategoryRepository.deleteAnimeCategory(it.id) }
-        mangaCategoryRepository.getAllMangaCategories()
-            .firstOrNull { it.name.equals(name, ignoreCase = true) }
-            ?.let { mangaCategoryRepository.deleteMangaCategory(it.id) }
-        novelCategoryRepository.getAllNovelCategories()
-            .firstOrNull { it.name.equals(name, ignoreCase = true) }
-            ?.let { novelCategoryRepository.deleteNovelCategory(it.id) }
+    private suspend fun ensureCategory(kind: String, name: String) {
+        when (kind) {
+            "anime" -> {
+                val anime = animeCategoryRepository.getAllAnimeCategories()
+                if (anime.none { it.name.equals(name, ignoreCase = true) }) {
+                    resolveCategory(
+                        name,
+                        anime,
+                        { animeCategoryRepository.insertAnimeCategory(it) },
+                        { animeCategoryRepository.getAllAnimeCategories() },
+                    )
+                }
+            }
+            "manga" -> {
+                val manga = mangaCategoryRepository.getAllMangaCategories()
+                if (manga.none { it.name.equals(name, ignoreCase = true) }) {
+                    resolveCategory(
+                        name,
+                        manga,
+                        { mangaCategoryRepository.insertMangaCategory(it) },
+                        { mangaCategoryRepository.getAllMangaCategories() },
+                    )
+                }
+            }
+            "novel" -> {
+                val novel = novelCategoryRepository.getAllNovelCategories()
+                if (novel.none { it.name.equals(name, ignoreCase = true) }) {
+                    resolveCategory(
+                        name,
+                        novel,
+                        { novelCategoryRepository.insertNovelCategory(it) },
+                        { novelCategoryRepository.getAllNovelCategories() },
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun deleteCategory(kind: String, name: String) {
+        when (kind) {
+            "anime" -> animeCategoryRepository.getAllAnimeCategories()
+                .firstOrNull { it.name.equals(name, ignoreCase = true) }
+                ?.let { animeCategoryRepository.deleteAnimeCategory(it.id) }
+            "manga" -> mangaCategoryRepository.getAllMangaCategories()
+                .firstOrNull { it.name.equals(name, ignoreCase = true) }
+                ?.let { mangaCategoryRepository.deleteMangaCategory(it.id) }
+            "novel" -> novelCategoryRepository.getAllNovelCategories()
+                .firstOrNull { it.name.equals(name, ignoreCase = true) }
+                ?.let { novelCategoryRepository.deleteNovelCategory(it.id) }
+        }
     }
 
     /** Moves one library entry between folders in a single database update. */
