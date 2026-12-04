@@ -27,7 +27,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -454,8 +453,10 @@ fun StandaloneHomeFeedScreen(
                             sectionKey = StandaloneFeedScreenModel.SECTION_RECENT,
                             gridMode = StandaloneFeedScreenModel.SECTION_RECENT in gridSections,
                             fullScreen = fullScreenSection == StandaloneFeedScreenModel.SECTION_RECENT,
-                            hasNextPage = state.sectionPages[StandaloneFeedScreenModel.SECTION_RECENT]?.hasNextPage == true,
-                            isLoadingMore = state.sectionPages[StandaloneFeedScreenModel.SECTION_RECENT]?.isLoadingMore == true,
+                            hasNextPage =
+                            state.sectionPages[StandaloneFeedScreenModel.SECTION_RECENT]?.hasNextPage == true,
+                            isLoadingMore =
+                            state.sectionPages[StandaloneFeedScreenModel.SECTION_RECENT]?.isLoadingMore == true,
                             onToggleView = {
                                 toggleSectionView(StandaloneFeedScreenModel.SECTION_RECENT)
                             },
@@ -474,8 +475,10 @@ fun StandaloneHomeFeedScreen(
                             sectionKey = StandaloneFeedScreenModel.SECTION_POPULAR,
                             gridMode = StandaloneFeedScreenModel.SECTION_POPULAR in gridSections,
                             fullScreen = fullScreenSection == StandaloneFeedScreenModel.SECTION_POPULAR,
-                            hasNextPage = state.sectionPages[StandaloneFeedScreenModel.SECTION_POPULAR]?.hasNextPage == true,
-                            isLoadingMore = state.sectionPages[StandaloneFeedScreenModel.SECTION_POPULAR]?.isLoadingMore == true,
+                            hasNextPage =
+                            state.sectionPages[StandaloneFeedScreenModel.SECTION_POPULAR]?.hasNextPage == true,
+                            isLoadingMore =
+                            state.sectionPages[StandaloneFeedScreenModel.SECTION_POPULAR]?.isLoadingMore == true,
                             onToggleView = {
                                 toggleSectionView(StandaloneFeedScreenModel.SECTION_POPULAR)
                             },

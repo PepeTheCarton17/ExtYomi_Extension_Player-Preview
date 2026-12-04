@@ -484,7 +484,6 @@ class DeviceSyncFoundationTest {
         )
     }
 
-
     @Test
     fun `category op and state keep kind through json round trip`() {
         val op = DeviceSyncCategoryOp(
