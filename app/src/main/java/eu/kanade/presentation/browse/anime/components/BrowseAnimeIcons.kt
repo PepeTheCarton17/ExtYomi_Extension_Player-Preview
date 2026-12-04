@@ -31,6 +31,7 @@ import eu.kanade.presentation.util.rememberResourceBitmapPainter
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionLoader
+import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.source.anime.model.AnimeSource
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
@@ -62,7 +63,7 @@ fun AnimeSourceIcon(
                 modifier = modifier.then(defaultModifier),
             )
         }
-        source.id == LocalAnimeSource.ID -> {
+        source.id == LocalAnimeSource.ID || DownloadedSourceIds.isDownloadedAnimeSource(source.id) -> {
             Image(
                 painter = painterResource(R.mipmap.ic_local_source),
                 contentDescription = null,

@@ -26,6 +26,7 @@ import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
 import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
+import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import eu.kanade.tachiyomi.util.removeBackgrounds
 import eu.kanade.tachiyomi.util.removeCovers
 import kotlinx.collections.immutable.ImmutableList
@@ -155,11 +156,19 @@ class BrowseAnimeSourceScreenModel(
             Pager(PagingConfig(pageSize = 25)) {
                 getRemoteAnime.subscribe(sourceId, listing.query ?: "", listing.filters)
             }.flow.map { pagingData ->
-                pagingData.map {
-                    networkToLocalAnime.await(it.toDomainAnime(sourceId))
-                        .let { localAnime -> getAnime.subscribe(localAnime.url, localAnime.source) }
-                        .filterNotNull()
-                        .stateIn(ioCoroutineScope)
+                pagingData.map { sAnime ->
+                    val downloadedId = if (DownloadedSourceIds.isDownloadedAnimeSource(sourceId)) {
+                        DownloadedSourceIds.parseDownloadedEntryId(sAnime.url)
+                    } else {
+                        null
+                    }
+                    val flow = if (downloadedId != null) {
+                        getAnime.subscribe(downloadedId)
+                    } else {
+                        networkToLocalAnime.await(sAnime.toDomainAnime(sourceId))
+                            .let { localAnime -> getAnime.subscribe(localAnime.url, localAnime.source) }
+                    }
+                    flow.filterNotNull().stateIn(ioCoroutineScope)
                 }
                     .filter { !hideInLibraryItems || !it.value.favorite }
             }

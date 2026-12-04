@@ -21,4 +21,8 @@
     <plurals name="notification_episodes_multiple_and_more">
         <item quantity="other">Episode %1$s dan %2$d lainnya</item>
     </plurals>
+    <plurals name="novel_num_chapters">
+        <item quantity="one">%1$s chapter</item>
+        <item quantity="other">%1$s chapters</item>
+    </plurals>
 </resources>

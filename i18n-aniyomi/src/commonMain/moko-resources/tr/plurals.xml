@@ -28,4 +28,8 @@
         <item quantity="one">%1$s bölüm ve 1 tane daha</item>
         <item quantity="other">%1$s bölüm ve %2$d tane daha</item>
     </plurals>
+    <plurals name="novel_num_chapters">
+        <item quantity="one">%1$s chapter</item>
+        <item quantity="other">%1$s chapters</item>
+    </plurals>
 </resources>

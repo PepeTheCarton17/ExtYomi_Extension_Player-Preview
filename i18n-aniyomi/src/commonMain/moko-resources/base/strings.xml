@@ -733,4 +733,9 @@
     <string name="show_episode_previews">Episode thumbnails</string>
     <string name="show_episode_summaries">Episode summaries</string>
     <string name="display_grid_view">Grid view (2 columns)</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
 </resources>

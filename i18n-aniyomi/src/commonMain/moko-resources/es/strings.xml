@@ -651,4 +651,9 @@
     <string name="show_episode_previews">Miniaturas de episodio</string>
     <string name="show_episode_summaries">Resúmenes de episodio</string>
     <string name="display_grid_view">Vista en cuadrícula (2 columnas)</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
 </resources>

@@ -502,4 +502,12 @@
     <string name="pref_mark_duplicate_seen_episode_seen_new">Après avoir récupéré un nouvel épisode</string>
     <string name="action_stop">Arrêter</string>
     <string name="action_continue">Continuer</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>

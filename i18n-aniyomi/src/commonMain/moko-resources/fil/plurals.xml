@@ -28,4 +28,8 @@
         <item quantity="one">Mga Episode %1$s at 1 pa</item>
         <item quantity="other">Mga Episode %1$s at %2$d pa</item>
     </plurals>
+    <plurals name="novel_num_chapters">
+        <item quantity="one">%1$s chapter</item>
+        <item quantity="other">%1$s chapters</item>
+    </plurals>
 </resources>

@@ -42,4 +42,13 @@
     <string name="download_insufficient_space">Tidak dapat memuat turun kerana ruang storan yang rendah</string>
     <string name="download_queue_size_warning">Amaran: muat turun pukal yang besar boleh menyebabkan sumber menjadi lebih perlahan dan/atau menyekat Nekoyomi. Ketik untuk mengetahui lebih lanjut.</string>
     <string name="pref_invalidate_download_cache_summary">Paksa apl menyemak semula bab dan episod yang dimuat turun</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>

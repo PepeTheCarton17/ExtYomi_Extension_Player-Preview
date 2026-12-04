@@ -399,6 +399,14 @@
     <string name="onboarding_storage_action_create_folder">Lumikha ng default na Nekoyomi folder</string>
     <string name="download_speed_limit">Limito ng bilis ng pag-download</string>
     <string name="download_speed_limit_hint">Ilagay ay 0 para tanggalin ang limitadong bilis.</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>
 Nekoyomi folder</string>
     <string name="download_speed_limit">Limito ng bilis ng pag-download</string>

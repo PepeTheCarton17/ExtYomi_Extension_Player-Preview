@@ -9,6 +9,7 @@ import eu.kanade.domain.source.anime.interactor.ToggleAnimeSource
 import eu.kanade.domain.source.anime.interactor.ToggleAnimeSourcePin
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.browse.anime.AnimeSourceUiModel
+import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import eu.kanade.tachiyomi.util.system.LAST_USED_KEY
 import eu.kanade.tachiyomi.util.system.LOCAL_SOURCE_KEY
 import eu.kanade.tachiyomi.util.system.PINNED_KEY
@@ -71,12 +72,17 @@ class AnimeSourcesScreenModel(
             val byLang = sources
                 // The local source has its own section, so drop the duplicate "last used" copy of it
                 // (GetEnabledAnimeSources emits an extra isUsedLast entry) to avoid listing it twice.
-                .filterNot { it.id == LocalAnimeSource.ID && it.isUsedLast }
+                .filterNot {
+                    (it.id == LocalAnimeSource.ID || DownloadedSourceIds.isDownloadedAnimeSource(it.id)) &&
+                        it.isUsedLast
+                }
                 .groupByTo(map) {
                     when {
-                        // The local source gets its own section at the top instead of being buried in
-                        // the "Other" language group.
-                        it.id == LocalAnimeSource.ID -> LOCAL_SOURCE_KEY
+                        // Local/downloaded sources get their own section at the top.
+                        it.id == LocalAnimeSource.ID ||
+                            DownloadedSourceIds.isDownloadedAnimeSource(
+                                it.id,
+                            ) -> LOCAL_SOURCE_KEY
                         it.isUsedLast -> LAST_USED_KEY
                         Pin.Actual in it.pin -> PINNED_KEY
                         else -> it.lang

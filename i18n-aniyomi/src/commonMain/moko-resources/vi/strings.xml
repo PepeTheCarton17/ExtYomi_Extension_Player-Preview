@@ -290,6 +290,14 @@
     <string name="pref_clear_chapter_cache">Dọn dẹp bộ nhớ đệm của chương/tập</string>
     <string name="pref_auto_clear_chapter_cache">Xóa bộ nhớ đệm của chương/tập mỗi lần mở ứng dụng</string>
     <string name="clear_database_confirmation">Bạn có chắc không? Các chương/tập đã đọc/xem và tiến độ đọc/xem của các mục không nằm trong thư viện sẽ bị mất</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>
 
     <string name="clear_database_confirmation">Bạn có chắc không? Các chương/tập đã đọc/xem và tiến độ đọc/xem của các mục không nằm trong thư viện sẽ bị mất</string>

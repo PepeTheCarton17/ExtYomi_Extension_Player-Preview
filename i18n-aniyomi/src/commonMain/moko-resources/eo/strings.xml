@@ -9,4 +9,13 @@
     <string name="download_paused">Paŭzigita</string>
     <string name="download_notifier_download_paused_chapters">Elŝutito paŭzigita</string>
     <string name="channel_new_chapters_episodes">Ĉapitraj ĝisdatigoj</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>

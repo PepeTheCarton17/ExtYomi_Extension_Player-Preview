@@ -2,6 +2,7 @@ package eu.kanade.domain.source.manga.interactor
 
 import eu.kanade.domain.source.interactor.SetMigrateSorting
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import tachiyomi.core.common.util.lang.compareToWithCollator
@@ -23,7 +24,11 @@ class GetMangaSourcesWithFavoriteCount(
             repository.getMangaSourcesWithFavoriteCount(),
         ) { direction, mode, list ->
             list
-                .filterNot { it.first.id == LocalMangaSource.ID || it.first.id == LocalNovelSource.ID }
+                .filterNot {
+                    it.first.id == LocalMangaSource.ID ||
+                        it.first.id == LocalNovelSource.ID ||
+                        DownloadedSourceIds.isDownloadedMangaSource(it.first.id)
+                }
                 .sortedWith(sortFn(direction, mode))
         }
     }

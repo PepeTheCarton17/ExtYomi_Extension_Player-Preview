@@ -404,4 +404,12 @@
     <string name="onboarding_storage_action_create_folder">Креирај подразумевану Nekoyomi фасциклу</string>
     <string name="download_speed_limit">Ограничење брзине преузимања</string>
     <string name="download_speed_limit_hint">Поставите на 0 да бисте онемогућили ограничење брзине.</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>

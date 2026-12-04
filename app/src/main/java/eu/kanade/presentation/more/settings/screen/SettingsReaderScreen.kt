@@ -68,6 +68,7 @@ object SettingsReaderScreen : SearchableSettings {
             getReadingGroup(readerPreferences = readerPref),
             getPagedGroup(readerPreferences = readerPref),
             getWebtoonGroup(readerPreferences = readerPref),
+            getNovelReaderGroup(readerPreferences = readerPref),
             getNavigationGroup(readerPreferences = readerPref),
             getActionsGroup(readerPreferences = readerPref),
         )
@@ -401,6 +402,61 @@ object SettingsReaderScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.webtoonDisableZoomOut(),
                     title = stringResource(MR.strings.pref_webtoon_disable_zoom_out),
+                ),
+            ),
+        )
+    }
+
+    @Composable
+    private fun getNovelReaderGroup(readerPreferences: ReaderPreferences): Preference.PreferenceGroup {
+        val textScale by readerPreferences.novelTextScale().collectAsState()
+        val lineHeight by readerPreferences.novelLineHeight().collectAsState()
+        val margin by readerPreferences.novelMargin().collectAsState()
+        return Preference.PreferenceGroup(
+            title = stringResource(AYMR.strings.pref_category_novel_reader),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SliderPreference(
+                    value = textScale,
+                    valueRange = 70..200,
+                    title = stringResource(AYMR.strings.pref_novel_text_scale),
+                    subtitle = "$textScale%",
+                    onValueChanged = {
+                        readerPreferences.novelTextScale().set(it)
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = readerPreferences.novelFontFamily(),
+                    entries = persistentMapOf(
+                        0 to stringResource(AYMR.strings.pref_novel_font_sans),
+                        1 to stringResource(AYMR.strings.pref_novel_font_serif),
+                        2 to stringResource(AYMR.strings.pref_novel_font_mono),
+                    ),
+                    title = stringResource(AYMR.strings.pref_novel_font_family),
+                ),
+                Preference.PreferenceItem.SliderPreference(
+                    value = lineHeight,
+                    valueRange = 120..260,
+                    title = stringResource(AYMR.strings.pref_novel_line_height),
+                    subtitle = "$lineHeight%",
+                    onValueChanged = {
+                        readerPreferences.novelLineHeight().set(it)
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.SliderPreference(
+                    value = margin,
+                    valueRange = 0..48,
+                    title = stringResource(AYMR.strings.pref_novel_margin),
+                    subtitle = "${margin}dp",
+                    onValueChanged = {
+                        readerPreferences.novelMargin().set(it)
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.novelJustify(),
+                    title = stringResource(AYMR.strings.pref_novel_justify),
                 ),
             ),
         )

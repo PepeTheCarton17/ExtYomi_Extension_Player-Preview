@@ -160,11 +160,19 @@ class BrowseMangaSourceScreenModel(
             Pager(PagingConfig(pageSize = 25)) {
                 getRemoteManga.subscribe(sourceId, listing.query ?: "", listing.filters)
             }.flow.map { pagingData ->
-                pagingData.map {
-                    networkToLocalManga.await(it.toDomainManga(sourceId))
-                        .let { localManga -> getManga.subscribe(localManga.url, localManga.source) }
-                        .filterNotNull()
-                        .stateIn(ioCoroutineScope)
+                pagingData.map { sManga ->
+                    val downloadedId = if (DownloadedSourceIds.isDownloadedMangaSource(sourceId)) {
+                        DownloadedSourceIds.parseDownloadedEntryId(sManga.url)
+                    } else {
+                        null
+                    }
+                    val flow = if (downloadedId != null) {
+                        getManga.subscribe(downloadedId)
+                    } else {
+                        networkToLocalManga.await(sManga.toDomainManga(sourceId))
+                            .let { localManga -> getManga.subscribe(localManga.url, localManga.source) }
+                    }
+                    flow.filterNotNull().stateIn(ioCoroutineScope)
                 }
                     .filter { !hideInLibraryItems || !it.value.favorite }
             }

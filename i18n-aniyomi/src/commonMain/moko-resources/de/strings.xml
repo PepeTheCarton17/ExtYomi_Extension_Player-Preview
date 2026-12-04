@@ -378,4 +378,12 @@
     <string name="pref_player_subtitle_invalid_lang">Ungültiger Code: \"%s\"</string>
     <string name="pref_player_audio_channels_auto_safe">Auto-Speichern</string>
     <string name="pref_player_custom_button">Benutzerdefinierte Schaltflächen</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>

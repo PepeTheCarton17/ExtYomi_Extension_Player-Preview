@@ -330,4 +330,12 @@
     <string name="player_sheets_sub_typography_font_size">Kirjasimen koko</string>
     <string name="player_sheets_sub_typography_border_style">Reunuksen tyyli</string>
     <string name="player_sheets_sub_typography_border_size">Reunuksen koko</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>

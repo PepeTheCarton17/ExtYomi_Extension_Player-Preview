@@ -56,4 +56,8 @@
         <item quantity="many">الحلقات %1$s و %2$d أخرى</item>
         <item quantity="other">الحلقات %1$s و %2$d أخرى</item>
     </plurals>
+    <plurals name="novel_num_chapters">
+        <item quantity="one">%1$s chapter</item>
+        <item quantity="other">%1$s chapters</item>
+    </plurals>
 </resources>
