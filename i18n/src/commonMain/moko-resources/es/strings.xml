@@ -306,6 +306,7 @@
     <string name="standalone_feed_load_more">Cargar más</string>
     <string name="standalone_feed_loading_more">Cargando…</string>
     <string name="standalone_feed_toggle_view">Cambiar vista</string>
+    <string name="standalone_feed_toggle_fullscreen">Sección en pantalla completa</string>
     <string name="standalone_feed_settings">Ajustes del feed</string>
     <string name="standalone_feed_only_available">Solo títulos de esta fuente</string>
     <string name="standalone_feed_auto_scroll">Desplazamiento automático de destacados</string>

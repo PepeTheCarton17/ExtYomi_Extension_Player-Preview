@@ -74,6 +74,7 @@
     <string name="standalone_feed_load_more">Load more</string>
     <string name="standalone_feed_loading_more">Loading…</string>
     <string name="standalone_feed_toggle_view">Change view</string>
+    <string name="standalone_feed_toggle_fullscreen">Fullscreen section</string>
     <string name="standalone_feed_settings">Feed settings</string>
     <string name="standalone_feed_only_available">Only titles in this source</string>
     <string name="standalone_feed_auto_scroll">Auto-scroll featured</string>

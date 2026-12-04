@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
@@ -113,6 +115,8 @@ fun StandaloneLocalHomeFeedScreen(
     var selectedTab by remember { mutableStateOf(LocalHomeTab.ALL) }
     // Sections toggled to the vertical catalogue grid, kept in place in this same Home.
     var gridSections by remember { mutableStateOf(emptySet<String>()) }
+    // One section can take over the feed as a vertical catalogue; the category toggle stays in place.
+    var fullScreenSection by remember { mutableStateOf<String?>(null) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf<String?>(null) }
@@ -163,6 +167,10 @@ fun StandaloneLocalHomeFeedScreen(
         } else {
             gridSections + sectionKey
         }
+    }
+
+    fun toggleFullScreenSection(sectionKey: String) {
+        fullScreenSection = if (fullScreenSection == sectionKey) null else sectionKey
     }
 
     fun openFilters() {
@@ -264,7 +272,9 @@ fun StandaloneLocalHomeFeedScreen(
                     section = feedSection,
                     itemsPerSection = state.itemsPerSection,
                     gridMode = feedSection.key in gridSections,
+                    fullScreen = fullScreenSection == feedSection.key,
                     onToggleView = { toggleSectionView(feedSection.key) },
+                    onToggleFullScreen = { toggleFullScreenSection(feedSection.key) },
                     feedModel = screenModel,
                     onClick = ::onFeedItemClick,
                     onLoadMore = { screenModel.loadMoreSection(feedSection.key) },
@@ -320,6 +330,30 @@ fun StandaloneLocalHomeFeedScreen(
                 LocalHomeTab.RECENT -> state.recent.isEmpty()
                 LocalHomeTab.TRENDING -> state.trending.isEmpty()
                 LocalHomeTab.FILTERS -> filteredEntries?.isEmpty() == true
+            }
+
+            val fullScreenFeedSection = fullScreenSection?.let { key ->
+                when (key) {
+                    recentSection.key -> recentSection
+                    popularSection.key -> popularSection
+                    trendingSection.key -> trendingSection
+                    filteredSection.key -> filteredSection
+                    recommendedSection.key -> recommendedSection
+                    allSection.key -> allSection
+                    else -> state.categorySections.firstOrNull { StandaloneFeedScreenModel.categoryKey(it.name) == key }
+                        ?.let { section(StandaloneFeedScreenModel.categoryKey(it.name), it.name, it.items) }
+                }
+            }
+
+            if (fullScreenFeedSection != null) {
+                Column(
+                    modifier = modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                ) {
+                    FeedSection(fullScreenFeedSection)
+                }
+                return@PullRefresh
             }
 
             LazyColumn(
@@ -541,7 +575,9 @@ private fun FilterHeader(label: String, onClear: () -> Unit) {
 private fun LocalSectionTitle(
     title: String,
     gridMode: Boolean,
+    fullScreen: Boolean = false,
     onToggle: () -> Unit,
+    onToggleFullScreen: (() -> Unit)? = null,
     showToggle: Boolean = true,
 ) {
     Row(
@@ -556,6 +592,14 @@ private fun LocalSectionTitle(
             modifier = Modifier.weight(1f),
         )
         if (showToggle) {
+            if (onToggleFullScreen != null) {
+                IconButton(onClick = onToggleFullScreen) {
+                    Icon(
+                        imageVector = if (fullScreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                        contentDescription = stringResource(MR.strings.standalone_feed_toggle_fullscreen),
+                    )
+                }
+            }
             IconButton(onClick = onToggle) {
                 Icon(
                     imageVector = if (gridMode) {
@@ -580,6 +624,7 @@ private fun LocalFeedCatalogueGrid(
     screen: Screen,
     sectionKey: String,
     feedModel: StandaloneFeedScreenModel,
+    fullScreen: Boolean = false,
 ) {
     val navigator = LocalNavigator.currentOrThrow
     val isAnime = StandaloneScope.appliesTo(StandaloneScope.KIND_ANIME)
@@ -616,7 +661,7 @@ private fun LocalFeedCatalogueGrid(
             }
         }
         val snackbar = remember { SnackbarHostState() }
-        Box(Modifier.fillMaxWidth().height(420.dp)) {
+        Box(Modifier.fillMaxWidth().then(if (fullScreen) Modifier.fillMaxSize() else Modifier.height(420.dp))) {
             BrowseAnimeSourceContent(
                 source = model.source,
                 animeList = model.animePagerFlowFlow.collectAsLazyPagingItems(),
@@ -650,7 +695,7 @@ private fun LocalFeedCatalogueGrid(
             }
         }
         val snackbar = remember { SnackbarHostState() }
-        Box(Modifier.fillMaxWidth().height(420.dp)) {
+        Box(Modifier.fillMaxWidth().then(if (fullScreen) Modifier.fillMaxSize() else Modifier.height(420.dp))) {
             BrowseSourceContent(
                 source = model.source,
                 mangaList = model.mangaPagerFlowFlow.collectAsLazyPagingItems(),
@@ -675,18 +720,22 @@ private fun LocalFeedSectionContent(
     section: LocalFeedSection,
     itemsPerSection: Int,
     gridMode: Boolean,
+    fullScreen: Boolean = false,
     onToggleView: () -> Unit,
+    onToggleFullScreen: (() -> Unit)? = null,
     feedModel: StandaloneFeedScreenModel,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
     onLoadMore: () -> Unit,
 ) {
     LocalSectionTitle(
         title = section.title,
-        gridMode = gridMode,
+        gridMode = gridMode || fullScreen,
+        fullScreen = fullScreen,
         onToggle = onToggleView,
+        onToggleFullScreen = onToggleFullScreen,
     )
-    if (gridMode) {
-        LocalFeedCatalogueGrid(screen, section.key, feedModel)
+    if (gridMode || fullScreen) {
+        LocalFeedCatalogueGrid(screen, section.key, feedModel, fullScreen = fullScreen)
         return
     }
 
