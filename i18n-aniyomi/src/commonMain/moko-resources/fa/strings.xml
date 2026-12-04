@@ -185,6 +185,7 @@
     <string name="episode_settings">تنظیمات قسمت</string>
     <string name="pref_backup_flags">تنظیمات بکاپ</string>
     <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="label_manga_extensions">افزونه‌های مانگا</string>
     <string name="label_anime_extensions">افزونه‌های انیمه</string>
     <string name="label_migration_manga">انتقال مانگا</string>

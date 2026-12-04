@@ -554,6 +554,7 @@
     <string name="default_novel_category">Default novel category</string>
     <string name="pref_category_novel_reader">Novel reader</string>
     <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="action_edit_anime_categories">Edit anime categories</string>
     <string name="action_edit_manga_categories">Edit manga categories</string>
     <string name="action_view_episodes">View episodes</string>

@@ -66,6 +66,7 @@
     <string name="notification_episodes_multiple">第%1$s話</string>
     <string name="episode_settings">話の設定</string>
     <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="label_manga_extensions">漫画の拡張機能</string>
     <string name="label_anime_extensions">アニメの拡張機能</string>
     <string name="label_migration_manga">漫画を移行</string>

@@ -290,6 +290,7 @@
     <string name="default_novel_category">Default novel category</string>
     <string name="pref_category_novel_reader">Novel reader</string>
     <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="action_edit_anime_categories">Редагувати категорії аніме</string>
     <string name="action_edit_manga_categories">Редагувати категорії манґи</string>
     <string name="action_view_episodes">Переглянути епізоди</string>

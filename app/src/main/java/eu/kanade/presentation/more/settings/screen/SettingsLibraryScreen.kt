@@ -83,9 +83,11 @@ object SettingsLibraryScreen : SearchableSettings {
                     LocalNavigator.currentOrThrow,
                     allCategories,
                     allAnimeCategories,
+                    allNovelCategories,
                     libraryPreferences,
                     showAnime,
                     showManga,
+                    showNovel,
                 ),
             )
             add(
@@ -114,24 +116,31 @@ object SettingsLibraryScreen : SearchableSettings {
         navigator: Navigator,
         allCategories: List<Category>,
         allAnimeCategories: List<Category>,
+        allNovelCategories: List<Category>,
         libraryPreferences: LibraryPreferences,
         showAnime: Boolean,
         showManga: Boolean,
+        showNovel: Boolean,
     ): Preference.PreferenceGroup {
         val scope = rememberCoroutineScope()
         val userCategoriesCount = allCategories.filterNot(Category::isSystemCategory).size
         val userAnimeCategoriesCount = allAnimeCategories.filterNot(Category::isSystemCategory).size
+        val userNovelCategoriesCount = allNovelCategories.filterNot(Category::isSystemCategory).size
 
         // For default category
         val mangaIds = listOf(libraryPreferences.defaultMangaCategory().defaultValue()) +
             allCategories.fastMap { it.id.toInt() }
         val animeIds = listOf(libraryPreferences.defaultAnimeCategory().defaultValue()) +
             allAnimeCategories.fastMap { it.id.toInt() }
+        val novelIds = listOf(libraryPreferences.defaultNovelCategory().defaultValue()) +
+            allNovelCategories.fastMap { it.id.toInt() }
 
         val mangaLabels = listOf(stringResource(MR.strings.default_category_summary)) +
             allCategories.fastMap { it.visualName }
         val animeLabels = listOf(stringResource(MR.strings.default_category_summary)) +
             allAnimeCategories.fastMap { it.visualName }
+        val novelLabels = listOf(stringResource(MR.strings.default_category_summary)) +
+            allNovelCategories.fastMap { it.visualName }
 
         val animeCategoryItems: List<Preference.PreferenceItem<out Any>?> = if (showAnime) {
             listOf(
@@ -176,12 +185,36 @@ object SettingsLibraryScreen : SearchableSettings {
         } else {
             emptyList()
         }
+        val novelCategoryItems: List<Preference.PreferenceItem<out Any>?> = if (showNovel) {
+            listOf(
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AYMR.strings.action_edit_novel_categories),
+                    subtitle = pluralStringResource(
+                        MR.plurals.num_categories,
+                        count = userNovelCategoriesCount,
+                        userNovelCategoriesCount,
+                    ),
+                    onClick = {
+                        navigator.push(CategoriesTab)
+                        CategoriesTab.showNovelCategory()
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = libraryPreferences.defaultNovelCategory(),
+                    entries = novelIds.zip(novelLabels).toMap().toImmutableMap(),
+                    title = stringResource(AYMR.strings.default_novel_category),
+                ),
+            )
+        } else {
+            emptyList()
+        }
 
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.general_categories),
             preferenceItems = buildList<Preference.PreferenceItem<out Any>?> {
                 addAll(animeCategoryItems)
                 addAll(mangaCategoryItems)
+                addAll(novelCategoryItems)
                 add(
                     Preference.PreferenceItem.SwitchPreference(
                         preference = libraryPreferences.categorizedDisplaySettings(),

@@ -11,6 +11,7 @@
     <string name="label_anime_library">አኒሜ</string>
     <string name="label_anime">አኒሜ</string>
     <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="label_manga">ማንጋ</string>
     <string name="label_manga_sources">የማንጋ ምንጮች</string>
     <string name="label_anime_sources">የአኒሜ ምንጮች</string>

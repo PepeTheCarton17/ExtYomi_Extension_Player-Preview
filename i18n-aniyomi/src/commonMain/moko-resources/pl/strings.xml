@@ -201,6 +201,7 @@
     <string name="episode_settings">Ustawienia odcinka</string>
     <string name="pref_backup_flags">Opcje kopii zapasowej</string>
     <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="label_manga_extensions">Rozszerzenia mangi</string>
     <string name="label_anime_extensions">Rozszerzenia anime</string>
     <string name="label_migration_manga">Migruj Manga</string>

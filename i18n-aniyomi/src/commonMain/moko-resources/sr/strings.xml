@@ -263,6 +263,7 @@
     <string name="default_novel_category">Default novel category</string>
     <string name="pref_category_novel_reader">Novel reader</string>
     <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="action_edit_anime_categories">Уреди аниме категорије</string>
     <string name="action_edit_manga_categories">Уреди манга категорије</string>
     <string name="action_view_episodes">Прикажи епизоде</string>

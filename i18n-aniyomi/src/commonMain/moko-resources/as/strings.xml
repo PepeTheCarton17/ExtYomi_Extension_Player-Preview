@@ -281,6 +281,7 @@
     <string name="default_novel_category">Default novel category</string>
     <string name="pref_category_novel_reader">Novel reader</string>
     <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="action_edit_anime_categories">এনিমেৰ শ্ৰেণী সম্পাদনা কৰক</string>
     <string name="action_edit_manga_categories">মাঙ্গাৰ শ্ৰেণী সম্পাদনা কৰক</string>
     <string name="action_view_episodes">পৰ্ব চাওক</string>
@@ -370,6 +371,7 @@
     <string name="download_notifier_download_paused_episodes">পৰ্বৰ ডাউনলোড ৰখোৱা হৈছে</string>
     <string name="channel_new_chapters_episodes">অধ্যায়/পৰ্বৰ আপডেট</string>
     <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="label_storage">সঞ্চয়</string>
     <string name="label_history">মাঙ্গা</string>
     <string name="label_anime_history">এনিমে</string>

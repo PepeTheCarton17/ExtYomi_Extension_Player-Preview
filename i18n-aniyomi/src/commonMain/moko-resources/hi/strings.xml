@@ -17,6 +17,7 @@
     <string name="label_anime_library">एनिमे</string>
     <string name="label_anime">एनिमे</string>
     <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="label_manga">मंगा</string>
     <string name="label_manga_sources">मंगा स्रोत</string>
     <string name="label_anime_sources">एनीमे स्रोत</string>
