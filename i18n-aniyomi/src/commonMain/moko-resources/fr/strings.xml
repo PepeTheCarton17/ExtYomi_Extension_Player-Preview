@@ -148,6 +148,11 @@
     <string name="action_download_unseen">Télécharger les épisodes inédits</string>
     <string name="action_bookmark_episode">Marquer L\'épisode</string>
     <string name="action_remove_bookmark_episode">Enlever le marque-page</string>
+
+    <string name="action_edit_novel_categories">Edit novel categories</string>
+    <string name="default_novel_category">Default novel category</string>
+    <string name="pref_category_novel_reader">Novel reader</string>
+    <string name="label_novel_storage">Novel storage</string>
     <string name="action_edit_anime_categories">Modifier les catégories d\'animé</string>
     <string name="action_edit_manga_categories">Modifier les catégories de mangas</string>
     <string name="action_view_episodes">Voir les épisodes</string>

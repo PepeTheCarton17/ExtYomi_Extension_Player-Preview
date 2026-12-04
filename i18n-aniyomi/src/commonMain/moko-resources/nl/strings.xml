@@ -11,6 +11,7 @@
     <string name="chapters_episodes">Hoofdstukken en afleveringen</string>
     <string name="episodes">Afleveringen</string>
     <string name="backup_settings_warning">Let op! Een back-up van je instellingen bevat ook de tracker wachtwoorden. Deel dit back-upbestand niet!</string>
+    <string name="label_novel_storage">Novel storage</string>
     <string name="label_manga">Manga</string>
     <string name="pref_bottom_nav_no_history">Verplaats Geschiedenis naar Meer</string>
     <string name="pref_bottom_nav_no_updates">Verplaats Updates naar Meer</string>

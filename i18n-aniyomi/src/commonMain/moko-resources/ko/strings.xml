@@ -124,6 +124,11 @@
     <string name="action_download_unseen">보지 않은 에피소드 다운로드</string>
     <string name="action_bookmark_episode">에피소드 북마크</string>
     <string name="action_remove_bookmark_episode">에피소드 북마크 해제</string>
+
+    <string name="action_edit_novel_categories">Edit novel categories</string>
+    <string name="default_novel_category">Default novel category</string>
+    <string name="pref_category_novel_reader">Novel reader</string>
+    <string name="label_novel_storage">Novel storage</string>
     <string name="action_edit_anime_categories">애니메이션 카테고리 수정</string>
     <string name="action_edit_manga_categories">만화 카테고리 수정</string>
     <string name="action_view_episodes">에피소드 보기</string>

@@ -272,6 +272,11 @@
     <string name="action_download_unseen">تحميل الحلقات الغير المشاهدة</string>
     <string name="action_bookmark_episode">العلامة المرجعية للحلقة</string>
     <string name="action_remove_bookmark_episode">بدون علامة مرجعية للحلقة</string>
+
+    <string name="action_edit_novel_categories">Edit novel categories</string>
+    <string name="default_novel_category">Default novel category</string>
+    <string name="pref_category_novel_reader">Novel reader</string>
+    <string name="label_novel_storage">Novel storage</string>
     <string name="action_edit_anime_categories">تعديل فئات الأنمي</string>
     <string name="action_edit_manga_categories">تعديل فئات المانغا</string>
     <string name="action_view_episodes">عرض الحلقات</string>
@@ -360,6 +365,7 @@
     <string name="download_notifier_download_paused_chapters">تم إيقاف التنزيل مؤقتاً</string>
     <string name="download_notifier_download_paused_episodes">تم إيقاف تنزيل الحلقة مؤقتا</string>
     <string name="channel_new_chapters_episodes">تحديثات الفصول</string>
+    <string name="label_novel_storage">Novel storage</string>
     <string name="label_storage">تخزين</string>
     <string name="label_history">مانغا</string>
     <string name="label_anime_history">أنمي</string>

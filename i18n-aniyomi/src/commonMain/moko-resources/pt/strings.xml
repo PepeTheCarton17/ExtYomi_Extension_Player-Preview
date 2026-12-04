@@ -208,6 +208,7 @@
     <string name="download_notifier_download_paused_chapters">Descargas pausados</string>
     <string name="download_notifier_download_paused_episodes">Download de episódio pausado</string>
     <string name="channel_new_chapters_episodes">Atualizações de capítulos/episódios</string>
+    <string name="label_novel_storage">Novel storage</string>
     <string name="label_storage">Armazenamento</string>
     <string name="label_history">Mangá</string>
     <string name="label_anime_history">Anime</string>
@@ -449,6 +450,10 @@
     <string name="pref_library_rows">Tamanho da lista</string>
     <string name="custom_button_settings">Botões personalizados</string>
     <string name="type">Tipo</string>
+    <string name="player_sheets_add_ext_audio">Adicionar faixas de áudio externas</string>
+    <string name="player_hoster_tap_to_load">Toque para carregar vídeos</string>
+</resources>
+ <string name="type">Tipo</string>
     <string name="player_sheets_add_ext_audio">Adicionar faixas de áudio externas</string>
     <string name="player_hoster_tap_to_load">Toque para carregar vídeos</string>
 </resources>

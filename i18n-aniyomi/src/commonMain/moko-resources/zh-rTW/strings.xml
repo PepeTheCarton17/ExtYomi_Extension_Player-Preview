@@ -128,6 +128,11 @@
     <string name="action_download_unseen">下載未看的集數</string>
     <string name="action_bookmark_episode">收藏此集</string>
     <string name="action_remove_bookmark_episode">取消收藏此集</string>
+
+    <string name="action_edit_novel_categories">Edit novel categories</string>
+    <string name="default_novel_category">Default novel category</string>
+    <string name="pref_category_novel_reader">Novel reader</string>
+    <string name="label_novel_storage">Novel storage</string>
     <string name="action_edit_anime_categories">編輯動漫類別</string>
     <string name="action_edit_manga_categories">編輯漫畫類別</string>
     <string name="action_view_episodes">查看集數</string>

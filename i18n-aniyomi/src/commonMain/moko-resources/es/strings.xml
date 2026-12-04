@@ -152,6 +152,15 @@
     <string name="player_aniskip_dontskip">No te lo saltes</string>
     <string name="player_aniskip_dontskip_toast">Omitiendo %s en %d segundos</string>
     <string name="player_aniskip_skip">%s omitidos</string>
+    <string name="pref_opening_skip_mode">Aperturas y resúmenes</string>
+    <string name="pref_ending_skip_mode">Finales</string>
+    <string name="pref_chapter_skip_off">Desactivado</string>
+    <string name="pref_chapter_skip_button">Mostrar botón de omitir</string>
+    <string name="pref_chapter_skip_countdown">Omitir tras una cuenta atrás</string>
+    <string name="pref_chapter_skip_auto">Omitir automáticamente</string>
+    <string name="pref_chapter_skip_play_next">Reproducir siguiente episodio</string>
+    <string name="pref_chapter_skip_countdown_time">Duración de la cuenta atrás</string>
+    <string name="player_ending_play_next_toast">%1$s: reproduciendo el siguiente episodio en %2$d segundos</string>
     <string name="no_next_episode">¡Próximo episodio no encontrado!</string>
     <string name="no_prev_episode">Episodio anterior no encontrado!</string>
     <string name="player_sheets_delay_set_as_default">Establecer como predeterminado</string>
@@ -328,6 +337,11 @@
     <string name="action_download_unseen">Descargar episodios sin ver</string>
     <string name="action_bookmark_episode">Agregar episodio a marcadores</string>
     <string name="action_remove_bookmark_episode">Quitar episodio de marcadores</string>
+
+    <string name="action_edit_novel_categories">Editar categor?as de novelas</string>
+    <string name="default_novel_category">Categor?a predeterminada de novelas</string>
+    <string name="pref_category_novel_reader">Lector de novelas</string>
+    <string name="label_novel_storage">Almacenamiento de novelas</string>
     <string name="action_edit_anime_categories">Editar categorías de anime</string>
     <string name="action_edit_manga_categories">Editar categorías de manga</string>
     <string name="action_view_episodes">Ver episodios</string>

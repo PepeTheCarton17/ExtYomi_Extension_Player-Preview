@@ -5,6 +5,11 @@
     <string name="action_sort_airing_time">Kringkastingstid</string>
     <string name="local_source_badge">Lokal</string>
     <string name="manga_categories">Manga Kategoriar</string>
+
+    <string name="action_edit_novel_categories">Edit novel categories</string>
+    <string name="default_novel_category">Default novel category</string>
+    <string name="pref_category_novel_reader">Novel reader</string>
+    <string name="label_novel_storage">Novel storage</string>
     <string name="action_edit_manga_categories">Endra manga kategoriar</string>
     <string name="action_display_local_badge_manga">Lokal manga</string>
     <string name="default_manga_category">Standard kategori</string>

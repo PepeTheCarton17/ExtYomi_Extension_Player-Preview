@@ -364,6 +364,7 @@
     <string name="download_notifier_download_paused_chapters">Загрузка главы приостановлена</string>
     <string name="download_notifier_download_paused_episodes">Загрузка эпизода приостановлена</string>
     <string name="channel_new_chapters_episodes">Обновления глав/эпизодов</string>
+    <string name="label_novel_storage">Novel storage</string>
     <string name="label_storage">Хранилище</string>
     <string name="label_history">Манга</string>
     <string name="label_anime_history">Аниме</string>
@@ -523,6 +524,10 @@
     <string name="thumbnail_updated">Превью обновлено</string>
     <string name="action_fillermark_episode">Пометить серию как филлер</string>
     <string name="action_remove_fillermark_episode">Снять пометку филлера с серии</string>
+    <string name="pref_download_fillermarked_items">Разрешить загрузку серий помеченных как филлер</string>
+    <string name="label_player">Плеер</string>
+</resources>
+string>
     <string name="pref_download_fillermarked_items">Разрешить загрузку серий помеченных как филлер</string>
     <string name="label_player">Плеер</string>
 </resources>

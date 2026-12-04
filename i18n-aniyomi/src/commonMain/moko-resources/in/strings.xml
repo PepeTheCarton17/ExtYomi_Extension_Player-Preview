@@ -276,6 +276,11 @@
     <string name="action_download_unseen">Unduh episode yang belum dilihat</string>
     <string name="action_bookmark_episode">tandai episode</string>
     <string name="action_remove_bookmark_episode">hapus tanda di episode</string>
+
+    <string name="action_edit_novel_categories">Edit novel categories</string>
+    <string name="default_novel_category">Default novel category</string>
+    <string name="pref_category_novel_reader">Novel reader</string>
+    <string name="label_novel_storage">Novel storage</string>
     <string name="action_edit_anime_categories">Ubah kategori anime</string>
     <string name="action_edit_manga_categories">ubah kategori manga</string>
     <string name="action_view_episodes">Lihat Episode</string>
