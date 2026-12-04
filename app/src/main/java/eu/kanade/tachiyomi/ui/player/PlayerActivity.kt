@@ -1279,7 +1279,6 @@ class PlayerActivity : BaseActivity() {
         setupTracks()
 
         // aniSkip stuff
-        viewModel.waitingSkipIntro = playerPreferences.waitingTimeIntroSkip().get()
         runBlocking {
             if (
                 viewModel.introSkipEnabled &&

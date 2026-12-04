@@ -25,6 +25,7 @@ import eu.kanade.tachiyomi.ui.player.VLC_PLAYER
 import eu.kanade.tachiyomi.ui.player.WEB_VIDEO_CASTER
 import eu.kanade.tachiyomi.ui.player.X_PLAYER
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
+import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentMap
@@ -217,11 +218,16 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
 
     @Composable
     private fun getIntroSkipGroup(playerPreferences: PlayerPreferences): Preference.PreferenceGroup {
-        val enableSkipIntro = playerPreferences.enableSkipIntro()
-        val isIntroSkipEnabled by enableSkipIntro.collectAsState()
+        // Ported/adapted from Animetail r10013 (Apache-2.0)
+        val openingSkipMode = playerPreferences.openingSkipMode()
+        val endingSkipMode = playerPreferences.endingSkipMode()
+        val openingMode by openingSkipMode.collectAsState()
+        val endingMode by endingSkipMode.collectAsState()
+        val isIntroSkipEnabled = openingMode != ChapterSkipMode.Off || endingMode != ChapterSkipMode.Off
+        val usesCountdown = openingMode == ChapterSkipMode.Countdown ||
+            endingMode == ChapterSkipMode.Countdown ||
+            endingMode == ChapterSkipMode.PlayNext
 
-        val enableAutoAniSkip = playerPreferences.autoSkipIntro()
-        val enableNetflixAniSkip = playerPreferences.enableNetflixStyleIntroSkip()
         val waitingTimeAniSkip = playerPreferences.waitingTimeIntroSkip()
 
         // AniSkip
@@ -232,19 +238,19 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.pref_category_intro_skip),
             preferenceItems = persistentListOf(
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = enableSkipIntro,
-                    title = stringResource(AYMR.strings.pref_enable_intro_skip),
+                Preference.PreferenceItem.ListPreference(
+                    preference = openingSkipMode,
+                    entries = ChapterSkipMode.OpeningModes.associateWith {
+                        stringResource(it.titleRes)
+                    }.toPersistentMap(),
+                    title = stringResource(AYMR.strings.pref_opening_skip_mode),
                 ),
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = enableAutoAniSkip,
-                    title = stringResource(AYMR.strings.pref_enable_auto_skip_ani_skip),
-                    enabled = isIntroSkipEnabled,
-                ),
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = enableNetflixAniSkip,
-                    title = stringResource(AYMR.strings.pref_enable_netflix_style_aniskip),
-                    enabled = isIntroSkipEnabled,
+                Preference.PreferenceItem.ListPreference(
+                    preference = endingSkipMode,
+                    entries = ChapterSkipMode.EndingModes.associateWith {
+                        stringResource(it.titleRes)
+                    }.toPersistentMap(),
+                    title = stringResource(AYMR.strings.pref_ending_skip_mode),
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = waitingTimeAniSkip,
@@ -256,8 +262,8 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                         9 to stringResource(AYMR.strings.pref_waiting_time_aniskip_9),
                         10 to stringResource(AYMR.strings.pref_waiting_time_aniskip_10),
                     ),
-                    title = stringResource(AYMR.strings.pref_waiting_time_aniskip),
-                    enabled = isIntroSkipEnabled,
+                    title = stringResource(AYMR.strings.pref_chapter_skip_countdown_time),
+                    enabled = usesCountdown,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = enableAniSkip,
