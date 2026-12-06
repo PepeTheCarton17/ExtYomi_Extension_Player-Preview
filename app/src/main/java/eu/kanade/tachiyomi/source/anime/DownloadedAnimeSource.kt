@@ -38,6 +38,8 @@ class DownloadedAnimeSource(
 
     override suspend fun getEpisodeList(anime: SAnime): List<SEpisode> = emptyList()
 
+    override suspend fun getSeasonList(anime: SAnime): List<SAnime> = emptyList()
+
     override suspend fun getVideoList(episode: SEpisode): List<Video> = emptyList()
 
     private suspend fun getDownloaded(page: Int, query: String = ""): AnimesPage {
