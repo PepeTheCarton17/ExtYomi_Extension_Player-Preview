@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.manga.components.BaseMangaSourceItem
+import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesScreenModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.browse.BrowseMangaSourceScreenModel.Listing
 import eu.kanade.tachiyomi.util.system.LocaleHelper
@@ -190,7 +191,11 @@ fun MangaSourceOptionsDialog(
                         .fillMaxWidth()
                         .padding(vertical = 16.dp),
                 )
-                if (source.id != LocalMangaSource.ID && source.id != LocalNovelSource.ID) {
+                if (
+                    source.id != LocalMangaSource.ID &&
+                    source.id != LocalNovelSource.ID &&
+                    !DownloadedSourceIds.isDownloadedMangaSource(source.id)
+                ) {
                     Text(
                         text = stringResource(MR.strings.action_disable),
                         modifier = Modifier

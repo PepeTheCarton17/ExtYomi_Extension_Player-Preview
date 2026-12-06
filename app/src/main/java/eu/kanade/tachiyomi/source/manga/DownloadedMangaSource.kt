@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import tachiyomi.domain.entries.manga.interactor.GetLibraryManga
 import tachiyomi.domain.entries.manga.model.Manga
+import tachiyomi.source.local.entries.manga.LocalMangaSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -46,6 +47,8 @@ class DownloadedMangaSource(
             .asSequence()
             .map { it.manga }
             .filter { !it.isNovel }
+            // Local entries are already exposed by the local source, not by downloads.
+            .filter { it.source != LocalMangaSource.ID }
             .filter { downloadManager.getDownloadCount(it) > 0 }
             .filter { q.isBlank() || it.title.contains(q, ignoreCase = true) }
             .distinctBy { it.id }

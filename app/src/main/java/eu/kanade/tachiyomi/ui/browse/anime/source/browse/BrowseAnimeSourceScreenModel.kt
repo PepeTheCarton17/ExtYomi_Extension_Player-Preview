@@ -170,7 +170,13 @@ class BrowseAnimeSourceScreenModel(
                     }
                     flow.filterNotNull().stateIn(ioCoroutineScope)
                 }
-                    .filter { !hideInLibraryItems || !it.value.favorite }
+                    // Downloaded entries are always library entries, so the "hide in library"
+                    // option must not empty the downloaded source.
+                    .filter {
+                        !hideInLibraryItems ||
+                            !it.value.favorite ||
+                            DownloadedSourceIds.isDownloadedAnimeSource(sourceId)
+                    }
             }
                 .cachedIn(ioCoroutineScope)
         }

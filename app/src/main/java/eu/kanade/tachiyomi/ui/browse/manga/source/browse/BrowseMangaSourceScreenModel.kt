@@ -24,6 +24,7 @@ import eu.kanade.presentation.util.ioCoroutineScope
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import eu.kanade.tachiyomi.source.CatalogueSource
+import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.ui.reader.loader.NovelSourceCompat
 import eu.kanade.tachiyomi.util.removeCovers
@@ -174,7 +175,13 @@ class BrowseMangaSourceScreenModel(
                     }
                     flow.filterNotNull().stateIn(ioCoroutineScope)
                 }
-                    .filter { !hideInLibraryItems || !it.value.favorite }
+                    // Downloaded entries are always library entries, so the "hide in library"
+                    // option must not empty the downloaded source.
+                    .filter {
+                        !hideInLibraryItems ||
+                            !it.value.favorite ||
+                            DownloadedSourceIds.isDownloadedMangaSource(sourceId)
+                    }
             }
                 .cachedIn(ioCoroutineScope)
         }

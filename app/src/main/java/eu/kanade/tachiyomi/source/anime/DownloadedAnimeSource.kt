@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import tachiyomi.domain.entries.anime.interactor.GetLibraryAnime
 import tachiyomi.domain.entries.anime.model.Anime
+import tachiyomi.source.local.entries.anime.LocalAnimeSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -46,6 +47,8 @@ class DownloadedAnimeSource(
         val animes = library
             .asSequence()
             .map { it.anime }
+            // Local anime are already exposed by the local source, not by downloads.
+            .filter { it.source != LocalAnimeSource.ID }
             .filter { downloadManager.getDownloadCount(it) > 0 }
             .filter { q.isBlank() || it.title.contains(q, ignoreCase = true) }
             .distinctBy { it.id }

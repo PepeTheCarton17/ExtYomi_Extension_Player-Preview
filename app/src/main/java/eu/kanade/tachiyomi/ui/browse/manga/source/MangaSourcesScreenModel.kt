@@ -11,6 +11,7 @@ import eu.kanade.domain.source.manga.interactor.ToggleMangaSourcePin
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.source.service.SourcePreferences.DataSaver
 import eu.kanade.presentation.browse.manga.MangaSourceUiModel
+import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import eu.kanade.tachiyomi.util.system.LAST_USED_KEY
 import eu.kanade.tachiyomi.util.system.LOCAL_SOURCE_KEY
 import eu.kanade.tachiyomi.util.system.PINNED_KEY
@@ -174,4 +175,4 @@ class MangaSourcesScreenModel(
 }
 
 private fun Source.isLocalSource(): Boolean =
-    id == LocalMangaSource.ID || id == LocalNovelSource.ID
+    id == LocalMangaSource.ID || id == LocalNovelSource.ID || DownloadedSourceIds.isDownloadedMangaSource(id)
