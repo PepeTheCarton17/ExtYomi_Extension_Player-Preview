@@ -68,6 +68,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     private val isStandalone = StandaloneScope.isActive
 
+    private val cacheFile get() = java.io.File(
+        Injekt.get<android.app.Application>().cacheDir,
+        "new_home_feed_cache.json",
+    )
+
     // In the generator (no standalone config) the feed is global: show both anime and manga.
     private val isAnimeScope = !isStandalone || StandaloneScope.appliesTo(StandaloneScope.KIND_ANIME)
     private val isNovelScope = StandaloneScope.appliesTo(StandaloneScope.KIND_NOVEL)
@@ -145,6 +150,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             } finally {
                 if (generation == refreshGeneration) {
                     mutableState.update { it.copy(isRefreshing = false, isLoading = false) }
+                    writeCache(mutableState.value)
                 }
             }
         }
@@ -263,6 +269,138 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     sectionPages = it.sectionPages + (SECTION_FILTERED to FeedPagination(1, hasNext)),
                 )
             }
+        }
+    }
+
+    private fun canUseNetworkCache(): Boolean {
+        val cm = Injekt.get<android.app.Application>()
+            .getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        val hasInternet = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        val isWifi = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+        val isEthernet = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+        val isUnmetered = caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        // User asked: only when opened with internet/wifi (not mobile data).
+        return hasInternet && (isWifi || isEthernet || isUnmetered)
+    }
+
+    private fun readCache(): State? {
+        return runCatching {
+            if (!cacheFile.exists()) return null
+            val ageMs = System.currentTimeMillis() - cacheFile.lastModified()
+            if (ageMs > 24L * 60L * 60L * 1000L) return null
+            if (!canUseNetworkCache()) return null
+            val json = cacheFile.readText()
+            val obj = org.json.JSONObject(json)
+            fun arr(key: String) = obj.optJSONArray(key) ?: org.json.JSONArray()
+            fun item(o: org.json.JSONObject) = FeedItem(
+                id = o.optLong("id"),
+                title = o.optString("title"),
+                coverUrl = o.optString("coverUrl"),
+                isAnime = o.optBoolean("isAnime"),
+                rating = o.optString("rating"),
+                synopsis = o.optString("synopsis"),
+                format = o.optString("format"),
+                genres = o.optJSONArray("genres")?.let { a -> List(a.length()) { i -> a.optString(i) } } ?: emptyList(),
+                available = o.optBoolean("available", false),
+                sourceId = o.optLong("sourceId").takeIf { it != 0L },
+                sourceKind = o.optString("sourceKind").ifBlank { null },
+                sourceLang = o.optString("sourceLang").ifBlank { null },
+                episodeCount = o.optInt("episodeCount").takeIf { it > 0 },
+                airingAt = o.optLong("airingAt").takeIf { it > 0L },
+                contentFormats = o.optJSONArray("contentFormats")?.let { a ->
+                    List(a.length()) { i ->
+                        runCatching { ContentFormat.valueOf(a.optString(i)) }.getOrNull()
+                    }.filterNotNull()
+                } ?: emptyList(),
+            )
+            fun list(
+                key: String,
+            ): List<FeedItem> = arr(key).let { a -> List(a.length()) { i -> item(a.getJSONObject(i)) } }
+            val rows = arr("feedRows").let { a ->
+                List(a.length()) { i ->
+                    val o = a.getJSONObject(i)
+                    FeedRow(
+                        key = o.optString("key"),
+                        title = o.optString("title"),
+                        category = o.optString("category").ifBlank { null },
+                        sourceId = o.optLong("sourceId"),
+                        sourceName = o.optString("sourceName"),
+                        sourceKind = o.optString("sourceKind"),
+                        sourceLang = o.optString("sourceLang"),
+                        items =
+                        o.optJSONArray("items")?.let { ia -> List(ia.length()) { j -> item(ia.getJSONObject(j)) } }
+                            ?: emptyList(),
+                        hasNextPage = o.optBoolean("hasNextPage", false),
+                    )
+                }
+            }
+            mutableState.value.copy(
+                isLoading = false,
+                isRefreshing = false,
+                recent = list("recent"),
+                trending = list("trending"),
+                recommended = list("recommended"),
+                popular = list("popular"),
+                feedRows = rows,
+                continueList = mutableState.value.continueList,
+            )
+        }.getOrNull()
+    }
+
+    private fun writeCache(state: State) {
+        runCatching {
+            if (!canUseNetworkCache()) return
+            fun item(o: FeedItem) = org.json.JSONObject().apply {
+                put("id", o.id)
+                put("title", o.title)
+                put("coverUrl", o.coverUrl)
+                put("isAnime", o.isAnime)
+                put("rating", o.rating)
+                put("synopsis", o.synopsis)
+                put("format", o.format)
+                put("genres", org.json.JSONArray(o.genres))
+                put("available", o.available)
+                put("sourceId", o.sourceId ?: 0L)
+                put("sourceKind", o.sourceKind ?: "")
+                put(
+                    "sourceLang",
+                    o.sourceLang ?: "",
+                )
+                put("episodeCount", o.episodeCount ?: 0)
+                put("airingAt", o.airingAt ?: 0L)
+                put("contentFormats", org.json.JSONArray(o.contentFormats.map { it.name }))
+            }
+            fun arr(list: List<FeedItem>) = org.json.JSONArray().also { a -> list.take(20).forEach { a.put(item(it)) } }
+            val obj = org.json.JSONObject().apply {
+                put("recent", arr(state.recent))
+                put("trending", arr(state.trending))
+                put("recommended", arr(state.recommended))
+                put("popular", arr(state.popular))
+                put(
+                    "feedRows",
+                    org.json.JSONArray().also { a ->
+                        state.feedRows.take(8).forEach { row ->
+                            a.put(
+                                org.json.JSONObject().apply {
+                                    put("key", row.key)
+                                    put("title", row.title)
+                                    put("category", row.category ?: "")
+                                    put("sourceId", row.sourceId)
+                                    put("sourceName", row.sourceName)
+                                    put("sourceKind", row.sourceKind)
+                                    put("sourceLang", row.sourceLang)
+                                    put("hasNextPage", row.hasNextPage)
+                                    put("items", arr(row.items))
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+            cacheFile.writeText(obj.toString())
         }
     }
 
