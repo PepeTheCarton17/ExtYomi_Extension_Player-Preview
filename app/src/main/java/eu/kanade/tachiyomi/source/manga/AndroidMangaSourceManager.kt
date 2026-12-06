@@ -72,6 +72,8 @@ class AndroidMangaSourceManager(
                                 novelFileSystem,
                                 LocalMangaCoverManager(context, novelFileSystem),
                             ),
+                            DownloadedSourceIds.MANGA to DownloadedMangaSource(),
+                            DownloadedSourceIds.NOVEL to DownloadedNovelSource(),
                         ),
                     )
                     // Sources changed: drop cached novel/manga classifications so they re-evaluate

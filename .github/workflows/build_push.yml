@@ -6,7 +6,10 @@ permissions:
 on:
   push:
     branches: [main]
-  pull_request:
+  # No `pull_request`: on a PR, `build_pull_request.yml` already runs
+  # `assembleRelease` + `testReleaseUnitTest`, which compiles the same sources and
+  # exercises the same JVM unit tests. Running this debug job in parallel duplicated
+  # every PR build (and its dependency downloads, which is what got rate-limited).
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,6 +19,9 @@ jobs:
   build:
     name: Build check
     runs-on: ubuntu-latest
+    # Hard cap: with the 6 h default a wedged Gradle daemon or test worker keeps the
+    # job "loading" forever instead of failing.
+    timeout-minutes: 30
 
     steps:
       - name: Clone repo
@@ -31,13 +37,18 @@ jobs:
         uses: gradle/actions/setup-gradle@94baf225fe0a508e581a564467443d0e2379123b # v4.3.0
 
       - name: Check code format
+        timeout-minutes: 10
         run: ./gradlew spotlessCheck
 
       - name: Build app
+        timeout-minutes: 20
         run: ./gradlew assembleDebug
 
-      - name: Run unit tests
-        run: ./gradlew testDebugUnitTest
+      # No test step: `build_pull_request.yml` already runs the same JVM tests against the
+      # release variant, from the same `src/test` sources. This job only produces the side-by-side
+      # `.dev` debug APK. Running the debug tests here was the only job that ever wedged inside
+      # `DeviceSyncBehaviorTest`: every test passed, the worker never exited, and with the old
+      # 6 h job limit it kept the run "loading" all afternoon.
 
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

@@ -364,6 +364,8 @@
     <string name="download_notifier_download_paused_chapters">Загрузка главы приостановлена</string>
     <string name="download_notifier_download_paused_episodes">Загрузка эпизода приостановлена</string>
     <string name="channel_new_chapters_episodes">Обновления глав/эпизодов</string>
+    <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="label_storage">Хранилище</string>
     <string name="label_history">Манга</string>
     <string name="label_anime_history">Аниме</string>
@@ -525,4 +527,12 @@
     <string name="action_remove_fillermark_episode">Снять пометку филлера с серии</string>
     <string name="pref_download_fillermarked_items">Разрешить загрузку серий помеченных как филлер</string>
     <string name="label_player">Плеер</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>

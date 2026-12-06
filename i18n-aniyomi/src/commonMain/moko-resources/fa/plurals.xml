@@ -28,4 +28,8 @@
         <item quantity="one">قسمت‌های %1$s و 1 قسمت دیگر</item>
         <item quantity="other">قسمت‌های %1$s و %2$d قسمت دیگر</item>
     </plurals>
+    <plurals name="novel_num_chapters">
+        <item quantity="one">%1$s chapter</item>
+        <item quantity="other">%1$s chapters</item>
+    </plurals>
 </resources>

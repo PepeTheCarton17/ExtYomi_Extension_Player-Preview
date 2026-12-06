@@ -80,6 +80,7 @@ import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
+import eu.kanade.tachiyomi.ui.player.utils.DownloadSegmentStamps
 import eu.kanade.tachiyomi.util.system.powerManager
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
@@ -129,6 +130,9 @@ class PlayerActivity : BaseActivity() {
     private val torrentServerApi: TorrentServerApi = Injekt.get()
     private val torrentServerUtils: TorrentServerUtils = Injekt.get()
     private val torrentPreferences: TorrentPreferences = Injekt.get()
+    private val downloadSegmentStamps: DownloadSegmentStamps by lazy {
+        DownloadSegmentStamps(this, Injekt.get())
+    }
 
     private var audioFocusRequest: AudioFocusRequestCompat? = null
     private var restoreAudioFocus: () -> Unit = {}
@@ -1270,16 +1274,17 @@ class PlayerActivity : BaseActivity() {
     // at void eu.kanade.tachiyomi.ui.player.PlayerActivity.fileLoaded() (PlayerActivity.kt:1874)
     // at void eu.kanade.tachiyomi.ui.player.PlayerActivity.event(int) (PlayerActivity.kt:1566)
     // at void is.xyz.mpv.MPVLib.event(int) (MPVLib.java:86)
-    private fun fileLoaded() {
+    private suspend fun fileLoaded() {
         if (player.isExiting) return
         setMpvOptions()
         setMpvMediaTitle()
         setupPlayerOrientation()
         setupChapters()
+        // A downloaded file has none of the source's timestamps; use the ones saved at download
+        setupDownloadSegments()
         setupTracks()
 
         // aniSkip stuff
-        viewModel.waitingSkipIntro = playerPreferences.waitingTimeIntroSkip().get()
         runBlocking {
             if (
                 viewModel.introSkipEnabled &&
@@ -1370,6 +1375,34 @@ class PlayerActivity : BaseActivity() {
             ChapterUtils.mergeChapters(
                 currentChapters = viewModel.chapters.value,
                 stamps = timestamps,
+                duration = player.duration,
+            ),
+        )
+        viewModel.setChapter(viewModel.pos.value)
+    }
+
+    /** Adds the openings/endings stored for a downloaded file that the video has none of yet. */
+    private suspend fun setupDownloadSegments() {
+        if (player.isExiting) return
+        val video = viewModel.currentVideo.value ?: return
+        val episodeId = viewModel.currentEpisode.value?.id ?: return
+        val existingTypes = video.timestamps.map { it.type }.toSet() + viewModel.chapters.value.map { it.chapterType }
+        val stamps = downloadSegmentStamps.forVideo(episodeId, video, existingTypes)
+            .map { it.copy(name = it.type.getStringRes()?.let(::stringResource) ?: "") }
+            .takeIf { it.isNotEmpty() }
+            ?: return
+        // The player may have closed or moved on to another video while the segments were read
+        if (
+            player.isExiting ||
+            viewModel.currentEpisode.value?.id != episodeId ||
+            viewModel.currentVideo.value != video
+        ) {
+            return
+        }
+        viewModel.updateChapters(
+            ChapterUtils.mergeChapters(
+                currentChapters = viewModel.chapters.value,
+                stamps = stamps,
                 duration = player.duration,
             ),
         )

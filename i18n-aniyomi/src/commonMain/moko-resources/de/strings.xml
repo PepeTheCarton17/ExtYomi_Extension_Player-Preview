@@ -174,6 +174,12 @@
     <string name="action_download_unseen">Ungesehene Folgen herunterladen</string>
     <string name="action_bookmark_episode">Lesezeichen setzen</string>
     <string name="action_remove_bookmark_episode">Lesezeichen entfernen</string>
+
+    <string name="action_edit_novel_categories">Edit novel categories</string>
+    <string name="default_novel_category">Default novel category</string>
+    <string name="pref_category_novel_reader">Novel reader</string>
+    <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="action_edit_anime_categories">Anime-Kategorien bearbeiten</string>
     <string name="action_edit_manga_categories">Manga-Kategorien bearbeiten</string>
     <string name="action_view_episodes">Folgen anzeigen</string>
@@ -262,6 +268,8 @@
     <string name="download_notifier_download_paused_chapters">Download pausiert</string>
     <string name="download_notifier_download_paused_episodes">Folgendownload pausiert</string>
     <string name="channel_new_chapters_episodes">Kapitelaktualisierungen</string>
+    <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="label_storage">Speicher</string>
     <string name="label_history">Manga</string>
     <string name="label_anime_history">Anime</string>
@@ -370,4 +378,12 @@
     <string name="pref_player_subtitle_invalid_lang">Ungültiger Code: \"%s\"</string>
     <string name="pref_player_audio_channels_auto_safe">Auto-Speichern</string>
     <string name="pref_player_custom_button">Benutzerdefinierte Schaltflächen</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>

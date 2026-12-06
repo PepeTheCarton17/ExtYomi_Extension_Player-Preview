@@ -28,6 +28,7 @@ import kotlin.random.Random
 fun StorageScreenContent(
     state: StorageScreenState,
     isManga: Boolean,
+    isNovel: Boolean = false,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues,
     onCategorySelected: (Category) -> Unit,
@@ -100,6 +101,7 @@ fun StorageScreenContent(
                                     StorageItem(
                                         item = state.items[index],
                                         isManga = isManga,
+                                        isNovel = isNovel,
                                         onDelete = onDelete,
                                     )
                                     Spacer(Modifier.height(MaterialTheme.padding.medium))

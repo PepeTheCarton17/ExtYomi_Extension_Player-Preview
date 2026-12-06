@@ -5,6 +5,12 @@
     <string name="action_sort_airing_time">Kringkastingstid</string>
     <string name="local_source_badge">Lokal</string>
     <string name="manga_categories">Manga Kategoriar</string>
+
+    <string name="action_edit_novel_categories">Edit novel categories</string>
+    <string name="default_novel_category">Default novel category</string>
+    <string name="pref_category_novel_reader">Novel reader</string>
+    <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="action_edit_manga_categories">Endra manga kategoriar</string>
     <string name="action_display_local_badge_manga">Lokal manga</string>
     <string name="default_manga_category">Standard kategori</string>
@@ -12,4 +18,12 @@
     <string name="pref_remove_exclude_categories_manga">Utelatne kategoriar</string>
     <string name="snack_add_to_manga_library">Legg manga til i bibliotek?</string>
     <string name="download_error">Feil</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>

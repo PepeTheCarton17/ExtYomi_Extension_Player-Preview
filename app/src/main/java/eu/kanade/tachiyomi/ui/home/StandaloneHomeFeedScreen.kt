@@ -28,6 +28,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
@@ -163,6 +165,8 @@ fun StandaloneHomeFeedScreen(
     var showSettings by remember { mutableStateOf(false) }
     // Sections toggled to the same catalogue-style vertical grid used by the standalone apps.
     var gridSections by remember { mutableStateOf(emptySet<String>()) }
+    // One section can be expanded in-place to a full-screen vertical catalogue view.
+    var fullScreenSection by remember { mutableStateOf<String?>(null) }
 
     fun toggleSectionView(sectionKey: String) {
         gridSections = if (sectionKey in gridSections) {
@@ -170,6 +174,10 @@ fun StandaloneHomeFeedScreen(
         } else {
             gridSections + sectionKey
         }
+    }
+
+    fun toggleFullScreenSection(sectionKey: String) {
+        fullScreenSection = if (fullScreenSection == sectionKey) null else sectionKey
     }
 
     // Re-selecting the Home tab opens the feed settings, as in Animetail.
@@ -335,6 +343,53 @@ fun StandaloneHomeFeedScreen(
                 }
             }
 
+            val fullScreenFeed = fullScreenSection?.let { key ->
+                when (key) {
+                    StandaloneFeedScreenModel.SECTION_RECENT -> Triple(
+                        stringResource(MR.strings.standalone_feed_recent),
+                        visible.recent,
+                        key,
+                    )
+                    StandaloneFeedScreenModel.SECTION_POPULAR -> Triple(
+                        stringResource(MR.strings.standalone_feed_popular),
+                        visible.popular,
+                        key,
+                    )
+                    StandaloneFeedScreenModel.SECTION_RECOMMENDED -> Triple(
+                        stringResource(MR.strings.standalone_feed_recommended),
+                        visible.recommended,
+                        key,
+                    )
+                    else -> state.feedRows.firstOrNull { it.key == key }?.let { row ->
+                        Triple(feedRowTitle(row), row.items.filter { it.matches(selectedFormat) }, key)
+                    }
+                }
+            }
+            if (fullScreenFeed != null) {
+                val (title, items, key) = fullScreenFeed
+                Column(
+                    modifier = modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                ) {
+                    FeedSection(
+                        enabled = true,
+                        title = title,
+                        feedItems = items,
+                        sectionKey = key,
+                        gridMode = true,
+                        fullScreen = true,
+                        hasNextPage = state.sectionPages[key]?.hasNextPage == true,
+                        isLoadingMore = state.sectionPages[key]?.isLoadingMore == true,
+                        onToggleView = { toggleSectionView(key) },
+                        onToggleFullScreen = { toggleFullScreenSection(key) },
+                        onLoadMore = { screenModel.loadMoreSection(key) },
+                        onClick = onFeedItemClick,
+                    )
+                }
+                return@PullRefresh
+            }
+
             LazyColumn(
                 state = feedListState,
                 modifier = modifier
@@ -397,9 +452,18 @@ fun StandaloneHomeFeedScreen(
                             feedItems = visible.recent,
                             sectionKey = StandaloneFeedScreenModel.SECTION_RECENT,
                             gridMode = StandaloneFeedScreenModel.SECTION_RECENT in gridSections,
+                            fullScreen = fullScreenSection == StandaloneFeedScreenModel.SECTION_RECENT,
+                            hasNextPage =
+                            state.sectionPages[StandaloneFeedScreenModel.SECTION_RECENT]?.hasNextPage == true,
+                            isLoadingMore =
+                            state.sectionPages[StandaloneFeedScreenModel.SECTION_RECENT]?.isLoadingMore == true,
                             onToggleView = {
                                 toggleSectionView(StandaloneFeedScreenModel.SECTION_RECENT)
                             },
+                            onToggleFullScreen = {
+                                toggleFullScreenSection(StandaloneFeedScreenModel.SECTION_RECENT)
+                            },
+                            onLoadMore = { screenModel.loadMoreSection(StandaloneFeedScreenModel.SECTION_RECENT) },
                             onClick = onFeedItemClick,
                         )
                     }
@@ -410,9 +474,18 @@ fun StandaloneHomeFeedScreen(
                             feedItems = visible.popular,
                             sectionKey = StandaloneFeedScreenModel.SECTION_POPULAR,
                             gridMode = StandaloneFeedScreenModel.SECTION_POPULAR in gridSections,
+                            fullScreen = fullScreenSection == StandaloneFeedScreenModel.SECTION_POPULAR,
+                            hasNextPage =
+                            state.sectionPages[StandaloneFeedScreenModel.SECTION_POPULAR]?.hasNextPage == true,
+                            isLoadingMore =
+                            state.sectionPages[StandaloneFeedScreenModel.SECTION_POPULAR]?.isLoadingMore == true,
                             onToggleView = {
                                 toggleSectionView(StandaloneFeedScreenModel.SECTION_POPULAR)
                             },
+                            onToggleFullScreen = {
+                                toggleFullScreenSection(StandaloneFeedScreenModel.SECTION_POPULAR)
+                            },
+                            onLoadMore = { screenModel.loadMoreSection(StandaloneFeedScreenModel.SECTION_POPULAR) },
                             onClick = onFeedItemClick,
                         )
                     }
@@ -478,8 +551,12 @@ fun StandaloneHomeFeedScreen(
                                     ]?.isLoadingMore == true,
                                     sectionKey = StandaloneFeedScreenModel.SECTION_RECOMMENDED,
                                     gridMode = StandaloneFeedScreenModel.SECTION_RECOMMENDED in gridSections,
+                                    fullScreen = fullScreenSection == StandaloneFeedScreenModel.SECTION_RECOMMENDED,
                                     onToggleView = {
                                         toggleSectionView(StandaloneFeedScreenModel.SECTION_RECOMMENDED)
+                                    },
+                                    onToggleFullScreen = {
+                                        toggleFullScreenSection(StandaloneFeedScreenModel.SECTION_RECOMMENDED)
                                     },
                                     onClick = onFeedItemClick,
                                     onLoadMore = {
@@ -505,8 +582,12 @@ fun StandaloneHomeFeedScreen(
                                     ]?.isLoadingMore == true,
                                     sectionKey = StandaloneFeedScreenModel.SECTION_POPULAR,
                                     gridMode = StandaloneFeedScreenModel.SECTION_POPULAR in gridSections,
+                                    fullScreen = fullScreenSection == StandaloneFeedScreenModel.SECTION_POPULAR,
                                     onToggleView = {
                                         toggleSectionView(StandaloneFeedScreenModel.SECTION_POPULAR)
+                                    },
+                                    onToggleFullScreen = {
+                                        toggleFullScreenSection(StandaloneFeedScreenModel.SECTION_POPULAR)
                                     },
                                     onClick = onFeedItemClick,
                                     onLoadMore = {
@@ -536,7 +617,9 @@ fun StandaloneHomeFeedScreen(
                                     isLoadingMore = state.sectionPages[row.key]?.isLoadingMore == true,
                                     sectionKey = row.key,
                                     gridMode = row.key in gridSections,
+                                    fullScreen = fullScreenSection == row.key,
                                     onToggleView = { toggleSectionView(row.key) },
+                                    onToggleFullScreen = { toggleFullScreenSection(row.key) },
                                     onClick = onFeedItemClick,
                                     onLoadMore = { screenModel.loadMoreSection(row.key) },
                                 )
@@ -584,7 +667,9 @@ private data class FeedLists(
 private fun SectionTitle(
     title: String,
     gridMode: Boolean = false,
+    fullScreen: Boolean = false,
     onToggle: () -> Unit = {},
+    onToggleFullScreen: (() -> Unit)? = null,
     showToggle: Boolean = true,
 ) {
     Row(
@@ -599,6 +684,14 @@ private fun SectionTitle(
             style = MaterialTheme.typography.titleMedium,
         )
         if (showToggle) {
+            if (onToggleFullScreen != null) {
+                IconButton(onClick = onToggleFullScreen) {
+                    Icon(
+                        imageVector = if (fullScreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                        contentDescription = stringResource(MR.strings.standalone_feed_toggle_fullscreen),
+                    )
+                }
+            }
             IconButton(onClick = onToggle) {
                 Icon(
                     imageVector = if (gridMode) {
@@ -621,18 +714,32 @@ private fun FeedSection(
     feedItems: List<StandaloneFeedScreenModel.FeedItem>,
     sectionKey: String? = null,
     gridMode: Boolean = false,
+    fullScreen: Boolean = false,
+    hasNextPage: Boolean = false,
+    isLoadingMore: Boolean = false,
     onToggleView: () -> Unit = {},
+    onToggleFullScreen: (() -> Unit)? = null,
+    onLoadMore: () -> Unit = {},
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
 ) {
     if (!enabled || feedItems.isEmpty()) return
     SectionTitle(
         title = title,
-        gridMode = gridMode,
+        gridMode = gridMode || fullScreen,
+        fullScreen = fullScreen,
         onToggle = onToggleView,
+        onToggleFullScreen = onToggleFullScreen,
         showToggle = sectionKey != null,
     )
-    if (gridMode) {
-        HostFeedGrid(items = feedItems, onClick = onClick)
+    if (gridMode || fullScreen) {
+        HostFeedGrid(
+            items = feedItems,
+            hasNextPage = hasNextPage,
+            isLoadingMore = isLoadingMore,
+            fullScreen = fullScreen,
+            onLoadMore = onLoadMore,
+            onClick = onClick,
+        )
     } else {
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -649,22 +756,56 @@ private fun FeedSection(
 @Composable
 private fun HostFeedGrid(
     items: List<StandaloneFeedScreenModel.FeedItem>,
+    hasNextPage: Boolean = false,
+    isLoadingMore: Boolean = false,
+    fullScreen: Boolean = false,
+    onLoadMore: () -> Unit = {},
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
 ) {
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    LaunchedEffect(gridState, items.size, hasNextPage, isLoadingMore) {
+        snapshotFlow {
+            val info = gridState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisible to info.totalItemsCount
+        }.collect { (lastVisible, total) ->
+            if (total > 0 && lastVisible >= total - 4 && hasNextPage && !isLoadingMore) {
+                onLoadMore()
+            }
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(420.dp)
+            .then(if (fullScreen) Modifier.fillMaxSize() else Modifier.height(420.dp))
             .padding(horizontal = 12.dp),
     ) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(128.dp),
+            state = gridState,
             contentPadding = PaddingValues(4.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(items = items, key = { "${it.isAnime}-${it.localId ?: it.id}" }) { item ->
                 FeedCard(item, onClick = { onClick(item) })
+            }
+            if (isLoadingMore || hasNextPage) {
+                item(key = "feed-grid-load-more-${items.size}") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (isLoadingMore) MR.strings.loading else MR.strings.standalone_feed_load_more,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
             }
         }
     }
@@ -682,7 +823,9 @@ private fun GlobalFeedRow(
     subtitle: String? = null,
     sectionKey: String? = null,
     gridMode: Boolean = false,
+    fullScreen: Boolean = false,
     onToggleView: () -> Unit = {},
+    onToggleFullScreen: (() -> Unit)? = null,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
     onLoadMore: () -> Unit,
 ) {
@@ -692,13 +835,15 @@ private fun GlobalFeedRow(
     LaunchedEffect(pageSize) {
         if (visibleCount < pageSize) visibleCount = pageSize
     }
-    val visible = items.take(visibleCount)
     val hasCachedMore = visibleCount < items.size
+    val visible = if (gridMode || fullScreen) items else items.take(visibleCount)
 
     SectionTitle(
         title = title,
-        gridMode = gridMode,
+        gridMode = gridMode || fullScreen,
+        fullScreen = fullScreen,
         onToggle = onToggleView,
+        onToggleFullScreen = onToggleFullScreen,
         showToggle = sectionKey != null,
     )
     if (subtitle != null) {
@@ -711,8 +856,21 @@ private fun GlobalFeedRow(
         Spacer(Modifier.height(4.dp))
     }
 
-    if (gridMode) {
-        HostFeedGrid(items = visible, onClick = onClick)
+    if (gridMode || fullScreen) {
+        HostFeedGrid(
+            items = visible,
+            hasNextPage = hasNextPage || hasCachedMore,
+            isLoadingMore = isLoadingMore,
+            fullScreen = fullScreen,
+            onLoadMore = {
+                if (hasCachedMore) {
+                    visibleCount = (visibleCount + pageSize).coerceAtMost(items.size)
+                } else {
+                    onLoadMore()
+                }
+            },
+            onClick = onClick,
+        )
         return
     }
 

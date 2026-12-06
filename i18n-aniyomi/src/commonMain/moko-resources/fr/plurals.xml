@@ -30,4 +30,8 @@
         <item quantity="many">Épisodes %1$s et %2$d autres</item>
         <item quantity="other">Épisodes %1$s et %2$d autres</item>
     </plurals>
+    <plurals name="novel_num_chapters">
+        <item quantity="one">%1$s chapter</item>
+        <item quantity="other">%1$s chapters</item>
+    </plurals>
 </resources>

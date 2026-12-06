@@ -26,6 +26,7 @@ import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
+import eu.kanade.tachiyomi.ui.player.utils.DownloadSegmentStamps.Companion.toSegmentType
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.toFFmpegString
 import eu.kanade.tachiyomi.util.system.copyToClipboard
@@ -61,6 +62,8 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
+import tachiyomi.domain.items.episode.segment.interactor.SetEpisodeSegments
+import tachiyomi.domain.items.episode.segment.model.EpisodeSegment
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.i18n.aniyomi.AYMR
 import uy.kohesive.injekt.Injekt
@@ -68,6 +71,7 @@ import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.roundToLong
 
 /**
  * This class is the one in charge of downloading episodes.
@@ -86,6 +90,7 @@ class AnimeDownloader(
     private val torrentServerApi: TorrentServerApi = Injekt.get(),
     private val torrentServerUtils: TorrentServerUtils = Injekt.get(),
     private val torrentPreferences: TorrentPreferences = Injekt.get(),
+    private val setEpisodeSegments: SetEpisodeSegments = Injekt.get(),
 ) {
     /**
      * Store for persisting downloads across restarts.
@@ -847,9 +852,42 @@ class AnimeDownloader(
             cache.addEpisode(dirname, animeDir, download.anime)
 
             DiskUtil.createNoMediaFile(tmpDir, context)
+
+            saveSourceSegments(download, downloadedVideo.first().length())
+
             AnimeDownload.State.DOWNLOADED
         } else {
             throw Exception("Unable to finalize download")
+        }
+    }
+
+    /**
+     * Saves the source's opening/ending timestamps of the downloaded video, which the file doesn't
+     * carry, so the player can skip them offline. Replaces those of an earlier download.
+     */
+    private suspend fun saveSourceSegments(download: AnimeDownload, fileSize: Long) {
+        val video = download.video ?: return
+        val now = System.currentTimeMillis()
+        // Without the file's size the segments couldn't be matched to it; still clear the old ones
+        val segments = video.timestamps
+            .filter { fileSize > 0 && it.end > it.start }
+            .mapNotNull { stamp ->
+                EpisodeSegment(
+                    episodeId = download.episode.id,
+                    type = stamp.type.toSegmentType() ?: return@mapNotNull null,
+                    source = EpisodeSegment.Source.Source,
+                    startMs = (stamp.start * 1000).roundToLong(),
+                    endMs = (stamp.end * 1000).roundToLong(),
+                    fileSize = fileSize,
+                    updatedAt = now,
+                )
+            }
+            .distinctBy { it.type }
+        try {
+            setEpisodeSegments.await(download.episode.id, EpisodeSegment.Source.Source, segments)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.ERROR, e) { "Failed to save the source's timestamps of ${download.episode.name}" }
         }
     }
 

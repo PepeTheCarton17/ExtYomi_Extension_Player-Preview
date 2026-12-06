@@ -46,6 +46,13 @@ class DeviceSyncStore(context: Context) {
 
     /** One-shot migration: teach the peer about folders that were private before this build. */
     private val privacyMarker = File(root, "category-privacy-v1.json")
+
+    /**
+     * 0.1.60: category ops/states gained a `kind`. Legacy files keyed folders by plain name, which
+     * let an empty novel folder appear in anime and manga. Discarding the legacy state forces a
+     * typed baseline re-seed on the next build (without emitting ops).
+     */
+    private val categoryStateV2Marker = File(root, "category-state-v2.json")
     private val mutex = Mutex()
 
     init {
@@ -157,6 +164,18 @@ class DeviceSyncStore(context: Context) {
     suspend fun categoryPrivacyInitialized(): Boolean = withLock { privacyMarker.exists() }
 
     suspend fun markCategoryPrivacyInitialized() = withLock { write(privacyMarker, "1") }
+
+    /**
+     * Migrates legacy plain-name category state. Returns true when a legacy state was discarded,
+     * so the caller can re-seed a typed baseline without emitting spurious category ops.
+     */
+    suspend fun migrateCategoryStatesV2(): Boolean = withLock {
+        if (categoryStateV2Marker.exists()) return@withLock false
+        val hadLegacy = categoryStateFile.exists()
+        if (hadLegacy) categoryStateFile.delete()
+        write(categoryStateV2Marker, "1")
+        hadLegacy
+    }
 
     suspend fun loadCategoryStates(): Map<String, DeviceSyncCategoryState> = withLock {
         runCatching {
@@ -377,7 +396,7 @@ class DeviceSyncStore(context: Context) {
                 event.filter != null -> "filter:${event.filter.key}"
                 event.categoryOp != null -> {
                     val op = event.categoryOp
-                    "category:${op.name}:${op.entryKey}"
+                    "category:${op.kind}:${op.name}:${op.entryKey}"
                 }
                 event.repoDelta != null -> {
                     val delta = event.repoDelta

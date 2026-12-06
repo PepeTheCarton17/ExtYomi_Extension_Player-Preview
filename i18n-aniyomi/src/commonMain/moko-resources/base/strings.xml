@@ -297,6 +297,16 @@
     <string name="player_aniskip_dontskip">Don\'t skip</string>
     <string name="player_aniskip_dontskip_toast">Skipping %s in %d seconds</string>
     <string name="player_aniskip_skip">%s skipped</string>
+    <!-- Opening and ending skip -->
+    <string name="pref_opening_skip_mode">Openings and recaps</string>
+    <string name="pref_ending_skip_mode">Endings</string>
+    <string name="pref_chapter_skip_off">Off</string>
+    <string name="pref_chapter_skip_button">Show skip button</string>
+    <string name="pref_chapter_skip_countdown">Skip after a countdown</string>
+    <string name="pref_chapter_skip_auto">Skip automatically</string>
+    <string name="pref_chapter_skip_play_next">Play next episode</string>
+    <string name="pref_chapter_skip_countdown_time">Countdown length</string>
+    <string name="player_ending_play_next_toast">%1$s - playing next episode in %2$d seconds</string>
     <!-- Errors -->
     <string name="no_next_episode">Next Episode not found!</string>
     <string name="no_prev_episode">Previous Episode not found!</string>
@@ -539,6 +549,12 @@
     <string name="action_download_unseen">Download unseen episodes</string>
     <string name="action_bookmark_episode">Bookmark episode</string>
     <string name="action_remove_bookmark_episode">Unbookmark episode</string>
+
+    <string name="action_edit_novel_categories">Edit novel categories</string>
+    <string name="default_novel_category">Default novel category</string>
+    <string name="pref_category_novel_reader">Novel reader</string>
+    <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="action_edit_anime_categories">Edit anime categories</string>
     <string name="action_edit_manga_categories">Edit manga categories</string>
     <string name="action_view_episodes">View episodes</string>
@@ -717,4 +733,9 @@
     <string name="show_episode_previews">Episode thumbnails</string>
     <string name="show_episode_summaries">Episode summaries</string>
     <string name="display_grid_view">Grid view (2 columns)</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
 </resources>

@@ -21,4 +21,8 @@
     <plurals name="notification_episodes_multiple_and_more">
         <item quantity="other">에피소드 %1$s와 그 외 %2$d</item>
     </plurals>
+    <plurals name="novel_num_chapters">
+        <item quantity="one">%1$s chapter</item>
+        <item quantity="other">%1$s chapters</item>
+    </plurals>
 </resources>

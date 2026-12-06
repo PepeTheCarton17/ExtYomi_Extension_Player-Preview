@@ -1,6 +1,7 @@
 package eu.kanade.domain.source.manga.interactor
 
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,7 +34,8 @@ class GetEnabledMangaSources(
                 .filter {
                     it.lang in enabledLanguages ||
                         it.id == LocalMangaSource.ID ||
-                        it.id == LocalNovelSource.ID
+                        it.id == LocalNovelSource.ID ||
+                        DownloadedSourceIds.isDownloadedMangaSource(it.id)
                 }
                 .filterNot { it.id.toString() in disabledSources }
                 .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })

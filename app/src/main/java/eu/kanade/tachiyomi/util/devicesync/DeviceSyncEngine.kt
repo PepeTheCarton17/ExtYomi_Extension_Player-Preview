@@ -198,6 +198,7 @@ object DeviceSyncEngine {
         lastProgressAt = System.currentTimeMillis()
         if (store == null) store = DeviceSyncStore(context)
         val id = requireStore().deviceId()
+        val categoryStatesMigrated = requireStore().migrateCategoryStatesV2()
         config = requireStore().loadConfig()
         if (config.deviceId != id) {
             config = config.copy(deviceId = id)
@@ -319,6 +320,12 @@ object DeviceSyncEngine {
                         relayUrl = config.relayUrl,
                     ),
                 )
+            }
+            // 0.1.60 category-state migration discards legacy plain-name states. Re-seed a typed
+            // baseline once, without emitting CREATE/DELETE ops, so receivers stop getting cross-kind
+            // folder leaks and local observers can publish the correct typed state on next change.
+            if (categoryStatesMigrated && phase == DeviceSyncPhase.PAIRED) {
+                recordLocalChanges()
             }
         }
         if (startLoops &&

@@ -52,10 +52,15 @@ data class StorageItem(
 fun StorageItem(
     item: StorageItem,
     isManga: Boolean,
+    isNovel: Boolean = false,
     modifier: Modifier = Modifier,
     onDelete: (Long) -> Unit,
 ) {
-    val pluralCount = if (isManga) MR.plurals.manga_num_chapters else AYMR.plurals.anime_num_episodes
+    val pluralCount = when {
+        isNovel -> AYMR.plurals.novel_num_chapters
+        isManga -> MR.plurals.manga_num_chapters
+        else -> AYMR.plurals.anime_num_episodes
+    }
     var showDeleteDialog by remember {
         mutableStateOf(false)
     }
@@ -129,6 +134,7 @@ fun StorageItem(
         ItemDeleteDialog(
             title = item.title,
             isManga = isManga,
+            isNovel = isNovel,
             onDismissRequest = { showDeleteDialog = false },
             onDelete = {
                 onDelete(item.id)
@@ -141,6 +147,7 @@ fun StorageItem(
 private fun ItemDeleteDialog(
     title: String,
     isManga: Boolean,
+    isNovel: Boolean,
     onDismissRequest: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -168,7 +175,11 @@ private fun ItemDeleteDialog(
         title = {
             Text(
                 text = stringResource(
-                    if (isManga) MR.strings.delete_downloads_for_manga else AYMR.strings.delete_downloads_for_anime,
+                    when {
+                        isNovel -> AYMR.strings.delete_downloads_for_novel
+                        isManga -> MR.strings.delete_downloads_for_manga
+                        else -> AYMR.strings.delete_downloads_for_anime
+                    },
                 ),
             )
         },

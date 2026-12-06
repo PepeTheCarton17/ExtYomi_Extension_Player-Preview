@@ -128,6 +128,12 @@
     <string name="action_download_unseen">下載未看的集數</string>
     <string name="action_bookmark_episode">收藏此集</string>
     <string name="action_remove_bookmark_episode">取消收藏此集</string>
+
+    <string name="action_edit_novel_categories">Edit novel categories</string>
+    <string name="default_novel_category">Default novel category</string>
+    <string name="pref_category_novel_reader">Novel reader</string>
+    <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="action_edit_anime_categories">編輯動漫類別</string>
     <string name="action_edit_manga_categories">編輯漫畫類別</string>
     <string name="action_view_episodes">查看集數</string>
@@ -267,4 +273,12 @@
     <string name="onboarding_storage_action_create_folder">建立預設的 Nekoyomi 資料夾</string>
     <string name="download_speed_limit">下載速度限制</string>
     <string name="download_speed_limit_hint">設定為 0 以停用速度限制。</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>

@@ -42,4 +42,8 @@
         <item quantity="many">פרקים %1$s ו-%2$d נוספים</item>
         <item quantity="other"/>
     </plurals>
+    <plurals name="novel_num_chapters">
+        <item quantity="one">%1$s chapter</item>
+        <item quantity="other">%1$s chapters</item>
+    </plurals>
 </resources>

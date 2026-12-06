@@ -18,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
 import mihon.domain.extensionrepo.manga.interactor.GetMangaExtensionRepo
@@ -237,10 +238,10 @@ internal class MangaExtensionApi {
                     name = it.name.substringAfter("Tachiyomi: "),
                     pkgName = it.pkg,
                     versionName = it.version,
-                    versionCode = it.code,
+                    versionCode = it.code.content.toLongOrNull() ?: 0L,
                     libVersion = it.extractLibVersion(),
                     lang = it.lang,
-                    isNsfw = it.nsfw == 1,
+                    isNsfw = it.nsfw.content.let { value -> value == "1" || value.equals("true", true) },
                     sources = it.sources?.map(extensionSourceMapper).orEmpty(),
                     apkName = it.apk,
                     iconUrl = "$repoUrl/icon/${it.pkg}.png",
@@ -253,7 +254,7 @@ internal class MangaExtensionApi {
     private fun List<NewExtensionJsonObject>.toExtensions(repoUrl: String): List<MangaExtension.Available> {
         return this
             .filter {
-                val libVersion = it.extensionLib.toDoubleOrNull() ?: return@filter false
+                val libVersion = parseLibVersion(it.extensionLib.content) ?: return@filter false
                 libVersion >= MangaExtensionLoader.LIB_VERSION_MIN && libVersion <= MangaExtensionLoader.LIB_VERSION_MAX
             }
             .map {
@@ -261,8 +262,8 @@ internal class MangaExtensionApi {
                     name = it.name.substringAfter("Tachiyomi: "),
                     pkgName = it.packageName,
                     versionName = it.versionName,
-                    versionCode = it.versionCode.toLongOrNull() ?: 0,
-                    libVersion = it.extensionLib.toDouble(),
+                    versionCode = it.versionCode.content.toLongOrNull() ?: 0,
+                    libVersion = parseLibVersion(it.extensionLib.content) ?: 0.0,
                     lang = it.packageName.substringAfterLast("extension.").substringBefore('.'),
                     // Some repos (e.g. NovelSourcery) set contentWarning to a "CONTENT_WARNING_SAFE"
                     // marker for safe extensions; only treat an actual warning as NSFW.
@@ -297,7 +298,7 @@ internal class MangaExtensionApi {
     }
 
     private fun ExtensionJsonObject.extractLibVersion(): Double {
-        return version.substringBeforeLast('.').toDouble()
+        return parseLibVersion(version) ?: 0.0
     }
 }
 
@@ -307,15 +308,16 @@ private data class ExtensionJsonObject(
     val pkg: String,
     val apk: String,
     val lang: String,
-    val code: Long,
+    // Some novel repos (Tsundoku / NovelSourcery) write numeric fields as JSON strings.
+    val code: JsonPrimitive,
     val version: String,
-    val nsfw: Int,
+    val nsfw: JsonPrimitive,
     val sources: List<ExtensionSourceJsonObject>?,
 )
 
 @Serializable
 private data class ExtensionSourceJsonObject(
-    val id: Long,
+    val id: JsonPrimitive,
     val lang: String,
     val name: String,
     val baseUrl: String,
@@ -323,7 +325,7 @@ private data class ExtensionSourceJsonObject(
 
 private val extensionSourceMapper: (ExtensionSourceJsonObject) -> MangaExtension.Available.MangaSource = {
     MangaExtension.Available.MangaSource(
-        id = it.id,
+        id = it.id.content.toLongOrNull() ?: 0L,
         lang = it.lang,
         name = it.name,
         baseUrl = it.baseUrl,
@@ -347,8 +349,8 @@ private data class NewExtensionJsonObject(
     val name: String,
     val packageName: String,
     val resources: ExtensionResourcesJsonObject,
-    val extensionLib: String,
-    val versionCode: String,
+    val extensionLib: JsonPrimitive,
+    val versionCode: JsonPrimitive,
     val versionName: String,
     val contentWarning: String? = null,
     val sources: List<NewExtensionSourceJsonObject>?,
@@ -362,7 +364,8 @@ private data class ExtensionResourcesJsonObject(
 
 @Serializable
 private data class NewExtensionSourceJsonObject(
-    val id: String,
+    // Repos sometimes serialize numeric ids as JSON strings; accept both.
+    val id: JsonPrimitive,
     val name: String,
     val language: String,
     val homeUrl: String? = null,
@@ -370,7 +373,7 @@ private data class NewExtensionSourceJsonObject(
 
 private val newExtensionSourceMapper: (NewExtensionSourceJsonObject) -> MangaExtension.Available.MangaSource = {
     MangaExtension.Available.MangaSource(
-        id = it.id.toLongOrNull() ?: 0,
+        id = it.id.content.toLongOrNull() ?: 0,
         lang = it.language,
         name = it.name,
         baseUrl = it.homeUrl.orEmpty(),

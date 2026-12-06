@@ -47,9 +47,14 @@ data object CategoriesTab : Tab {
         }
 
     private val switchToMangaCategoryTabChannel = Channel<Unit>(1, BufferOverflow.DROP_OLDEST)
+    private val switchToNovelCategoryTabChannel = Channel<Unit>(1, BufferOverflow.DROP_OLDEST)
 
     fun showMangaCategory() {
         switchToMangaCategoryTabChannel.trySend(Unit)
+    }
+
+    fun showNovelCategory() {
+        switchToNovelCategoryTabChannel.trySend(Unit)
     }
 
     @Composable
@@ -81,6 +86,10 @@ data object CategoriesTab : Tab {
         LaunchedEffect(Unit) {
             switchToMangaCategoryTabChannel.receiveAsFlow()
                 .collectLatest { state.scrollToPage(1.coerceAtMost(tabs.lastIndex)) }
+        }
+        LaunchedEffect(Unit) {
+            switchToNovelCategoryTabChannel.receiveAsFlow()
+                .collectLatest { state.scrollToPage(2.coerceAtMost(tabs.lastIndex)) }
         }
 
         LaunchedEffect(Unit) {

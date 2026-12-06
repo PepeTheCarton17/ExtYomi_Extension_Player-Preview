@@ -276,6 +276,12 @@
     <string name="action_download_unseen">下载未观看剧集</string>
     <string name="action_bookmark_episode">为剧集添加书签</string>
     <string name="action_remove_bookmark_episode">为剧集删除书签</string>
+
+    <string name="action_edit_novel_categories">Edit novel categories</string>
+    <string name="default_novel_category">Default novel category</string>
+    <string name="pref_category_novel_reader">Novel reader</string>
+    <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="action_edit_anime_categories">编辑动画分类</string>
     <string name="action_edit_manga_categories">编辑漫画分类</string>
     <string name="action_view_episodes">查看选集</string>
@@ -497,4 +503,12 @@
     <string name="action_display_show_continue_watching_button">继续观看按钮</string>
     <string name="action_display_grid_mode">网格显示模式</string>
     <string name="display_mode_season">第 %1$s 季</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>

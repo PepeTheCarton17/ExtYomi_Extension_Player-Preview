@@ -28,6 +28,10 @@
         <item quantity="one">%1$s episode</item>
         <item quantity="other">%1$s episodes</item>
     </plurals>
+    <plurals name="novel_num_chapters">
+        <item quantity="one">%1$s chapter</item>
+        <item quantity="other">%1$s chapters</item>
+    </plurals>
     <plurals name="anime_num_seasons">
         <item quantity="one">%d season</item>
         <item quantity="other">%d seasons</item>

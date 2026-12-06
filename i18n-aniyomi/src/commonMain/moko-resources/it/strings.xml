@@ -373,6 +373,8 @@
     <string name="download_notifier_download_paused_chapters">Scaricamento capitolo in pausa</string>
     <string name="download_notifier_download_paused_episodes">Scaricamento episodio in pausa</string>
     <string name="channel_new_chapters_episodes">Aggiornamenti capitoli/episodi</string>
+    <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="label_storage">Memoria</string>
     <string name="label_history">Manga</string>
     <string name="label_anime_history">Anime</string>
@@ -527,4 +529,12 @@
     <string name="pref_download_fillermarked_items">Consenti il download degli episodi segnati come filler</string>
     <string name="show_episode_previews">Miniature episodi</string>
     <string name="show_episode_summaries">Riepiloghi episodi</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>

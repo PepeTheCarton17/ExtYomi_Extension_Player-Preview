@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
 import eu.kanade.tachiyomi.source.NovelSource
+import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import eu.kanade.tachiyomi.source.model.Page
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -56,6 +57,8 @@ object NovelSourceCompat {
 
     /** Whether the installed source with [sourceId] is a novel source (looks up the runtime source). */
     fun isNovelSource(sourceId: Long): Boolean {
+        if (sourceId == DownloadedSourceIds.NOVEL) return true
+        if (sourceId == DownloadedSourceIds.MANGA) return false
         sourceIdCache[sourceId]?.let { return it }
         // Don't cache a miss when the source isn't loaded yet, so it's re-checked once it loads.
         val source = Injekt.get<MangaSourceManager>().get(sourceId) ?: return false

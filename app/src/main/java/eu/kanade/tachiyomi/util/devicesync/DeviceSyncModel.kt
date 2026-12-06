@@ -14,6 +14,18 @@ internal val deviceSyncJson = Json {
 /** Stable key for an entry across devices, independent of local database ids. */
 fun deviceEntryKey(kind: String, sourceId: Long, url: String): String = "$kind:$sourceId:$url"
 
+/**
+ * Category folders live in three independent libraries. Using the plain name as their identity
+ * made an empty novel folder appear in anime and manga on the peer, so folder operations carry
+ * the library type and are keyed by (kind, name).
+ */
+internal fun categoryKey(kind: String, name: String): String = "$kind:$name"
+
+internal fun parseCategoryKey(key: String): Pair<String, String> {
+    val separator = key.indexOf(':')
+    return if (separator < 0) "" to key else key.substring(0, separator) to key.substring(separator + 1)
+}
+
 @Serializable
 data class DeviceSyncChapter(
     val url: String = "",
@@ -89,6 +101,8 @@ data class DeviceSyncCategoryOp(
     val memberCount: Int = 0,
     val hidden: Boolean = false,
     val autoHide: Boolean = false,
+    /** anime, manga or novel. Blank means a legacy op from before 0.1.60. */
+    val kind: String = "",
 )
 
 /** Last known authoritative state of a category folder, independent of one library entry. */
@@ -101,6 +115,8 @@ data class DeviceSyncCategoryState(
     val memberCount: Int = 0,
     val hidden: Boolean = false,
     val autoHide: Boolean = false,
+    /** anime, manga or novel. Blank means a legacy state from before 0.1.60. */
+    val kind: String = "",
 )
 
 /** Deterministic winner for two category states or operations. Adds win exact ties to avoid data loss. */
@@ -129,6 +145,7 @@ internal fun DeviceSyncCategoryState.winsOver(current: DeviceSyncCategoryState?)
 }
 
 internal fun DeviceSyncCategoryState.withOp(op: DeviceSyncCategoryOp): DeviceSyncCategoryState = copy(
+    kind = op.kind.ifBlank { kind },
     revision = op.revision,
     author = op.author,
     deleted = op.type == "DELETE",

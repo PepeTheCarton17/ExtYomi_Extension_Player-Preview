@@ -200,6 +200,8 @@
     <string name="notification_episodes_multiple">Odcinki %1$s</string>
     <string name="episode_settings">Ustawienia odcinka</string>
     <string name="pref_backup_flags">Opcje kopii zapasowej</string>
+    <string name="label_novel_storage">Novel storage</string>
+    <string name="delete_downloads_for_novel">Delete downloads for novel</string>
     <string name="label_manga_extensions">Rozszerzenia mangi</string>
     <string name="label_anime_extensions">Rozszerzenia anime</string>
     <string name="label_migration_manga">Migruj Manga</string>
@@ -352,4 +354,12 @@
     <string name="pref_player_custom_button_delete_confirm">Czy chcesz usunąć przycisk %s?</string>
     <string name="pref_player_custom_button_startup">Po włączeniu</string>
     <string name="pref_player_custom_button_id">(ID: %d)</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+    <string name="pref_novel_line_height">Line height</string>
+    <string name="pref_novel_margin">Margins</string>
+    <string name="pref_novel_justify">Justify text</string>
 </resources>
