@@ -338,10 +338,10 @@
     <string name="action_bookmark_episode">Agregar episodio a marcadores</string>
     <string name="action_remove_bookmark_episode">Quitar episodio de marcadores</string>
 
-    <string name="action_edit_novel_categories">Editar categor?as de novelas</string>
-    <string name="default_novel_category">Categor?a predeterminada de novelas</string>
+    <string name="action_edit_novel_categories">Editar categorías de novelas</string>
+    <string name="default_novel_category">Categoría predeterminada de novelas</string>
     <string name="pref_category_novel_reader">Lector de novelas</string>
-    <string name="label_novel_storage">Almacenamiento de novelas</string>
+    <string name="label_novel_storage">Novelas</string>
     <string name="action_edit_anime_categories">Editar categorías de anime</string>
     <string name="action_edit_manga_categories">Editar categorías de manga</string>
     <string name="action_view_episodes">Ver episodios</string>
@@ -651,6 +651,13 @@
     <string name="show_episode_previews">Miniaturas de episodio</string>
     <string name="show_episode_summaries">Resúmenes de episodio</string>
     <string name="display_grid_view">Vista en cuadrícula (2 columnas)</string>
+    <string name="pref_novel_text_scale">Text size</string>
+    <string name="pref_novel_font_family">Font family</string>
+    <string name="pref_novel_font_sans">Sans serif</string>
+    <string name="pref_novel_font_serif">Serif</string>
+    <string name="pref_novel_font_mono">Monospace</string>
+</resources>
+n cuadrícula (2 columnas)</string>
     <string name="pref_novel_text_scale">Text size</string>
     <string name="pref_novel_font_family">Font family</string>
     <string name="pref_novel_font_sans">Sans serif</string>

@@ -45,8 +45,14 @@ class DownloadPreferences(
         emptySet(),
     )
 
+    fun removeExcludeNovelCategories() = preferenceStore.getStringSet(
+        REMOVE_EXCLUDE_NOVEL_CATEGORIES_PREF_KEY,
+        emptySet(),
+    )
+
     fun downloadNewChapters() = preferenceStore.getBoolean("download_new", false)
     fun downloadNewEpisodes() = preferenceStore.getBoolean("download_new_episode", false)
+    fun downloadNewNovelChapters() = preferenceStore.getBoolean("download_new_novel_chapter", false)
 
     fun downloadNewChapterCategories() = preferenceStore.getStringSet(
         DOWNLOAD_NEW_MANGA_CATEGORIES_PREF_KEY,
@@ -63,6 +69,15 @@ class DownloadPreferences(
     )
     fun downloadNewEpisodeCategoriesExclude() = preferenceStore.getStringSet(
         DOWNLOAD_NEW_ANIME_CATEGORIES_EXCLUDE_PREF_KEY,
+        emptySet(),
+    )
+
+    fun downloadNewNovelChapterCategories() = preferenceStore.getStringSet(
+        DOWNLOAD_NEW_NOVEL_CATEGORIES_PREF_KEY,
+        emptySet(),
+    )
+    fun downloadNewNovelChapterCategoriesExclude() = preferenceStore.getStringSet(
+        DOWNLOAD_NEW_NOVEL_CATEGORIES_EXCLUDE_PREF_KEY,
         emptySet(),
     )
 
@@ -90,6 +105,12 @@ class DownloadPreferences(
             DOWNLOAD_NEW_ANIME_CATEGORIES_PREF_KEY,
             DOWNLOAD_NEW_ANIME_CATEGORIES_EXCLUDE_PREF_KEY,
         )
-        val categoryPreferenceKeys = mangaCategoryPreferenceKeys + animeCategoryPreferenceKeys
+        val novelCategoryPreferenceKeys = setOf(
+            REMOVE_EXCLUDE_NOVEL_CATEGORIES_PREF_KEY,
+            DOWNLOAD_NEW_NOVEL_CATEGORIES_PREF_KEY,
+            DOWNLOAD_NEW_NOVEL_CATEGORIES_EXCLUDE_PREF_KEY,
+        )
+        val categoryPreferenceKeys =
+            mangaCategoryPreferenceKeys + animeCategoryPreferenceKeys + novelCategoryPreferenceKeys
     }
 }

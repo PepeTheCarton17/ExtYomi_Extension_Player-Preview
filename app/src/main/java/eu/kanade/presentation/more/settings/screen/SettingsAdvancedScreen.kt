@@ -32,6 +32,7 @@ import eu.kanade.domain.source.service.SourcePreferences.DataSaver
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.advanced.ClearAnimeDatabaseScreen
 import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseScreen
+import eu.kanade.presentation.more.settings.screen.advanced.ClearNovelDatabaseScreen
 import eu.kanade.presentation.more.settings.screen.debug.DebugInfoScreen
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
@@ -211,6 +212,11 @@ object SettingsAdvancedScreen : SearchableSettings {
                     title = stringResource(AYMR.strings.pref_clear_anime_database),
                     subtitle = stringResource(AYMR.strings.pref_clear_anime_database_summary),
                     onClick = { navigator.push(ClearAnimeDatabaseScreen()) },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AYMR.strings.pref_clear_novel_database),
+                    subtitle = stringResource(AYMR.strings.pref_clear_novel_database_summary),
+                    onClick = { navigator.push(ClearNovelDatabaseScreen()) },
                 ),
             ),
         )
