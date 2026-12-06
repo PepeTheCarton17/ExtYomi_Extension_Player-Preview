@@ -536,7 +536,3 @@
     <string name="pref_novel_margin">Margins</string>
     <string name="pref_novel_justify">Justify text</string>
 </resources>
-string>
-    <string name="pref_download_fillermarked_items">Разрешить загрузку серий помеченных как филлер</string>
-    <string name="label_player">Плеер</string>
-</resources>

@@ -538,7 +538,3 @@
     <string name="pref_novel_margin">Margins</string>
     <string name="pref_novel_justify">Justify text</string>
 </resources>
-items">Consenti il download degli episodi segnati come filler</string>
-    <string name="show_episode_previews">Miniature episodi</string>
-    <string name="show_episode_summaries">Riepiloghi episodi</string>
-</resources>

@@ -462,7 +462,3 @@
     <string name="pref_novel_margin">Margins</string>
     <string name="pref_novel_justify">Justify text</string>
 </resources>
- <string name="type">Tipo</string>
-    <string name="player_sheets_add_ext_audio">Adicionar faixas de áudio externas</string>
-    <string name="player_hoster_tap_to_load">Toque para carregar vídeos</string>
-</resources>

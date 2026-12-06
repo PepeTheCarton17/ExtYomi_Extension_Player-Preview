@@ -408,7 +408,3 @@
     <string name="pref_novel_margin">Margins</string>
     <string name="pref_novel_justify">Justify text</string>
 </resources>
-Nekoyomi folder</string>
-    <string name="download_speed_limit">Limito ng bilis ng pag-download</string>
-    <string name="download_speed_limit_hint">Ilagay ay 0 para tanggalin ang limitadong bilis.</string>
-</resources>
