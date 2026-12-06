@@ -319,6 +319,31 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             fun list(
                 key: String,
             ): List<FeedItem> = arr(key).let { a -> List(a.length()) { i -> item(a.getJSONObject(i)) } }
+            val disabledAnime = uiPreferences.homeFeedDisabledSources(KIND_ANIME).get()
+            val disabledManga = uiPreferences.homeFeedDisabledSources(KIND_MANGA).get()
+            val disabledNovel = uiPreferences.homeFeedDisabledSources(KIND_NOVEL).get()
+            fun isSourceAllowed(kind: String, sourceId: Long): Boolean {
+                if (sourceId <= 0L) return true
+                val disabled = when (kind) {
+                    KIND_ANIME -> disabledAnime
+                    KIND_MANGA -> disabledManga
+                    KIND_NOVEL -> disabledNovel
+                    else -> emptySet()
+                }
+                if (sourceId.toString() in disabled) return false
+                return when (kind) {
+                    KIND_ANIME -> animeSourceManager.get(sourceId) != null
+                    KIND_MANGA, KIND_NOVEL -> mangaSourceManager.get(sourceId) != null
+                    else -> true
+                }
+            }
+            fun filterItems(kind: String?, items: List<FeedItem>): List<FeedItem> {
+                return items.filter { item ->
+                    val sid = item.sourceId ?: return@filter true
+                    val k = item.sourceKind ?: kind ?: return@filter true
+                    isSourceAllowed(k, sid)
+                }
+            }
             val rows = arr("feedRows").let { a ->
                 List(a.length()) { i ->
                     val o = a.getJSONObject(i)
@@ -335,15 +360,17 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                             ?: emptyList(),
                         hasNextPage = o.optBoolean("hasNextPage", false),
                     )
-                }
+                }.filter { row -> isSourceAllowed(row.sourceKind, row.sourceId) }
+                    .map { row -> row.copy(items = filterItems(row.sourceKind, row.items)) }
+                    .filter { it.items.isNotEmpty() }
             }
             mutableState.value.copy(
                 isLoading = false,
                 isRefreshing = false,
-                recent = list("recent"),
-                trending = list("trending"),
-                recommended = list("recommended"),
-                popular = list("popular"),
+                recent = filterItems(null, list("recent")),
+                trending = filterItems(null, list("trending")),
+                recommended = filterItems(null, list("recommended")),
+                popular = filterItems(null, list("popular")),
                 feedRows = rows,
                 continueList = mutableState.value.continueList,
             )
