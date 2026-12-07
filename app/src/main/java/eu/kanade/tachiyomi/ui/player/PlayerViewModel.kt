@@ -84,6 +84,7 @@ import eu.kanade.tachiyomi.ui.player.utils.AniSkipApi
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipPlanner
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
+import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressSaver
 import eu.kanade.tachiyomi.ui.player.utils.TrackSelect
 import eu.kanade.tachiyomi.ui.player.utils.subtitle.OpenSubtitlesProvider
 import eu.kanade.tachiyomi.ui.player.utils.subtitle.OpenSubtitlesUiState
@@ -2054,22 +2055,17 @@ class PlayerViewModel @JvmOverloads constructor(
         }
     }
 
+    private val episodeProgressSaver = EpisodeProgressSaver { updateEpisode.await(it) }
+
     /**
      * Saves this [episode] progress (last second seen and whether it's seen).
      * If incognito mode isn't on or has at least 1 tracker
      */
     private suspend fun saveEpisodeProgress(episode: Episode) {
         if (!incognitoMode || hasTrackers) {
-            updateEpisode.await(
-                EpisodeUpdate(
-                    id = episode.id!!,
-                    seen = episode.seen,
-                    bookmark = episode.bookmark,
-                    fillermark = episode.fillermark,
-                    lastSecondSeen = episode.last_second_seen,
-                    totalSeconds = episode.total_seconds,
-                ),
-            )
+            // Serialized so a save that read the episode before it was marked seen can't land after
+            // the save that marks it (which would leave it unseen when the ending plays the next one).
+            episodeProgressSaver.save(episode)
         }
     }
 
