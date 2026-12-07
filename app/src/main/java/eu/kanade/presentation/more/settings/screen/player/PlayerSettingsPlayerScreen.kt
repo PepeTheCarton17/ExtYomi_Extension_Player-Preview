@@ -135,7 +135,7 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
 
         val savedPriority = playerPreferences.hosterPriority()
         val savedDisabled = playerPreferences.disabledHosters()
-        val knownHosters by playerPreferences.knownHosters().changes().collectAsState(emptySet())
+        val knownHosters = playerPreferences.knownHosters().get()
         val priorityOrder = (HosterPriority.parseNames(savedPriority.get()) + knownHosters.sorted()).distinct()
         var showHosterPriority by remember { mutableStateOf(false) }
         if (showHosterPriority) {
