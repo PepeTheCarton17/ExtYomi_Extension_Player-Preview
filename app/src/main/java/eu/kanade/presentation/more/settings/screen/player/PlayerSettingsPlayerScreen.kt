@@ -4,7 +4,9 @@ import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.base.BasePreferences
@@ -24,6 +26,7 @@ import eu.kanade.tachiyomi.ui.player.PlayerOrientation
 import eu.kanade.tachiyomi.ui.player.VLC_PLAYER
 import eu.kanade.tachiyomi.ui.player.WEB_VIDEO_CASTER
 import eu.kanade.tachiyomi.ui.player.X_PLAYER
+import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import kotlinx.collections.immutable.persistentListOf
@@ -130,6 +133,24 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
         val autoSourceFallback = playerPreferences.autoSourceFallback()
         val fallbackEnabled by autoSourceFallback.collectAsState()
 
+        val savedPriority = playerPreferences.hosterPriority()
+        val savedDisabled = playerPreferences.disabledHosters()
+        val knownHosters by playerPreferences.knownHosters().changes().collectAsState(emptySet())
+        val priorityOrder = (HosterPriority.parseNames(savedPriority.get()) + knownHosters.sorted()).distinct()
+        var showHosterPriority by remember { mutableStateOf(false) }
+        if (showHosterPriority) {
+            HosterPriorityDialog(
+                order = priorityOrder,
+                disabled = HosterPriority.parseNames(savedDisabled.get()).toSet(),
+                onDismissRequest = { showHosterPriority = false },
+                onConfirm = { order, disabled ->
+                    savedPriority.set(order.joinToString(", "))
+                    savedDisabled.set(disabled.joinToString(", "))
+                    showHosterPriority = false
+                },
+            )
+        }
+
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.pref_hosters),
             preferenceItems = persistentListOf(
@@ -140,6 +161,15 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = showEmpty,
                     title = stringResource(AYMR.strings.pref_hosters_show_empty),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AYMR.strings.pref_hosters_priority),
+                    subtitle = if (priorityOrder.isEmpty()) {
+                        stringResource(AYMR.strings.player_hoster_priority_empty)
+                    } else {
+                        stringResource(AYMR.strings.pref_hosters_priority_summary)
+                    },
+                    onClick = { showHosterPriority = true },
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = autoSourceFallback,

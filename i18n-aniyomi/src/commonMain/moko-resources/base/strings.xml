@@ -593,6 +593,10 @@
     <string name="pref_clear_novel_database">Clear Novel database</string>
     <string name="pref_clear_novel_database_summary">Delete history for novels that are not saved in your library</string>
     <string name="label_downloaded_source">Downloads</string>
+    <string name="pref_hosters_priority">Hosters priority</string>
+    <string name="pref_hosters_priority_summary">Earlier servers are tried first</string>
+    <string name="player_hoster_priority_info">Earlier rows are tried first. Unchecked servers are skipped unless nothing else works.</string>
+    <string name="player_hoster_priority_empty">No servers seen yet. Open an episode once and come back.</string>
     <string name="pref_download_video_quality">Download video quality</string>
     <string name="pref_download_video_quality_summary">Preferred resolution for anime episode downloads</string>
     <string name="pref_download_video_quality_best">Best available</string>

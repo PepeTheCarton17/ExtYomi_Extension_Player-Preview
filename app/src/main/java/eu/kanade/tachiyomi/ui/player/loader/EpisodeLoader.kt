@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.animesource.online.ParsedAnimeHttpSource
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
+import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
@@ -32,11 +33,39 @@ class EpisodeLoader {
          */
         suspend fun getHosters(episode: Episode, anime: Anime, source: AnimeSource): List<Hoster> {
             val isDownloaded = isDownload(episode, anime)
-            return when {
+            val hosters = when {
                 isDownloaded -> getHostersOnDownloaded(episode, anime, source)
                 source is AnimeHttpSource -> getHostersOnHttp(episode, source)
                 source is LocalAnimeSource -> getHostersOnLocal(episode)
                 else -> error("source not supported")
+            }
+            return applyHosterPriority(hosters)
+        }
+
+        /**
+         * Reorders hosters/videos by the user's server priority and marks disabled ones as lazy so
+         * they are only extracted when nothing else works. Also learns the names for the editor.
+         */
+        private fun applyHosterPriority(hosters: List<Hoster>): List<Hoster> {
+            if (hosters.isEmpty()) return hosters
+            val preferences: PlayerPreferences = Injekt.get()
+            val priority = HosterPriority(
+                preferences.hosterPriority().get(),
+                preferences.disabledHosters().get(),
+            )
+
+            val names = hosters.map { it.hosterName }
+                .filter { it.isNotBlank() && it != Hoster.NO_HOSTER_LIST }
+            if (names.isNotEmpty()) {
+                preferences.knownHosters().getAndSet { it + names }
+            }
+
+            if (priority.isEmpty) return hosters
+
+            return priority.sort(hosters) { it.hosterName }.map { hoster ->
+                val sortedVideos = hoster.videoList?.let { priority.sortVideosWithoutHosters(it) }
+                val withVideos = hoster.copy(videoList = sortedVideos)
+                if (priority.isDisabled(hoster.hosterName)) withVideos.copy(lazy = true) else withVideos
             }
         }
 

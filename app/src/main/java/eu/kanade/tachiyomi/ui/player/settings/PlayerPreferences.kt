@@ -35,6 +35,15 @@ class PlayerPreferences(
     fun showEmptyHosters() = preferenceStore.getBoolean("pref_show_empty_hosters", false)
     fun autoSourceFallback() = preferenceStore.getBoolean("pref_auto_source_fallback", false)
 
+    /** Comma separated hoster keywords, first one wins. Empty keeps the extension's order. */
+    fun hosterPriority() = preferenceStore.getString("pref_hoster_priority", "")
+
+    /** Comma separated hoster names that should never be used. */
+    fun disabledHosters() = preferenceStore.getString("pref_disabled_hosters", "")
+
+    /** Hoster names seen so far, used to populate the priority editor. */
+    fun knownHosters() = preferenceStore.getStringSet("pref_known_hosters", emptySet())
+
     // Display
 
     fun playerFullscreen() = preferenceStore.getBoolean("player_fullscreen", true)

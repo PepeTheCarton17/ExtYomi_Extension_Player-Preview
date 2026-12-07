@@ -376,6 +376,10 @@
     <string name="pref_clear_novel_database">Borrar base de datos de novelas</string>
     <string name="pref_clear_novel_database_summary">Elimina el historial de las novelas que no están guardadas en tu biblioteca</string>
     <string name="label_downloaded_source">Descargas</string>
+    <string name="pref_hosters_priority">Prioridad de hosters</string>
+    <string name="pref_hosters_priority_summary">Los servidores de arriba se prueban primero</string>
+    <string name="player_hoster_priority_info">Las filas de arriba se prueban primero. Los servidores desmarcados se omiten salvo que no funcione ningún otro.</string>
+    <string name="player_hoster_priority_empty">Aún no se han visto servidores. Abre un episodio una vez y vuelve.</string>
     <string name="pref_download_video_quality">Calidad de vídeo al descargar</string>
     <string name="pref_download_video_quality_summary">Resolución preferida para descargar episodios de anime</string>
     <string name="pref_download_video_quality_best">La mejor disponible</string>
