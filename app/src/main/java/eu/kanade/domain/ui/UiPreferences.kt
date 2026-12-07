@@ -46,7 +46,9 @@ class UiPreferences(
     fun startScreen() = preferenceStore.getEnum("start_screen", StartScreen.ANIME)
 
     // Cards shown per horizontal row/section in the new Home (host and standalone).
-    fun newHomeItemsPerSection() = preferenceStore.getInt("pref_new_home_items_per_section", 10)
+    fun newHomeItemsPerSection() = preferenceStore.getInt("pref_new_home_items_per_section", 6)
+    fun newHomeCacheJson() = preferenceStore.getString("pref_new_home_cache_json", "")
+    fun newHomeCacheTime() = preferenceStore.getLong("pref_new_home_cache_time", 0L)
 
     // New Home (host): independent source blocks for anime / manga / novel. Only the enabled ids
     // take part in the feed, and the CSV order decides which extension is tried first. These are
@@ -71,7 +73,7 @@ class UiPreferences(
     fun bottomNavTabs() = preferenceStore.getStringSet("bottom_nav_tabs", NavTab.DEFAULT)
 
     // Which Manga/Anime sub-tabs are shown (and the default) in Updates/History/Browse.
-    fun homeTabsMode() = preferenceStore.getEnum("home_tabs_mode", HomeTabsMode.ANIME_FIRST)
+    fun homeTabsMode() = preferenceStore.getEnum("home_tabs_mode", HomeTabsMode.ALL)
 
     // Scope of a generated standalone app: the single extension it is built around.
     fun standaloneSourceId() = preferenceStore.getLong("standalone_source_id", -1L)

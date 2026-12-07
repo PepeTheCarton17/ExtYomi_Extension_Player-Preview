@@ -338,10 +338,10 @@
     <string name="action_bookmark_episode">Agregar episodio a marcadores</string>
     <string name="action_remove_bookmark_episode">Quitar episodio de marcadores</string>
 
-    <string name="action_edit_novel_categories">Editar categor?as de novelas</string>
-    <string name="default_novel_category">Categor?a predeterminada de novelas</string>
+    <string name="action_edit_novel_categories">Editar categorías de novelas</string>
+    <string name="default_novel_category">Categoría predeterminada de novelas</string>
     <string name="pref_category_novel_reader">Lector de novelas</string>
-    <string name="label_novel_storage">Almacenamiento de novelas</string>
+    <string name="label_novel_storage">Novelas</string>
     <string name="action_edit_anime_categories">Editar categorías de anime</string>
     <string name="action_edit_manga_categories">Editar categorías de manga</string>
     <string name="action_view_episodes">Ver episodios</string>
@@ -543,10 +543,12 @@
     <string name="pref_novel_line_height">Interlineado</string>
     <string name="pref_novel_margin">Márgenes</string>
     <string name="pref_novel_justify">Justificar texto</string>
-    <string name="pref_home_tabs_mode">Secciones Manga / Anime</string>
+    <string name="pref_home_tabs_mode">Secciones Manga / Anime / Novelas</string>
     <string name="pref_home_tabs_mode_summary">Qué secciones se muestran en Actualizaciones e Historial</string>
-    <string name="pref_home_tabs_both_anime">Ambas (Anime primero)</string>
-    <string name="pref_home_tabs_both_manga">Ambas (Manga primero)</string>
+    <string name="pref_home_tabs_all">Todas</string>
+    <string name="pref_home_tabs_anime_manga">Anime y manga</string>
+    <string name="pref_home_tabs_anime_novel">Anime y novelas</string>
+    <string name="pref_home_tabs_manga_novel">Manga y novelas</string>
     <string name="pref_home_tabs_anime_only">Solo Anime</string>
     <string name="pref_home_tabs_manga_only">Solo Manga</string>
     <string name="pref_category_intro_skip">Omitir introducción</string>

@@ -87,7 +87,10 @@ internal class MangaExtensionInstaller(private val context: Context) {
             try {
                 stateFlow.value = InstallStep.Downloading
                 val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.cacheDir
-                val apkFile = File(dir, "$pkgName.apk")
+                // pkgName can be a synthetic UI key (e.g. includes repo URL/lang) when installing
+                // from the browse list; sanitize it so the temp file name is always filesystem-safe.
+                val safePkgName = pkgName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "extension" }
+                val apkFile = File(dir, "$safePkgName-$id.apk")
                 network.client.newCall(GET(url)).awaitSuccess().use { response ->
                     response.body!!.byteStream().use { input ->
                         apkFile.outputStream().use { output -> input.copyTo(output) }

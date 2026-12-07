@@ -1,4 +1,4 @@
-package tachiyomi.domain.download.service
+﻿package tachiyomi.domain.download.service
 
 import tachiyomi.core.common.preference.PreferenceStore
 
@@ -45,8 +45,14 @@ class DownloadPreferences(
         emptySet(),
     )
 
+    fun removeExcludeNovelCategories() = preferenceStore.getStringSet(
+        REMOVE_EXCLUDE_NOVEL_CATEGORIES_PREF_KEY,
+        emptySet(),
+    )
+
     fun downloadNewChapters() = preferenceStore.getBoolean("download_new", false)
     fun downloadNewEpisodes() = preferenceStore.getBoolean("download_new_episode", false)
+    fun downloadNewNovelChapters() = preferenceStore.getBoolean("download_new_novel_chapter", false)
 
     fun downloadNewChapterCategories() = preferenceStore.getStringSet(
         DOWNLOAD_NEW_MANGA_CATEGORIES_PREF_KEY,
@@ -66,6 +72,15 @@ class DownloadPreferences(
         emptySet(),
     )
 
+    fun downloadNewNovelChapterCategories() = preferenceStore.getStringSet(
+        DOWNLOAD_NEW_NOVEL_CATEGORIES_PREF_KEY,
+        emptySet(),
+    )
+    fun downloadNewNovelChapterCategoriesExclude() = preferenceStore.getStringSet(
+        DOWNLOAD_NEW_NOVEL_CATEGORIES_EXCLUDE_PREF_KEY,
+        emptySet(),
+    )
+
     fun numberOfDownloads() = preferenceStore.getInt("download_slots", 1)
     fun downloadSpeedLimit() = preferenceStore.getInt("download_speed_limit", 0)
 
@@ -77,6 +92,9 @@ class DownloadPreferences(
         private const val REMOVE_EXCLUDE_ANIME_CATEGORIES_PREF_KEY = "remove_exclude_anime_categories"
         private const val DOWNLOAD_NEW_MANGA_CATEGORIES_PREF_KEY = "download_new_categories"
         private const val DOWNLOAD_NEW_ANIME_CATEGORIES_PREF_KEY = "download_new_anime_categories"
+        private const val REMOVE_EXCLUDE_NOVEL_CATEGORIES_PREF_KEY = "remove_exclude_novel_categories"
+        private const val DOWNLOAD_NEW_NOVEL_CATEGORIES_PREF_KEY = "download_new_novel_categories"
+        private const val DOWNLOAD_NEW_NOVEL_CATEGORIES_EXCLUDE_PREF_KEY = "download_new_novel_categories_exclude"
         private const val DOWNLOAD_NEW_MANGA_CATEGORIES_EXCLUDE_PREF_KEY = "download_new_categories_exclude"
         private const val DOWNLOAD_NEW_ANIME_CATEGORIES_EXCLUDE_PREF_KEY = "download_new_anime_categories_exclude"
 
@@ -90,6 +108,12 @@ class DownloadPreferences(
             DOWNLOAD_NEW_ANIME_CATEGORIES_PREF_KEY,
             DOWNLOAD_NEW_ANIME_CATEGORIES_EXCLUDE_PREF_KEY,
         )
-        val categoryPreferenceKeys = mangaCategoryPreferenceKeys + animeCategoryPreferenceKeys
+        val novelCategoryPreferenceKeys = setOf(
+            REMOVE_EXCLUDE_NOVEL_CATEGORIES_PREF_KEY,
+            DOWNLOAD_NEW_NOVEL_CATEGORIES_PREF_KEY,
+            DOWNLOAD_NEW_NOVEL_CATEGORIES_EXCLUDE_PREF_KEY,
+        )
+        val categoryPreferenceKeys =
+            mangaCategoryPreferenceKeys + animeCategoryPreferenceKeys + novelCategoryPreferenceKeys
     }
 }

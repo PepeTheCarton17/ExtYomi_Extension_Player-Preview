@@ -57,6 +57,9 @@ object SettingsDownloadScreen : SearchableSettings {
         val allMangaCategories by getMangaCategories.subscribe().collectAsState(initial = emptyList())
         val getAnimeCategories = remember { Injekt.get<GetAnimeCategories>() }
         val allAnimeCategories by getAnimeCategories.subscribe().collectAsState(initial = emptyList())
+        val getNovelCategories =
+            remember { Injekt.get<tachiyomi.domain.category.novel.interactor.GetNovelCategories>() }
+        val allNovelCategories by getNovelCategories.subscribe().collectAsState(initial = emptyList())
         val downloadPreferences = remember { Injekt.get<DownloadPreferences>() }
         val basePreferences = remember { Injekt.get<BasePreferences>() }
         val speedLimit by downloadPreferences.downloadSpeedLimit().collectAsState()
@@ -108,6 +111,7 @@ object SettingsDownloadScreen : SearchableSettings {
                 downloadPreferences = downloadPreferences,
                 animeCategories = allAnimeCategories.toImmutableList(),
                 mangaCategories = allMangaCategories.toImmutableList(),
+                novelCategories = allNovelCategories.toImmutableList(),
             ),
             getAutoDownloadGroup(
                 downloadPreferences = downloadPreferences,
@@ -127,6 +131,7 @@ object SettingsDownloadScreen : SearchableSettings {
         downloadPreferences: DownloadPreferences,
         animeCategories: ImmutableList<Category>,
         mangaCategories: ImmutableList<Category>,
+        novelCategories: ImmutableList<Category>,
     ): Preference.PreferenceGroup {
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.pref_category_delete_chapters),
@@ -163,6 +168,10 @@ object SettingsDownloadScreen : SearchableSettings {
                     downloadPreferences = downloadPreferences,
                     categories = { mangaCategories },
                 ),
+                getExcludedNovelCategoriesPreference(
+                    downloadPreferences = downloadPreferences,
+                    categories = { novelCategories },
+                ),
             ),
         )
     }
@@ -192,6 +201,20 @@ object SettingsDownloadScreen : SearchableSettings {
                 .associate { it.id.toString() to it.visualName }
                 .toImmutableMap(),
             title = stringResource(AYMR.strings.pref_remove_exclude_categories_anime),
+        )
+    }
+
+    @Composable
+    private fun getExcludedNovelCategoriesPreference(
+        downloadPreferences: DownloadPreferences,
+        categories: () -> List<Category>,
+    ): Preference.PreferenceItem.MultiSelectListPreference {
+        return Preference.PreferenceItem.MultiSelectListPreference(
+            preference = downloadPreferences.removeExcludeNovelCategories(),
+            entries = categories()
+                .associate { it.id.toString() to it.visualName }
+                .toImmutableMap(),
+            title = stringResource(AYMR.strings.pref_remove_exclude_categories_novel),
         )
     }
 
