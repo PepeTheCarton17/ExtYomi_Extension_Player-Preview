@@ -31,6 +31,7 @@ import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Implementation of a [Viewer] to display pages with a [RecyclerView].
@@ -363,9 +364,13 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
                 }
                 framesUntilSpeedRefresh--
                 val distance = remainder + cachedDpPerSecond * density * deltaMs / 1000f
-                val dy = distance.toInt()
+                // Round instead of truncating: at slow speeds truncation alternates 0/1 px steps,
+                // which reads as micro-stutter instead of a constant drift.
+                val dy = distance.roundToInt()
                 remainder = distance - dy
-                if (dy != 0) recycler.scrollBy(0, dy)
+                if (dy != 0 && recycler.scrollState != RecyclerView.SCROLL_STATE_SETTLING) {
+                    recycler.scrollBy(0, dy)
+                }
             }
         }
     }

@@ -36,6 +36,7 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.injectLazy
+import kotlin.math.roundToInt
 
 /**
  * A [Viewer] that renders a text (novel) epub. Each spine section is one full-screen page shown in a
@@ -219,7 +220,9 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
                 }
                 framesUntilSpeedRefresh--
                 val distance = remainder + cachedDpPerSecond * density * deltaMs / 1000f
-                val dy = distance.toInt()
+                // Round instead of truncating: at slow speeds truncation alternates 0/1 px steps,
+                // which reads as micro-stutter instead of a constant drift.
+                val dy = distance.roundToInt()
                 remainder = distance - dy
                 if (dy != 0 && !isAdvancing) {
                     // Only act on a section whose real text has rendered; otherwise wait so a
