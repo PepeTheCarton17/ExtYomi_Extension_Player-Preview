@@ -1630,6 +1630,33 @@ class PlayerViewModel @JvmOverloads constructor(
         }
     }
 
+    /**
+     * First playable video in list order (the list is already sorted by the user's priority).
+     * Returns null while an earlier server is still loading, so a faster later server cannot jump
+     * ahead and make the priority setting look ignored.
+     */
+    private fun firstPlayableInPriorityOrder(states: List<HosterState>): Pair<Int, Int>? {
+        fun playable(state: HosterState.Ready, index: Int): Boolean =
+            state.videoState.getOrNull(index) == Video.State.QUEUE ||
+                state.videoState.getOrNull(index) == Video.State.READY
+
+        fun videoIndex(state: HosterState.Ready): Int? = if (state.name == Hoster.NO_HOSTER_LIST) {
+            // Sources without a hoster list put every server in one holder; use the sorted titles.
+            state.videoList.indices.firstOrNull { playable(state, it) }
+        } else {
+            state.videoList.indices.firstOrNull { playable(state, it) && state.videoList[it].preferred }
+                ?: state.videoList.indices.firstOrNull { playable(state, it) }
+        }
+
+        val candidate = states.withIndex()
+            .firstOrNull { (_, state) -> state is HosterState.Ready && videoIndex(state) != null }
+            ?: return null
+        for (index in 0 until candidate.index) {
+            if (states[index] is HosterState.Loading) return null
+        }
+        return candidate.index to videoIndex(candidate.value as HosterState.Ready)!!
+    }
+
     private suspend fun runHosterVideoLinks(
         source: AnimeSource,
         hosterList: List<Hoster>,
@@ -1695,18 +1722,15 @@ class PlayerViewModel @JvmOverloads constructor(
                                 }
                             }
 
-                            val prefIndex = hosterState.videoList.indexOfFirst { it.preferred }
-                            if (prefIndex != -1 && hosterIndex == -1) {
-                                if (hasFoundPreferredVideo.compareAndSet(false, true)) {
-                                    if (selectedHosterVideoIndex.value == Pair(-1, -1)) {
-                                        val success =
-                                            loadVideo(
-                                                source,
-                                                hosterState.videoList[prefIndex],
-                                                hosterIdx,
-                                                prefIndex,
-                                            )
-                                        if (!success) {
+                            if (hosterIndex == -1 && !hasFoundPreferredVideo.get()) {
+                                // Pick the first playable server in the user's order. A later server
+                                // that answers faster must not jump ahead of an earlier one still
+                                // loading, or changing the priority would have no effect.
+                                firstPlayableInPriorityOrder(hosterState.value)?.let { (hIdx, vIdx) ->
+                                    if (hasFoundPreferredVideo.compareAndSet(false, true)) {
+                                        val video = (hosterState.value[hIdx] as HosterState.Ready)
+                                            .videoList[vIdx]
+                                        if (!loadVideo(source, video, hIdx, vIdx)) {
                                             hasFoundPreferredVideo.set(false)
                                         }
                                     }
