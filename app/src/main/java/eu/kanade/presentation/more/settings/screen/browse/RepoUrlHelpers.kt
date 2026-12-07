@@ -11,6 +11,6 @@ internal fun repoBaseUrl(url: String): String = url.trim()
     .removeSuffix("/index.pb")
     .trimEnd('/')
 
-/** Old repos (and repos received from a peer) have no recorded source URL; keep the legacy value. */
+/** Old repos (and repos received from a peer) have no recorded source URL; fall back to the base URL. */
 internal fun copiedRepoUrl(baseUrl: String, sourceUrl: String?): String =
-    sourceUrl?.takeIf { it.isNotBlank() } ?: "$baseUrl/index.min.json"
+    sourceUrl?.takeIf { it.isNotBlank() } ?: baseUrl

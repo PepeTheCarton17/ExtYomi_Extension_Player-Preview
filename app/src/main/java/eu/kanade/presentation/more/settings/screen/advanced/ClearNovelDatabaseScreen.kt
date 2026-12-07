@@ -43,7 +43,7 @@ import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchUI
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.data.Database
-import tachiyomi.domain.source.manga.interactor.tachiyomi.domain.source.manga.interactor.GetMangaSourcesWithNonLibraryManga
+import tachiyomi.domain.source.manga.interactor.GetMangaSourcesWithNonLibraryManga
 import tachiyomi.domain.source.manga.model.MangaSourceWithCount
 import tachiyomi.domain.source.manga.model.Source
 import tachiyomi.i18n.MR
