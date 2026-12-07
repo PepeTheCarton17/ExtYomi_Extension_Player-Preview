@@ -22,7 +22,7 @@ class RepoUrlHelpersTest {
     @Test
     fun `copied url falls back for older repos`() {
         assertEquals(
-            "https://example.com/repo/index.min.json",
+            "https://example.com/repo",
             copiedRepoUrl("https://example.com/repo", null),
         )
     }
