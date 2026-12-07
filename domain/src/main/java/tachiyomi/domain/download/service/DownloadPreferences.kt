@@ -11,6 +11,8 @@ class DownloadPreferences(
         true,
     )
 
+    fun videoDownloadQuality() = preferenceStore.getInt("video_download_quality", 0)
+
     fun useExternalDownloader() = preferenceStore.getBoolean("use_external_downloader", false)
 
     fun externalDownloaderSelection() = preferenceStore.getString(

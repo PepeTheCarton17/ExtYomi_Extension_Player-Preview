@@ -1,5 +1,6 @@
 ﻿package eu.kanade.tachiyomi.source.manga
 
+import android.app.Application
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.UnmeteredSource
@@ -8,8 +9,10 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.entries.manga.interactor.GetLibraryManga
 import tachiyomi.domain.entries.manga.model.Manga
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.source.local.entries.manga.LocalMangaSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -17,10 +20,11 @@ import uy.kohesive.injekt.api.get
 class DownloadedMangaSource(
     private val getLibraryManga: GetLibraryManga = Injekt.get(),
     private val downloadManager: MangaDownloadManager = Injekt.get(),
+    private val context: Application = Injekt.get(),
 ) : CatalogueSource, UnmeteredSource {
 
     override val id: Long = DownloadedSourceIds.MANGA
-    override val name: String = "Downloaded"
+    override val name: String = context.stringResource(AYMR.strings.label_downloaded_source)
     override val lang: String = "all"
     override val supportsLatest: Boolean = false
 
