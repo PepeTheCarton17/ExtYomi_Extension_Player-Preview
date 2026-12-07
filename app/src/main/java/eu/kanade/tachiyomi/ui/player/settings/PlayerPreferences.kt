@@ -47,6 +47,12 @@ class PlayerPreferences(
     /** Reopening an episode starts on the hoster and quality played last time. */
     fun rememberLastVideo() = preferenceStore.getBoolean("pref_remember_last_video", true)
 
+    /** Minutes a cached hoster list stays valid; 0 disables the hoster cache. */
+    fun hosterListCacheMinutes() = preferenceStore.getInt("pref_hoster_list_cache_minutes", 1440)
+
+    /** Minutes a cached video list stays valid; 0 disables the video cache. */
+    fun hosterCacheMinutes() = preferenceStore.getInt("pref_hoster_cache_minutes", 120)
+
     // Display
 
     fun playerFullscreen() = preferenceStore.getBoolean("player_fullscreen", true)

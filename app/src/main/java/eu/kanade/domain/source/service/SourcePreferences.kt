@@ -81,6 +81,52 @@ class SourcePreferences(
         if (repoSourceUrl(baseUrl) == null) rememberRepoSourceUrl(baseUrl, sourceUrl)
     }
 
+    // Per-source hoster priority overrides. The value is the comma separated keyword list, the
+    // same format as the global player preference; absent means "use the global order".
+    private fun hosterPriorityBySource() = preferenceStore.getObject(
+        key = "hoster_priority_by_source",
+        defaultValue = emptyMap<String, String>(),
+        serializer = { map ->
+            map.entries.joinToString("\n") { (source, value) -> "$source\t${encodeUrlPart(value)}" }
+        },
+        deserializer = { raw ->
+            raw.lineSequence().mapNotNull { line ->
+                val parts = line.split("\t", limit = 2)
+                if (parts.size != 2) return@mapNotNull null
+                runCatching { parts[0] to decodeUrlPart(parts[1]) }.getOrNull()
+            }.toMap()
+        },
+    )
+
+    private fun hosterDisabledBySource() = preferenceStore.getObject(
+        key = "hoster_disabled_by_source",
+        defaultValue = emptyMap<String, String>(),
+        serializer = { map ->
+            map.entries.joinToString("\n") { (source, value) -> "$source\t${encodeUrlPart(value)}" }
+        },
+        deserializer = { raw ->
+            raw.lineSequence().mapNotNull { line ->
+                val parts = line.split("\t", limit = 2)
+                if (parts.size != 2) return@mapNotNull null
+                runCatching { parts[0] to decodeUrlPart(parts[1]) }.getOrNull()
+            }.toMap()
+        },
+    )
+
+    fun hosterPriorityForSource(sourceId: Long): String? = hosterPriorityBySource().get()[sourceId.toString()]
+
+    fun hosterDisabledForSource(sourceId: Long): String? = hosterDisabledBySource().get()[sourceId.toString()]
+
+    fun rememberHosterPriorityForSource(sourceId: Long, order: String, disabled: String) {
+        hosterPriorityBySource().getAndSet { it + (sourceId.toString() to order) }
+        hosterDisabledBySource().getAndSet { it + (sourceId.toString() to disabled) }
+    }
+
+    fun forgetHosterPriorityForSource(sourceId: Long) {
+        hosterPriorityBySource().getAndSet { it - sourceId.toString() }
+        hosterDisabledBySource().getAndSet { it - sourceId.toString() }
+    }
+
     fun forgetRepoSourceUrl(baseUrl: String) {
         repoSourceUrls().getAndSet { it - baseUrl }
     }
