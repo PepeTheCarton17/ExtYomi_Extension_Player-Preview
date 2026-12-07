@@ -227,13 +227,19 @@ class MangaDownloader(
         downloaderJob = scope.launch {
             val activeDownloadsFlow = queueState.transformLatest { queue ->
                 while (true) {
-                    val activeDownloads = queue.asSequence()
+                    val slots = downloadPreferences.numberOfDownloads().get().coerceAtLeast(1)
+                    val pending = queue.asSequence()
                         .filter {
                             it.status.value <= MangaDownload.State.DOWNLOADING.value
                         } // Ignore completed downloads, leave them in the queue
-                        .groupBy { it.source }
-                        .toList().take(5) // Concurrently download from 5 different sources
-                        .map { (_, downloads) -> downloads.first() }
+                        .toList()
+                    // Fill the configured slots, preferring one chapter per source so a single
+                    // server isn't hammered before the others get a turn.
+                    val activeDownloads = buildList {
+                        val sources = mutableSetOf<Long>()
+                        pending.forEach { if (size < slots && sources.add(it.source.id)) add(it) }
+                        pending.forEach { if (size < slots && it !in this) add(it) }
+                    }
                     emit(activeDownloads)
 
                     if (activeDownloads.isEmpty()) break
