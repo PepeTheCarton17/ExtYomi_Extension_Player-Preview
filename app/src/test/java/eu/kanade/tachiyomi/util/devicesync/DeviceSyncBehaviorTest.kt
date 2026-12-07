@@ -168,28 +168,9 @@ class DeviceSyncBehaviorTest {
         }
     }
 
-    /** Calls the real suspend init(), including config restoration, on the singleton engine. */
-    private suspend fun initEngine(context: Context) = suspendCoroutine<Unit> { continuation ->
-        val method: Method = DeviceSyncEngine::class.java.getDeclaredMethod(
-            "init",
-            Context::class.java,
-            Continuation::class.java,
-        ).apply { isAccessible = true }
-        try {
-            method.invoke(
-                DeviceSyncEngine,
-                context,
-                object : Continuation<Any?> {
-                    override val context = continuation.context
-                    override fun resumeWith(result: Result<Any?>) {
-                        @Suppress("UNCHECKED_CAST")
-                        continuation.resumeWith(result as Result<Unit>)
-                    }
-                },
-            )
-        } catch (error: Throwable) {
-            continuation.resumeWith(Result.failure(error))
-        }
+    /** Calls the real suspend init() but never starts the network loops (they leak into later tests). */
+    private suspend fun initEngine(context: Context) {
+        DeviceSyncEngine.init(context, startLoops = false)
     }
 
     @Test
