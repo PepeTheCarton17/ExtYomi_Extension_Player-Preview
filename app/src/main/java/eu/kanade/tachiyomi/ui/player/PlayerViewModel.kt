@@ -1726,9 +1726,9 @@ class PlayerViewModel @JvmOverloads constructor(
                                 // Pick the first playable server in the user's order. A later server
                                 // that answers faster must not jump ahead of an earlier one still
                                 // loading, or changing the priority would have no effect.
-                                firstPlayableInPriorityOrder(hosterState.value)?.let { (hIdx, vIdx) ->
+                                firstPlayableInPriorityOrder(_hosterState.value)?.let { (hIdx, vIdx) ->
                                     if (hasFoundPreferredVideo.compareAndSet(false, true)) {
-                                        val video = (hosterState.value[hIdx] as HosterState.Ready)
+                                        val video = (_hosterState.value[hIdx] as HosterState.Ready)
                                             .videoList[vIdx]
                                         if (!loadVideo(source, video, hIdx, vIdx)) {
                                             hasFoundPreferredVideo.set(false)
