@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.entries.manga.interactor.GetLibraryManga
 import tachiyomi.domain.entries.manga.model.Manga
+import tachiyomi.domain.entries.manga.repository.MangaRepository
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.source.local.entries.manga.LocalMangaSource
 import uy.kohesive.injekt.Injekt
@@ -19,6 +20,7 @@ import uy.kohesive.injekt.api.get
 
 class DownloadedMangaSource(
     private val getLibraryManga: GetLibraryManga = Injekt.get(),
+    private val mangaRepository: MangaRepository = Injekt.get(),
     private val downloadManager: MangaDownloadManager = Injekt.get(),
     private val context: Application = Injekt.get(),
 ) : CatalogueSource, UnmeteredSource {
@@ -46,10 +48,12 @@ class DownloadedMangaSource(
     private suspend fun getDownloaded(page: Int, query: String = ""): MangasPage {
         if (page > 1) return MangasPage(emptyList(), false)
         val q = query.trim()
-        val library = getLibraryManga.await()
-        val mangas = library
+        // Library entries plus rows that left the library but still have files on disk.
+        val library = getLibraryManga.await().map { it.manga }
+        val all = runCatching { mangaRepository.getAllManga() }.getOrDefault(emptyList())
+        val mangas = (library + all)
             .asSequence()
-            .map { it.manga }
+            .distinctBy { it.id }
             .filter { !it.isNovel }
             // Local entries are already exposed by the local source, not by downloads.
             .filter { it.source != LocalMangaSource.ID }

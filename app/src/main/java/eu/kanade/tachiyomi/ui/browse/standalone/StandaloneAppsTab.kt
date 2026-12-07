@@ -254,7 +254,7 @@ fun Screen.standaloneAppsTab(): TabContent {
                 item {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         // The media type is only a subcategory of this section, not a set of
-                        // custom filter chips. Novel apps stay visible but cannot be generated.
+                        // custom filter chips: anime, manga and novel sources can all be packaged.
                         PrimaryScrollableTabRow(
                             selectedTabIndex = selectedKindIndex,
                             edgePadding = 0.dp,
@@ -364,7 +364,6 @@ fun Screen.standaloneAppsTab(): TabContent {
                         is StandaloneSourceUiModel.Item -> {
                             val item = model.app
                             val extensionIcon = item.icon
-                            val isNovel = item.kind == StandaloneScope.KIND_NOVEL
                             BasePreferenceWidget(
                                 modifier = Modifier.fillMaxWidth(),
                                 title = item.name,
@@ -403,9 +402,7 @@ fun Screen.standaloneAppsTab(): TabContent {
                                 },
                                 widget = {
                                     IconButton(
-                                        enabled = outputUri.isNotBlank() &&
-                                            !isNovel &&
-                                            !state.isGeneratingAny,
+                                        enabled = outputUri.isNotBlank() && !state.isGeneratingAny,
                                         onClick = {
                                             screenModel.generate(context, item, Uri.parse(outputUri))
                                         },
@@ -413,11 +410,7 @@ fun Screen.standaloneAppsTab(): TabContent {
                                         Icon(
                                             imageVector = Icons.Outlined.GetApp,
                                             contentDescription = stringResource(
-                                                if (isNovel) {
-                                                    MR.strings.standalone_novel_not_supported
-                                                } else {
-                                                    MR.strings.standalone_create_app
-                                                },
+                                                MR.strings.standalone_create_app,
                                             ),
                                         )
                                     }

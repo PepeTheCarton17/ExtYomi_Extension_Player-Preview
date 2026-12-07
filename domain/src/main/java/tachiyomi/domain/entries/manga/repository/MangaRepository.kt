@@ -17,6 +17,9 @@ interface MangaRepository {
 
     suspend fun getMangaFavorites(): List<Manga>
 
+    /** Every manga row, library or not; used to list downloads that are no longer in the library. */
+    suspend fun getAllManga(): List<Manga>
+
     suspend fun getReadMangaNotInLibrary(): List<Manga>
 
     suspend fun getLibraryManga(): List<LibraryManga>

@@ -63,10 +63,12 @@ import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchUI
@@ -86,6 +88,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.seconds
 
 class EpisodeOptionsDialogScreen(
     private val useExternalDownloader: Boolean,
@@ -134,6 +137,8 @@ class EpisodeOptionsDialogScreen(
         var onDismissDialog: () -> Unit = {}
     }
 }
+
+private val HOSTER_TIMEOUT = 30.seconds
 
 class EpisodeOptionsDialogScreenModel(
     episodeId: Long,
@@ -214,7 +219,7 @@ class EpisodeOptionsDialogScreenModel(
             try {
                 hosterList.mapIndexed { hosterIdx, hoster ->
                     async {
-                        val hosterState = EpisodeLoader.loadHosterVideos(source, hoster)
+                        val hosterState = loadHoster(source, hoster)
 
                         _hosterState.updateAt(hosterIdx, hosterState)
 
@@ -256,6 +261,22 @@ class EpisodeOptionsDialogScreenModel(
             }
         }
     }
+
+    // A hoster that never answers (a stuck extractor, an unsolved challenge) kept the sheet loading.
+    // A source's own timeout surfaces as a cancellation; only the sheet closing may stop the others,
+    // so anything else, like a hoster that never answers, ends as an error instead of a stuck load.
+    private suspend fun loadHoster(
+        source: AnimeSource,
+        hoster: Hoster,
+        force: Boolean = false,
+    ): HosterState = withTimeoutOrNull(HOSTER_TIMEOUT) {
+        try {
+            EpisodeLoader.loadHosterVideos(source, hoster, force = force)
+        } catch (e: CancellationException) {
+            ensureActive()
+            HosterState.Error(hoster.hosterName)
+        }
+    } ?: HosterState.Error(hoster.hosterName)
 
     private suspend fun loadVideo(source: AnimeSource, video: Video, hosterIndex: Int, videoIndex: Int): Boolean {
         val selectedHosterState = (_hosterState.value!!.getOrThrow()[hosterIndex] as? HosterState.Ready) ?: return false

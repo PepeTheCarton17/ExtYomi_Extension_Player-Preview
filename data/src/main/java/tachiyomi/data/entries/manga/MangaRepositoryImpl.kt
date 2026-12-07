@@ -49,6 +49,10 @@ class MangaRepositoryImpl(
         return handler.awaitList { mangasQueries.getFavorites(MangaMapper::mapManga) }
     }
 
+    override suspend fun getAllManga(): List<Manga> {
+        return handler.awaitList { mangasQueries.getAllManga(MangaMapper::mapManga) }
+    }
+
     override suspend fun getReadMangaNotInLibrary(): List<Manga> {
         return handler.awaitList { mangasQueries.getReadMangaNotInLibrary(MangaMapper::mapManga) }
     }
