@@ -17,10 +17,14 @@ import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.viewer.AutoScrollFrameClock
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.NavigationRegion
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -77,11 +81,10 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
 
     private val threshold: Int = readerPreferences.readerHideThreshold().get().threshold
 
-    // Autoscroll driven straight by the view's animation callbacks: one scroll per rendered frame,
-    // without going through a coroutine resume each vsync.
-    private var autoScrollRunnable: Runnable? = null
-    private var autoScrollLastNs = 0L
-    private val autoScrollRunning: Boolean get() = autoScrollRunnable != null
+    /** Non-null while auto-scroll is running. */
+    private var autoScrollJob: Job? = null
+
+    private val autoScrollClock = AutoScrollFrameClock()
 
     // Whether the user has auto-scroll turned on. A manual drag suspends the running job but keeps
     // this true so auto-scroll resumes when the drag ends; a tap or the toggle clears it.
@@ -102,9 +105,9 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
                         // A manual drag only suspends the running job (so the finger scrolls
                         // smoothly); auto-scroll stays "enabled" and resumes when the drag settles,
                         // so swiping to reposition doesn't stop it.
-                        RecyclerView.SCROLL_STATE_DRAGGING -> suspendAutoScroll()
+                        RecyclerView.SCROLL_STATE_DRAGGING -> autoScrollJob?.cancel()
                         RecyclerView.SCROLL_STATE_IDLE -> {
-                            if (autoScrollEnabled && !autoScrollRunning) {
+                            if (autoScrollEnabled && autoScrollJob?.isActive != true) {
                                 startAutoScroll()
                             }
                         }
@@ -337,28 +340,21 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
      * slider still responds live without reading SharedPreferences on every frame.
      */
     fun toggleAutoScroll(): Boolean {
-        if (autoScrollRunning) stopAutoScroll() else startAutoScroll()
-        return autoScrollRunning
+        if (autoScrollJob?.isActive == true) stopAutoScroll() else startAutoScroll()
+        return autoScrollJob?.isActive == true
     }
 
     private fun startAutoScroll() {
         autoScrollEnabled = true
-        suspendAutoScroll()
-        autoScrollLastNs = 0L
+        autoScrollJob?.cancel()
+        autoScrollClock.reset()
         val density = recycler.resources.displayMetrics.density
-        var remainder = 0f
-        var cachedDpPerSecond = 0f
-        var framesUntilSpeedRefresh = 0
-        val runnable = object : Runnable {
-            override fun run() {
-                if (!autoScrollEnabled || autoScrollRunnable !== this) return
-                val now = System.nanoTime()
-                val deltaMs = if (autoScrollLastNs == 0L) {
-                    DEFAULT_FRAME_MS
-                } else {
-                    ((now - autoScrollLastNs) / 1_000_000f).coerceIn(0f, MAX_FRAME_MS)
-                }
-                autoScrollLastNs = now
+        autoScrollJob = scope.launch {
+            var remainder = 0f
+            var cachedDpPerSecond = 0f
+            var framesUntilSpeedRefresh = 0
+            while (isActive) {
+                val deltaMs = autoScrollClock.awaitFrameDeltaMs()
                 if (framesUntilSpeedRefresh <= 0) {
                     val level = readerPreferences.webtoonAutoScrollSpeed().get().coerceIn(1, MAX_AUTO_SCROLL_LEVEL)
                     cachedDpPerSecond = AUTO_SCROLL_MIN_DP_PER_SEC +
@@ -375,22 +371,14 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
                 if (dy != 0 && recycler.scrollState != RecyclerView.SCROLL_STATE_SETTLING) {
                     recycler.scrollBy(0, dy)
                 }
-                recycler.postOnAnimation(this)
             }
         }
-        autoScrollRunnable = runnable
-        recycler.postOnAnimation(runnable)
-    }
-
-    /** Removes the pending frame callback but keeps auto-scroll "enabled" (e.g. during a drag). */
-    private fun suspendAutoScroll() {
-        autoScrollRunnable?.let { recycler.removeCallbacks(it) }
-        autoScrollRunnable = null
     }
 
     private fun stopAutoScroll() {
         autoScrollEnabled = false
-        suspendAutoScroll()
+        autoScrollJob?.cancel()
+        autoScrollJob = null
     }
 
     /**
@@ -398,7 +386,7 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
      * was running (so callers can, e.g., reveal the menu on the tap that paused it).
      */
     private fun pauseAutoScroll(): Boolean {
-        if (!autoScrollRunning) return false
+        if (autoScrollJob?.isActive != true) return false
         stopAutoScroll()
         activity.viewModel.setAutoScrollActive(false)
         return true
@@ -465,13 +453,10 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
 }
 
 // Double the cache size to reduce rebinds/recycles incurred by the extra layout space on scroll direction changes
-private const val RECYCLER_VIEW_CACHE_SIZE = 4
+private const val RECYCLER_VIEW_CACHE_SIZE = 6
 
 // Auto-scroll speed: level 1 (slowest) = 25 dp/s … level 10 (fastest) = 400 dp/s, interpolated linearly.
 private const val MAX_AUTO_SCROLL_LEVEL = 10
 private const val AUTO_SCROLL_MIN_DP_PER_SEC = 25f
 private const val AUTO_SCROLL_MAX_DP_PER_SEC = 400f
 private const val SPEED_REFRESH_FRAMES = 30
-
-private const val DEFAULT_FRAME_MS = 16f
-private const val MAX_FRAME_MS = 50f
