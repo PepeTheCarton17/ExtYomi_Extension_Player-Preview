@@ -172,6 +172,11 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                     onClick = { showHosterPriority = true },
                 ),
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.rememberLastVideo(),
+                    title = stringResource(AYMR.strings.pref_remember_last_video),
+                    subtitle = stringResource(AYMR.strings.pref_remember_last_video_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = autoSourceFallback,
                     title = stringResource(AYMR.strings.pref_auto_source_fallback),
                     subtitle = stringResource(AYMR.strings.pref_auto_source_fallback_summary),

@@ -44,6 +44,9 @@ class PlayerPreferences(
     /** Hoster names seen so far, used to populate the priority editor. */
     fun knownHosters() = preferenceStore.getStringSet("pref_known_hosters", emptySet())
 
+    /** Reopening an episode starts on the hoster and quality played last time. */
+    fun rememberLastVideo() = preferenceStore.getBoolean("pref_remember_last_video", true)
+
     // Display
 
     fun playerFullscreen() = preferenceStore.getBoolean("player_fullscreen", true)
