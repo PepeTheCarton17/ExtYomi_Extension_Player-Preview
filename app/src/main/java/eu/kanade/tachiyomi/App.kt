@@ -140,6 +140,11 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         Injekt.importModule(SYDomainModule())
         // SY <--
 
+        // CrashActivity runs in its own ":error_handler" process. Running the sync, WorkManager and
+        // migration startup there crash-looped the crash screen (WorkManager is not initialized in
+        // that process), so a failure looked like the app closing instead of showing the panel.
+        if (isCrashHandlerProcess()) return
+
         // Generated standalone apps carry their single-extension config as an asset.
         StandaloneScope.initializeFromAssets(this)
 
@@ -434,6 +439,25 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                 .drop(1)
                 .collect { DeviceSyncEngine.requestLocalChange(this@App) }
         }
+    }
+
+    /**
+     * True when this process instance is the crash screen's own ":error_handler" process. API 26/27
+     * don't expose [getProcessName], so fall back to the running-process list.
+     */
+    private fun isCrashHandlerProcess(): Boolean {
+        val process = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            getProcessName()
+        } else {
+            runCatching {
+                val pid = android.os.Process.myPid()
+                (getSystemService(ACTIVITY_SERVICE) as? android.app.ActivityManager)
+                    ?.runningAppProcesses
+                    ?.firstOrNull { it.pid == pid }
+                    ?.processName
+            }.getOrNull()
+        }
+        return process?.endsWith(":error_handler") == true
     }
 
     private fun initializeMigrator() {
