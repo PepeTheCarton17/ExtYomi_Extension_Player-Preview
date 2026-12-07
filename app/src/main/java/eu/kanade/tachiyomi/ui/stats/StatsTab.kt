@@ -9,13 +9,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
+import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.stats.anime.animeStatsTab
 import eu.kanade.tachiyomi.ui.stats.manga.mangaStatsTab
-import kotlinx.collections.immutable.persistentListOf
+import eu.kanade.tachiyomi.ui.stats.novel.novelStatsTab
+import kotlinx.collections.immutable.toPersistentList
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -37,10 +39,19 @@ data object StatsTab : Tab {
     override fun Content() {
         val context = LocalContext.current
 
-        val tabs = persistentListOf(
-            animeStatsTab(),
-            mangaStatsTab(),
-        )
+        // A standalone app only knows one content kind, so it shows a single stats section.
+        val tabs = buildList {
+            when {
+                StandaloneScope.appliesTo(StandaloneScope.KIND_ANIME) -> add(animeStatsTab())
+                StandaloneScope.appliesTo(StandaloneScope.KIND_MANGA) -> add(mangaStatsTab())
+                StandaloneScope.appliesTo(StandaloneScope.KIND_NOVEL) -> add(novelStatsTab())
+                else -> {
+                    add(animeStatsTab())
+                    add(mangaStatsTab())
+                    add(novelStatsTab())
+                }
+            }
+        }.toPersistentList()
         val state = rememberPagerState { tabs.size }
 
         TabbedScreen(

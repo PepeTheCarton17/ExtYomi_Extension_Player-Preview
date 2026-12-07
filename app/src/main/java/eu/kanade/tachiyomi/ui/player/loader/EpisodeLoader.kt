@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.ui.player.loader
 
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.items.episode.model.toSEpisode
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Hoster.Companion.toHosterList
@@ -40,19 +42,20 @@ class EpisodeLoader {
                 source is LocalAnimeSource -> getHostersOnLocal(episode)
                 else -> error("source not supported")
             }
-            return applyHosterPriority(hosters)
+            return applyHosterPriority(hosters, source.id)
         }
 
         /**
          * Reorders hosters/videos by the user's server priority and marks disabled ones as lazy so
          * they are only extracted when nothing else works. Also learns the names for the editor.
          */
-        private fun applyHosterPriority(hosters: List<Hoster>): List<Hoster> {
+        private fun applyHosterPriority(hosters: List<Hoster>, sourceId: Long): List<Hoster> {
             if (hosters.isEmpty()) return hosters
             val preferences: PlayerPreferences = Injekt.get()
+            val sourcePreferences: SourcePreferences = Injekt.get()
             val priority = HosterPriority(
-                preferences.hosterPriority().get(),
-                preferences.disabledHosters().get(),
+                sourcePreferences.hosterPriorityForSource(sourceId) ?: preferences.hosterPriority().get(),
+                sourcePreferences.hosterDisabledForSource(sourceId) ?: preferences.disabledHosters().get(),
             )
 
             val names = hosters.map { it.hosterName }
@@ -114,8 +117,12 @@ class EpisodeLoader {
          * @param source the online source of the episode.
          */
         private suspend fun getHostersOnHttp(episode: Episode, source: AnimeHttpSource): List<Hoster> {
+            val cache = HosterCache.shared()
+            val persist = !Injekt.get<BasePreferences>().incognitoMode().get()
+            cache.getHosters(source.id, episode.url)?.let { return it }
+
             // TODO(1.6): Remove else block when dropping support for ext lib <1.6
-            return if (checkHasHosters(source)) {
+            val hosters = if (checkHasHosters(source)) {
                 source.getHosterList(episode.toSEpisode())
                     .let { source.run { it.sortHosters() } }
             } else {
@@ -123,6 +130,8 @@ class EpisodeLoader {
                     .let { source.run { it.sortVideos() } }
                     .toHosterList()
             }
+            cache.putHosters(source.id, episode.url, hosters, persist)
+            return hosters
         }
 
         /**
@@ -180,7 +189,11 @@ class EpisodeLoader {
          * @param source the source of the anime.
          * @param hoster the hoster.
          */
-        private suspend fun getVideos(source: AnimeSource, hoster: Hoster): List<Video> {
+        private suspend fun getVideos(source: AnimeSource, hoster: Hoster, force: Boolean = false): List<Video> {
+            val cache = HosterCache.shared()
+            val persist = !Injekt.get<BasePreferences>().incognitoMode().get()
+            if (!force) cache.getVideos(source.id, hoster)?.let { return it }
+
             val videos = when {
                 hoster.videoList != null && source is AnimeHttpSource -> hoster.videoList!!.parseVideoUrls(source)
                 hoster.videoList != null -> hoster.videoList!!
@@ -188,11 +201,13 @@ class EpisodeLoader {
                 else -> error("source not supported")
             }
 
-            return if (source is AnimeHttpSource) {
+            val sorted = if (source is AnimeHttpSource) {
                 source.run { videos.sortVideos() }
             } else {
                 videos
             }
+            cache.putVideos(source.id, hoster, sorted, persist)
+            return sorted
         }
 
         /**
@@ -222,7 +237,7 @@ class EpisodeLoader {
             }
 
             return try {
-                val videos = getVideos(source, hoster)
+                val videos = getVideos(source, hoster, force)
                 HosterState.Ready(hoster.hosterName, videos, List(videos.size) { Video.State.QUEUE })
             } catch (e: Exception) {
                 if (e is CancellationException) {

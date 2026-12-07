@@ -14,7 +14,9 @@ import eu.kanade.tachiyomi.data.track.MangaTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.flow.update
+import logcat.LogPriority
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.manga.interactor.GetLibraryManga
 import tachiyomi.domain.history.manga.interactor.GetTotalReadDuration
 import tachiyomi.domain.library.manga.LibraryManga
@@ -41,21 +43,27 @@ class MangaStatsScreenModel(
 
     init {
         screenModelScope.launchIO {
-            val libraryManga = getLibraryManga.await()
+            val libraryManga = runCatching { getLibraryManga.await() }
+                .onFailure { logcat(LogPriority.ERROR, it) { "Couldn't load manga stats library" } }
+                .getOrDefault(emptyList())
 
             val distinctLibraryManga = libraryManga.fastDistinctBy { it.id }
 
-            val mangaTrackMap = getMangaTrackMap(distinctLibraryManga)
-            val scoredMangaTrackerMap = getScoredMangaTrackMap(mangaTrackMap)
+            val mangaTrackMap = runCatching { getMangaTrackMap(distinctLibraryManga) }
+                .onFailure { logcat(LogPriority.ERROR, it) { "Couldn't load manga stats tracks" } }
+                .getOrDefault(emptyMap())
+            val scoredMangaTrackerMap = runCatching { getScoredMangaTrackMap(mangaTrackMap) }
+                .getOrDefault(emptyMap())
 
-            val meanScore = getTrackMeanScore(scoredMangaTrackerMap)
+            val meanScore = runCatching { getTrackMeanScore(scoredMangaTrackerMap) }
+                .getOrDefault(Double.NaN)
 
             val overviewStatData = StatsData.MangaOverview(
                 libraryMangaCount = distinctLibraryManga.size,
                 completedMangaCount = distinctLibraryManga.count {
                     it.manga.status.toInt() == SManga.COMPLETED && it.unreadCount == 0L
                 },
-                totalReadDuration = getTotalReadDuration.await(),
+                totalReadDuration = runCatching { getTotalReadDuration.await() }.getOrDefault(0L),
             )
 
             val titlesStatData = StatsData.MangaTitles(
@@ -67,7 +75,7 @@ class MangaStatsScreenModel(
             val chaptersStatData = StatsData.Chapters(
                 totalChapterCount = distinctLibraryManga.sumOf { it.totalChapters }.toInt(),
                 readChapterCount = distinctLibraryManga.sumOf { it.readCount }.toInt(),
-                downloadCount = downloadManager.getDownloadCount(),
+                downloadCount = runCatching { downloadManager.getDownloadCount() }.getOrDefault(0),
             )
 
             val trackersStatData = StatsData.Trackers(

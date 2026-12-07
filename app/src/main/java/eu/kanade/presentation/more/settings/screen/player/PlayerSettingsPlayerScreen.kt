@@ -2,14 +2,19 @@ package eu.kanade.presentation.more.settings.screen.player
 
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.source.anime.interactor.GetEnabledAnimeSources
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.tachiyomi.ui.browse.migration.MigrationSourcePriorityScreen
@@ -26,12 +31,19 @@ import eu.kanade.tachiyomi.ui.player.PlayerOrientation
 import eu.kanade.tachiyomi.ui.player.VLC_PLAYER
 import eu.kanade.tachiyomi.ui.player.WEB_VIDEO_CASTER
 import eu.kanade.tachiyomi.ui.player.X_PLAYER
+import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import tachiyomi.domain.source.anime.model.AnimeSource
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -138,6 +150,26 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
         val knownHosters = playerPreferences.knownHosters().get()
         val priorityOrder = (HosterPriority.parseNames(savedPriority.get()) + knownHosters.sorted()).distinct()
         var showHosterPriority by remember { mutableStateOf(false) }
+
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
+        val getEnabledAnimeSources = remember { Injekt.get<GetEnabledAnimeSources>() }
+        var animeSources by remember { mutableStateOf(emptyList<AnimeSource>()) }
+        LaunchedEffect(Unit) {
+            getEnabledAnimeSources.subscribe().collect { animeSources = it }
+        }
+        var showSourcePicker by remember { mutableStateOf(false) }
+        var pickedSource by remember { mutableStateOf<AnimeSource?>(null) }
+        val hosterCache = remember { HosterCache.shared() }
+        val offLabel = stringResource(MR.strings.off)
+        val hosterListCacheEntries = HOSTER_LIST_CACHE_DURATIONS.associateWith {
+            if (it == 0) offLabel else formatCacheDuration(it)
+        }.toPersistentMap()
+        val hosterCacheEntries = HOSTER_CACHE_DURATIONS.associateWith {
+            if (it == 0) offLabel else formatCacheDuration(it)
+        }.toPersistentMap()
+
         if (showHosterPriority) {
             HosterPriorityDialog(
                 order = priorityOrder,
@@ -147,6 +179,39 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                     savedPriority.set(order.joinToString(", "))
                     savedDisabled.set(disabled.joinToString(", "))
                     showHosterPriority = false
+                },
+            )
+        }
+        if (showSourcePicker) {
+            HosterPrioritySourcePickerDialog(
+                sources = animeSources.map { it.id to it.name }.distinct(),
+                onDismissRequest = { showSourcePicker = false },
+                onPick = { picked ->
+                    showSourcePicker = false
+                    pickedSource = animeSources.firstOrNull { it.id == picked.first }
+                },
+            )
+        }
+        pickedSource?.let { source ->
+            val order = (
+                HosterPriority.parseNames(
+                    sourcePreferences.hosterPriorityForSource(source.id) ?: savedPriority.get(),
+                ) + knownHosters.sorted()
+                ).distinct()
+            val disabled = HosterPriority.parseNames(
+                sourcePreferences.hosterDisabledForSource(source.id) ?: savedDisabled.get(),
+            ).toSet()
+            HosterPriorityDialog(
+                order = order,
+                disabled = disabled,
+                onDismissRequest = { pickedSource = null },
+                onConfirm = { newOrder, newDisabled ->
+                    sourcePreferences.rememberHosterPriorityForSource(
+                        source.id,
+                        newOrder.joinToString(", "),
+                        newDisabled.joinToString(", "),
+                    )
+                    pickedSource = null
                 },
             )
         }
@@ -175,6 +240,31 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                     preference = playerPreferences.rememberLastVideo(),
                     title = stringResource(AYMR.strings.pref_remember_last_video),
                     subtitle = stringResource(AYMR.strings.pref_remember_last_video_summary),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AYMR.strings.pref_hosters_priority_source),
+                    subtitle = stringResource(AYMR.strings.pref_hosters_priority_source_summary),
+                    onClick = { showSourcePicker = true },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = playerPreferences.hosterListCacheMinutes(),
+                    entries = hosterListCacheEntries,
+                    title = stringResource(AYMR.strings.pref_hoster_list_cache_duration),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = playerPreferences.hosterCacheMinutes(),
+                    entries = hosterCacheEntries,
+                    title = stringResource(AYMR.strings.pref_hoster_cache_duration),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AYMR.strings.pref_hoster_cache_clear),
+                    subtitle = stringResource(AYMR.strings.pref_hoster_cache_clear_summary),
+                    onClick = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) { hosterCache.clear() }
+                            context.toast(AYMR.strings.pref_hoster_cache_cleared)
+                        }
+                    },
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = autoSourceFallback,
@@ -404,3 +494,12 @@ val externalPlayers = listOf(
     X_PLAYER,
     WEB_VIDEO_CASTER,
 )
+
+private val HOSTER_LIST_CACHE_DURATIONS = listOf(0, 60, 360, 720, 1440, 4320, 10080, 43200)
+private val HOSTER_CACHE_DURATIONS = listOf(0, 30, 60, 120, 360, 720, 1440, 43200)
+
+private fun formatCacheDuration(minutes: Int): String = when {
+    minutes % 1440 == 0 -> "${minutes / 1440} d"
+    minutes % 60 == 0 -> "${minutes / 60} h"
+    else -> "$minutes min"
+}
