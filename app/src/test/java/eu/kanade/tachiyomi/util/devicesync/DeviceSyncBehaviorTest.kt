@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -72,7 +73,9 @@ class DeviceSyncBehaviorTest {
     fun resetEngine() {
         // Cancel alone is asynchronous; a loop already inside requireStore() could throw after
         // the dependencies below are replaced and leak into the next test as an uncaught exception.
-        runBlocking { DeviceSyncEngine.stopAndJoin() }
+        // A real network loop occasionally ignores cancellation for minutes; cap the join so one
+        // test can never park the whole CI job on the 15 minute task timeout.
+        runBlocking { withTimeoutOrNull(5_000L) { DeviceSyncEngine.stopAndJoin() } }
         setField("store", null)
         setField("appContext", null)
         setField("key", null)
