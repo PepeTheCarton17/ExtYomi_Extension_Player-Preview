@@ -1,4 +1,4 @@
-package tachiyomi.domain.download.service
+﻿package tachiyomi.domain.download.service
 
 import tachiyomi.core.common.preference.PreferenceStore
 
@@ -92,6 +92,9 @@ class DownloadPreferences(
         private const val REMOVE_EXCLUDE_ANIME_CATEGORIES_PREF_KEY = "remove_exclude_anime_categories"
         private const val DOWNLOAD_NEW_MANGA_CATEGORIES_PREF_KEY = "download_new_categories"
         private const val DOWNLOAD_NEW_ANIME_CATEGORIES_PREF_KEY = "download_new_anime_categories"
+        private const val REMOVE_EXCLUDE_NOVEL_CATEGORIES_PREF_KEY = "remove_exclude_novel_categories"
+        private const val DOWNLOAD_NEW_NOVEL_CATEGORIES_PREF_KEY = "download_new_novel_categories"
+        private const val DOWNLOAD_NEW_NOVEL_CATEGORIES_EXCLUDE_PREF_KEY = "download_new_novel_categories_exclude"
         private const val DOWNLOAD_NEW_MANGA_CATEGORIES_EXCLUDE_PREF_KEY = "download_new_categories_exclude"
         private const val DOWNLOAD_NEW_ANIME_CATEGORIES_EXCLUDE_PREF_KEY = "download_new_anime_categories_exclude"
 
