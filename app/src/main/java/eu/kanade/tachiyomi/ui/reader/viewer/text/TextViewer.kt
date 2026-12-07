@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.AutoScrollFrameClock
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.util.system.isNightMode
@@ -74,6 +75,11 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
     /** Non-null while auto-scroll is running. */
     private var autoScrollJob: Job? = null
 
+    // Guards the section/chapter advance: without it, auto-scroll would call smoothScrollToPosition
+    // (or move to the next chapter) on every frame while the current section sits at the bottom,
+    // skipping several sections or chapters in a row.
+    private var isAdvancing = false
+
     private val autoScrollClock = AutoScrollFrameClock()
 
     // Whether the user turned auto-scroll on. A manual drag suspends the running job but keeps this
@@ -126,7 +132,21 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
         scope.cancel()
     }
 
+    /**
+     * Novels are always rendered by this viewer, so the manga reading mode has to be applied here:
+     * right-to-left reverses the horizontal page order (page 1 starts at the right).
+     */
+    private fun applyReadingDirection() {
+        val rtl = ReadingMode.fromPreference(activity.viewModel.getMangaReadingMode()) ==
+            ReadingMode.RIGHT_TO_LEFT
+        if (layoutManager.reverseLayout != rtl) {
+            layoutManager.reverseLayout = rtl
+            adapter.notifyDataSetChanged()
+        }
+    }
+
     override fun setChapters(chapters: ViewerChapters) {
+        applyReadingDirection()
         val newPages = chapters.currChapter.pages.orEmpty()
         pages = newPages
         nextChapter = chapters.nextChapter
@@ -201,7 +221,7 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
                 val distance = remainder + cachedDpPerSecond * density * deltaMs / 1000f
                 val dy = distance.toInt()
                 remainder = distance - dy
-                if (dy != 0) {
+                if (dy != 0 && !isAdvancing) {
                     // Only act on a section whose real text has rendered; otherwise wait so a
                     // still-loading page isn't mistaken for a fully-read one (which would skip chapters).
                     val webView = snapHelper.findSnapView(layoutManager) as? TextWebView
@@ -219,25 +239,34 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
 
     /** Auto-scroll reached the bottom of the section at [position]: move on, or stop at the very end. */
     private suspend fun advanceAfterSection(position: Int) {
-        when {
-            // More sections remain in this chapter: turn to the next one.
-            position < pages.lastIndex -> {
-                recyclerView.smoothScrollToPosition(position + 1)
-                // Let the horizontal snap settle before scrolling the next section.
-                delay(SECTION_ADVANCE_DELAY_MS)
-            }
-            // Last section, but there's a next chapter: load it and keep auto-scrolling into it.
-            nextChapter != null -> {
-                if (!advanceToNextChapterAndWait()) {
+        if (isAdvancing) return
+        isAdvancing = true
+        try {
+            when {
+                // More sections remain in this chapter: turn to the next one.
+                position < pages.lastIndex -> {
+                    recyclerView.smoothScrollToPosition(position + 1)
+                    // Let the horizontal snap settle before scrolling the next section.
+                    delay(SECTION_ADVANCE_DELAY_MS)
+                }
+                // Last section, but there's a next chapter: load it and keep auto-scrolling into it.
+                nextChapter != null -> {
+                    if (advanceToNextChapterAndWait()) {
+                        // Give the new chapter a beat to lay out before trusting its bottom check.
+                        delay(CHAPTER_SETTLE_DELAY_MS)
+                    } else {
+                        stopAutoScroll()
+                        activity.viewModel.setAutoScrollActive(false)
+                    }
+                }
+                // End of the last chapter: stop.
+                else -> {
                     stopAutoScroll()
                     activity.viewModel.setAutoScrollActive(false)
                 }
             }
-            // End of the last chapter: stop.
-            else -> {
-                stopAutoScroll()
-                activity.viewModel.setAutoScrollActive(false)
-            }
+        } finally {
+            isAdvancing = false
         }
     }
 
@@ -429,6 +458,7 @@ private const val AUTO_SCROLL_MIN_DP_PER_SEC = 25f
 private const val AUTO_SCROLL_MAX_DP_PER_SEC = 400f
 private const val SPEED_REFRESH_FRAMES = 30
 private const val SECTION_ADVANCE_DELAY_MS = 400L
+private const val CHAPTER_SETTLE_DELAY_MS = 300L
 
 // How long auto-scroll waits for the next chapter to load before giving up, and how often it polls.
 private const val CHAPTER_LOAD_TIMEOUT_MS = 15_000L

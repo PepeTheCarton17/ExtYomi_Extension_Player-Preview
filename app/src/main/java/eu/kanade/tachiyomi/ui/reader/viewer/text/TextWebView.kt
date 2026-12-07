@@ -112,24 +112,32 @@ class TextWebView(
                 // Real content is on screen only once a non-placeholder load finishes rendering.
                 isContentLoaded = finalContent
                 // A section shorter than the viewport can't be scrolled, so it's fully read on
-                // display. Re-check after layout settles (delay lets the content height measure so a
+                // display. Re-check after layout settles (delays let the content height measure so a
                 // long chapter isn't briefly seen as non-scrollable and marked read on open).
-                postDelayed({ reportBottomIfNotScrollable() }, 350)
+                postDelayed({ reportBottomIfNotScrollable() }, 600)
+                postDelayed({ reportBottomIfNotScrollable() }, 1400)
             }
         }
     }
 
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
-        if (!trackReading) return
-        if (t + computeVerticalScrollExtent() >= computeVerticalScrollRange() - bottomThresholdPx) {
+        if (!trackReading || !isShown) return
+        val range = computeVerticalScrollRange()
+        if (range <= 0) return
+        if (t + computeVerticalScrollExtent() >= range - bottomThresholdPx) {
             reportBottom()
         }
     }
 
     private fun reportBottomIfNotScrollable() {
-        if (!trackReading) return
-        if (computeVerticalScrollRange() <= computeVerticalScrollExtent() + bottomThresholdPx) {
+        if (!trackReading || !isContentLoaded) return
+        // A section that isn't on screen (preloaded neighbour, recycled view, background) has a zero
+        // scroll range and would otherwise count as "fully read" the moment the chapter opens.
+        if (!isShown || width == 0 || height == 0) return
+        val range = computeVerticalScrollRange()
+        if (range <= 0) return
+        if (range <= computeVerticalScrollExtent() + bottomThresholdPx) {
             reportBottom()
         }
     }

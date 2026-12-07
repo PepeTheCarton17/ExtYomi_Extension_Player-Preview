@@ -21,10 +21,21 @@ internal class NovelHttpPageLoader(
     override var isLocal: Boolean = false
 
     override suspend fun getPages(): List<ReaderPage> {
-        // Novel sources short-circuit the page list: a single page whose url is the chapter, fetched
-        // as text on demand via fetchPageText. This matches the tsundoku / NovelSourcery contract
-        // ("the app's getPageList short-circuit returns the stub without calling pageListParse") and
-        // avoids a redundant chapter fetch that can break sources which redirect.
+        // Some novel sources expose a real page list (paginated chapters). Honour it so the reader
+        // shows the correct page count and can move page by page; the text of each page is still
+        // fetched through fetchPageText.
+        //
+        // The tsundoku / NovelSourcery contract instead short-circuits getPageList to a single stub
+        // page (or may fail outright when the chapter redirects), so fall back to one page whose url
+        // is the chapter when the source doesn't provide a usable list.
+        val sourcePages = runCatching { source.getPageList(chapter.chapter) }.getOrNull()
+        if (!sourcePages.isNullOrEmpty()) {
+            return sourcePages.mapIndexed { index, page ->
+                ReaderPage(index, page.url, page.imageUrl).apply {
+                    status = Page.State.READY
+                }
+            }
+        }
         return listOf(
             ReaderPage(0, chapter.chapter.url).apply {
                 status = Page.State.READY
