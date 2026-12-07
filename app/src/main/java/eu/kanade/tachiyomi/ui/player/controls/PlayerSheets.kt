@@ -64,6 +64,8 @@ fun PlayerSheets(
     selectedVideoIndex: Pair<Int, Int>,
     onClickHoster: (Int) -> Unit,
     onClickVideo: (Int, Int) -> Unit,
+    onReload: () -> Unit,
+    onEditPriority: () -> Unit,
     displayHosters: Pair<Boolean, Boolean>,
 
     // chapters sheet
@@ -145,6 +147,8 @@ fun PlayerSheets(
                 selectedVideoIndex = selectedVideoIndex,
                 onClickHoster = onClickHoster,
                 onClickVideo = onClickVideo,
+                onReload = onReload,
+                onEditPriority = onEditPriority,
                 displayHosters = displayHosters,
                 onDismissRequest = onDismissRequest,
                 dismissSheet = dismissSheet,

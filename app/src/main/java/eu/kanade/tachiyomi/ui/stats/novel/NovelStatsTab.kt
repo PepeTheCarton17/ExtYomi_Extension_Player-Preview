@@ -29,6 +29,7 @@ fun Screen.novelStatsTab(): TabContent {
                 MangaStatsScreenContent(
                     state = state as StatsScreenState.SuccessManga,
                     paddingValues = contentPadding,
+                    showTrackers = false,
                 )
             }
         },

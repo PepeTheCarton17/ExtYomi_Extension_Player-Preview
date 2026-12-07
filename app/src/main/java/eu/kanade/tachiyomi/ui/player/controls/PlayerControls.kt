@@ -56,8 +56,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.constraintlayout.compose.ConstraintLayout
 import androidx.constraintlayout.compose.Dimension
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.presentation.more.settings.screen.player.HosterPriorityDialog
 import eu.kanade.presentation.more.settings.screen.player.custombutton.getButtons
 import eu.kanade.presentation.theme.playerRippleConfiguration
+import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.ui.player.Dialogs
 import eu.kanade.tachiyomi.ui.player.Panels
 import eu.kanade.tachiyomi.ui.player.PlayerActivity
@@ -74,6 +77,9 @@ import eu.kanade.tachiyomi.ui.player.controls.components.ThumbnailPreview
 import eu.kanade.tachiyomi.ui.player.controls.components.VolumeSlider
 import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.OpenSubtitlesDialog
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.toFixed
+import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
+import eu.kanade.tachiyomi.ui.player.loader.HosterCache
+import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -597,6 +603,52 @@ fun PlayerControls(
         val sleepTimerTimeRemaining by viewModel.remainingTime.collectAsState()
         val showSubtitles by subtitlePreferences.screenshotSubtitles().collectAsState()
         val currentSource by viewModel.currentSource.collectAsState()
+
+        var showHosterPriorityDialog by remember { mutableStateOf(false) }
+        val playerPreferences = remember { Injekt.get<PlayerPreferences>() }
+        val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
+        if (showHosterPriorityDialog) {
+            val source = currentSource
+            val episodeNames = hosterState
+                .map { it.name }
+                .filter { it.isNotBlank() && it != Hoster.NO_HOSTER_LIST }
+            val order = (
+                HosterPriority.parseNames(
+                    source?.let { sourcePreferences.hosterPriorityForSource(it.id) }
+                        ?: playerPreferences.hosterPriority().get(),
+                ) + episodeNames
+                ).distinct()
+            val disabled = HosterPriority.parseNames(
+                source?.let { sourcePreferences.hosterDisabledForSource(it.id) }
+                    ?: playerPreferences.disabledHosters().get(),
+            ).toSet()
+            HosterPriorityDialog(
+                order = order,
+                disabled = disabled,
+                onDismissRequest = { showHosterPriorityDialog = false },
+                onConfirm = { newOrder, newDisabled ->
+                    if (source != null) {
+                        sourcePreferences.rememberHosterPriorityForSource(
+                            source.id,
+                            newOrder.joinToString(", "),
+                            newDisabled.joinToString(", "),
+                        )
+                    }
+                    showHosterPriorityDialog = false
+                    if (source != null) {
+                        val list = viewModel.hosterList.value.orEmpty()
+                        val cache = HosterCache.shared()
+                        list.forEach { cache.invalidateVideos(source.id, it) }
+                        viewModel.loadHosters(
+                            source,
+                            EpisodeLoader.prioritizedHosters(list, source.id),
+                            -1,
+                            0,
+                        )
+                    }
+                },
+            )
+        }
         val showFailedHosters by playerPreferences.showFailedHosters().collectAsState()
         val emptyHosters by playerPreferences.showEmptyHosters().collectAsState()
 
@@ -622,6 +674,16 @@ fun PlayerControls(
             selectedVideoIndex = selectedHosterVideoIndex,
             onClickHoster = viewModel::onHosterClicked,
             onClickVideo = viewModel::onVideoClicked,
+            onReload = {
+                val src = currentSource
+                if (src != null) {
+                    val list = viewModel.hosterList.value.orEmpty()
+                    val cache = HosterCache.shared()
+                    list.forEach { cache.invalidateVideos(src.id, it) }
+                    viewModel.loadHosters(src, list, -1, 0)
+                }
+            },
+            onEditPriority = { showHosterPriorityDialog = true },
             displayHosters = Pair(showFailedHosters, emptyHosters),
 
             chapter = currentChapter?.toSegment(),

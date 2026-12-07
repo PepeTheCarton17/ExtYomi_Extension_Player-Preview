@@ -45,11 +45,18 @@ class EpisodeLoader {
             return applyHosterPriority(hosters, source.id)
         }
 
+        /** Applies the global and per-source hoster priority to an already loaded list. */
+        fun prioritizedHosters(hosters: List<Hoster>, sourceId: Long): List<Hoster> =
+            applyHosterPriority(hosters, sourceId)
+
         /**
          * Reorders hosters/videos by the user's server priority and marks disabled ones as lazy so
          * they are only extracted when nothing else works. Also learns the names for the editor.
          */
-        private fun applyHosterPriority(hosters: List<Hoster>, sourceId: Long): List<Hoster> {
+        private fun applyHosterPriority(
+            hosters: List<Hoster>,
+            sourceId: Long,
+        ): List<Hoster> {
             if (hosters.isEmpty()) return hosters
             val preferences: PlayerPreferences = Injekt.get()
             val sourcePreferences: SourcePreferences = Injekt.get()

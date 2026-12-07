@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.reader.viewer.text
 
 import android.annotation.SuppressLint
 import android.graphics.Color
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -228,11 +229,17 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
                     // Only act on a section whose real text has rendered; otherwise wait so a
                     // still-loading page isn't mistaken for a fully-read one (which would skip chapters).
                     val webView = snapHelper.findSnapView(layoutManager) as? TextWebView
-                    if (webView != null && webView.isContentLoaded) {
+                    val position = webView?.let(layoutManager::getPosition) ?: -1
+                    val page = pages.getOrNull(position)
+                    val settled = webView != null &&
+                        SystemClock.uptimeMillis() - webView.contentLoadedAtMs >= CONTENT_DWELL_MS
+                    if (webView != null && webView.isContentLoaded && page != null &&
+                        webView.boundPageId == page.id
+                    ) {
                         if (webView.canScrollVertically(1)) {
                             webView.scrollBy(0, dy)
-                        } else {
-                            advanceAfterSection(layoutManager.getPosition(webView))
+                        } else if (settled) {
+                            advanceAfterSection(position)
                         }
                     }
                 }
@@ -420,6 +427,7 @@ private class TextPageHolder(
         onReachedEnd: (ReaderPage) -> Unit,
     ) {
         job?.cancel()
+        webView.boundPageId = page.id
         webView.setTextScale(textScale)
         webView.setColors(bgColor, textColor)
         webView.onReachedBottom = { onReachedEnd(page) }
@@ -462,6 +470,10 @@ private const val AUTO_SCROLL_MAX_DP_PER_SEC = 400f
 private const val SPEED_REFRESH_FRAMES = 30
 private const val SECTION_ADVANCE_DELAY_MS = 400L
 private const val CHAPTER_SETTLE_DELAY_MS = 300L
+
+// Autoscroll waits this long after a section's real text loads before treating its bottom as the
+// page end. Without it a recycled view still showing the previous page advanced several chapters.
+private const val CONTENT_DWELL_MS = 700L
 
 // How long auto-scroll waits for the next chapter to load before giving up, and how often it polls.
 private const val CHAPTER_LOAD_TIMEOUT_MS = 15_000L

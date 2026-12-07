@@ -26,8 +26,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,6 +82,8 @@ fun QualitySheet(
     selectedVideoIndex: Pair<Int, Int>,
     onClickHoster: (Int) -> Unit,
     onClickVideo: (Int, Int) -> Unit,
+    onReload: () -> Unit,
+    onEditPriority: () -> Unit,
     displayHosters: Pair<Boolean, Boolean>,
     onDismissRequest: () -> Unit,
     dismissSheet: Boolean,
@@ -92,15 +97,35 @@ fun QualitySheet(
         modifier = modifier,
     ) {
         Column {
-            Text(
-                text = stringResource(AYMR.strings.player_sheets_qualities_title),
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(
-                    top = MaterialTheme.padding.medium,
-                    start = MaterialTheme.padding.medium,
-                    bottom = MaterialTheme.padding.extraSmall,
-                ),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        top = MaterialTheme.padding.medium,
+                        start = MaterialTheme.padding.medium,
+                        end = MaterialTheme.padding.small,
+                        bottom = MaterialTheme.padding.extraSmall,
+                    ),
+            ) {
+                Text(
+                    text = stringResource(AYMR.strings.player_sheets_qualities_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onEditPriority, enabled = !isLoadingHosters) {
+                    Icon(
+                        imageVector = Icons.Outlined.SwapVert,
+                        contentDescription = stringResource(AYMR.strings.pref_hosters_priority),
+                    )
+                }
+                IconButton(onClick = onReload, enabled = !isLoadingHosters) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = stringResource(AYMR.strings.player_hoster_reload),
+                    )
+                }
+            }
 
             AnimatedVisibility(
                 visible = isLoadingHosters,

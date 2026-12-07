@@ -604,6 +604,7 @@
     <string name="pref_hoster_cache_clear">Clear hoster cache</string>
     <string name="pref_hoster_cache_clear_summary">Remove the cached server and link lists</string>
     <string name="pref_hoster_cache_cleared">Hoster cache cleared</string>
+    <string name="player_hoster_reload">Reload servers</string>
     <string name="pref_remember_last_video">Remember last video</string>
     <string name="pref_remember_last_video_summary">Reopening an episode starts on the same server and quality</string>
     <string name="pref_download_video_quality">Download video quality</string>
