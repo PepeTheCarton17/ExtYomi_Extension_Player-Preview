@@ -233,7 +233,9 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
                     val page = pages.getOrNull(position)
                     val settled = webView != null &&
                         SystemClock.uptimeMillis() - webView.contentLoadedAtMs >= CONTENT_DWELL_MS
-                    if (webView != null && webView.isContentLoaded && page != null &&
+                    if (webView != null &&
+                        webView.isContentLoaded &&
+                        page != null &&
                         webView.boundPageKey == pageIdentity(page)
                     ) {
                         if (webView.canScrollVertically(1)) {

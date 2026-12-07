@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.data.track.MangaTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.logcat
@@ -43,15 +44,28 @@ class MangaStatsScreenModel(
 
     init {
         screenModelScope.launchIO {
-            val libraryManga = runCatching { getLibraryManga.await() }
+            val libraryManga = runCatching {
+                withTimeoutOrNull(LIBRARY_TIMEOUT_MS) { getLibraryManga.await() }
+            }
                 .onFailure { logcat(LogPriority.ERROR, it) { "Couldn't load manga stats library" } }
-                .getOrDefault(emptyList())
+                .getOrNull()
+                .orEmpty()
 
             val distinctLibraryManga = libraryManga.fastDistinctBy { it.id }
 
-            val mangaTrackMap = runCatching { getMangaTrackMap(distinctLibraryManga) }
-                .onFailure { logcat(LogPriority.ERROR, it) { "Couldn't load manga stats tracks" } }
-                .getOrDefault(emptyMap())
+            // With no logged-in manga tracker every query would return nothing; skipping them also
+            // avoids one database round trip per library entry, which made stats hang on big
+            // libraries.
+            val mangaTrackMap = if (loggedInTrackers.isEmpty()) {
+                emptyMap()
+            } else {
+                runCatching {
+                    withTimeoutOrNull(TRACKS_TIMEOUT_MS) { getMangaTrackMap(distinctLibraryManga) }
+                }
+                    .onFailure { logcat(LogPriority.ERROR, it) { "Couldn't load manga stats tracks" } }
+                    .getOrNull()
+                    .orEmpty()
+            }
             val scoredMangaTrackerMap = runCatching { getScoredMangaTrackMap(mangaTrackMap) }
                 .getOrDefault(emptyMap())
 
@@ -63,7 +77,9 @@ class MangaStatsScreenModel(
                 completedMangaCount = distinctLibraryManga.count {
                     it.manga.status.toInt() == SManga.COMPLETED && it.unreadCount == 0L
                 },
-                totalReadDuration = runCatching { getTotalReadDuration.await() }.getOrDefault(0L),
+                totalReadDuration = runCatching {
+                    withTimeoutOrNull(READ_DURATION_TIMEOUT_MS) { getTotalReadDuration.await() }
+                }.getOrNull() ?: 0L,
             )
 
             val titlesStatData = StatsData.MangaTitles(
@@ -157,3 +173,7 @@ class MangaStatsScreenModel(
         return service.mangaService.get10PointScore(track)
     }
 }
+
+private const val LIBRARY_TIMEOUT_MS = 15_000L
+private const val TRACKS_TIMEOUT_MS = 10_000L
+private const val READ_DURATION_TIMEOUT_MS = 5_000L

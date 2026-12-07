@@ -76,6 +76,7 @@ import eu.kanade.tachiyomi.ui.player.controls.components.TextPlayerUpdate
 import eu.kanade.tachiyomi.ui.player.controls.components.ThumbnailPreview
 import eu.kanade.tachiyomi.ui.player.controls.components.VolumeSlider
 import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.OpenSubtitlesDialog
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.toFixed
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterCache
@@ -612,11 +613,17 @@ fun PlayerControls(
             val episodeNames = hosterState
                 .map { it.name }
                 .filter { it.isNotBlank() && it != Hoster.NO_HOSTER_LIST }
+            val videoNames = hosterState
+                .filterIsInstance<HosterState.Ready>()
+                .flatMap { it.videoList }
+                .map { HosterPriority.serverName(it.videoTitle) }
+            val knownNames = playerPreferences.knownHosters().get().sorted()
+            val cachedNames = source?.let { HosterCache.shared().hosterNames(it.id) }.orEmpty()
             val order = (
                 HosterPriority.parseNames(
                     source?.let { sourcePreferences.hosterPriorityForSource(it.id) }
                         ?: playerPreferences.hosterPriority().get(),
-                ) + episodeNames
+                ) + episodeNames + videoNames + knownNames + cachedNames
                 ).distinct()
             val disabled = HosterPriority.parseNames(
                 source?.let { sourcePreferences.hosterDisabledForSource(it.id) }
