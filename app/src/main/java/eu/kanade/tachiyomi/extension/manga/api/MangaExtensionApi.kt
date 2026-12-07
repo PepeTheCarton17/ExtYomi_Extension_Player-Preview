@@ -95,7 +95,7 @@ internal class MangaExtensionApi {
                 .newCall(GET("$repoBaseUrl/index.json"))
                 .awaitSuccess()
 
-            with(json) {
+            val extensions = with(json) {
                 // Use the explicit compiler-generated serializer rather than the reified serializer<T>()
                 // lookup, which R8 full mode can break for a nested @Serializable graph like this one.
                 decodeFromJsonResponse(ExtensionRepoJsonObject.serializer(), response)
@@ -103,6 +103,12 @@ internal class MangaExtensionApi {
                     .extensions
                     .toExtensions(repoBaseUrl)
             }
+            // Remember which index this repo actually serves so the Copy button returns the URL the
+            // repo really uses, even for repos added before the pasted URL was recorded.
+            if (extensions.isNotEmpty()) {
+                sourcePreferences.rememberRepoSourceUrlIfAbsent(repoBaseUrl, "$repoBaseUrl/index.json")
+            }
+            extensions
         } catch (e: Throwable) {
             // Repo doesn't use the new format (or is unreachable); fall back to the classic index.
             logcat(LogPriority.DEBUG) { "New-format index unavailable for $repoBaseUrl (${e.message})" }
@@ -116,11 +122,15 @@ internal class MangaExtensionApi {
                 .newCall(GET("$repoBaseUrl/index.min.json"))
                 .awaitSuccess()
 
-            with(json) {
+            val extensions = with(json) {
                 response
                     .parseAs<List<ExtensionJsonObject>>()
                     .toExtensions(repoBaseUrl)
             }
+            if (extensions.isNotEmpty()) {
+                sourcePreferences.rememberRepoSourceUrlIfAbsent(repoBaseUrl, "$repoBaseUrl/index.min.json")
+            }
+            extensions
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Failed to get extensions from $repoBaseUrl" }
             emptyList()
@@ -134,7 +144,11 @@ internal class MangaExtensionApi {
                 .awaitSuccess()
             val bytes = response.body!!.source().decompressIfGzipped().use { it.readByteArray() }
             val index = protoBuf.decodeFromByteArray(ExtensionIndexPbDto.serializer(), bytes)
-            index.extensionList?.extensions.orEmpty().toMangaExtensionsFromPb(repoBaseUrl)
+            val extensions = index.extensionList?.extensions.orEmpty().toMangaExtensionsFromPb(repoBaseUrl)
+            if (extensions.isNotEmpty()) {
+                sourcePreferences.rememberRepoSourceUrlIfAbsent(repoBaseUrl, "$repoBaseUrl/index.pb")
+            }
+            extensions
         } catch (e: Throwable) {
             logcat(LogPriority.DEBUG) { "Protobuf index unavailable for $repoBaseUrl (${e.message})" }
             emptyList()

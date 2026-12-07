@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.extension.anime.api
 
 import android.content.Context
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionUpdateNotifier
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
@@ -33,6 +34,7 @@ internal class AnimeExtensionApi {
 
     private val networkService: NetworkHelper by injectLazy()
     private val preferenceStore: PreferenceStore by injectLazy()
+    private val sourcePreferences: SourcePreferences by injectLazy()
     private val getExtensionRepo: GetAnimeExtensionRepo by injectLazy()
     private val updateExtensionRepo: UpdateAnimeExtensionRepo by injectLazy()
     private val animeExtensionManager: AnimeExtensionManager by injectLazy()
@@ -69,6 +71,10 @@ internal class AnimeExtensionApi {
             logcat(LogPriority.DEBUG) { "JSON index unavailable for $repoBaseUrl (${e.message})" }
             emptyList()
         }
+        if (jsonExtensions.isNotEmpty()) {
+            // Remember the index the repo actually serves so its Copy button returns a real URL.
+            sourcePreferences.rememberRepoSourceUrlIfAbsent(repoBaseUrl, "$repoBaseUrl/index.min.json")
+        }
         return jsonExtensions.ifEmpty { getProtoBufExtensions(repoBaseUrl) }
     }
 
@@ -79,7 +85,7 @@ internal class AnimeExtensionApi {
                 .awaitSuccess()
             val bytes = response.body!!.source().decompressIfGzipped().use { it.readByteArray() }
             val index = protoBuf.decodeFromByteArray(ExtensionIndexPbDto.serializer(), bytes)
-            index.extensionList?.extensions.orEmpty().mapNotNull { ext ->
+            val parsed = index.extensionList?.extensions.orEmpty().mapNotNull { ext ->
                 val libVersion = ext.extensionLib.toDoubleOrNull()
                     ?: ext.extensionLib.substringBeforeLast('.').toDoubleOrNull()
                     ?: return@mapNotNull null
@@ -116,6 +122,10 @@ internal class AnimeExtensionApi {
                     apkUrl = apkUrl,
                 )
             }
+            if (parsed.isNotEmpty()) {
+                sourcePreferences.rememberRepoSourceUrlIfAbsent(repoBaseUrl, "$repoBaseUrl/index.pb")
+            }
+            parsed
         } catch (e: Throwable) {
             logcat(LogPriority.DEBUG) { "Protobuf index unavailable for $repoBaseUrl (${e.message})" }
             emptyList()

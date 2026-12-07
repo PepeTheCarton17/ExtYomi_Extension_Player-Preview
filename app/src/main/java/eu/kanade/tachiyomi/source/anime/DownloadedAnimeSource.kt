@@ -1,5 +1,6 @@
 ﻿package eu.kanade.tachiyomi.source.anime
 
+import android.app.Application
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.UnmeteredSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
@@ -10,8 +11,10 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import rx.Observable
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.entries.anime.interactor.GetLibraryAnime
 import tachiyomi.domain.entries.anime.model.Anime
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -19,10 +22,11 @@ import uy.kohesive.injekt.api.get
 class DownloadedAnimeSource(
     private val getLibraryAnime: GetLibraryAnime = Injekt.get(),
     private val downloadManager: AnimeDownloadManager = Injekt.get(),
+    private val context: Application = Injekt.get(),
 ) : AnimeCatalogueSource, UnmeteredSource {
 
     override val id: Long = DownloadedSourceIds.ANIME
-    override val name: String = "Downloaded"
+    override val name: String = context.stringResource(AYMR.strings.label_downloaded_source)
     override val lang: String = "all"
     override val supportsLatest: Boolean = false
 

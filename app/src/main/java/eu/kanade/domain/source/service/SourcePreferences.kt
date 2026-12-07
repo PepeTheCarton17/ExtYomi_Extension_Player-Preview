@@ -76,6 +76,11 @@ class SourcePreferences(
 
     fun repoSourceUrl(baseUrl: String): String? = repoSourceUrls().get()[baseUrl]
 
+    /** Records the index a repo actually served, without overwriting the URL the user pasted. */
+    fun rememberRepoSourceUrlIfAbsent(baseUrl: String, sourceUrl: String) {
+        if (repoSourceUrl(baseUrl) == null) rememberRepoSourceUrl(baseUrl, sourceUrl)
+    }
+
     fun forgetRepoSourceUrl(baseUrl: String) {
         repoSourceUrls().getAndSet { it - baseUrl }
     }

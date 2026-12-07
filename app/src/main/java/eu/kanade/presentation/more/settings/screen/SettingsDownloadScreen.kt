@@ -107,6 +107,18 @@ object SettingsDownloadScreen : SearchableSettings {
                 title = stringResource(AYMR.strings.pref_download_slots),
             ),
             Preference.PreferenceItem.InfoPreference(stringResource(AYMR.strings.download_slots_info)),
+            Preference.PreferenceItem.ListPreference(
+                preference = downloadPreferences.videoDownloadQuality(),
+                entries = persistentMapOf(
+                    0 to stringResource(AYMR.strings.pref_download_video_quality_best),
+                    1080 to stringResource(AYMR.strings.pref_download_video_quality_1080),
+                    720 to stringResource(AYMR.strings.pref_download_video_quality_720),
+                    480 to stringResource(AYMR.strings.pref_download_video_quality_480),
+                    360 to stringResource(AYMR.strings.pref_download_video_quality_360),
+                ),
+                title = stringResource(AYMR.strings.pref_download_video_quality),
+                subtitle = stringResource(AYMR.strings.pref_download_video_quality_summary),
+            ),
             getDeleteChaptersGroup(
                 downloadPreferences = downloadPreferences,
                 animeCategories = allAnimeCategories.toImmutableList(),

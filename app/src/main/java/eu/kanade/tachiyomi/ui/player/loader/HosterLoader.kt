@@ -149,6 +149,53 @@ class HosterLoader {
             }
         }
 
+        /**
+         * Chooses the video to download, honouring the user's quality preference.
+         *
+         * [maxResolution] is a height cap (e.g. 720). The closest stream at or below the cap wins;
+         * if every stream is above it, the lowest one is used. `null`/`0` keeps the usual "best
+         * available" behaviour so existing installations don't change until the user picks a cap.
+         */
+        suspend fun getVideoForDownload(
+            source: AnimeSource,
+            hosterList: List<Hoster>,
+            maxResolution: Int?,
+        ): Video? {
+            if (maxResolution == null || maxResolution <= 0) {
+                return getBestVideo(source, hosterList)
+            }
+
+            val states = withContext(Dispatchers.IO) {
+                hosterList.map { async { EpisodeLoader.loadHosterVideos(source, it) } }.awaitAll()
+            }
+            val candidates = states.filterIsInstance<HosterState.Ready>()
+                .flatMap { hoster -> hoster.videoList.zip(hoster.videoState) }
+                .filter { (video, state) ->
+                    video.videoUrl.isNotEmpty() &&
+                        (state == Video.State.READY || state == Video.State.QUEUE)
+                }
+                .map { it.first }
+                .distinctBy { it.videoUrl }
+
+            if (candidates.isEmpty()) return null
+
+            val underCap = candidates
+                .filter { (it.resolution ?: 0) in 1..maxResolution }
+                .maxByOrNull { it.resolution ?: 0 }
+            val aboveCap = candidates
+                .filter { (it.resolution ?: 0) > maxResolution }
+                .minByOrNull { it.resolution ?: 0 }
+
+            val ordered = (listOfNotNull(underCap, aboveCap) + candidates).distinctBy { it.videoUrl }
+            for (video in ordered) {
+                val resolved = getResolvedVideo(source, video)
+                if (resolved?.videoUrl?.isNotEmpty() == true) {
+                    return resolved
+                }
+            }
+            return null
+        }
+
         suspend fun getResolvedVideo(source: AnimeSource?, video: Video): Video? {
             val resolvedVideo = if (source is AnimeHttpSource && !video.initialized) {
                 try {
