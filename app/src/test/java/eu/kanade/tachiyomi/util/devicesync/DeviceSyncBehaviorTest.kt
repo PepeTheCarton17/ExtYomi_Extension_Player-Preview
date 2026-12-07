@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -72,7 +73,9 @@ class DeviceSyncBehaviorTest {
     fun resetEngine() {
         // Cancel alone is asynchronous; a loop already inside requireStore() could throw after
         // the dependencies below are replaced and leak into the next test as an uncaught exception.
-        runBlocking { DeviceSyncEngine.stopAndJoin() }
+        // A real network loop occasionally ignores cancellation for minutes; cap the join so one
+        // test can never park the whole CI job on the 15 minute task timeout.
+        runBlocking { withTimeoutOrNull(5_000L) { DeviceSyncEngine.stopAndJoin() } }
         setField("store", null)
         setField("appContext", null)
         setField("key", null)
@@ -165,28 +168,9 @@ class DeviceSyncBehaviorTest {
         }
     }
 
-    /** Calls the real suspend init(), including config restoration, on the singleton engine. */
-    private suspend fun initEngine(context: Context) = suspendCoroutine<Unit> { continuation ->
-        val method: Method = DeviceSyncEngine::class.java.getDeclaredMethod(
-            "init",
-            Context::class.java,
-            Continuation::class.java,
-        ).apply { isAccessible = true }
-        try {
-            method.invoke(
-                DeviceSyncEngine,
-                context,
-                object : Continuation<Any?> {
-                    override val context = continuation.context
-                    override fun resumeWith(result: Result<Any?>) {
-                        @Suppress("UNCHECKED_CAST")
-                        continuation.resumeWith(result as Result<Unit>)
-                    }
-                },
-            )
-        } catch (error: Throwable) {
-            continuation.resumeWith(Result.failure(error))
-        }
+    /** Calls the real suspend init() but never starts the network loops (they leak into later tests). */
+    private suspend fun initEngine(context: Context) {
+        DeviceSyncEngine.init(context, startLoops = false)
     }
 
     @Test

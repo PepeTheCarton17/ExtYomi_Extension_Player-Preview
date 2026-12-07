@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.data.home.HomeFeedDataSource
 import eu.kanade.tachiyomi.data.home.HomeFeedFormatMetadata
 import eu.kanade.tachiyomi.data.home.HomeFeedMedia
 import eu.kanade.tachiyomi.source.CatalogueSource
+import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.SManga
@@ -137,6 +138,23 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     )
                 }
                 yield()
+
+                // Show yesterday's feed immediately (Wi-Fi/unmetered only) while the network refresh
+                // runs, so reopening Home no longer waits for every source.
+                val cached = runCatching { readCache() }.getOrNull()
+                if (cached != null) {
+                    mutableState.update { state ->
+                        cached.copy(
+                            isLoading = false,
+                            isRefreshing = true,
+                            continueList = state.continueList,
+                            continueVisibleCount = state.continueVisibleCount,
+                            itemsPerSection = state.itemsPerSection,
+                            sortMode = state.sortMode,
+                        )
+                    }
+                    yield()
+                }
 
                 if (isStandalone) {
                     refreshFromSource(continueList)
@@ -324,6 +342,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             val disabledNovel = uiPreferences.homeFeedDisabledSources(KIND_NOVEL).get()
             fun isSourceAllowed(kind: String, sourceId: Long): Boolean {
                 if (sourceId <= 0L) return true
+                if (DownloadedSourceIds.isDownloadedMangaSource(sourceId) ||
+                    DownloadedSourceIds.isDownloadedAnimeSource(sourceId)
+                ) {
+                    return false
+                }
                 val disabled = when (kind) {
                     KIND_ANIME -> disabledAnime
                     KIND_MANGA -> disabledManga
@@ -633,22 +656,6 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private suspend fun refreshHost(continueList: List<ContinueItem>) {
         val sources = hostSources()
 
-        // Reading filters is cheap for healthy extensions but can hang forever on a broken one.
-        // Each source gets its own short budget and a failure only removes its categories.
-        val support = mutableMapOf<String, MutableList<HostSource>>()
-        sources.forEach { ref ->
-            val names = runCatching {
-                withTimeout(FILTER_TIMEOUT) { withIOContext { categoryNamesFor(ref) } }
-            }.onFailure { error ->
-                logcat(LogPriority.WARN, error) { "Failed to read filters for source ${ref.name}" }
-            }.getOrDefault(emptyList())
-            names.forEach { name ->
-                if (!isTrendingName(name) && !isRecentName(name)) {
-                    support.getOrPut(name) { mutableListOf() }.add(ref)
-                }
-            }
-        }
-
         val enabledPreference = uiPreferences.homeFeedEnabledCategories()
         // Unset means a fresh install: only the nine defaults are active. Once the user saves the
         // filter, that set is authoritative (it can be empty).
@@ -662,31 +669,68 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             .split(',')
             .map { it.trim() }
             .filter { it.isNotBlank() }
-        val discovered = (DEFAULT_HOST_CATEGORIES + support.keys + enabledCategories + savedOrder)
-            .distinctBy(::normalized)
-        val allCategories = buildList {
-            savedOrder.forEach { saved ->
-                discovered.firstOrNull { normalized(it) == normalized(saved) }?.let(::add)
-            }
-            discovered.forEach { name ->
-                if (none { normalized(it) == normalized(name) }) add(name)
-            }
-        }.distinctBy(::normalized)
-        val activeCategories = allCategories.filter { normalized(it) in normalizedEnabled }
+        fun orderedCategories(names: Collection<String>): List<String> {
+            val discovered = names.distinctBy(::normalized)
+            return buildList {
+                savedOrder.forEach { saved ->
+                    discovered.firstOrNull { normalized(it) == normalized(saved) }?.let(::add)
+                }
+                discovered.forEach { name ->
+                    if (none { normalized(it) == normalized(name) }) add(name)
+                }
+            }.distinctBy(::normalized)
+        }
 
-        // First visible state: history is already in place, categories are known and no network
-        // call has happened yet. The UI can compose while the rows are generated below.
+        // Show the categories as soon as preferences are read; filter discovery runs in parallel and
+        // only refines the list, so the first rows no longer wait for every extension.
+        val baseCategories = orderedCategories(
+            DEFAULT_HOST_CATEGORIES + enabledCategories + savedOrder,
+        )
         mutableState.update { state ->
             state.copy(
-                availableCategories = allCategories,
-                activeCategories = activeCategories,
-                feedRows = emptyList(),
-                sectionPages = mapOf(
+                availableCategories = baseCategories,
+                activeCategories = baseCategories.filter { normalized(it) in normalizedEnabled },
+                feedRows = state.feedRows,
+                sectionPages = state.sectionPages + mapOf(
                     SECTION_TRENDING to FeedPagination(1, false),
                     SECTION_RECOMMENDED to FeedPagination(1, false),
                     SECTION_POPULAR to FeedPagination(1, false),
                 ),
             )
+        }
+        yield()
+
+        // Reading filters is cheap for healthy extensions but can hang for a broken one. Each source
+        // gets its own budget, and they run in parallel instead of delaying the first render.
+        val support = mutableMapOf<String, MutableList<HostSource>>()
+        val semaphore = Semaphore(4)
+        val filterResults = coroutineScope {
+            sources.map { ref ->
+                async {
+                    semaphore.withPermit {
+                        runCatching {
+                            withTimeout(FILTER_TIMEOUT) { withIOContext { categoryNamesFor(ref) } }
+                        }.onFailure { error ->
+                            logcat(LogPriority.WARN, error) { "Failed to read filters for source ${ref.name}" }
+                        }.getOrDefault(emptyList()) to ref
+                    }
+                }
+            }.awaitAll()
+        }
+        filterResults.forEach { (names, ref) ->
+            names.forEach { name ->
+                if (!isTrendingName(name) && !isRecentName(name)) {
+                    support.getOrPut(name) { mutableListOf() }.add(ref)
+                }
+            }
+        }
+
+        val allCategories = orderedCategories(
+            DEFAULT_HOST_CATEGORIES + support.keys + enabledCategories + savedOrder,
+        )
+        val activeCategories = allCategories.filter { normalized(it) in normalizedEnabled }
+        mutableState.update { state ->
+            state.copy(availableCategories = allCategories, activeCategories = activeCategories)
         }
         yield()
 
@@ -751,16 +795,18 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private fun appendHostRows(rows: List<FeedRow>) {
         if (rows.isEmpty()) return
         mutableState.update { state ->
-            val fresh = rows.filterNot { row -> state.feedRows.any { it.key == row.key } }
-            if (fresh.isEmpty()) {
-                state
-            } else {
-                state.copy(
-                    feedRows = state.feedRows + fresh,
-                    sectionPages = state.sectionPages +
-                        fresh.associate { it.key to FeedPagination(1, it.hasNextPage) },
-                )
+            val existingKeys = state.feedRows.map { it.key }.toSet()
+            // Replace cached rows in place so a fresh page updates what is already on screen
+            // instead of duplicating it or waiting for the whole feed.
+            val replaced = state.feedRows.map { row ->
+                rows.firstOrNull { it.key == row.key } ?: row
             }
+            val added = rows.filterNot { it.key in existingKeys }
+            state.copy(
+                feedRows = replaced + added,
+                sectionPages = state.sectionPages +
+                    rows.associate { it.key to FeedPagination(1, it.hasNextPage) },
+            )
         }
     }
 
@@ -799,9 +845,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val enabledLanguages = sourcePreferences.enabledLanguages().get()
         val anime = animeSourceManager.getCatalogueSources()
             .filter { it.lang in enabledLanguages }
+            .filterNot { DownloadedSourceIds.isDownloadedAnimeSource(it.id) }
             .map { HostSource(it.id, it.name, KIND_ANIME, it.lang) }
         val mangaSources = mangaSourceManager.getCatalogueSources()
             .filter { it.lang in enabledLanguages }
+            .filterNot { DownloadedSourceIds.isDownloadedMangaSource(it.id) }
         val manga = mangaSources.filterNot { NovelSourceCompat.isNovelSource(it) }
             .map { HostSource(it.id, it.name, KIND_MANGA, it.lang) }
         val novel = mangaSources.filter { NovelSourceCompat.isNovelSource(it) }
@@ -971,7 +1019,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                             sourceId = picked.id,
                             sourceLang = picked.lang,
                             items = items,
-                            hasNextPage = result.second,
+                            hasNextPage = result.second || items.size >= mutableState.value.itemsPerSection,
                         )
                     }
                 }
@@ -995,7 +1043,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                         sourceName = ref.name,
                         sourceLang = ref.lang,
                         items = items,
-                        hasNextPage = result.second,
+                        hasNextPage = result.second || items.size >= mutableState.value.itemsPerSection,
                     )
                 }
             }
@@ -1044,7 +1092,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                                 sourceId = source.id,
                                 sourceLang = source.lang,
                                 items = items,
-                                hasNextPage = hasNext,
+                                hasNextPage = hasNext || items.size >= mutableState.value.itemsPerSection,
                             )
                         }
                     }
