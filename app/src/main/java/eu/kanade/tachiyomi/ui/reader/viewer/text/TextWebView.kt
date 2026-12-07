@@ -93,6 +93,13 @@ class TextWebView(
      */
     var isContentLoaded: Boolean = false
         private set
+
+    /** Identity of the page currently bound to this view (the adapter reuses views). */
+    var boundPageKey: String = ""
+
+    /** Uptime of the last finished real content load; autoscroll waits a moment before advancing. */
+    var contentLoadedAtMs: Long = 0L
+        private set
     private var finalContent = false
 
     // Off while a placeholder is showing so it doesn't count as "reached the end" before the real
@@ -111,6 +118,7 @@ class TextWebView(
             override fun onPageFinished(view: WebView?, url: String?) {
                 // Real content is on screen only once a non-placeholder load finishes rendering.
                 isContentLoaded = finalContent
+                if (finalContent) contentLoadedAtMs = android.os.SystemClock.uptimeMillis()
                 // A section shorter than the viewport can't be scrolled, so it's fully read on
                 // display. Re-check after layout settles (delays let the content height measure so a
                 // long chapter isn't briefly seen as non-scrollable and marked read on open).

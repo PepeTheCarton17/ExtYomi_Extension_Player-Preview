@@ -32,6 +32,7 @@ import kotlin.time.toDuration
 fun MangaStatsScreenContent(
     state: StatsScreenState.SuccessManga,
     paddingValues: PaddingValues,
+    showTrackers: Boolean = true,
 ) {
     LazyColumn(
         contentPadding = paddingValues,
@@ -46,8 +47,10 @@ fun MangaStatsScreenContent(
         item {
             ChapterStats(state.chapters)
         }
-        item {
-            TrackerStats(state.trackers)
+        if (showTrackers) {
+            item {
+                TrackerStats(state.trackers)
+            }
         }
     }
 }

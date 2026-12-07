@@ -387,6 +387,7 @@
     <string name="pref_hoster_cache_clear">Borrar caché de hosters</string>
     <string name="pref_hoster_cache_clear_summary">Elimina las listas de servidores y enlaces guardadas</string>
     <string name="pref_hoster_cache_cleared">Caché de hosters borrada</string>
+    <string name="player_hoster_reload">Recargar servidores</string>
     <string name="pref_remember_last_video">Recordar el último vídeo</string>
     <string name="pref_remember_last_video_summary">Al reabrir un episodio empieza en el mismo servidor y calidad</string>
     <string name="pref_download_video_quality">Calidad de vídeo al descargar</string>
