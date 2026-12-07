@@ -24,6 +24,9 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 ) : RecyclerView(context, attrs, defStyle) {
 
     private var isZooming = false
+
+    /** Whether the user is currently pinch-zooming; autoscroll must not offset the view then. */
+    val isZoomingNow: Boolean get() = isZooming
     private var atLastPosition = false
     private var atFirstPosition = false
     private var halfWidth = 0

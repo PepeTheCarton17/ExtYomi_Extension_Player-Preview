@@ -1,4 +1,4 @@
-package eu.kanade.tachiyomi.ui.reader.viewer.webtoon
+﻿package eu.kanade.tachiyomi.ui.reader.viewer.webtoon
 
 import android.graphics.PointF
 import android.view.KeyEvent
@@ -31,7 +31,6 @@ import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * Implementation of a [Viewer] to display pages with a [RecyclerView].
@@ -105,7 +104,10 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
                         // A manual drag only suspends the running job (so the finger scrolls
                         // smoothly); auto-scroll stays "enabled" and resumes when the drag settles,
                         // so swiping to reposition doesn't stop it.
-                        RecyclerView.SCROLL_STATE_DRAGGING -> autoScrollJob?.cancel()
+                        RecyclerView.SCROLL_STATE_DRAGGING -> {
+                            autoScrollJob?.cancel()
+                            recycler.translationY = 0f
+                        }
                         RecyclerView.SCROLL_STATE_IDLE -> {
                             if (autoScrollEnabled && autoScrollJob?.isActive != true) {
                                 startAutoScroll()
@@ -364,12 +366,16 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
                 }
                 framesUntilSpeedRefresh--
                 val distance = remainder + cachedDpPerSecond * density * deltaMs / 1000f
-                // Round instead of truncating: at slow speeds truncation alternates 0/1 px steps,
-                // which reads as micro-stutter instead of a constant drift.
-                val dy = distance.roundToInt()
+                // scrollBy only accepts whole pixels. Move the whole part with scrollBy and leave
+                // the fraction as a sub-pixel translation, so slow speeds drift continuously
+                // instead of jumping 1 px every few frames (the "tug" felt on high-refresh screens).
+                val dy = distance.toInt()
                 remainder = distance - dy
                 if (dy != 0 && recycler.scrollState != RecyclerView.SCROLL_STATE_SETTLING) {
                     recycler.scrollBy(0, dy)
+                }
+                if (!recycler.isZoomingNow) {
+                    recycler.translationY = -remainder
                 }
             }
         }
@@ -379,6 +385,7 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
         autoScrollEnabled = false
         autoScrollJob?.cancel()
         autoScrollJob = null
+        recycler.translationY = 0f
     }
 
     /**
@@ -455,7 +462,7 @@ class WebtoonViewer(val activity: ReaderActivity, val isContinuous: Boolean = tr
 // Double the cache size to reduce rebinds/recycles incurred by the extra layout space on scroll direction changes
 private const val RECYCLER_VIEW_CACHE_SIZE = 6
 
-// Auto-scroll speed: level 1 (slowest) = 25 dp/s … level 10 (fastest) = 400 dp/s, interpolated linearly.
+// Auto-scroll speed: level 1 (slowest) = 25 dp/s â€¦ level 10 (fastest) = 400 dp/s, interpolated linearly.
 private const val MAX_AUTO_SCROLL_LEVEL = 10
 private const val AUTO_SCROLL_MIN_DP_PER_SEC = 25f
 private const val AUTO_SCROLL_MAX_DP_PER_SEC = 400f
