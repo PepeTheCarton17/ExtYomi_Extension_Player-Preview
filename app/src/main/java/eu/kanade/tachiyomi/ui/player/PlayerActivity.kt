@@ -30,7 +30,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
-import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.media.AudioManager
@@ -106,9 +105,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -174,11 +170,8 @@ class PlayerActivity : BaseActivity() {
             }
         }
 
-        internal const val MPV_DIR = "mpv"
-        private const val MPV_FONTS_DIR = "fonts"
+        internal const val MPV_DIR = MpvEnvironment.MPV_DIR
         private const val MPV_SCRIPTS_DIR = "scripts"
-        private const val MPV_SCRIPTS_OPTS_DIR = "script-opts"
-        private const val MPV_SHADERS_DIR = "shaders"
 
         // In a source-fallback session, mpv reporting eof within this many seconds of the (claimed) end
         // while the episode is still "loading" means the stream never really played — advance sources.
@@ -420,35 +413,16 @@ class PlayerActivity : BaseActivity() {
         }
     }
 
-    private fun UniFile.writeText(text: String) {
-        this.openOutputStream().use {
-            it.write(text.toByteArray())
-        }
-    }
-
     private fun setupPlayerMPV() {
-        val logLevel = if (networkPreferences.verboseLogging().get()) "info" else "warn"
-
-        val mpvDir = UniFile.fromFile(applicationContext.filesDir)!!.createDirectory(MPV_DIR)!!
-
-        val mpvConfFile = mpvDir.createFile("mpv.conf")!!
-        advancedPlayerPreferences.mpvConf().get().let { mpvConfFile.writeText(it) }
-        val mpvInputFile = mpvDir.createFile("input.conf")!!
-        advancedPlayerPreferences.mpvInput().get().let { mpvInputFile.writeText(it) }
-
-        copyUserFiles(mpvDir)
-        copyAssets(mpvDir)
-        copyFontsDirectory(mpvDir)
-
-        MPVLib.setOptionString("sub-ass-force-margins", "yes")
-        MPVLib.setOptionString("sub-use-margins", "yes")
+        val mpvDir = MpvEnvironment.prepare(applicationContext, advancedPlayerPreferences, storageManager)
 
         logcat(LogPriority.INFO) { "Initializing mpv for $packageName in ${mpvDir.filePath}" }
         try {
-            player.initialize(
-                configDir = mpvDir.filePath!!,
-                cacheDir = applicationContext.cacheDir.path,
-                logLvl = logLevel,
+            MpvEnvironment.start(
+                view = player,
+                context = applicationContext,
+                configDir = mpvDir,
+                verboseLogging = networkPreferences.verboseLogging().get(),
             )
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "mpv initialization failed" }
@@ -456,80 +430,14 @@ class PlayerActivity : BaseActivity() {
         }
         MPVLib.addLogObserver(playerObserver)
         MPVLib.addObserver(playerObserver)
-    }
-
-    private fun copyUserFiles(mpvDir: UniFile) {
-        // First, delete all present scripts
-        val scriptsDir = { mpvDir.createDirectory(MPV_SCRIPTS_DIR) }
-        val scriptOptsDir = { mpvDir.createDirectory(MPV_SCRIPTS_OPTS_DIR) }
-        val shadersDir = { mpvDir.createDirectory(MPV_SHADERS_DIR) }
-
-        scriptsDir()?.delete()
-        scriptOptsDir()?.delete()
-        shadersDir()?.delete()
-
-        // Then, copy the user files from the Aniyomi directory
-        if (advancedPlayerPreferences.mpvUserFiles().get()) {
-            storageManager.getScriptsDirectory()?.listFiles()?.forEach { file ->
-                val outFile = scriptsDir()?.createFile(file.name)
-                outFile?.let {
-                    file.openInputStream().copyTo(it.openOutputStream())
-                }
-            }
-            storageManager.getScriptOptsDirectory()?.listFiles()?.forEach { file ->
-                val outFile = scriptOptsDir()?.createFile(file.name)
-                outFile?.let {
-                    file.openInputStream().copyTo(it.openOutputStream())
-                }
-            }
-            storageManager.getShadersDirectory()?.listFiles()?.forEach { file ->
-                val outFile = shadersDir()?.createFile(file.name)
-                outFile?.let {
-                    file.openInputStream().copyTo(it.openOutputStream())
-                }
-            }
-        }
-
-        // Copy over the bridge file
-        val luaFile = scriptsDir()?.createFile("aniyomi.lua")
-        val luaBridge = assets.open("aniyomi.lua")
-        luaFile?.openOutputStream()?.bufferedWriter()?.use { scriptLua ->
-            luaBridge.bufferedReader().use { scriptLua.write(it.readText()) }
-        }
-    }
-
-    private fun copyAssets(mpvDir: UniFile) {
-        val assetManager = this.assets
-        val files = arrayOf("subfont.ttf", "cacert.pem")
-        for (filename in files) {
-            var ins: InputStream? = null
-            var out: OutputStream? = null
-            try {
-                ins = assetManager.open(filename, AssetManager.ACCESS_STREAMING)
-                val outFile = mpvDir.createFile(filename)!!
-                // Note that .available() officially returns an *estimated* number of bytes available
-                // this is only true for generic streams, asset streams return the full file size
-                if (outFile.length() == ins.available().toLong()) {
-                    logcat(LogPriority.VERBOSE) { "Skipping copy of asset file (exists same size): $filename" }
-                    continue
-                }
-                out = outFile.openOutputStream()
-                ins.copyTo(out)
-                logcat(LogPriority.WARN) { "Copied asset file: $filename" }
-            } catch (e: IOException) {
-                logcat(LogPriority.ERROR, e) { "Failed to copy asset file: $filename" }
-            } finally {
-                ins?.close()
-                out?.close()
-            }
-        }
+        copyFontsDirectory(mpvDir)
     }
 
     private fun copyFontsDirectory(mpvDir: UniFile) {
         // TODO: I think this is a bad hack.
         //  We need to find a way to let MPV directly access our fonts directory.
         CoroutineScope(Dispatchers.IO).launchIO {
-            val fontsDirectory = mpvDir.createDirectory(MPV_FONTS_DIR)!!
+            val fontsDirectory = MpvEnvironment.fontsDirectory(mpvDir)
 
             storageManager.getFontsDirectory()?.listFiles()?.forEach { font ->
                 val outFile = fontsDirectory.createFile(font.name)

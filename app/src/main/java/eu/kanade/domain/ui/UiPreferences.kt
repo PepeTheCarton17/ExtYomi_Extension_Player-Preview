@@ -70,6 +70,12 @@ class UiPreferences(
 
     fun homeFeedSort() = preferenceStore.getEnum("pref_home_feed_sort", HomeFeedSort.NONE)
 
+    // Featured hero of the new Home. The preview plays muted with the shared MPV engine, so it stays
+    // off on mobile data unless the user opts in; the rotation only advances while it plays.
+    fun homeHeroPreviewEnabled() = preferenceStore.getBoolean("pref_home_hero_preview_enabled", true)
+    fun homeHeroPreviewMobileData() = preferenceStore.getBoolean("pref_home_hero_preview_mobile_data", false)
+    fun homeHeroPreviewRotationSeconds() = preferenceStore.getInt("pref_home_hero_rotation_seconds", 60)
+
     fun bottomNavTabs() = preferenceStore.getStringSet("bottom_nav_tabs", NavTab.DEFAULT)
 
     // Which Manga/Anime sub-tabs are shown (and the default) in Updates/History/Browse.

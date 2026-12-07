@@ -2,9 +2,11 @@ package eu.kanade.tachiyomi.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -59,9 +61,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.screen.Screen
@@ -253,6 +257,19 @@ fun StandaloneHomeFeedScreen(
         }
     }
 
+    val onHeroLongPress: (StandaloneFeedScreenModel.FeedItem) -> Unit = { item ->
+        scope.launch {
+            // The hero opens the real player on the episode the user left, without leaving the skin
+            // of the Home: resolve against the Home source priority, then hand off to PlayerActivity.
+            val playable = runCatching { screenModel.resolvePlayableEpisode(item) }.getOrNull()
+            if (playable != null) {
+                MainActivity.startPlayerActivity(context, playable.first, playable.second, false)
+            } else {
+                onFeedItemClick(item)
+            }
+        }
+    }
+
     if (showSettings) {
         HostFeedSettingsDialog(
             state = state,
@@ -262,6 +279,9 @@ fun StandaloneHomeFeedScreen(
             onToggleRecommended = screenModel::toggleRecommended,
             onTogglePopular = screenModel::togglePopular,
             onToggleAutoScrollHero = screenModel::toggleAutoScrollHero,
+            onToggleHeroPreview = screenModel::toggleHeroPreview,
+            onToggleHeroPreviewMobileData = screenModel::toggleHeroPreviewMobileData,
+            onSetHeroPreviewRotationSeconds = screenModel::setHeroPreviewRotationSeconds,
             onSetItemsPerSection = screenModel::setItemsPerSection,
             onEnabledCategoriesChanged = screenModel::setEnabledCategories,
             onCategoryOrderChanged = screenModel::setCategoryOrder,
@@ -516,7 +536,9 @@ fun StandaloneHomeFeedScreen(
                                 HeroCarousel(
                                     items = visible.trending.take(6),
                                     autoScroll = state.autoScrollHero,
+                                    rotationSeconds = state.heroPreviewRotationSeconds,
                                     onClick = onFeedItemClick,
+                                    onLongClick = onHeroLongPress,
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
                             }
@@ -973,66 +995,127 @@ private fun feedRowTitle(row: StandaloneFeedScreenModel.FeedRow): String {
 private fun HeroCarousel(
     items: List<StandaloneFeedScreenModel.FeedItem>,
     autoScroll: Boolean,
+    rotationSeconds: Int,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
+    onLongClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pagerState = rememberPagerState(pageCount = { items.size })
     if (autoScroll && items.size > 1) {
-        LaunchedEffect(pagerState, items.size) {
+        LaunchedEffect(pagerState, items.size, rotationSeconds) {
             while (true) {
-                delay(5000)
+                delay(rotationSeconds.coerceIn(30, 120) * 1_000L)
                 pagerState.animateScrollToPage((pagerState.currentPage + 1) % items.size)
             }
         }
     }
 
-    HorizontalPager(
-        state = pagerState,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(210.dp)
-            .clip(RoundedCornerShape(12.dp)),
-    ) { page ->
-        val item = items[page]
-        Box(
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // TV / tablet: title and metadata on the left over a gradient; compact keeps the bottom bar.
+        val wide = maxWidth >= 600.dp
+        HorizontalPager(
+            state = pagerState,
             modifier = Modifier
-                .fillMaxSize()
-                .clickable { onClick(item) },
-        ) {
-            AsyncImage(
-                model = item.coverUrl,
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Column(
+                .fillMaxWidth()
+                .height(if (wide) 280.dp else 210.dp)
+                .clip(RoundedCornerShape(12.dp)),
+        ) { page ->
+            val item = items[page]
+            Box(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f))
-                    .padding(12.dp),
+                    .fillMaxSize()
+                    .combinedClickable(
+                        onClick = { onClick(item) },
+                        onLongClick = { onLongClick(item) },
+                    ),
             ) {
-                Text(
-                    text = item.title,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                AsyncImage(
+                    model = item.coverUrl,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                if (item.rating.isNotBlank()) {
-                    Text(
-                        text = "★ ${item.rating}",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelMedium,
+                if (wide) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.scrim.copy(alpha = 0.92f),
+                                        MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+                                        Color.Transparent,
+                                    ),
+                                ),
+                            ),
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 24.dp, vertical = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = item.title,
+                                color = Color.White,
+                                style = MaterialTheme.typography.headlineSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (item.genres.isNotEmpty()) {
+                                Text(
+                                    text = item.genres.take(3).joinToString(" • "),
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (item.rating.isNotBlank()) {
+                            Text(
+                                text = "★ ${item.rating}",
+                                color = Color.White,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f))
+                            .padding(12.dp),
+                    ) {
+                        Text(
+                            text = item.title,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (item.rating.isNotBlank()) {
+                            Text(
+                                text = "★ ${item.rating}",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                        Text(
+                            text = item.genres.take(3).joinToString(" • "),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                Text(
-                    text = item.genres.take(3).joinToString(" • "),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }
