@@ -300,7 +300,11 @@ private fun getIndex() = visibleSettingScreens()
 @Composable
 @NonRestartableComposable
 private fun getPlayerIndex(): List<SettingsData> {
-    if (StandaloneScope.appliesTo(StandaloneScope.KIND_MANGA)) return emptyList()
+    if (StandaloneScope.appliesTo(StandaloneScope.KIND_MANGA) ||
+        StandaloneScope.appliesTo(StandaloneScope.KIND_NOVEL)
+    ) {
+        return emptyList()
+    }
     return playerSettingScreens
         .map { screen ->
             SettingsData(

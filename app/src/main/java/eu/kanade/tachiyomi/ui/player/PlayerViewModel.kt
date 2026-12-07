@@ -78,6 +78,8 @@ import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeSourceFallback
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
+import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideo
+import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideoStore
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.AniSkipApi
@@ -1387,6 +1389,9 @@ class PlayerViewModel @JvmOverloads constructor(
 
     private var currentHosterList: List<Hoster>? = null
 
+    // Hoster + quality played last time for this episode, preferred when the player opens fresh.
+    private var rememberedVideo: LastPlayedVideo? = null
+
     // Opt-in fallback: when the current source can't provide a PLAYABLE video, try the same episode from
     // other installed sources, one at a time, advancing to the next if the chosen one won't actually
     // play (see [onFallbackPlaybackFailed]). The queue is the remaining candidates for this episode.
@@ -1512,6 +1517,12 @@ class PlayerViewModel @JvmOverloads constructor(
                 _currentSource.update { _ -> source }
 
                 updateEpisode(episode)
+
+                rememberedVideo = if (!incognitoMode && playerPreferences.rememberLastVideo().get()) {
+                    LastPlayedVideoStore.shared(activity).get(source.id, episode.url)
+                } else {
+                    null
+                }
 
                 _hasPreviousEpisode.update { _ -> getCurrentEpisodeIndex() != 0 }
                 _hasNextEpisode.update { _ -> getCurrentEpisodeIndex() != currentPlaylist.value.size - 1 }
@@ -1658,6 +1669,22 @@ class PlayerViewModel @JvmOverloads constructor(
                         _hosterState.updateAt(hosterIdx, hosterState)
 
                         if (hosterState is HosterState.Ready) {
+                            val saved = rememberedVideo
+                            if (saved != null &&
+                                hosterIndex == -1 &&
+                                saved.hosterName.equals(hoster.hosterName, ignoreCase = true)
+                            ) {
+                                val savedIdx =
+                                    hosterState.videoList.indexOfFirst { it.videoTitle == saved.videoTitle }
+                                if (savedIdx != -1 && hasFoundPreferredVideo.compareAndSet(false, true)) {
+                                    if (loadVideo(source, hosterState.videoList[savedIdx], hosterIdx, savedIdx)) {
+                                        rememberedVideo = null
+                                    } else {
+                                        hasFoundPreferredVideo.set(false)
+                                    }
+                                }
+                            }
+
                             if (hosterIdx == hosterIndex) {
                                 hosterState.videoList.getOrNull(videoIndex)?.let {
                                     hasFoundPreferredVideo.set(true)
@@ -1781,6 +1808,19 @@ class PlayerViewModel @JvmOverloads constructor(
         _currentVideo.update { _ -> resolvedVideo }
 
         qualityIndex = Pair(hosterIndex, videoIndex)
+
+        if (!incognitoMode && playerPreferences.rememberLastVideo().get()) {
+            val episodeUrl = currentEpisode.value?.url
+            val hosterName = (_hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready)?.name
+            val sourceId = currentSource.value?.id
+            if (episodeUrl != null && hosterName != null && sourceId != null) {
+                LastPlayedVideoStore.shared(activity).put(
+                    sourceId,
+                    episodeUrl,
+                    LastPlayedVideo(hosterName, resolvedVideo.videoTitle),
+                )
+            }
+        }
 
         viewModelScope.launchIO {
             loadThumbnails(resolvedVideo, source)

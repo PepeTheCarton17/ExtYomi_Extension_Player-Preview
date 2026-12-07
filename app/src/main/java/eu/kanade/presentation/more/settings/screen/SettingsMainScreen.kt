@@ -180,7 +180,7 @@ object SettingsMainScreen : Screen() {
     // saved-state. Item holds a non-serializable ImageVector + @Composable lambda, which otherwise
     // crashes (NotSerializableException) when Android saves instance state on app-switch/process-death.
     private val items: List<Item>
-        get() = listOf(
+        get() = listOfNotNull(
             Item(
                 titleRes = MR.strings.pref_category_appearance,
                 subtitleRes = MR.strings.pref_appearance_summary,
@@ -199,12 +199,18 @@ object SettingsMainScreen : Screen() {
                 icon = Icons.AutoMirrored.Outlined.ChromeReaderMode,
                 screen = SettingsReaderScreen,
             ),
-            Item(
-                titleRes = AYMR.strings.label_player,
-                subtitleRes = AYMR.strings.pref_player_settings_summary,
-                icon = Icons.Outlined.VideoSettings,
-                screen = PlayerSettingsScreen(mainSettings = true),
-            ),
+            if (!StandaloneScope.appliesTo(StandaloneScope.KIND_MANGA) &&
+                !StandaloneScope.appliesTo(StandaloneScope.KIND_NOVEL)
+            ) {
+                Item(
+                    titleRes = AYMR.strings.label_player,
+                    subtitleRes = AYMR.strings.pref_player_settings_summary,
+                    icon = Icons.Outlined.VideoSettings,
+                    screen = PlayerSettingsScreen(mainSettings = true),
+                )
+            } else {
+                null
+            },
             Item(
                 titleRes = MR.strings.pref_category_downloads,
                 subtitleRes = MR.strings.pref_downloads_summary,

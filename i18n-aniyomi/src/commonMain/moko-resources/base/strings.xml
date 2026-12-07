@@ -597,6 +597,8 @@
     <string name="pref_hosters_priority_summary">Earlier servers are tried first</string>
     <string name="player_hoster_priority_info">Earlier rows are tried first. Unchecked servers are skipped unless nothing else works.</string>
     <string name="player_hoster_priority_empty">No servers seen yet. Open an episode once and come back.</string>
+    <string name="pref_remember_last_video">Remember last video</string>
+    <string name="pref_remember_last_video_summary">Reopening an episode starts on the same server and quality</string>
     <string name="pref_download_video_quality">Download video quality</string>
     <string name="pref_download_video_quality_summary">Preferred resolution for anime episode downloads</string>
     <string name="pref_download_video_quality_best">Best available</string>
