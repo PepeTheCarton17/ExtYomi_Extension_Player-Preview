@@ -73,7 +73,7 @@ class UiPreferences(
     fun bottomNavTabs() = preferenceStore.getStringSet("bottom_nav_tabs", NavTab.DEFAULT)
 
     // Which Manga/Anime sub-tabs are shown (and the default) in Updates/History/Browse.
-    fun homeTabsMode() = preferenceStore.getEnum("home_tabs_mode", HomeTabsMode.ANIME_FIRST)
+    fun homeTabsMode() = preferenceStore.getEnum("home_tabs_mode", HomeTabsMode.ALL)
 
     // Scope of a generated standalone app: the single extension it is built around.
     fun standaloneSourceId() = preferenceStore.getLong("standalone_source_id", -1L)

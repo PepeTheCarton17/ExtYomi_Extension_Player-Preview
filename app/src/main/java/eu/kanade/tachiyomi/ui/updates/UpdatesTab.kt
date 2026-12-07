@@ -55,7 +55,7 @@ data object UpdatesTab : Tab {
         // Show a dedicated "Novels" updates feed (novels are excluded from the manga one) when the
         // user actually uses novels, i.e. has the Novel tab enabled. A standalone app is scoped to
         // one kind, so never offer the other kinds there.
-        val showNovel = !StandaloneScope.isActive && NavTab.Novel.prefKey in enabledTabs
+        val novelEnabled = !StandaloneScope.isActive && NavTab.Novel.prefKey in enabledTabs
         val savedMode = remember { Injekt.get<UiPreferences>() }.homeTabsMode().get()
         val mode = when {
             animeScope -> HomeTabsMode.ANIME_ONLY
@@ -63,32 +63,19 @@ data object UpdatesTab : Tab {
                 HomeTabsMode.MANGA_ONLY
             else -> savedMode
         }
+        val showAnime = mode.showAnime && !StandaloneScope.appliesTo(StandaloneScope.KIND_MANGA) && !novelScope
+        val showManga = mode.showManga && !animeScope && !novelScope
+        val showNovel = mode.showNovel && novelEnabled
 
         val tabs = when {
             novelScope -> persistentListOf(mangaUpdatesTab(context, fromMore, novelOnly = true))
-            else -> when (mode) {
-                HomeTabsMode.ANIME_ONLY -> persistentListOf(animeUpdatesTab(context, fromMore))
-                HomeTabsMode.MANGA_ONLY -> if (showNovel) {
-                    persistentListOf(
-                        mangaUpdatesTab(context, fromMore),
-                        mangaUpdatesTab(context, fromMore, novelOnly = true),
-                    )
-                } else {
-                    persistentListOf(mangaUpdatesTab(context, fromMore))
-                }
-                else -> if (showNovel) {
-                    persistentListOf(
-                        animeUpdatesTab(context, fromMore),
-                        mangaUpdatesTab(context, fromMore),
-                        mangaUpdatesTab(context, fromMore, novelOnly = true),
-                    )
-                } else {
-                    persistentListOf(
-                        animeUpdatesTab(context, fromMore),
-                        mangaUpdatesTab(context, fromMore),
-                    )
-                }
-            }
+            else -> persistentListOf(
+                *listOfNotNull(
+                    animeUpdatesTab(context, fromMore).takeIf { showAnime },
+                    mangaUpdatesTab(context, fromMore).takeIf { showManga },
+                    mangaUpdatesTab(context, fromMore, novelOnly = true).takeIf { showNovel },
+                ).toTypedArray(),
+            )
         }
 
         TabbedScreen(

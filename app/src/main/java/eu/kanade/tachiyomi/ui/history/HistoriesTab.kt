@@ -62,13 +62,16 @@ data object HistoriesTab : Tab {
         // Show a dedicated "Novels" history feed (novels are excluded from the manga one) when the
         // user actually uses novels, i.e. has the Novel tab enabled. A standalone app is scoped to
         // one kind, so never offer the other kinds there.
-        val showNovel = !StandaloneScope.isActive && NavTab.Novel.prefKey in enabledTabs
+        val novelEnabled = !StandaloneScope.isActive && NavTab.Novel.prefKey in enabledTabs
         val savedMode = remember { Injekt.get<UiPreferences>() }.homeTabsMode().get()
         val mode = when {
             animeScope -> HomeTabsMode.ANIME_ONLY
             mangaScope || novelScope -> HomeTabsMode.MANGA_ONLY
             else -> savedMode
         }
+        val showAnime = mode.showAnime && !mangaScope && !novelScope
+        val showManga = mode.showManga && !animeScope && !novelScope
+        val showNovel = mode.showNovel && novelEnabled
         // Hoisted for history tab's search bar
         val mangaHistoryScreenModel = rememberScreenModel { MangaHistoryScreenModel() }
         val mangaSearchQuery by mangaHistoryScreenModel.query.collectAsState()
@@ -78,33 +81,17 @@ data object HistoriesTab : Tab {
 
         val tabs = when {
             novelScope -> persistentListOf(mangaHistoryTab(context, fromMore, novelOnly = true))
-            else -> when (mode) {
-                HomeTabsMode.ANIME_ONLY -> persistentListOf(animeHistoryTab(context, fromMore))
-                HomeTabsMode.MANGA_ONLY -> if (showNovel) {
-                    persistentListOf(
-                        mangaHistoryTab(context, fromMore),
-                        mangaHistoryTab(context, fromMore, novelOnly = true),
-                    )
-                } else {
-                    persistentListOf(mangaHistoryTab(context, fromMore))
-                }
-                else -> if (showNovel) {
-                    persistentListOf(
-                        animeHistoryTab(context, fromMore),
-                        mangaHistoryTab(context, fromMore),
-                        mangaHistoryTab(context, fromMore, novelOnly = true),
-                    )
-                } else {
-                    persistentListOf(
-                        animeHistoryTab(context, fromMore),
-                        mangaHistoryTab(context, fromMore),
-                    )
-                }
-            }
+            else -> persistentListOf(
+                *listOfNotNull(
+                    animeHistoryTab(context, fromMore).takeIf { showAnime },
+                    mangaHistoryTab(context, fromMore).takeIf { showManga },
+                    mangaHistoryTab(context, fromMore, novelOnly = true).takeIf { showNovel },
+                ).toTypedArray(),
+            )
         }
-        // TabbedScreen maps the search query by currentPage % 2 (anime = even). A lone manga tab sits at
-        // index 0 (even), so feed the manga query into the anime slot there so its search still works.
-        val mangaOnly = mode == HomeTabsMode.MANGA_ONLY
+        // TabbedScreen maps the search query by currentPage % 2 (anime = even). A lone manga/novel tab
+        // sits at index 0 (even), so feed the manga query into the anime slot there when anime is hidden.
+        val mangaOnly = !showAnime
 
         TabbedScreen(
             titleRes = MR.strings.label_recent_manga,

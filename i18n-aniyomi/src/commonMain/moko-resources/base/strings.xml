@@ -76,7 +76,7 @@
     <string name="pref_auto_source_fallback">Automatic source fallback</string>
     <string name="pref_auto_source_fallback_summary">When a source has no video for an episode, automatically try the same episode from another installed source</string>
     <string name="player_source_fallback_toast">Playing from %1$s</string>
-    <string name="player_source_fallback_searching">Source has no video, trying another…</string>
+    <string name="player_source_fallback_searching">Source has no video, trying anotherâ€¦</string>
     <string name="pref_source_priority_summary">Set the order sources are tried in (shared with migration)</string>
     <string name="action_auto_scroll">Auto-scroll</string>
     <string name="pref_auto_scroll_speed">Auto-scroll speed</string>
@@ -91,10 +91,12 @@
     <string name="pref_novel_line_height">Line spacing</string>
     <string name="pref_novel_margin">Margins</string>
     <string name="pref_novel_justify">Justify text</string>
-    <string name="pref_home_tabs_mode">Manga / Anime sections</string>
+    <string name="pref_home_tabs_mode">Manga / Anime / Novel sections</string>
     <string name="pref_home_tabs_mode_summary">Which sections show in Updates and History</string>
-    <string name="pref_home_tabs_both_anime">Both (Anime first)</string>
-    <string name="pref_home_tabs_both_manga">Both (Manga first)</string>
+    <string name="pref_home_tabs_all">All</string>
+    <string name="pref_home_tabs_anime_manga">Anime and manga</string>
+    <string name="pref_home_tabs_anime_novel">Anime and novels</string>
+    <string name="pref_home_tabs_manga_novel">Manga and novels</string>
     <string name="pref_home_tabs_anime_only">Anime only</string>
     <string name="pref_home_tabs_manga_only">Manga only</string>
     <string name="pref_player_fullscreen">Show content in display cutout</string>
@@ -487,7 +489,7 @@
     <string name="app_icon_restart_message">Restart the app to see the new icon.</string>
     <string name="action_restart_now">Restart now</string>
     <string name="action_restart_later">Later</string>
-    <string name="app_icon_credits">Community icons — special thanks to spacedouttosevenone, im.melancholy, weilong0689_52230 and jigglypug 💜</string>
+    <string name="app_icon_credits">Community icons â€” special thanks to spacedouttosevenone, im.melancholy, weilong0689_52230 and jigglypug ðŸ’œ</string>
     <string name="pref_category_navigation">Navigation bar</string>
     <string name="pref_category_date_time">Date &amp; time</string>
     <string name="pref_category_cover_backdrop">Cover backdrop</string>
@@ -495,7 +497,7 @@
     <string name="pref_entry_backdrop_blur">Blurred backdrop blur</string>
     <string name="pref_entry_backdrop_dim">Blurred backdrop darkening</string>
     <string name="migration_migrate_all">Migrate all</string>
-    <string name="migration_searching">Searching…</string>
+    <string name="migration_searching">Searchingâ€¦</string>
     <string name="migration_no_alternatives">No alternative found</string>
     <string name="migration_pick_alternative">Pick manually</string>
     <string name="migration_skip">Skip</string>
@@ -508,7 +510,7 @@
     <string name="notification_no_new_chapters">No new chapters</string>
     <string name="notification_no_new_episodes">No new episodes</string>
     <string name="player_opensubtitles_search">Search OpenSubtitles</string>
-    <string name="player_opensubtitles_searching">Searching subtitles…</string>
+    <string name="player_opensubtitles_searching">Searching subtitlesâ€¦</string>
     <string name="player_opensubtitles_none">No subtitles found</string>
     <string name="player_opensubtitles_error">Couldn\'t search subtitles</string>
     <string name="player_opensubtitles_added">Subtitle added</string>
