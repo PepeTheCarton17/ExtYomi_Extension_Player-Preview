@@ -75,6 +75,8 @@ import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
 import eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch.GlobalAnimeSearchScreen
 import eu.kanade.tachiyomi.ui.browse.manga.source.browse.BrowseMangaSourceScreen
 import eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.GlobalMangaSearchScreen
+import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
+import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.LocaleHelper
@@ -192,22 +194,41 @@ fun StandaloneHomeFeedScreen(
     val feedListState = rememberLazyListState()
 
     val onFeedItemClick: (StandaloneFeedScreenModel.FeedItem) -> Unit = { item ->
-        val sourceId = item.sourceId
+        val localId = item.localId
+        val isAnimeEntry = item.isAnime || item.sourceKind == StandaloneFeedScreenModel.KIND_ANIME
         when {
-            // A card generated from an extension must open that exact source/language variant.
-            sourceId != null &&
-                (item.sourceKind == StandaloneFeedScreenModel.KIND_ANIME || item.isAnime) ->
-                navigator.push(BrowseAnimeSourceScreen(sourceId, item.title))
-            sourceId != null ->
-                navigator.push(BrowseMangaSourceScreen(sourceId, item.title))
-            item.isAnime -> navigator.push(GlobalAnimeSearchScreen(item.title, extensionFilter))
-            else -> navigator.push(
-                GlobalMangaSearchScreen(
-                    searchQuery = item.title,
-                    extensionFilter = extensionFilter,
-                    novelOnly = item.sourceKind == StandaloneFeedScreenModel.KIND_NOVEL,
-                ),
-            )
+            // The feed already knows the database entry: open its details straight away.
+            localId != null && isAnimeEntry -> navigator.push(AnimeScreen(localId))
+            localId != null -> navigator.push(MangaScreen(localId))
+            else -> scope.launch {
+                // Suggestions are only resolved by title; resolve against the Home source priority
+                // so the click opens a real extension entry instead of a global search.
+                val resolved = runCatching { screenModel.resolveFeedEntry(item) }.getOrNull()
+                if (resolved != null) {
+                    if (resolved.isAnime) {
+                        navigator.push(AnimeScreen(resolved.id))
+                    } else {
+                        navigator.push(MangaScreen(resolved.id))
+                    }
+                    return@launch
+                }
+                val sourceId = item.sourceId
+                when {
+                    // A card generated from an extension must open that exact source/language variant.
+                    sourceId != null && isAnimeEntry ->
+                        navigator.push(BrowseAnimeSourceScreen(sourceId, item.title))
+                    sourceId != null ->
+                        navigator.push(BrowseMangaSourceScreen(sourceId, item.title))
+                    item.isAnime -> navigator.push(GlobalAnimeSearchScreen(item.title, extensionFilter))
+                    else -> navigator.push(
+                        GlobalMangaSearchScreen(
+                            searchQuery = item.title,
+                            extensionFilter = extensionFilter,
+                            novelOnly = item.sourceKind == StandaloneFeedScreenModel.KIND_NOVEL,
+                        ),
+                    )
+                }
+            }
         }
     }
 

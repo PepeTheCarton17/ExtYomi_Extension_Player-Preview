@@ -315,6 +315,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             fun arr(key: String) = obj.optJSONArray(key) ?: org.json.JSONArray()
             fun item(o: org.json.JSONObject) = FeedItem(
                 id = o.optLong("id"),
+                localId = o.optLong("localId").takeIf { it > 0L },
                 title = o.optString("title"),
                 coverUrl = o.optString("coverUrl"),
                 isAnime = o.optBoolean("isAnime"),
@@ -404,6 +405,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             if (!canUseNetworkCache()) return
             fun item(o: FeedItem) = org.json.JSONObject().apply {
                 put("id", o.id)
+                put("localId", o.localId ?: 0L)
                 put("title", o.title)
                 put("coverUrl", o.coverUrl)
                 put("isAnime", o.isAnime)
@@ -904,17 +906,18 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     semaphore.withPermit {
                         runCatching {
                             withTimeout(VALIDATION_TIMEOUT) {
-                                var matches = false
+                                var resolved: ResolvedFeedEntry? = null
                                 for (ref in sources) {
                                     if ((ref.kind == KIND_ANIME) != suggestion.isAnime) continue
                                     // A broken source only removes itself from this check.
-                                    if (matchesTitle(ref, suggestion.title, suggestion.isAnime)) {
-                                        matches = true
-                                        break
-                                    }
+                                    resolved = findLocalEntry(ref, suggestion.title, suggestion.isAnime)
+                                    if (resolved != null) break
                                 }
                                 toGlobalFeedItem(suggestion).copy(
-                                    available = matches,
+                                    available = resolved != null,
+                                    localId = resolved?.id,
+                                    sourceId = resolved?.sourceId,
+                                    sourceKind = resolved?.kind,
                                     contentFormats = HomeFeedFormatMetadata.detect(
                                         source = null,
                                         genres = suggestion.genres,
@@ -935,27 +938,59 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }
     }
 
-    private suspend fun matchesTitle(
+    /** A suggestion resolved to a real entry of an enabled source. */
+    data class ResolvedFeedEntry(
+        val id: Long,
+        val isAnime: Boolean,
+        val sourceId: Long? = null,
+        val kind: String? = null,
+    )
+
+    /**
+     * Finds the entry behind a title in [ref] and stores it locally so its details screen can open.
+     * Used both for AniList suggestions and for cards restored from the cache without a local id.
+     */
+    private suspend fun findLocalEntry(
         ref: HostSource,
         title: String,
         anime: Boolean,
-    ): Boolean = withIOContext {
+    ): ResolvedFeedEntry? = withIOContext {
         val target = normalized(title)
         runCatching {
             withTimeout(SOURCE_SEARCH_TIMEOUT) {
                 if (anime) {
-                    val source = animeSourceFor(ref.id) ?: return@withTimeout false
-                    source.getSearchAnime(1, title, source.safeFilterList()).animes
-                        .any { normalized(it.title) == target }
+                    val source = animeSourceFor(ref.id) ?: return@withTimeout null
+                    val match = source.getSearchAnime(1, title, source.safeFilterList()).animes
+                        .firstOrNull { normalized(it.title) == target } ?: return@withTimeout null
+                    val local = networkToLocalAnime.await(match.toDomainAnime(ref.id))
+                    ResolvedFeedEntry(local.id, true, ref.id, ref.kind)
                 } else {
-                    val source = mangaSourceFor(ref.id) ?: return@withTimeout false
-                    source.getSearchManga(1, title, source.safeFilterList()).mangas
-                        .any { normalized(it.title) == target }
+                    val source = mangaSourceFor(ref.id) ?: return@withTimeout null
+                    val match = source.getSearchManga(1, title, source.safeFilterList()).mangas
+                        .firstOrNull { normalized(it.title) == target } ?: return@withTimeout null
+                    val local = networkToLocalManga.await(match.toDomainManga(ref.id))
+                    ResolvedFeedEntry(local.id, false, ref.id, ref.kind)
                 }
             }
         }.onFailure { error ->
-            logcat(LogPriority.WARN, error) { "Source ${ref.name} failed while checking $title" }
-        }.getOrDefault(false)
+            logcat(LogPriority.WARN, error) { "Source ${ref.name} failed while resolving $title" }
+        }.getOrNull()
+    }
+
+    /** Resolves a card/suggestion to a real entry, following the Home source priority order. */
+    suspend fun resolveFeedEntry(item: FeedItem): ResolvedFeedEntry? {
+        item.localId?.let {
+            return ResolvedFeedEntry(it, item.isAnime || item.sourceKind == KIND_ANIME, item.sourceId, item.sourceKind)
+        }
+        val kind = item.sourceKind ?: if (item.isAnime) KIND_ANIME else KIND_MANGA
+        val ordered = hostSources().filter { it.kind == kind }
+            .let { list ->
+                item.sourceId?.let { id -> list.sortedBy { if (it.id == id) 0 else 1 } } ?: list
+            }
+        for (ref in ordered) {
+            findLocalEntry(ref, item.title, kind == KIND_ANIME)?.let { return it }
+        }
+        return null
     }
 
     /**
