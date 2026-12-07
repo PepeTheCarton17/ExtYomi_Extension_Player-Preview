@@ -234,7 +234,7 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
                     val settled = webView != null &&
                         SystemClock.uptimeMillis() - webView.contentLoadedAtMs >= CONTENT_DWELL_MS
                     if (webView != null && webView.isContentLoaded && page != null &&
-                        webView.boundPageId == page.id
+                        webView.boundPageKey == pageIdentity(page)
                     ) {
                         if (webView.canScrollVertically(1)) {
                             webView.scrollBy(0, dy)
@@ -427,7 +427,7 @@ private class TextPageHolder(
         onReachedEnd: (ReaderPage) -> Unit,
     ) {
         job?.cancel()
-        webView.boundPageId = page.id
+        webView.boundPageKey = pageIdentity(page)
         webView.setTextScale(textScale)
         webView.setColors(bgColor, textColor)
         webView.onReachedBottom = { onReachedEnd(page) }
@@ -485,3 +485,5 @@ private val READER_BEIGE_BG = Color.rgb(0xF5, 0xEC, 0xD9)
 private val READER_BEIGE_TEXT = Color.rgb(0x5B, 0x46, 0x36)
 private val READER_TEXT_DARK = Color.rgb(0x1A, 0x1A, 0x1A)
 private val READER_TEXT_LIGHT = Color.rgb(0xE0, 0xE0, 0xE0)
+
+private fun pageIdentity(page: ReaderPage): String = "${page.chapter.chapter.url}#${page.index}"

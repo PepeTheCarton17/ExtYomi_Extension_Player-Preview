@@ -94,8 +94,8 @@ class TextWebView(
     var isContentLoaded: Boolean = false
         private set
 
-    /** Page id currently bound to this view (the adapter reuses views across pages). */
-    var boundPageId: Long = -1L
+    /** Identity of the page currently bound to this view (the adapter reuses views). */
+    var boundPageKey: String = ""
 
     /** Uptime of the last finished real content load; autoscroll waits a moment before advancing. */
     var contentLoadedAtMs: Long = 0L
