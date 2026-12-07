@@ -40,6 +40,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
+import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import eu.kanade.tachiyomi.ui.reader.loader.NovelSourceCompat
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import sh.calvin.reorderable.ReorderableItem
@@ -82,19 +83,22 @@ class HomeFeedSourcePriorityScreen(private val kind: String) : Screen() {
                 .split(',')
                 .mapNotNull { it.trim().toLongOrNull() }
             val entries = if (kind == StandaloneFeedScreenModel.KIND_ANIME) {
-                animeManager.getCatalogueSources().map { source ->
-                    HomeSourceEntry(
-                        id = source.id,
-                        name = source.name,
-                        lang = source.lang,
-                        groupKey = homeFeedSourceGroupKey(
-                            animeExtensionManager.getExtensionPackage(source.id),
-                            source.name,
-                        ),
-                    )
-                }
+                animeManager.getCatalogueSources()
+                    .filterNot { DownloadedSourceIds.isDownloadedAnimeSource(it.id) }
+                    .map { source ->
+                        HomeSourceEntry(
+                            id = source.id,
+                            name = source.name,
+                            lang = source.lang,
+                            groupKey = homeFeedSourceGroupKey(
+                                animeExtensionManager.getExtensionPackage(source.id),
+                                source.name,
+                            ),
+                        )
+                    }
             } else {
                 mangaManager.getCatalogueSources()
+                    .filterNot { DownloadedSourceIds.isDownloadedMangaSource(it.id) }
                     .filter {
                         NovelSourceCompat.isNovelSource(it) ==
                             (kind == StandaloneFeedScreenModel.KIND_NOVEL)
@@ -121,14 +125,19 @@ class HomeFeedSourcePriorityScreen(private val kind: String) : Screen() {
             allEntries.groupBy { it.groupKey }
                 .map { (key, entries) -> HomeSourceGroup(key, entries.first().name, entries) }
         }
-        val local = remember(allGroups, enabledLanguages) {
-            allGroups.mapNotNull { group ->
-                val visible = group.entries.filter { it.lang in enabledLanguages }
-                if (visible.isEmpty()) null else group.copy(entries = visible)
-            }.toMutableStateList()
-        }
         var disabled by remember(kind) {
             mutableStateOf(uiPreferences.homeFeedDisabledSources(kind).get())
+        }
+        val local = remember(allGroups, enabledLanguages) {
+            allGroups.mapNotNull { group ->
+                val visible = group.entries
+                    .filter { it.lang in enabledLanguages }
+                    .sortedBy { it.id.toString() in disabled }
+                if (visible.isEmpty()) null else group.copy(entries = visible)
+            }
+                // Enabled extensions first, keeping the saved order inside each block.
+                .sortedBy { group -> group.entries.all { it.id.toString() in disabled } }
+                .toMutableStateList()
         }
         var languageDialogKey by remember { mutableStateOf<String?>(null) }
         val dialogGroup = remember(languageDialogKey, allGroups) {
