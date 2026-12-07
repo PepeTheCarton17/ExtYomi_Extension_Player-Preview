@@ -14,6 +14,7 @@ import rx.Observable
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.entries.anime.interactor.GetLibraryAnime
 import tachiyomi.domain.entries.anime.model.Anime
+import tachiyomi.domain.entries.anime.repository.AnimeRepository
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
 import uy.kohesive.injekt.Injekt
@@ -21,6 +22,7 @@ import uy.kohesive.injekt.api.get
 
 class DownloadedAnimeSource(
     private val getLibraryAnime: GetLibraryAnime = Injekt.get(),
+    private val animeRepository: AnimeRepository = Injekt.get(),
     private val downloadManager: AnimeDownloadManager = Injekt.get(),
     private val context: Application = Injekt.get(),
 ) : AnimeCatalogueSource, UnmeteredSource {
@@ -60,10 +62,12 @@ class DownloadedAnimeSource(
     private suspend fun getDownloaded(page: Int, query: String = ""): AnimesPage {
         if (page > 1) return AnimesPage(emptyList(), false)
         val q = query.trim()
-        val library = getLibraryAnime.await()
-        val animes = library
+        // Library entries plus rows that left the library but still have files on disk.
+        val library = getLibraryAnime.await().map { it.anime }
+        val all = runCatching { animeRepository.getAllAnime() }.getOrDefault(emptyList())
+        val animes = (library + all)
             .asSequence()
-            .map { it.anime }
+            .distinctBy { it.id }
             // Local anime are already exposed by the local source, not by downloads.
             .filter { it.source != LocalAnimeSource.ID }
             .filter { downloadManager.getDownloadCount(it) > 0 }

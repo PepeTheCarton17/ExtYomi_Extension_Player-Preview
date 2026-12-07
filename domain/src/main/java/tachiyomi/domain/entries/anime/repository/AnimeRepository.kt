@@ -19,6 +19,9 @@ interface AnimeRepository {
 
     suspend fun getAnimeFavorites(): List<Anime>
 
+    /** Every anime row, library or not; used to list downloads that are no longer in the library. */
+    suspend fun getAllAnime(): List<Anime>
+
     suspend fun getWatchedAnimeNotInLibrary(): List<Anime>
 
     suspend fun getLibraryAnime(): List<LibraryAnime>

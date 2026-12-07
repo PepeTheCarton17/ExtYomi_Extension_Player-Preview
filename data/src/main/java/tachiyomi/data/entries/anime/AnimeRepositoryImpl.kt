@@ -52,6 +52,10 @@ class AnimeRepositoryImpl(
         return handler.awaitList { animesQueries.getFavorites(AnimeMapper::mapAnime) }
     }
 
+    override suspend fun getAllAnime(): List<Anime> {
+        return handler.awaitList { animesQueries.getAllAnime(AnimeMapper::mapAnime) }
+    }
+
     override suspend fun getWatchedAnimeNotInLibrary(): List<Anime> {
         return handler.awaitList { animesQueries.getWatchedAnimeNotInLibrary(AnimeMapper::mapAnime) }
     }
