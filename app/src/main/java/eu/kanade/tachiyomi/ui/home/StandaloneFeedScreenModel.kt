@@ -313,8 +313,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 contentFormats = o.optJSONArray("contentFormats")?.let { a ->
                     List(a.length()) { i ->
                         runCatching { ContentFormat.valueOf(a.optString(i)) }.getOrNull()
-                    }.filterNotNull()
-                } ?: emptyList(),
+                    }.filterNotNull().toSet()
+                } ?: emptySet(),
             )
             fun list(
                 key: String,
@@ -349,19 +349,18 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     val o = a.getJSONObject(i)
                     FeedRow(
                         key = o.optString("key"),
-                        title = o.optString("title"),
+                        kind = o.optString("kind").ifBlank { o.optString("sourceKind") },
                         category = o.optString("category").ifBlank { null },
-                        sourceId = o.optLong("sourceId"),
-                        sourceName = o.optString("sourceName"),
-                        sourceKind = o.optString("sourceKind"),
-                        sourceLang = o.optString("sourceLang"),
+                        sourceId = o.optLong("sourceId").takeIf { it > 0L },
+                        sourceName = o.optString("sourceName").ifBlank { null },
+                        sourceLang = o.optString("sourceLang").ifBlank { null },
                         items =
                         o.optJSONArray("items")?.let { ia -> List(ia.length()) { j -> item(ia.getJSONObject(j)) } }
                             ?: emptyList(),
                         hasNextPage = o.optBoolean("hasNextPage", false),
                     )
-                }.filter { row -> isSourceAllowed(row.sourceKind, row.sourceId) }
-                    .map { row -> row.copy(items = filterItems(row.sourceKind, row.items)) }
+                }.filter { row -> isSourceAllowed(row.kind, row.sourceId ?: 0L) }
+                    .map { row -> row.copy(items = filterItems(row.kind, row.items)) }
                     .filter { it.items.isNotEmpty() }
             }
             mutableState.value.copy(
@@ -413,12 +412,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                             a.put(
                                 org.json.JSONObject().apply {
                                     put("key", row.key)
-                                    put("title", row.title)
+                                    put("kind", row.kind)
                                     put("category", row.category ?: "")
-                                    put("sourceId", row.sourceId)
-                                    put("sourceName", row.sourceName)
-                                    put("sourceKind", row.sourceKind)
-                                    put("sourceLang", row.sourceLang)
+                                    put("sourceId", row.sourceId ?: 0L)
+                                    put("sourceName", row.sourceName ?: "")
+                                    put("sourceLang", row.sourceLang ?: "")
                                     put("hasNextPage", row.hasNextPage)
                                     put("items", arr(row.items))
                                 },

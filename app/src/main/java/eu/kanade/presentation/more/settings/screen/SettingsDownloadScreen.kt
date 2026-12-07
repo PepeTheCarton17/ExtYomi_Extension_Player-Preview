@@ -205,6 +205,20 @@ object SettingsDownloadScreen : SearchableSettings {
     }
 
     @Composable
+    private fun getExcludedNovelCategoriesPreference(
+        downloadPreferences: DownloadPreferences,
+        categories: () -> List<Category>,
+    ): Preference.PreferenceItem.MultiSelectListPreference {
+        return Preference.PreferenceItem.MultiSelectListPreference(
+            preference = downloadPreferences.removeExcludeNovelCategories(),
+            entries = categories()
+                .associate { it.id.toString() to it.visualName }
+                .toImmutableMap(),
+            title = stringResource(AYMR.strings.pref_remove_exclude_categories_novel),
+        )
+    }
+
+    @Composable
     private fun getAutoDownloadGroup(
         downloadPreferences: DownloadPreferences,
         allAnimeCategories: ImmutableList<Category>,
