@@ -16,57 +16,75 @@ class MigrateSortingModeMigration : Migration {
         val libraryPreferences = migrationContext.get<LibraryPreferences>() ?: return false
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
 
-        val oldMangaSortingMode = prefs.getInt(
-            libraryPreferences.mangaSortingMode().key(),
-            0,
-        )
-        val oldAnimeSortingMode = prefs.getInt(
-            libraryPreferences.animeSortingMode().key(),
-            0,
-        )
-        val oldSortingDirection = prefs.getBoolean("library_sorting_ascending", true)
+        val mangaKey = libraryPreferences.mangaSortingMode().key()
+        val animeKey = libraryPreferences.animeSortingMode().key()
+        val directionKey = "library_sorting_ascending"
+
+        // Turning 0.1.64 on triggered this migration on devices that already stored strings (the
+        // migration had run before, or a fork wrote the new values). Calling getInt/getBoolean on
+        // those threw ClassCastException during App.onCreate, so the app never opened. Read the raw
+        // values and keep whatever is already in the new format.
+        val oldMangaSortingMode = prefs.all[mangaKey]
+        val oldAnimeSortingMode = prefs.all[animeKey]
+        val oldSortingDirection = prefs.all[directionKey]
 
         val newMangaSortingMode = when (oldMangaSortingMode) {
-            0 -> "ALPHABETICAL"
-            1 -> "LAST_READ"
-            2 -> "LAST_CHECKED"
-            3 -> "UNREAD"
-            4 -> "TOTAL_CHAPTERS"
-            6 -> "LATEST_CHAPTER"
-            8 -> "DATE_FETCHED"
-            7 -> "DATE_ADDED"
-            else -> "ALPHABETICAL"
+            is String -> oldMangaSortingMode.ifBlank { "ALPHABETICAL" }
+            else -> when (oldMangaSortingMode.asInt()) {
+                0 -> "ALPHABETICAL"
+                1 -> "LAST_READ"
+                2 -> "LAST_CHECKED"
+                3 -> "UNREAD"
+                4 -> "TOTAL_CHAPTERS"
+                6 -> "LATEST_CHAPTER"
+                8 -> "DATE_FETCHED"
+                7 -> "DATE_ADDED"
+                else -> "ALPHABETICAL"
+            }
         }
 
         val newAnimeSortingMode = when (oldAnimeSortingMode) {
-            0 -> "ALPHABETICAL"
-            1 -> "LAST_SEEN"
-            2 -> "LAST_CHECKED"
-            3 -> "UNSEEN"
-            4 -> "TOTAL_EPISODES"
-            6 -> "LATEST_EPISODE"
-            8 -> "DATE_FETCHED"
-            7 -> "DATE_ADDED"
-            else -> "ALPHABETICAL"
+            is String -> oldAnimeSortingMode.ifBlank { "ALPHABETICAL" }
+            else -> when (oldAnimeSortingMode.asInt()) {
+                0 -> "ALPHABETICAL"
+                1 -> "LAST_SEEN"
+                2 -> "LAST_CHECKED"
+                3 -> "UNSEEN"
+                4 -> "TOTAL_EPISODES"
+                6 -> "LATEST_EPISODE"
+                8 -> "DATE_FETCHED"
+                7 -> "DATE_ADDED"
+                else -> "ALPHABETICAL"
+            }
         }
 
         val newSortingDirection = when (oldSortingDirection) {
-            true -> "ASCENDING"
-            else -> "DESCENDING"
+            is String -> oldSortingDirection.ifBlank { "ASCENDING" }
+            is Boolean -> if (oldSortingDirection) "ASCENDING" else "DESCENDING"
+            else -> "ASCENDING"
         }
 
         prefs.edit(commit = true) {
-            remove(libraryPreferences.mangaSortingMode().key())
-            remove(libraryPreferences.animeSortingMode().key())
-            remove("library_sorting_ascending")
+            remove(mangaKey)
+            remove(animeKey)
+            remove(directionKey)
         }
 
         prefs.edit {
-            putString(libraryPreferences.mangaSortingMode().key(), newMangaSortingMode)
-            putString(libraryPreferences.animeSortingMode().key(), newAnimeSortingMode)
-            putString("library_sorting_ascending", newSortingDirection)
+            putString(mangaKey, newMangaSortingMode)
+            putString(animeKey, newAnimeSortingMode)
+            putString(directionKey, newSortingDirection)
         }
 
         return true
+    }
+
+    private fun Any?.asInt(): Int = when (this) {
+        null -> 0
+        is Int -> this
+        is Number -> toInt()
+        is String -> toIntOrNull() ?: 0
+        is Boolean -> if (this) 1 else 0
+        else -> 0
     }
 }
