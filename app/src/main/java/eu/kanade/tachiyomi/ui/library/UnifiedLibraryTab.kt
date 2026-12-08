@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.domain.ui.UiPreferences
-import eu.kanade.domain.ui.model.NavTab
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryTab
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryTab
@@ -97,15 +96,9 @@ data object UnifiedLibraryTab : Tab {
     override fun Content() {
         val uiPreferences: UiPreferences by injectLazy()
         val invertSwipe by uiPreferences.unifiedLibraryInvertSwipe().collectPreferenceAsState()
-        val enabledTabs by uiPreferences.bottomNavTabs().collectPreferenceAsState()
-        // Only the libraries the user enabled take part, so no ghost sections appear.
-        val sections = remember(enabledTabs) {
-            buildList {
-                if (NavTab.Anime.prefKey in enabledTabs) add(SECTION_ANIME)
-                if (NavTab.Manga.prefKey in enabledTabs) add(SECTION_MANGA)
-                if (NavTab.Novel.prefKey in enabledTabs) add(SECTION_NOVEL)
-            }.ifEmpty { listOf(SECTION_ANIME) }
-        }
+        // The unified library always has the three sections. Hiding a tab in the navigation bar
+        // only hides that tab, not the content inside the merged library.
+        val sections = remember { listOf(SECTION_ANIME, SECTION_MANGA, SECTION_NOVEL) }
 
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
