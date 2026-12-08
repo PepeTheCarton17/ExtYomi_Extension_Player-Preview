@@ -75,14 +75,18 @@ class HosterLoader {
          * @param hosterList the list of hosters
          * @return the video, or null if no valid video was found
          */
-        suspend fun getBestVideo(source: AnimeSource, hosterList: List<Hoster>): Video? {
+        suspend fun getBestVideo(
+            source: AnimeSource,
+            hosterList: List<Hoster>,
+            episodeUrl: String = "",
+        ): Video? {
             val hosterStates = MutableList<HosterState>(hosterList.size) { HosterState.Idle("") }
 
             return try {
                 withContext(Dispatchers.IO) {
                     hosterList.mapIndexed { hosterIdx, hoster ->
                         async {
-                            val hosterState = EpisodeLoader.loadHosterVideos(source, hoster)
+                            val hosterState = EpisodeLoader.loadHosterVideos(source, hoster, episodeUrl = episodeUrl)
                             hosterStates[hosterIdx] = hosterState
 
                             if (hosterState is HosterState.Ready) {
@@ -160,13 +164,15 @@ class HosterLoader {
             source: AnimeSource,
             hosterList: List<Hoster>,
             maxResolution: Int?,
+            episodeUrl: String = "",
         ): Video? {
             if (maxResolution == null || maxResolution <= 0) {
-                return getBestVideo(source, hosterList)
+                return getBestVideo(source, hosterList, episodeUrl)
             }
 
             val states = withContext(Dispatchers.IO) {
-                hosterList.map { async { EpisodeLoader.loadHosterVideos(source, it) } }.awaitAll()
+                hosterList.map { async { EpisodeLoader.loadHosterVideos(source, it, episodeUrl = episodeUrl) } }
+                    .awaitAll()
             }
             val candidates = states.filterIsInstance<HosterState.Ready>()
                 .flatMap { hoster -> hoster.videoList.zip(hoster.videoState) }
