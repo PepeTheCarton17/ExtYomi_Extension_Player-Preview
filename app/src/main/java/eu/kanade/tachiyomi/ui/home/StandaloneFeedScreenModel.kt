@@ -140,6 +140,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 heroPreviewOnMobileData = uiPreferences.homeHeroPreviewMobileData().get(),
                 heroPreviewRotationSeconds = uiPreferences.homeHeroPreviewRotationSeconds().get()
                     .coerceIn(MIN_HERO_ROTATION_SECONDS, MAX_HERO_ROTATION_SECONDS),
+                heroPreviewSound = uiPreferences.homeHeroPreviewSound().get(),
             )
         }
         refresh()
@@ -521,6 +522,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val coerced = seconds.coerceIn(MIN_HERO_ROTATION_SECONDS, MAX_HERO_ROTATION_SECONDS)
         uiPreferences.homeHeroPreviewRotationSeconds().set(coerced)
         mutableState.update { it.copy(heroPreviewRotationSeconds = coerced) }
+    }
+
+    fun toggleHeroPreviewSound() {
+        val sound = !mutableState.value.heroPreviewSound
+        uiPreferences.homeHeroPreviewSound().set(sound)
+        mutableState.update { it.copy(heroPreviewSound = sound) }
     }
 
     fun toggleOnlyAvailable() = mutableState.update { it.copy(onlyAvailable = !it.onlyAvailable) }
@@ -2001,6 +2008,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val heroPreviewOnMobileData: Boolean = false,
         /** Seconds each featured title stays before the carousel moves on (30, 60 or 120). */
         val heroPreviewRotationSeconds: Int = 60,
+        /** Whether the preview plays its audio instead of staying muted. */
+        val heroPreviewSound: Boolean = true,
         /** Muted preview of the featured entry, null while there is nothing playable or it is off. */
         val heroPreview: HeroPreview? = null,
         /** Identity of the card the preview is being resolved for (set even while loading). */
