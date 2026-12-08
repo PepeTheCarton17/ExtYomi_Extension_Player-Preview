@@ -81,6 +81,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -586,6 +589,7 @@ fun StandaloneHomeFeedScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .nestedScroll(StripNestedScroll)
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -718,6 +722,7 @@ fun StandaloneHomeFeedScreen(
                                 )
                                 LazyRow(
                                     state = continueState,
+                                    modifier = Modifier.nestedScroll(StripNestedScroll),
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
@@ -949,6 +954,7 @@ private fun FeedSection(
             )
         } else {
             LazyRow(
+                modifier = Modifier.nestedScroll(StripNestedScroll),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -1123,6 +1129,7 @@ private fun GlobalFeedRow(
     }
     LazyRow(
         state = rowState,
+        modifier = Modifier.nestedScroll(StripNestedScroll),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1596,6 +1603,14 @@ private fun HeroPreviewSurface(
     }
 }
 
+/** Swallows horizontal leftovers so dragging a Home strip never slides the whole Explore. */
+private val StripNestedScroll = object : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        return Offset(available.x, 0f)
+    }
+}
+
 /**
  * Material 3 multi-browse carousel for the Home strips: the neighbours peek in and slide as a
  * single surface (the system AniTail uses). The classic flat row stays available in settings.
@@ -1623,6 +1638,7 @@ private fun FeedCarouselRow(
         itemSpacing = 12.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .nestedScroll(StripNestedScroll)
             .padding(horizontal = 16.dp),
     ) { index ->
         val item = items[index]
