@@ -225,7 +225,8 @@ class EpisodeLoader {
                 videos
             }
             val ordered = priorityFor(source.id).sortVideosWithoutHosters(sorted)
-            cache.putVideos(source.id, hoster, ordered, persist)
+            // The cache stays independent from the priority so removing it reverts the order.
+            cache.putVideos(source.id, hoster, sorted, persist)
             return ordered
         }
 

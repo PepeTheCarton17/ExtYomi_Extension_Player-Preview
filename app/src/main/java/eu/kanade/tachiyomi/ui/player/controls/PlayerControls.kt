@@ -664,13 +664,7 @@ fun PlayerControls(
             onClickHoster = viewModel::onHosterClicked,
             onClickVideo = viewModel::onVideoClicked,
             onReload = {
-                val src = currentSource
-                if (src != null) {
-                    val list = viewModel.hosterList.value.orEmpty()
-                    val cache = HosterCache.shared()
-                    list.forEach { cache.invalidateVideos(src.id, it) }
-                    viewModel.loadHosters(src, list, -1, 0)
-                }
+                viewModel.reloadHosters()
             },
             onEditPriority = { showHosterPriorityDialog = true },
             displayHosters = Pair(showFailedHosters, emptyHosters),

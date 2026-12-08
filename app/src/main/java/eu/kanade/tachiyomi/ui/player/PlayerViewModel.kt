@@ -78,6 +78,7 @@ import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeSourceFallback
+import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideo
@@ -1655,6 +1656,27 @@ class PlayerViewModel @JvmOverloads constructor(
             HosterPriority.mergeDisabled(savedDisabled, hosterNames, disabledNames).joinToString(", "),
         )
 
+        reloadHostersFromSource(forceVideos = false)
+    }
+
+    /** Re-reads the current episode's hosters, e.g. after a failed video needs fresh links. */
+    fun reloadHosters() {
+        reloadHostersFromSource(forceVideos = true)
+    }
+
+    /**
+     * Fetches the hosters again so the saved priority and disabled servers are applied, forgets the
+     * previously played video and lets the new first playable one start.
+     */
+    private fun reloadHostersFromSource(forceVideos: Boolean) {
+        val source = currentSource.value ?: return
+        val anime = currentAnime.value ?: return
+        val episode = currentEpisode.value?.toDomainEpisode() ?: return
+
+        if (forceVideos) {
+            val cache = HosterCache.shared()
+            hosterList.value.forEach { cache.invalidateVideos(source.id, it) }
+        }
         rememberedVideo = null
         cancelHosterVideoLinksJob()
         updateIsLoadingHosters(true)
@@ -1663,7 +1685,7 @@ class PlayerViewModel @JvmOverloads constructor(
                 EpisodeLoader.getHosters(episode, anime, source)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                logcat(LogPriority.ERROR, e) { "Error reloading hosters after changing their priority" }
+                logcat(LogPriority.ERROR, e) { "Error reloading hosters" }
                 emptyList()
             }
             updateIsLoadingHosters(false)
@@ -1674,7 +1696,7 @@ class PlayerViewModel @JvmOverloads constructor(
             currentHosterList = hosters
             // Indices of the previous list do not apply to this one.
             _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
-            loadHosters(source, hosters, -1, 0)
+            loadHosters(source, hosters, -1, -1)
         }
     }
 
@@ -1888,6 +1910,8 @@ class PlayerViewModel @JvmOverloads constructor(
         )
 
         _currentVideo.update { _ -> resolvedVideo }
+        // Any successful load supersedes the remembered choice of a previous session.
+        rememberedVideo = null
 
         qualityIndex = Pair(hosterIndex, videoIndex)
 
