@@ -948,6 +948,9 @@ private fun FeedSection(
         if (carouselRows) {
             FeedCarouselRow(
                 items = feedItems,
+                hasMore = hasNextPage,
+                isLoadingMore = isLoadingMore,
+                onLoadMore = onLoadMore,
                 onClick = onClick,
             )
         } else {
@@ -1113,6 +1116,9 @@ private fun GlobalFeedRow(
     if (carouselRows) {
         FeedCarouselRow(
             items = items,
+            hasMore = hasNextPage,
+            isLoadingMore = isLoadingMore,
+            onLoadMore = onLoadMore,
             onClick = onClick,
         )
         return
@@ -1332,7 +1338,9 @@ private fun HeroCarousel(
                             onLongPress = {
                                 val position = controller.currentPositionMs()
                                 val handedPreview = preview?.takeIf { it.key == itemKey }
-                                controller.release()
+                                // Do not destroy libmpv here: the surface leaves the composition
+                                // and its DisposableEffect releases it once the view is detached,
+                                // which avoids tearing the native instance down while attached.
                                 loadedKey = null
                                 paused = false
                                 onStopPreview()
@@ -1609,9 +1617,15 @@ private val StripNestedScroll = object : NestedScrollConnection {
 @Composable
 private fun FeedCarouselRow(
     items: List<StandaloneFeedScreenModel.FeedItem>,
+    hasMore: Boolean,
+    isLoadingMore: Boolean,
+    onLoadMore: () -> Unit,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
 ) {
-    val carouselState = rememberCarouselState { items.size }
+    // The carousel state updates its item count after the list changes, so it can briefly compose
+    // an index past the new end. A stale index used to crash with IndexOutOfBoundsException.
+    val extra = if (hasMore) 1 else 0
+    val carouselState = rememberCarouselState { items.size + extra }
     HorizontalMultiBrowseCarousel(
         state = carouselState,
         preferredItemWidth = 132.dp,
@@ -1621,14 +1635,22 @@ private fun FeedCarouselRow(
             .nestedScroll(StripNestedScroll)
             .padding(horizontal = 16.dp),
     ) { index ->
-        val item = items[index]
-        FeedCard(
-            item = item,
-            onClick = { onClick(item) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .maskClip(RoundedCornerShape(8.dp)),
-        )
+        val item = items.getOrNull(index)
+        if (item == null && hasMore) {
+            // End sentinel: it only composes when the user reaches the last cards, which loads the
+            // next page like the classic row's sentinel did.
+            LaunchedEffect(items.size) {
+                if (!isLoadingMore) onLoadMore()
+            }
+        } else if (item != null) {
+            FeedCard(
+                item = item,
+                onClick = { onClick(item) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .maskClip(RoundedCornerShape(8.dp)),
+            )
+        }
     }
 }
 

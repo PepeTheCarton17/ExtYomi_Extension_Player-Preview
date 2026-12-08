@@ -617,11 +617,15 @@ class MainActivity : BaseActivity() {
             position: Long? = null,
         ) {
             // libmpv is global: the hero must let go before the player creates its instance,
-            // otherwise the player can show the hero's previous video. The short delay gives the
-            // native instance time to finish shutting down; initializing a new one while the old
-            // one is still tearing down killed the process from the hero's long-press.
-            HeroPreviewRegistry.releaseCurrent()
+            // otherwise the player can show the hero's previous video. Compose removes the surface
+            // first; after that we destroy any remaining instance and give the native teardown a
+            // moment before initializing a new one. Doing this while the surface was still attached
+            // killed the process on long-press.
             val handoff = Handler(Looper.getMainLooper())
+            val releaseThen = { action: () -> Unit ->
+                HeroPreviewRegistry.releaseCurrent()
+                handoff.postDelayed(action, MPV_HANDOFF_GRACE_MS)
+            }
             if (extPlayer) {
                 val intent = try {
                     ExternalIntents.newIntent(context, animeId, episodeId, video)
@@ -630,7 +634,10 @@ class MainActivity : BaseActivity() {
                     Injekt.get<Application>().toast(e.message)
                     null
                 } ?: return
-                handoff.postDelayed({ externalPlayerResult?.launch(intent) }, MPV_HANDOFF_DELAY_MS)
+                handoff.postDelayed(
+                    { releaseThen { externalPlayerResult?.launch(intent) } },
+                    MPV_HANDOFF_DELAY_MS,
+                )
             } else {
                 val intent = PlayerActivity.newIntent(
                     context,
@@ -641,7 +648,10 @@ class MainActivity : BaseActivity() {
                     videoIndex,
                     position,
                 )
-                handoff.postDelayed({ context.startActivity(intent) }, MPV_HANDOFF_DELAY_MS)
+                handoff.postDelayed(
+                    { releaseThen { context.startActivity(intent) } },
+                    MPV_HANDOFF_DELAY_MS,
+                )
             }
         }
     }
@@ -651,6 +661,9 @@ class MainActivity : BaseActivity() {
 private const val SPLASH_MIN_DURATION = 500 // ms
 private const val SPLASH_MAX_DURATION = 5000 // ms
 
-/** Time given to the hero's libmpv instance to shut down before the player creates its own. */
-private const val MPV_HANDOFF_DELAY_MS = 300L
+/** Time given to the hero's surface to leave the composition before releasing libmpv. */
+private const val MPV_HANDOFF_DELAY_MS = 400L
+
+/** Extra grace so the native instance finishes destroying before the player initializes. */
+private const val MPV_HANDOFF_GRACE_MS = 250L
 private const val SPLASH_EXIT_ANIM_DURATION = 400L // ms
