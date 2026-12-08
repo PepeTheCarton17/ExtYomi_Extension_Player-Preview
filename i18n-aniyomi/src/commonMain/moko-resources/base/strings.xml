@@ -795,6 +795,7 @@
     <string name="novel_color_background">Background</string>
     <string name="novel_color_text">Text</string>
     <string name="novel_color_reset">Use reader theme</string>
+    <string name="novel_color_theme">Reader theme</string>
     <string name="novel_color_pin">Pin</string>
     <string name="novel_color_pinned">Pinned</string>
     <string name="novel_color_saved_hint">The last five colors are kept. Pinned colors are never dropped.</string>

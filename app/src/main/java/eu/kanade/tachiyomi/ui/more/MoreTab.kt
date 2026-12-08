@@ -75,16 +75,23 @@ data object MoreTab : Tab {
             ?.toSet()
         val uiPreferences: UiPreferences = remember { Injekt.get<UiPreferences>() }
         val unifiedLibrary by uiPreferences.unifiedLibrary().collectPreferenceAsState()
+        val exploreShowNewHome by uiPreferences.exploreShowNewHome().collectPreferenceAsState()
         val unifiedActive = unifiedLibrary && !StandaloneScope.isActive
+        val navTabKeys = currentBottomNavTabs()
         val hiddenNavTabs = buildList {
-            addAll(NavTab.hidden(currentBottomNavTabs(), unifiedActive))
+            addAll(NavTab.hidden(navTabKeys, unifiedActive))
             // In unified mode the three libraries are gone from the bar; offer the one library here.
-            if (unifiedActive && NavTab.LIBRARY_TABS.none { it.prefKey in currentBottomNavTabs() }) {
+            if (unifiedActive && NavTab.LIBRARY_TABS.none { it.prefKey in navTabKeys }) {
                 add(NavTab.Library)
             }
         }.filter { navTab ->
             // A standalone only exposes navigation that belongs to its own content kind.
-            allowedStandaloneTabs?.contains(navTab.prefKey) ?: true
+            val allowed = allowedStandaloneTabs?.contains(navTab.prefKey) ?: true
+            // The new Home already lives in Explore; do not offer it a second time from More.
+            val duplicatedHome = navTab == NavTab.Home &&
+                exploreShowNewHome &&
+                NavTab.Browse.prefKey in navTabKeys
+            allowed && !duplicatedHome
         }
         MoreScreen(
             downloadQueueStateProvider = { downloadQueueState },

@@ -455,10 +455,18 @@ object HomeScreen : Screen() {
                         val target = when (it) {
                             is Tab.Home -> standaloneFeedTab
                             is Tab.AnimeLib -> {
-                                if (StandaloneScope.isActive) standaloneLibraryTab else AnimeLibraryTab
+                                when {
+                                    StandaloneScope.isActive -> standaloneLibraryTab
+                                    unifiedLibraryActive -> UnifiedLibraryTab
+                                    else -> AnimeLibraryTab
+                                }
                             }
                             is Tab.Library -> {
-                                if (StandaloneScope.isActive) standaloneLibraryTab else MangaLibraryTab
+                                when {
+                                    StandaloneScope.isActive -> standaloneLibraryTab
+                                    unifiedLibraryActive -> UnifiedLibraryTab
+                                    else -> MangaLibraryTab
+                                }
                             }
                             is Tab.Updates -> UpdatesTab
                             is Tab.History -> HistoriesTab

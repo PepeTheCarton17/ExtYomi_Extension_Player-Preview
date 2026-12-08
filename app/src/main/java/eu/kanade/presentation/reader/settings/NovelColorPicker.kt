@@ -322,7 +322,7 @@ internal fun NovelColorPickerDialog(
 
                 if (themeColors.isNotEmpty()) {
                     Text(
-                        text = stringResource(AYMR.strings.novel_color_reset),
+                        text = stringResource(AYMR.strings.novel_color_theme),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

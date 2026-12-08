@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.ui.browse
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -148,9 +150,9 @@ data object BrowseTab : Tab {
             scrollable = true,
             reverseLayout = invertSwipe,
         )
-        LaunchedEffect(Unit) {
+        LaunchedEffect(tabOffset, tabs.size) {
             switchToTabNumberChannel.receiveAsFlow()
-                .collectLatest { state.scrollToPage(it + tabOffset) }
+                .collectLatest { state.scrollToPage((it + tabOffset).coerceIn(0, tabs.lastIndex)) }
         }
 
         LaunchedEffect(Unit) {
@@ -164,5 +166,10 @@ data object BrowseTab : Tab {
 private fun homeFeedTab(): TabContent = TabContent(
     titleRes = MR.strings.label_home,
     ownsAppBar = true,
-    content = { _, _ -> HomeFeedTab.Content() },
+    content = { padding, _ ->
+        // Keep the last cards clear of the floating navigation bar.
+        Box(modifier = Modifier.padding(bottom = padding.calculateBottomPadding())) {
+            HomeFeedTab.Content()
+        }
+    },
 )

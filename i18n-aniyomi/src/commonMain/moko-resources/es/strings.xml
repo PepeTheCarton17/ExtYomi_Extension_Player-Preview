@@ -714,6 +714,7 @@
     <string name="novel_color_background">Fondo</string>
     <string name="novel_color_text">Texto</string>
     <string name="novel_color_reset">Usar el tema del lector</string>
+    <string name="novel_color_theme">Tema del lector</string>
     <string name="novel_color_pin">Fijar</string>
     <string name="novel_color_pinned">Fijado</string>
     <string name="novel_color_saved_hint">Se guardan los últimos cinco colores. Los fijados nunca se borran.</string>

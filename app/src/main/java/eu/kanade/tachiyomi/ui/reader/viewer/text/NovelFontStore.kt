@@ -132,7 +132,12 @@ class NovelFontStore(private val context: Context) {
         if (font.isBuiltIn) return false
         val file = fileFor(font.id) ?: return false
         val deleted = file.delete()
-        if (deleted) writeIndex(readIndex() - file.name)
+        if (deleted) {
+            writeIndex(readIndex() - file.name)
+            // Drop the cached bytes and typeface, or a large font stays in memory until process end.
+            FontBase64Cache.invalidate(file)
+            typefaceCache.remove(file.absolutePath)
+        }
         return deleted
     }
 
@@ -149,13 +154,15 @@ class NovelFontStore(private val context: Context) {
 
     /** Downloads [font]'s regular .ttf and makes it available as an installed font. */
     suspend fun downloadGoogleFont(font: GoogleFont): NovelFont? = withContext(Dispatchers.IO) {
+        // Only the Google Fonts CDN may be contacted, even if a tampered directory points elsewhere.
+        if (!font.ttfUrl.startsWith(ALLOWED_FONT_HOST)) return@withContext null
         runCatching {
             val request = Request.Builder().url(font.ttfUrl).build()
             val bytes = network.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@runCatching null
-                response.body.bytes()
+                response.body.readBytesCapped(MAX_FONT_BYTES) ?: return@runCatching null
             }
-            if (bytes.isEmpty()) return@runCatching null
+            if (!bytes.looksLikeFont()) return@runCatching null
 
             // Keep the id stable so a second download of the same family updates the stored one
             // instead of leaving the reader pointing at a stale file.
@@ -196,13 +203,42 @@ class NovelFontStore(private val context: Context) {
                     ?: variants.firstOrNull()
                     ?: return@mapNotNull null
                 val url = regular.attr("url").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                GoogleFont(
-                    family = name,
-                    ttfUrl = if (url.startsWith("//")) "https:$url" else url,
-                )
+                val normalized = when {
+                    url.startsWith("//") -> "https:$url"
+                    url.startsWith("https://") -> url
+                    else -> return@mapNotNull null
+                }
+                // Never follow the directory to a third-party host.
+                if (!normalized.startsWith(ALLOWED_FONT_HOST)) return@mapNotNull null
+                GoogleFont(family = name, ttfUrl = normalized)
             }
             .distinctBy { it.family.lowercase() }
             .sortedBy { it.family.lowercase() }
+    }
+
+    /** Reads at most [max] bytes, so a huge or lying response cannot exhaust memory. */
+    private fun okhttp3.ResponseBody.readBytesCapped(max: Long): ByteArray? {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        byteStream().use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                output.write(buffer, 0, read)
+                if (output.size() > max) return null
+            }
+        }
+        return output.toByteArray()
+    }
+
+    /** TrueType (`0x00010000`), OpenType (`OTTO`) and collections (`ttcf`) all start like this. */
+    private fun ByteArray.looksLikeFont(): Boolean {
+        if (size < 4) return false
+        val tag = ((this[0].toInt() and 0xFF) shl 24) or
+            ((this[1].toInt() and 0xFF) shl 16) or
+            ((this[2].toInt() and 0xFF) shl 8) or
+            (this[3].toInt() and 0xFF)
+        return tag == 0x00010000 || tag == 0x4F54544F || tag == 0x74746366
     }
 
     private fun displayName(uri: Uri): String? = runCatching {
@@ -268,6 +304,11 @@ class NovelFontStore(private val context: Context) {
                 encoded
             }.getOrNull()
         }
+
+        @Synchronized
+        fun invalidate(file: File) {
+            entries.remove(file.absolutePath)
+        }
     }
 
     companion object {
@@ -280,6 +321,8 @@ class NovelFontStore(private val context: Context) {
         private const val FONT_DIRECTORY = "novel-fonts"
         private const val INDEX_FILE = "index.json"
         private const val DEFAULT_FILE_NAME = "font.ttf"
+        private const val ALLOWED_FONT_HOST = "https://fonts.gstatic.com/"
+        private const val MAX_FONT_BYTES = 8L * 1024 * 1024
         private const val GOOGLE_FONTS_DIRECTORY = "https://fonts.gstatic.com/s/a/directory.xml"
         private val FONT_EXTENSIONS = setOf("ttf", "otf", "ttc")
 

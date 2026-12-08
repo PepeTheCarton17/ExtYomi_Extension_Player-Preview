@@ -192,7 +192,7 @@ class NovelTranslationController {
             _state.value = State.Done(sourceLanguage = source, fromCache = false)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             _state.value = State.Error(e.message)
         } finally {
             // Close the translator this run created: a newer run may already have replaced the
@@ -246,7 +246,7 @@ class NovelTranslationController {
                     loader.getPageText(page)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: Throwable) {
+                } catch (e: Exception) {
                     // An online section may fail to download; keep the rest of the chapter usable.
                     ""
                 }
@@ -277,7 +277,7 @@ class NovelTranslationController {
             client.identifyPossibleLanguages(sample).awaitResult()
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             return null
         }
 

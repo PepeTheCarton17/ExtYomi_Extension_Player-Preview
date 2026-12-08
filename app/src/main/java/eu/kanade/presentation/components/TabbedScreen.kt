@@ -51,13 +51,16 @@ fun TabbedScreen(
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    // The saved page can be past the end when the caller adds or removes tabs between visits.
+    val safePage = state.currentPage.coerceIn(0, tabs.lastIndex.coerceAtLeast(0))
+    val currentTab = tabs.getOrNull(safePage) ?: tabs.firstOrNull()
     // A tab may bring its own app bar (the new Home feed); then the shared one is not drawn.
-    val ownsAppBar = tabs.getOrNull(state.currentPage)?.ownsAppBar == true
+    val ownsAppBar = currentTab?.ownsAppBar == true
 
     Scaffold(
         topBar = {
-            if (titleRes != null && !ownsAppBar) {
-                val tab = tabs[state.currentPage]
+            if (titleRes != null && !ownsAppBar && currentTab != null) {
+                val tab = currentTab
                 val searchEnabled = tab.searchEnabled
 
                 // A tab can carry its own search binding. When it does, use it; otherwise fall back
@@ -119,11 +122,11 @@ fun TabbedScreen(
             if (tabs.size > 1) {
                 FlexibleTabRow(
                     scrollable = scrollable,
-                    selectedTabIndex = state.currentPage,
+                    selectedTabIndex = safePage,
                 ) {
                     tabs.forEachIndexed { index, tab ->
                         Tab(
-                            selected = state.currentPage == index,
+                            selected = safePage == index,
                             onClick = { scope.launch { state.animateScrollToPage(index) } },
                             text = {
                                 TabText(

@@ -1310,7 +1310,10 @@ private fun HeroCarousel(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .fillMaxWidth(WIDE_MEDIA_WIDTH)
-                                .fillMaxHeight(),
+                                .fillMaxHeight()
+                                // While the feed scrolls the surface stays attached (so the video
+                                // is not reloaded), but it must not cover the poster.
+                                .alpha(if (listScrolling) 0f else 1f),
                         )
                     }
                     // Left half is the app's own surface colour, dissolving into the media.
@@ -1385,7 +1388,9 @@ private fun HeroCarousel(
                             } else {
                                 null
                             },
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(if (listScrolling) 0f else 1f),
                         )
                     }
                     Column(

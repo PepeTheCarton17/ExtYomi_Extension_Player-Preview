@@ -289,8 +289,6 @@ dependencies {
     // On-device novel translation (models are downloaded per language at runtime).
     implementation(libs.mlkit.translate)
     implementation(libs.mlkit.language.id)
-    // Downloadable Google Fonts for the novel reader.
-    implementation("androidx.compose.ui:ui-text-google-fonts")
 
     // Disk
     implementation(libs.disklrucache)
