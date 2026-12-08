@@ -58,17 +58,12 @@ class EpisodeLoader {
             sourceId: Long,
         ): List<Hoster> {
             if (hosters.isEmpty()) return hosters
-            val preferences: PlayerPreferences = Injekt.get()
-            val sourcePreferences: SourcePreferences = Injekt.get()
-            val priority = HosterPriority(
-                sourcePreferences.hosterPriorityForSource(sourceId) ?: preferences.hosterPriority().get(),
-                sourcePreferences.hosterDisabledForSource(sourceId) ?: preferences.disabledHosters().get(),
-            )
+            val priority = priorityFor(sourceId)
 
             val names = hosters.map { it.hosterName }
                 .filter { it.isNotBlank() && it != Hoster.NO_HOSTER_LIST }
             if (names.isNotEmpty()) {
-                preferences.knownHosters().getAndSet { it + names }
+                Injekt.get<PlayerPreferences>().knownHosters().getAndSet { it + names }
             }
 
             if (priority.isEmpty) return hosters
@@ -78,6 +73,16 @@ class EpisodeLoader {
                 val withVideos = hoster.copy(videoList = sortedVideos)
                 if (priority.isDisabled(hoster.hosterName)) withVideos.copy(lazy = true) else withVideos
             }
+        }
+
+        /** Saved order for [sourceId]: its own override when present, else the global player order. */
+        private fun priorityFor(sourceId: Long): HosterPriority {
+            val preferences: PlayerPreferences = Injekt.get()
+            val sourcePreferences: SourcePreferences = Injekt.get()
+            return HosterPriority(
+                sourcePreferences.hosterPriorityForSource(sourceId) ?: preferences.hosterPriority().get(),
+                sourcePreferences.hosterDisabledForSource(sourceId) ?: preferences.disabledHosters().get(),
+            )
         }
 
         /**
@@ -199,7 +204,13 @@ class EpisodeLoader {
         private suspend fun getVideos(source: AnimeSource, hoster: Hoster, force: Boolean = false): List<Video> {
             val cache = HosterCache.shared()
             val persist = !Injekt.get<BasePreferences>().incognitoMode().get()
-            if (!force) cache.getVideos(source.id, hoster)?.let { return it }
+            if (!force) {
+                // Cached lists were stored in the order of the priority at that time; apply the
+                // current one so a changed server/quality order is visible without re-extracting.
+                cache.getVideos(source.id, hoster)?.let { cached ->
+                    return priorityFor(source.id).sortVideosWithoutHosters(cached)
+                }
+            }
 
             val videos = when {
                 hoster.videoList != null && source is AnimeHttpSource -> hoster.videoList!!.parseVideoUrls(source)
@@ -213,8 +224,10 @@ class EpisodeLoader {
             } else {
                 videos
             }
+            val ordered = priorityFor(source.id).sortVideosWithoutHosters(sorted)
+            // The cache stays independent from the priority so removing it reverts the order.
             cache.putVideos(source.id, hoster, sorted, persist)
-            return sorted
+            return ordered
         }
 
         /**

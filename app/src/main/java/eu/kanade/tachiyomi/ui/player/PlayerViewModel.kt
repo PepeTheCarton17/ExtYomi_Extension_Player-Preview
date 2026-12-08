@@ -46,6 +46,7 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.entries.anime.interactor.SetAnimeViewerFlags
 import eu.kanade.domain.items.episode.model.toDbEpisode
 import eu.kanade.domain.source.anime.interactor.GetAnimeIncognitoState
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.anime.interactor.TrackEpisode
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.domain.ui.UiPreferences
@@ -77,7 +78,9 @@ import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeSourceFallback
+import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
+import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideo
 import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideoStore
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
@@ -1615,9 +1618,84 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     private var getHosterVideoLinksJob: Job? = null
+    private val sourcePreferences: SourcePreferences = Injekt.get()
 
     fun cancelHosterVideoLinksJob() {
         getHosterVideoLinksJob?.cancel()
+    }
+
+    /**
+     * Saves the order and disabled servers picked in the qualities sheet, then reloads the current
+     * episode with it. The video played before is forgotten on purpose: the first server/quality of
+     * the new order is the one tried, which is what the editor promises.
+     */
+    fun updateHosterPriority(hosterNames: List<String>, disabledNames: Set<String>) {
+        val source = currentSource.value ?: return
+
+        // The choice made while watching becomes the default for every source...
+        val globalOrder = HosterPriority.parseNames(playerPreferences.hosterPriority().get())
+        val globalDisabled = HosterPriority.parseNames(playerPreferences.disabledHosters().get())
+        playerPreferences.hosterPriority().set(
+            HosterPriority.mergeOrder(globalOrder, hosterNames).joinToString(", "),
+        )
+        playerPreferences.disabledHosters().set(
+            HosterPriority.mergeDisabled(globalDisabled, hosterNames, disabledNames).joinToString(", "),
+        )
+        // ...and is pinned to this source so a different global order cannot override it.
+        val savedOrder = HosterPriority.parseNames(
+            sourcePreferences.hosterPriorityForSource(source.id) ?: globalOrder.joinToString(", "),
+        )
+        val savedDisabled = HosterPriority.parseNames(
+            sourcePreferences.hosterDisabledForSource(source.id) ?: globalDisabled.joinToString(", "),
+        )
+        sourcePreferences.rememberHosterPriorityForSource(
+            source.id,
+            HosterPriority.mergeOrder(savedOrder, hosterNames).joinToString(", "),
+            HosterPriority.mergeDisabled(savedDisabled, hosterNames, disabledNames).joinToString(", "),
+        )
+
+        reloadHostersFromSource(forceVideos = false)
+    }
+
+    /** Re-reads the current episode's hosters, e.g. after a failed video needs fresh links. */
+    fun reloadHosters() {
+        reloadHostersFromSource(forceVideos = true)
+    }
+
+    /**
+     * Fetches the hosters again so the saved priority and disabled servers are applied, forgets the
+     * previously played video and lets the new first playable one start.
+     */
+    private fun reloadHostersFromSource(forceVideos: Boolean) {
+        val source = currentSource.value ?: return
+        val anime = currentAnime.value ?: return
+        val episode = currentEpisode.value?.toDomainEpisode() ?: return
+
+        if (forceVideos) {
+            val cache = HosterCache.shared()
+            hosterList.value.forEach { cache.invalidateVideos(source.id, it) }
+        }
+        rememberedVideo = null
+        cancelHosterVideoLinksJob()
+        updateIsLoadingHosters(true)
+        viewModelScope.launchIO {
+            val hosters = try {
+                EpisodeLoader.getHosters(episode, anime, source)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                logcat(LogPriority.ERROR, e) { "Error reloading hosters" }
+                emptyList()
+            }
+            updateIsLoadingHosters(false)
+            if (hosters.isEmpty()) {
+                activity.showToast(activity.stringResource(AYMR.strings.no_hosters))
+                return@launchIO
+            }
+            currentHosterList = hosters
+            // Indices of the previous list do not apply to this one.
+            _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
+            loadHosters(source, hosters, -1, -1)
+        }
     }
 
     /**
@@ -1830,6 +1908,8 @@ class PlayerViewModel @JvmOverloads constructor(
         )
 
         _currentVideo.update { _ -> resolvedVideo }
+        // Any successful load supersedes the remembered choice of a previous session.
+        rememberedVideo = null
 
         qualityIndex = Pair(hosterIndex, videoIndex)
 

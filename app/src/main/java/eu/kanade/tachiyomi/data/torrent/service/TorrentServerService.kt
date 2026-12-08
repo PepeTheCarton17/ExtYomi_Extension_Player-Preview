@@ -62,23 +62,41 @@ class TorrentServerService : Service() {
 
     private fun startServer() {
         serviceScope.launch {
-            if (api.echo() == "") {
-                if (networkPreferences.verboseLogging().get()) {
-                    TorrServer.registerLogCallback()
-                }
+            try {
+                if (api.echo() == "") {
+                    val preferredPort = torrentPreferences.torrServerPort().get()
+                    val portNumber = preferredPort.toIntOrNull() ?: 8090
+                    if (api.getPort() == 0) {
+                        api.setPort(portNumber)
+                    }
+                    if (networkPreferences.verboseLogging().get()) {
+                        // Native code calls back into TorrServer.onLogMessage; a build without it
+                        // must not take the whole service (and app) down just for logging.
+                        runCatching { TorrServer.registerLogCallback() }
+                            .onFailure { logcat(LogPriority.WARN, it) { "TorrServer log callback failed" } }
+                    }
 
-                val proxyMode = torrentPreferences.torrServerProxyMode().get()
-                val port = TorrServer.startServer(
-                    port = torrentPreferences.torrServerPort().get(),
-                    path = filesDir.absolutePath,
-                    proxyMode = proxyMode.value,
-                    proxyUrl = if (proxyMode == ProxyMode.None) "" else torrentPreferences.torrServerProxyUrl().get(),
-                )
-                if (port != -1) {
-                    api.setPort(port)
-                    wait(10)
-                    torrentServerUtils.setTrackersList()
+                    val proxyMode = torrentPreferences.torrServerProxyMode().get()
+                    val port = TorrServer.startServer(
+                        port = preferredPort,
+                        path = filesDir.absolutePath,
+                        proxyMode = proxyMode.value,
+                        proxyUrl = if (proxyMode ==
+                            ProxyMode.None
+                        ) {
+                            ""
+                        } else {
+                            torrentPreferences.torrServerProxyUrl().get()
+                        },
+                    )
+                    if (port != -1) {
+                        api.setPort(port)
+                        wait(20)
+                        torrentServerUtils.setTrackersList()
+                    }
                 }
+            } catch (e: Throwable) {
+                logcat(LogPriority.ERROR, e) { "TorrServer could not start" }
             }
         }
     }
@@ -171,14 +189,12 @@ class TorrentServerService : Service() {
         }
 
         suspend fun wait(timeout: Int = -1): Boolean {
+            val timeoutCount = if (timeout < 0) 20 else timeout
             var count = 0
-            if (timeout < 0) {
-                count = -20
-            }
             while (api.echo() == "") {
                 delay(1.seconds)
                 count++
-                if (count > timeout) {
+                if (count > timeoutCount) {
                     return false
                 }
             }

@@ -86,3 +86,6 @@
 # Standalone APK generation
 -keep,allowoptimization class com.reandroid.** { *; }
 -keep,allowoptimization class com.android.apksig.** { *; }
+
+# TorrServer: its native library calls back into TorrServer.onLogMessage, so R8 must not strip it.
+-keep class xyz.secozzi.torrserver.** { *; }

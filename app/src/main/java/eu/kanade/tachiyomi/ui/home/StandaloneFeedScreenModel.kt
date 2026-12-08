@@ -1,10 +1,14 @@
 package eu.kanade.tachiyomi.ui.home
 
+import android.app.Application
 import androidx.compose.runtime.Immutable
+import androidx.core.net.toUri
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.entries.anime.model.toDomainAnime
+import eu.kanade.domain.entries.anime.model.toSAnime
 import eu.kanade.domain.entries.manga.model.toDomainManga
+import eu.kanade.domain.items.episode.interactor.SyncEpisodesWithSource
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.domain.ui.UiPreferences
@@ -27,6 +31,8 @@ import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
+import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
+import eu.kanade.tachiyomi.ui.player.resolveUri
 import eu.kanade.tachiyomi.ui.reader.loader.NovelSourceCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -50,6 +56,7 @@ import tachiyomi.domain.history.anime.interactor.GetAnimeHistory
 import tachiyomi.domain.history.manga.interactor.GetMangaHistory
 import tachiyomi.domain.items.episode.interactor.GetEpisode
 import tachiyomi.domain.items.episode.interactor.GetEpisodesByAnimeId
+import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import uy.kohesive.injekt.Injekt
@@ -73,12 +80,14 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private val getEpisodesByAnimeId: GetEpisodesByAnimeId = Injekt.get()
     private val getEpisode: GetEpisode = Injekt.get()
     private val getAnime: GetAnime = Injekt.get()
+    private val syncEpisodesWithSource: SyncEpisodesWithSource = Injekt.get()
     private val animeSourceManager: AnimeSourceManager = Injekt.get()
     private val mangaSourceManager: MangaSourceManager = Injekt.get()
     private val networkToLocalAnime: NetworkToLocalAnime = Injekt.get()
     private val networkToLocalManga: NetworkToLocalManga = Injekt.get()
 
     private val isStandalone = StandaloneScope.isActive
+    private val applicationContext: Application = Injekt.get()
 
     private val cacheFile get() = java.io.File(
         Injekt.get<android.app.Application>().cacheDir,
@@ -1043,13 +1052,33 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     /**
      * Picks the episode the hero should open on a long-press: the last watched one when it still
-     * exists, otherwise the first unseen episode, otherwise the first episode in source order.
+     * exists, otherwise the earliest episode by number (never the newest just because the list is
+     * sorted descending), falling back to the first one in source order.
      * Returns null for manga/novel cards or when the entry has no episodes yet.
      */
     suspend fun resolvePlayableEpisode(item: FeedItem): Pair<Long, Long>? = withIOContext {
         val entry = resolveFeedEntry(item) ?: return@withIOContext null
         if (!entry.isAnime) return@withIOContext null
-        val episodes = getEpisodesByAnimeId.await(entry.id).sortedBy { it.sourceOrder }
+        var episodes = getEpisodesByAnimeId.await(entry.id)
+        if (episodes.isEmpty()) {
+            // Entries that only exist because the feed resolved them by title have no episodes yet;
+            // fetch them from the extension once so the preview (and the player) have something.
+            val anime = getAnime.await(entry.id) ?: return@withIOContext null
+            val source = animeSourceManager.get(anime.source)
+            if (source is AnimeHttpSource) {
+                runCatching {
+                    withTimeout(PREVIEW_EPISODE_TIMEOUT) {
+                        val sourceEpisodes = source.getEpisodeList(anime.toSAnime())
+                        syncEpisodesWithSource.await(sourceEpisodes, anime, source, manualFetch = true)
+                    }
+                }.onFailure { logcat(LogPriority.WARN, it) { "Could not fetch episodes for ${anime.title}" } }
+                episodes = getEpisodesByAnimeId.await(entry.id)
+            }
+        }
+        episodes = episodes.sortedWith(
+            compareBy<Episode> { if (it.episodeNumber >= 0) it.episodeNumber else Double.MAX_VALUE }
+                .thenBy { it.sourceOrder },
+        )
         if (episodes.isEmpty()) return@withIOContext null
 
         val lastWatchedId = runCatching {
@@ -1092,6 +1121,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             val preview = runCatching { buildHeroPreview(item, key) }
                 .onFailure { logcat(LogPriority.WARN, it) { "Hero preview failed for ${item.title}" } }
                 .getOrNull()
+            if (preview == null) {
+                logcat(LogPriority.INFO) { "Hero preview: no playable video for ${item.title}" }
+            }
             mutableState.update { state ->
                 if (state.heroPreviewKey != key) {
                     state
@@ -1123,24 +1155,44 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             .take(MAX_PREVIEW_HOSTERS)
         for (hoster in hosters) {
             val state = EpisodeLoader.loadHosterVideos(source, hoster)
-            val video = (state as? HosterState.Ready)?.videoList
-                ?.firstOrNull { it.videoUrl.isNotBlank() }
-                ?: continue
-            return HeroPreview(
-                key = key,
-                animeId = animeId,
-                episodeId = episodeId,
-                episodeNumber = episode.episodeNumber,
-                episodeLabel = episode.name.ifBlank {
-                    "Ep. ${episode.episodeNumber.toInt().coerceAtLeast(1)}"
-                },
-                videoUrl = video.videoUrl,
-                httpHeaders = previewHeaders(video, source),
-                mpvArgs = video.mpvArgs,
-                startSeconds = if (episode.seen) 0L else episode.lastSecondSeen / 1_000L,
-            )
+            val videos = (state as? HosterState.Ready)?.videoList.orEmpty()
+                .filter { it.videoUrl.isNotBlank() && it.videoUrl != "null" }
+                .take(MAX_PREVIEW_VIDEOS)
+            for (candidate in videos) {
+                // Extensions may hand back a placeholder that only resolves on demand; the player
+                // does the same before handing the URL to mpv.
+                val video = runCatching { HosterLoader.getResolvedVideo(source, candidate) }
+                    .getOrNull() ?: candidate
+                val url = playablePreviewUrl(video.videoUrl) ?: continue
+                return HeroPreview(
+                    key = key,
+                    animeId = animeId,
+                    episodeId = episodeId,
+                    episodeNumber = episode.episodeNumber,
+                    episodeLabel = episode.name.ifBlank {
+                        "Ep. ${episode.episodeNumber.toInt().coerceAtLeast(1)}"
+                    },
+                    videoUrl = url,
+                    httpHeaders = previewHeaders(video, source),
+                    mpvArgs = video.mpvArgs,
+                    startSeconds = if (episode.seen) 0L else episode.lastSecondSeen / 1_000L,
+                )
+            }
         }
         return null
+    }
+
+    /**
+     * Absolute URL mpv can open. Torrent/magnet links are left out of the hero preview: they need
+     * the TorrServer service and its own player path.
+     */
+    private fun playablePreviewUrl(raw: String): String? {
+        if (raw.isBlank() || raw == "null") return null
+        if (raw.startsWith("magnet:", ignoreCase = true)) return null
+        if (raw.substringBefore('?').endsWith(".torrent", ignoreCase = true)) return null
+        return runCatching { raw.toUri().resolveUri(applicationContext) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
     }
 
     /** Same header handling as the player, so protected streams play in the hero as well. */
@@ -2075,6 +2127,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         const val MAX_HERO_ROTATION_SECONDS = 120
         val HERO_ROTATION_STEPS = listOf(30, 60, 120)
         const val MAX_PREVIEW_HOSTERS = 3
+        const val MAX_PREVIEW_VIDEOS = 3
+        const val PREVIEW_EPISODE_TIMEOUT = 15_000L
 
         /** Stable identity of a hero card, shared by the model and the carousel. */
         fun heroKey(item: FeedItem): String = "${item.sourceId ?: 0L}:${item.id}:${item.title}"

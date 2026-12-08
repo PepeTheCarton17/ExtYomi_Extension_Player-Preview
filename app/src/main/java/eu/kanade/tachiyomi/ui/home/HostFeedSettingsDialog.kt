@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material3.AlertDialog
@@ -95,7 +97,11 @@ internal fun HostFeedSettingsDialog(
                     )
                 }
                 when (selectedTab) {
-                    0 -> Column(modifier = Modifier.padding(top = 8.dp)) {
+                    0 -> Column(
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
                         HostSwitchRow(
                             label = stringResource(MR.strings.standalone_feed_show_featured),
                             checked = state.showFeatured,
@@ -210,7 +216,11 @@ internal fun HostFeedSettingsDialog(
                         onEnabledCategoriesChanged = onEnabledCategoriesChanged,
                         onCategoryOrderChanged = onCategoryOrderChanged,
                     )
-                    2 -> Column(modifier = Modifier.padding(top = 8.dp)) {
+                    2 -> Column(
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
                         HomeFeedSort.entries.forEach { mode ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

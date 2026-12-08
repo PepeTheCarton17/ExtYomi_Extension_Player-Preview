@@ -31,6 +31,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Fullscreen
@@ -250,11 +251,13 @@ fun StandaloneHomeFeedScreen(
         state.heroPreviewEnabled,
         state.heroPreviewOnMobileData,
         networkState.isUnmetered,
+        networkState.isCellular,
         resumeTick,
         playerCheckTick,
     ) {
         state.heroPreviewEnabled &&
-            (networkState.isUnmetered || state.heroPreviewOnMobileData) &&
+            // Only mobile data needs the explicit opt-in; Wi-Fi, Ethernet, WSA and VPN setups play.
+            (networkState.isUnmetered || !networkState.isCellular || state.heroPreviewOnMobileData) &&
             !PlayerActivity.playerRunning
     }
 
@@ -1441,7 +1444,10 @@ internal fun FeedSettingsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(MR.strings.standalone_feed_settings)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 StandaloneSyncToggle()
                 SwitchRow(
                     label = stringResource(MR.strings.standalone_feed_show_featured),
