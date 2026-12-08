@@ -1131,12 +1131,12 @@ private fun HeroCarousel(
         paused = false
     }
 
-    // Resolve the preview for the settled page, and drop it as soon as previews are not allowed.
-    LaunchedEffect(pagerState.settledPage, previewAllowed, requestTick) {
+    // Resolve the preview for the page being shown, and drop it as soon as previews are not allowed.
+    LaunchedEffect(pagerState.currentPage, previewAllowed, requestTick) {
         if (!previewAllowed) {
             onStopPreview()
         } else {
-            items.getOrNull(pagerState.settledPage)?.let(onRequestPreview)
+            items.getOrNull(pagerState.currentPage)?.let(onRequestPreview)
         }
     }
 
@@ -1162,7 +1162,7 @@ private fun HeroCarousel(
         ) { page ->
             val item = items[page]
             val itemKey = StandaloneFeedScreenModel.heroKey(item)
-            val isPreviewPage = page == pagerState.settledPage && preview?.key == itemKey
+            val isPreviewPage = page == pagerState.currentPage && preview?.key == itemKey
             val videoVisible = isPreviewPage && loadedKey == itemKey && !paused && !listScrolling
             val coverAlpha by animateFloatAsState(
                 targetValue = if (videoVisible) 0f else 1f,
