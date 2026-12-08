@@ -25,6 +25,10 @@ object MpvEnvironment {
     private const val MPV_SCRIPTS_OPTS_DIR = "script-opts"
     private const val MPV_SHADERS_DIR = "shaders"
 
+    /** The surface that created the (single, process-wide) libmpv instance. */
+    @Volatile
+    private var owner: BaseMPVView? = null
+
     /**
      * Writes the shared mpv configuration (user mpv.conf/input.conf, scripts, shaders and the bundled
      * assets) and returns the directory to use as libmpv's config dir.
@@ -65,6 +69,20 @@ object MpvEnvironment {
             cacheDir = context.cacheDir.path,
             logLvl = if (verboseLogging) "info" else "warn",
         )
+        owner = view
+    }
+
+    /** True while [view] is the surface that owns the current libmpv instance. */
+    fun isOwner(view: BaseMPVView): Boolean = owner === view
+
+    /**
+     * Destroys libmpv only if [view] still owns it. A surface that was detached while another one
+     * (the player) already created its own instance must never stop or destroy that one.
+     */
+    fun releaseIfOwner(view: BaseMPVView) {
+        if (owner !== view) return
+        owner = null
+        runCatching { view.destroy() }
     }
 
     private fun UniFile.writeText(text: String) {

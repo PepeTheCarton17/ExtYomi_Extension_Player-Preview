@@ -88,14 +88,27 @@ class HeroPreviewController(
                 MPVLib.mpvEventId.MPV_EVENT_PLAYBACK_RESTART -> {
                     if (revealedKey == key) return
                     revealedKey = key
-                    // The observer runs on libmpv's thread; give the compositor a beat to actually
-                    // present the first frame, then update Compose state on the main thread.
-                    Handler(Looper.getMainLooper()).postDelayed(
-                        {
-                            if (pendingKey == key) onLoaded?.invoke(key)
-                        },
-                        REVEAL_DELAY_MS,
-                    )
+                    // Only reveal once the clock is actually advancing: mpv announces the restart
+                    // before the first frame is on screen, and showing the surface that early looked
+                    // like black for a few seconds.
+                    scope.launch(Dispatchers.IO) {
+                        val before = MPVLib.getPropertyDouble("time-pos") ?: 0.0
+                        val target = before + PLAYBACK_START_ADVANCE_SECONDS
+                        val deadline = System.currentTimeMillis() + PLAYBACK_START_TIMEOUT_MS
+                        while (started && pendingKey == key && System.currentTimeMillis() < deadline) {
+                            val position = MPVLib.getPropertyDouble("time-pos")
+                            val paused = MPVLib.getPropertyBoolean("pause") ?: true
+                            val buffering = MPVLib.getPropertyBoolean("paused-for-cache") ?: false
+                            if (position != null && position >= target && !paused && !buffering) {
+                                Handler(Looper.getMainLooper()).post {
+                                    if (pendingKey == key) onLoaded?.invoke(key)
+                                }
+                                return@launch
+                            }
+                            delay(100)
+                        }
+                        // Never started: keep the cover instead of exposing a black surface.
+                    }
                 }
             }
         }
@@ -217,11 +230,14 @@ class HeroPreviewController(
             return
         }
         started = false
+        val ownsLibMpv = attached != null && MpvEnvironment.isOwner(attached)
         runCatching { attached?.holder?.removeCallback(surfaceCallback) }
         runCatching { MPVLib.removeObserver(observer) }
-        runCatching { MPVLib.command(arrayOf("stop")) }
-            .onFailure { logcat(LogPriority.WARN, it) { "Hero preview stop failed" } }
-        attached?.let { runCatching { it.destroy() } }
+        if (ownsLibMpv) {
+            runCatching { MPVLib.command(arrayOf("stop")) }
+                .onFailure { logcat(LogPriority.WARN, it) { "Hero preview stop failed" } }
+            MpvEnvironment.releaseIfOwner(attached)
+        }
     }
 
     /**
@@ -272,5 +288,5 @@ class HeroPreviewController(
     }
 }
 
-/** Extra cover time after mpv restarts so the first decoded frame is already on screen. */
-private const val REVEAL_DELAY_MS = 800L
+private const val PLAYBACK_START_ADVANCE_SECONDS = 0.25
+private const val PLAYBACK_START_TIMEOUT_MS = 30_000L
