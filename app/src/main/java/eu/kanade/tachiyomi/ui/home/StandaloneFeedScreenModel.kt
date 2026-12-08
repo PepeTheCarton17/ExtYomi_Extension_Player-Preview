@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilter
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
+import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
@@ -1008,6 +1009,10 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val httpHeaders: String?,
         val mpvArgs: List<Pair<String, String>>,
         val startSeconds: Long,
+        /** Same hoster list the player will use, so long-press opens it without loading again. */
+        val hosters: List<Hoster> = emptyList(),
+        val hosterIndex: Int = -1,
+        val videoIndex: Int = -1,
     )
 
     /**
@@ -1073,13 +1078,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }.getOrNull()
         if (entryLastWatched != null) return@withIOContext entry.id to entryLastWatched
 
-        // 2. The same title may have been watched from another source/language variant: the Home
-        // already knows that "continue" row, so prefer the episode the user left there.
-        mutableState.value.continueList
-            .firstOrNull { it.isAnime && it.episodeId != null && normalized(it.title) == normalized(item.title) }
-            ?.let { return@withIOContext it.id to it.episodeId!! }
-
-        // 3. Earliest episode by number (never the newest just because the list comes reversed).
+        // 2. Otherwise the earliest episode by number (episode 1 for a normal season), never the
+        // newest just because the list comes reversed and never "another title" guessed by name.
         var episodes = getEpisodesByAnimeId.await(entry.id)
         if (episodes.isEmpty()) {
             // Entries that only exist because the feed resolved them by title have no episodes yet;
@@ -1102,8 +1102,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         )
         if (episodes.isEmpty()) return@withIOContext null
 
-        val episode = episodes.firstOrNull { !it.seen } ?: episodes.first()
-        entry.id to episode.id
+        val first = episodes.first()
+        entry.id to first.id
     }
 
     /** Stable identity of a card, used to match the resolved preview with the pager page. */
@@ -1166,20 +1166,32 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
         // Home source priority already ordered the hosters; disabled servers are lazy and skipped so
         // the preview never waits on one the user turned off.
-        val hosters = EpisodeLoader.getHosters(episode, anime, source)
-            .filterNot { it.lazy }
+        val allHosters = EpisodeLoader.getHosters(episode, anime, source)
+        val candidates = allHosters.withIndex()
+            .filterNot { it.value.lazy }
             .take(MAX_PREVIEW_HOSTERS)
-        for (hoster in hosters) {
+        for ((hosterIndex, hoster) in candidates) {
             val state = EpisodeLoader.loadHosterVideos(source, hoster)
             val videos = (state as? HosterState.Ready)?.videoList.orEmpty()
                 .filter { it.videoUrl.isNotBlank() && it.videoUrl != "null" }
                 .take(MAX_PREVIEW_VIDEOS)
-            for (candidate in videos) {
+            for ((videoIndex, candidate) in videos.withIndex()) {
                 // Extensions may hand back a placeholder that only resolves on demand; the player
                 // does the same before handing the URL to mpv.
                 val video = runCatching { HosterLoader.getResolvedVideo(source, candidate) }
                     .getOrNull() ?: candidate
                 val url = playablePreviewUrl(video.videoUrl) ?: continue
+                val readyVideos = (state as? HosterState.Ready)?.videoList.orEmpty()
+                    .mapIndexed { index, item2 -> if (index == videoIndex) video else item2 }
+                // The player receives the same list, with this server already extracted and the
+                // chosen video resolved, so long-press starts instantly instead of loading again.
+                val playerHosters = allHosters.mapIndexed { index, item2 ->
+                    if (index == hosterIndex) {
+                        item2.copy(lazy = false, videoList = readyVideos)
+                    } else {
+                        item2
+                    }
+                }
                 return HeroPreview(
                     key = key,
                     animeId = animeId,
@@ -1192,6 +1204,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     httpHeaders = previewHeaders(video, source),
                     mpvArgs = video.mpvArgs,
                     startSeconds = if (episode.seen) 0L else episode.lastSecondSeen / 1_000L,
+                    hosters = playerHosters,
+                    hosterIndex = hosterIndex,
+                    videoIndex = videoIndex,
                 )
             }
         }

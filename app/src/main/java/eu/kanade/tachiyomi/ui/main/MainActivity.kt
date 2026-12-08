@@ -612,6 +612,7 @@ class MainActivity : BaseActivity() {
             hosterIndex: Int = -1,
             videoIndex: Int = -1,
             hosterList: List<Hoster>? = null,
+            position: Long? = null,
         ) {
             if (extPlayer) {
                 val intent = try {
@@ -631,6 +632,7 @@ class MainActivity : BaseActivity() {
                         hosterList,
                         hosterIndex,
                         videoIndex,
+                        position,
                     ),
                 )
             }
