@@ -271,7 +271,7 @@ class EpisodeOptionsDialogScreenModel(
         force: Boolean = false,
     ): HosterState = withTimeoutOrNull(HOSTER_TIMEOUT) {
         try {
-            EpisodeLoader.loadHosterVideos(source, hoster, force = force)
+            EpisodeLoader.loadHosterVideos(source, hoster, force = force, episodeUrl = episode.value?.url.orEmpty())
         } catch (e: CancellationException) {
             ensureActive()
             HosterState.Error(hoster.hosterName)

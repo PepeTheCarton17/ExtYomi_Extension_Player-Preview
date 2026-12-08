@@ -382,7 +382,12 @@ class AnimeDownloader(
                     throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
                 }
                 val maxResolution = preferences.videoDownloadQuality().get().takeIf { it > 0 }
-                val bestVideo = HosterLoader.getVideoForDownload(download.source, hosters, maxResolution)
+                val bestVideo = HosterLoader.getVideoForDownload(
+                    source = download.source,
+                    hosterList = hosters,
+                    maxResolution = maxResolution,
+                    episodeUrl = download.episode.url,
+                )
                     ?: throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
                 download.video = bestVideo
             }

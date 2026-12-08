@@ -86,26 +86,39 @@ class HosterCache(
         update { hosters[episodeKey(sourceId, episodeUrl)] = Entry(hosterList, clock(), persist) }
     }
 
-    fun getVideos(sourceId: Long, hoster: Hoster): List<Video>? = synchronized(this) {
+    fun getVideos(sourceId: Long, hoster: Hoster, episodeUrl: String = ""): List<Video>? = synchronized(this) {
         restoreIfNeeded()
-        videos.freshValue(hosterKey(sourceId, hoster), videoTtl())
+        videos.freshValue(videoKey(sourceId, hoster, episodeUrl), videoTtl())
     }
 
-    fun putVideos(sourceId: Long, hoster: Hoster, videoList: List<Video>, persist: Boolean = true) {
+    fun putVideos(
+        sourceId: Long,
+        hoster: Hoster,
+        videoList: List<Video>,
+        persist: Boolean = true,
+        episodeUrl: String = "",
+    ) {
         if (videoList.isEmpty() || videoTtl() == Duration.ZERO) return
-        update { videos[hosterKey(sourceId, hoster)] = Entry(videoList, clock(), persist) }
+        update { videos[videoKey(sourceId, hoster, episodeUrl)] = Entry(videoList, clock(), persist) }
     }
 
     /** Drops the video list of a single [hoster], e.g. after one of its links failed to play. */
-    fun invalidateVideos(sourceId: Long, hoster: Hoster) {
-        update { videos.remove(hosterKey(sourceId, hoster)) }
+    fun invalidateVideos(sourceId: Long, hoster: Hoster, episodeUrl: String = "") {
+        update {
+            if (episodeUrl.isNotBlank()) {
+                videos.remove(videoKey(sourceId, hoster, episodeUrl))
+            } else {
+                val prefix = hosterKey(sourceId, hoster) + "|"
+                videos.keys.removeAll { it.startsWith(prefix) }
+            }
+        }
     }
 
     /** Drops the hoster list of an episode along with the video lists of every hoster in it. */
     fun invalidateEpisode(sourceId: Long, episodeUrl: String) {
         update {
             hosters.remove(episodeKey(sourceId, episodeUrl))?.value?.forEach { hoster ->
-                videos.remove(hosterKey(sourceId, hoster))
+                videos.remove(videoKey(sourceId, hoster, episodeUrl))
             }
         }
     }
@@ -212,6 +225,14 @@ class HosterCache(
     // A source lists a hoster's videos from the hoster alone, so the key is every field it can read.
     private fun hosterKey(sourceId: Long, hoster: Hoster) =
         listOf(sourceId, hoster.hosterUrl, hoster.hosterName, hoster.internalData).joinToString("|")
+
+    /**
+     * Video lists depend on the episode too. Extensions without a hoster list send the same hoster
+     * (`NO_HOSTER_LIST`) for every episode, so without the episode in the key the first extracted
+     * stream was reused for every anime of that source.
+     */
+    private fun videoKey(sourceId: Long, hoster: Hoster, episodeUrl: String) =
+        hosterKey(sourceId, hoster) + "|" + episodeUrl
 
     private class BoundedMap<K, V>(private val maxSize: Int) : LinkedHashMap<K, V>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = size > maxSize

@@ -1208,7 +1208,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             .filterNot { it.value.lazy }
             .take(MAX_PREVIEW_HOSTERS)
         for ((hosterIndex, hoster) in candidates) {
-            val state = EpisodeLoader.loadHosterVideos(source, hoster)
+            val state = EpisodeLoader.loadHosterVideos(source, hoster, episodeUrl = episode.url)
             val videos = (state as? HosterState.Ready)?.videoList.orEmpty()
                 .filter { it.videoUrl.isNotBlank() && it.videoUrl != "null" }
                 .take(MAX_PREVIEW_VIDEOS)

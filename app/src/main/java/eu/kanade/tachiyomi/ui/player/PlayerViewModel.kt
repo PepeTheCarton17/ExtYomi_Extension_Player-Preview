@@ -1769,7 +1769,11 @@ class PlayerViewModel @JvmOverloads constructor(
             coroutineScope {
                 hosterList.mapIndexed { hosterIdx, hoster ->
                     async {
-                        val hosterState = EpisodeLoader.loadHosterVideos(source, hoster)
+                        val hosterState = EpisodeLoader.loadHosterVideos(
+                            source = source,
+                            hoster = hoster,
+                            episodeUrl = currentEpisode.value?.url.orEmpty(),
+                        )
 
                         _hosterState.updateAt(hosterIdx, hosterState)
 
@@ -1974,6 +1978,7 @@ class PlayerViewModel @JvmOverloads constructor(
                         source = currentSource.value!!,
                         hoster = hosterList.value[index],
                         force = true,
+                        episodeUrl = currentEpisode.value?.url.orEmpty(),
                     )
                     _hosterState.updateAt(index, hosterState)
                 }

@@ -201,13 +201,18 @@ class EpisodeLoader {
          * @param source the source of the anime.
          * @param hoster the hoster.
          */
-        private suspend fun getVideos(source: AnimeSource, hoster: Hoster, force: Boolean = false): List<Video> {
+        private suspend fun getVideos(
+            source: AnimeSource,
+            hoster: Hoster,
+            force: Boolean = false,
+            episodeUrl: String = "",
+        ): List<Video> {
             val cache = HosterCache.shared()
             val persist = !Injekt.get<BasePreferences>().incognitoMode().get()
             if (!force) {
                 // Cached lists were stored in the order of the priority at that time; apply the
                 // current one so a changed server/quality order is visible without re-extracting.
-                cache.getVideos(source.id, hoster)?.let { cached ->
+                cache.getVideos(source.id, hoster, episodeUrl)?.let { cached ->
                     return priorityFor(source.id).sortVideosWithoutHosters(cached)
                 }
             }
@@ -226,7 +231,7 @@ class EpisodeLoader {
             }
             val ordered = priorityFor(source.id).sortVideosWithoutHosters(sorted)
             // The cache stays independent from the priority so removing it reverts the order.
-            cache.putVideos(source.id, hoster, sorted, persist)
+            cache.putVideos(source.id, hoster, sorted, persist, episodeUrl)
             return ordered
         }
 
@@ -251,13 +256,18 @@ class EpisodeLoader {
             }
         }
 
-        suspend fun loadHosterVideos(source: AnimeSource, hoster: Hoster, force: Boolean = false): HosterState {
+        suspend fun loadHosterVideos(
+            source: AnimeSource,
+            hoster: Hoster,
+            force: Boolean = false,
+            episodeUrl: String = "",
+        ): HosterState {
             if (!force && hoster.lazy) {
                 return HosterState.Idle(hoster.hosterName)
             }
 
             return try {
-                val videos = getVideos(source, hoster, force)
+                val videos = getVideos(source, hoster, force, episodeUrl)
                 HosterState.Ready(hoster.hosterName, videos, List(videos.size) { Video.State.QUEUE })
             } catch (e: Exception) {
                 if (e is CancellationException) {
