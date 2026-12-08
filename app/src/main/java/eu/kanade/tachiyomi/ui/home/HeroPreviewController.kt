@@ -242,9 +242,9 @@ class HeroPreviewController(
         val ownsLibMpv = attached != null && MpvEnvironment.isOwner(attached)
         runCatching { attached?.holder?.removeCallback(surfaceCallback) }
         runCatching { MPVLib.removeObserver(observer) }
+        // destroy() stops playback and tears the native instance down; an extra `stop` before it
+        // could race the render thread when this happens during the hand-off to the player.
         if (ownsLibMpv) {
-            runCatching { MPVLib.command(arrayOf("stop")) }
-                .onFailure { logcat(LogPriority.WARN, it) { "Hero preview stop failed" } }
             MpvEnvironment.releaseIfOwner(attached)
         }
     }

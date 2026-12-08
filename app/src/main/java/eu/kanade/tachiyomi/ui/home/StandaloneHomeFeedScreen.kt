@@ -1338,7 +1338,9 @@ private fun HeroCarousel(
                             onLongPress = {
                                 val position = controller.currentPositionMs()
                                 val handedPreview = preview?.takeIf { it.key == itemKey }
-                                controller.release()
+                                // Do not destroy libmpv here: the surface leaves the composition
+                                // and its DisposableEffect releases it once the view is detached,
+                                // which avoids tearing the native instance down while attached.
                                 loadedKey = null
                                 paused = false
                                 onStopPreview()

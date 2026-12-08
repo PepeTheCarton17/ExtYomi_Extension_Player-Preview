@@ -17,14 +17,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.CollectionsBookmark
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -44,7 +39,6 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.Navigator
@@ -89,6 +83,18 @@ val LocalUnifiedLibraryCategorySwipe = compositionLocalOf { true }
 
 /** True inside the unified library: category tabs are always shown so a swipe is never invisible. */
 val LocalUnifiedLibraryCategoryTabsVisible = compositionLocalOf { false }
+
+/** One entry of the section menu drawn on the library's own title. */
+class UnifiedLibrarySectionOption(
+    val label: String,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+)
+
+/** Section menu supplied to [LibraryToolbar] when the user picks the dropdown style. */
+class UnifiedLibrarySectionMenu(val options: List<UnifiedLibrarySectionOption>)
+
+val LocalUnifiedLibrarySectionMenu = compositionLocalOf<UnifiedLibrarySectionMenu?> { null }
 
 // Section ids, matching the order of the chips and the pages.
 private const val SECTION_ANIME = 0
@@ -221,30 +227,50 @@ data object UnifiedLibraryTab : Tab {
             }
         }
 
+        val sectionMenu = UnifiedLibrarySectionMenu(
+            options = sections.mapIndexed { index, section ->
+                UnifiedLibrarySectionOption(
+                    label = stringResource(sectionTitle(section)),
+                    selected = index == pagerState.currentPage,
+                    onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                )
+            },
+        )
+
         Column(modifier = Modifier.fillMaxSize()) {
-            SectionSelector(
-                sections = sections,
-                selectedSection = sections.getOrNull(pagerState.currentPage) ?: SECTION_ANIME,
-                style = sectionStyle,
-                onSelect = { section ->
-                    scope.launch { pagerState.animateScrollToPage(sections.indexOf(section)) }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.statusBars),
-            )
+            if (sectionStyle != UnifiedLibrarySectionStyle.DROPDOWN) {
+                SectionChips(
+                    sections = sections,
+                    selectedSection = sections.getOrNull(pagerState.currentPage) ?: SECTION_ANIME,
+                    onSelect = { section ->
+                        scope.launch { pagerState.animateScrollToPage(sections.indexOf(section)) }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars),
+                )
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    // The chips already reserved the status bar for the library toolbar below.
-                    .consumeWindowInsets(WindowInsets.statusBars)
+                    // With chips the status bar is already reserved; the dropdown lives in the
+                    // library's own toolbar, which handles its insets.
+                    .then(
+                        if (sectionStyle != UnifiedLibrarySectionStyle.DROPDOWN) {
+                            Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .then(if (swipeMode == UnifiedLibrarySwipeMode.EDGE) edgeGesture else Modifier),
             ) {
                 CompositionLocalProvider(
                     LocalUnifiedLibraryEdges provides edges,
                     LocalUnifiedLibraryCategorySwipe provides (swipeMode != UnifiedLibrarySwipeMode.SECTION),
                     LocalUnifiedLibraryCategoryTabsVisible provides true,
+                    LocalUnifiedLibrarySectionMenu provides sectionMenu
+                        .takeIf { sectionStyle == UnifiedLibrarySectionStyle.DROPDOWN },
                 ) {
                     HorizontalPager(
                         state = pagerState,
@@ -260,30 +286,6 @@ data object UnifiedLibraryTab : Tab {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SectionSelector(
-    sections: List<Int>,
-    selectedSection: Int,
-    style: UnifiedLibrarySectionStyle,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    when (style) {
-        UnifiedLibrarySectionStyle.DROPDOWN -> SectionDropdown(
-            sections = sections,
-            selectedSection = selectedSection,
-            onSelect = onSelect,
-            modifier = modifier,
-        )
-        else -> SectionChips(
-            sections = sections,
-            selectedSection = selectedSection,
-            onSelect = onSelect,
-            modifier = modifier,
-        )
     }
 }
 
@@ -317,49 +319,6 @@ private fun SectionChips(
                     )
                 },
             )
-        }
-    }
-}
-
-@Composable
-private fun SectionDropdown(
-    sections: List<Int>,
-    selectedSection: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier = modifier.consumeHorizontalDrags()) {
-        TextButton(
-            onClick = { expanded = true },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-        ) {
-            Text(
-                text = stringResource(sectionTitle(selectedSection)),
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.Start,
-                maxLines = 1,
-            )
-            Icon(
-                imageVector = Icons.Outlined.ArrowDropDown,
-                contentDescription = stringResource(MR.strings.label_library),
-            )
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            sections.forEach { section ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(sectionTitle(section))) },
-                    onClick = {
-                        expanded = false
-                        onSelect(section)
-                    },
-                )
-            }
         }
     }
 }
