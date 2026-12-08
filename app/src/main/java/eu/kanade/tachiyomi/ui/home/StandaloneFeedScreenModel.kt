@@ -42,6 +42,7 @@ import tachiyomi.domain.entries.anime.interactor.NetworkToLocalAnime
 import tachiyomi.domain.entries.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.history.anime.interactor.GetAnimeHistory
 import tachiyomi.domain.history.manga.interactor.GetMangaHistory
+import tachiyomi.domain.items.episode.interactor.GetEpisodesByAnimeId
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import uy.kohesive.injekt.Injekt
@@ -62,6 +63,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private val sourcePreferences: SourcePreferences = Injekt.get()
     private val getAnimeHistory: GetAnimeHistory = Injekt.get()
     private val getMangaHistory: GetMangaHistory = Injekt.get()
+    private val getEpisodesByAnimeId: GetEpisodesByAnimeId = Injekt.get()
     private val animeSourceManager: AnimeSourceManager = Injekt.get()
     private val mangaSourceManager: MangaSourceManager = Injekt.get()
     private val networkToLocalAnime: NetworkToLocalAnime = Injekt.get()
@@ -115,6 +117,10 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     MIN_ITEMS_PER_SECTION,
                     MAX_ITEMS_PER_SECTION,
                 ),
+                heroPreviewEnabled = uiPreferences.homeHeroPreviewEnabled().get(),
+                heroPreviewOnMobileData = uiPreferences.homeHeroPreviewMobileData().get(),
+                heroPreviewRotationSeconds = uiPreferences.homeHeroPreviewRotationSeconds().get()
+                    .coerceIn(MIN_HERO_ROTATION_SECONDS, MAX_HERO_ROTATION_SECONDS),
             )
         }
         refresh()
@@ -479,6 +485,24 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     fun togglePopular() = mutableState.update { it.copy(showPopular = !it.showPopular) }
 
     fun toggleAutoScrollHero() = mutableState.update { it.copy(autoScrollHero = !it.autoScrollHero) }
+
+    fun toggleHeroPreview() {
+        val enabled = !mutableState.value.heroPreviewEnabled
+        uiPreferences.homeHeroPreviewEnabled().set(enabled)
+        mutableState.update { it.copy(heroPreviewEnabled = enabled) }
+    }
+
+    fun toggleHeroPreviewMobileData() {
+        val allowed = !mutableState.value.heroPreviewOnMobileData
+        uiPreferences.homeHeroPreviewMobileData().set(allowed)
+        mutableState.update { it.copy(heroPreviewOnMobileData = allowed) }
+    }
+
+    fun setHeroPreviewRotationSeconds(seconds: Int) {
+        val coerced = seconds.coerceIn(MIN_HERO_ROTATION_SECONDS, MAX_HERO_ROTATION_SECONDS)
+        uiPreferences.homeHeroPreviewRotationSeconds().set(coerced)
+        mutableState.update { it.copy(heroPreviewRotationSeconds = coerced) }
+    }
 
     fun toggleOnlyAvailable() = mutableState.update { it.copy(onlyAvailable = !it.onlyAvailable) }
 
@@ -991,6 +1015,26 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             findLocalEntry(ref, item.title, kind == KIND_ANIME)?.let { return it }
         }
         return null
+    }
+
+    /**
+     * Picks the episode the hero should open on a long-press: the last watched one when it still
+     * exists, otherwise the first unseen episode, otherwise the first episode in source order.
+     * Returns null for manga/novel cards or when the entry has no episodes yet.
+     */
+    suspend fun resolvePlayableEpisode(item: FeedItem): Pair<Long, Long>? = withIOContext {
+        val entry = resolveFeedEntry(item) ?: return@withIOContext null
+        if (!entry.isAnime) return@withIOContext null
+        val episodes = getEpisodesByAnimeId.await(entry.id).sortedBy { it.sourceOrder }
+        if (episodes.isEmpty()) return@withIOContext null
+
+        val lastWatchedId = runCatching {
+            getAnimeHistory.await(entry.id).maxByOrNull { it.seenAt?.time ?: 0L }?.episodeId
+        }.getOrNull()
+        val episode = episodes.firstOrNull { it.id == lastWatchedId }
+            ?: episodes.firstOrNull { !it.seen }
+            ?: episodes.first()
+        entry.id to episode.id
     }
 
     /**
@@ -1782,6 +1826,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val showRecommended: Boolean = true,
         val showPopular: Boolean = true,
         val autoScrollHero: Boolean = true,
+        /** Whether the featured hero may play its trailer preview (muted, shared MPV engine). */
+        val heroPreviewEnabled: Boolean = true,
+        /** Mobile data is opt-in: previews stay on the cover until the user allows it. */
+        val heroPreviewOnMobileData: Boolean = false,
+        /** Seconds each featured title stays before the carousel moves on (30, 60 or 120). */
+        val heroPreviewRotationSeconds: Int = 60,
         val onlyAvailable: Boolean = true,
         val itemsPerSection: Int = 10,
     )
@@ -1899,6 +1949,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         const val MAX_ITEMS_PER_SECTION = 20
         const val MAX_RECENT_SOURCES = 3
         const val RECENT_PER_SOURCE = 8
+        const val MIN_HERO_ROTATION_SECONDS = 30
+        const val MAX_HERO_ROTATION_SECONDS = 120
+        val HERO_ROTATION_STEPS = listOf(30, 60, 120)
     }
 }
 

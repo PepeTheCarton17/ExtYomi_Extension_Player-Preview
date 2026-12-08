@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +59,9 @@ internal fun HostFeedSettingsDialog(
     onToggleRecommended: () -> Unit,
     onTogglePopular: () -> Unit,
     onToggleAutoScrollHero: () -> Unit,
+    onToggleHeroPreview: () -> Unit,
+    onToggleHeroPreviewMobileData: () -> Unit,
+    onSetHeroPreviewRotationSeconds: (Int) -> Unit,
     onSetItemsPerSection: (Int) -> Unit,
     onEnabledCategoriesChanged: (Set<String>) -> Unit,
     onCategoryOrderChanged: (List<String>) -> Unit,
@@ -117,6 +121,36 @@ internal fun HostFeedSettingsDialog(
                             checked = state.autoScrollHero,
                             onCheckedChange = onToggleAutoScrollHero,
                         )
+                        HostSwitchRow(
+                            label = stringResource(MR.strings.home_hero_preview_enabled),
+                            checked = state.heroPreviewEnabled,
+                            onCheckedChange = onToggleHeroPreview,
+                        )
+                        HostSwitchRow(
+                            label = stringResource(MR.strings.home_hero_preview_mobile_data),
+                            checked = state.heroPreviewOnMobileData,
+                            onCheckedChange = onToggleHeroPreviewMobileData,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(
+                                    MR.strings.home_hero_rotation,
+                                    state.heroPreviewRotationSeconds,
+                                ),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            StandaloneFeedScreenModel.HERO_ROTATION_STEPS.forEach { seconds ->
+                                FilterChip(
+                                    selected = state.heroPreviewRotationSeconds == seconds,
+                                    onClick = { onSetHeroPreviewRotationSeconds(seconds) },
+                                    label = {
+                                        Text(stringResource(MR.strings.home_hero_seconds, seconds))
+                                    },
+                                    modifier = Modifier.padding(start = 4.dp),
+                                )
+                            }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = stringResource(
