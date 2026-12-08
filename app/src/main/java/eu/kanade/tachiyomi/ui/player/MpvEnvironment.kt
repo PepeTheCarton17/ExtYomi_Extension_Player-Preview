@@ -66,14 +66,15 @@ object MpvEnvironment {
         configDir: UniFile,
         verboseLogging: Boolean,
     ) {
-        MPVLib.setOptionString("sub-ass-force-margins", "yes")
-        MPVLib.setOptionString("sub-use-margins", "yes")
-
         view.initialize(
             configDir = configDir.filePath!!,
             cacheDir = context.cacheDir.path,
             logLvl = if (verboseLogging) "info" else "warn",
         )
+        // These options need an initialized instance; setting them before it logged
+        // "mpv is not initialized" and silently dropped them.
+        MPVLib.setOptionString("sub-ass-force-margins", "yes")
+        MPVLib.setOptionString("sub-use-margins", "yes")
         owner = view
     }
 

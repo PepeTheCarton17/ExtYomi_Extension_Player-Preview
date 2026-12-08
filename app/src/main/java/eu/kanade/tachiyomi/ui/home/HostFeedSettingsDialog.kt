@@ -42,7 +42,9 @@ import eu.kanade.domain.ui.model.HomeFeedSort
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -74,6 +76,7 @@ internal fun HostFeedSettingsDialog(
     val navigator = LocalNavigator.currentOrThrow
     val uiPreferences = remember { Injekt.get<UiPreferences>() }
     var selectedTab by remember { mutableStateOf(0) }
+    val carouselRows by uiPreferences.feedCarouselRows().collectAsState()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -127,6 +130,13 @@ internal fun HostFeedSettingsDialog(
                             label = stringResource(MR.strings.standalone_feed_auto_scroll),
                             checked = state.autoScrollHero,
                             onCheckedChange = onToggleAutoScrollHero,
+                        )
+                        HostSwitchRow(
+                            label = stringResource(AYMR.strings.home_feed_carousel_rows),
+                            checked = carouselRows,
+                            onCheckedChange = {
+                                uiPreferences.feedCarouselRows().set(!carouselRows)
+                            },
                         )
                         HostSwitchRow(
                             label = stringResource(MR.strings.home_hero_preview_enabled),

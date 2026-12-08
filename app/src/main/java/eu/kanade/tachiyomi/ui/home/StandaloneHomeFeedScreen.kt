@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewModule
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -56,6 +57,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +81,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -97,6 +103,7 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.ContentFormat
 import eu.kanade.domain.ui.model.HomeFeedSort
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
 import eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch.GlobalAnimeSearchScreen
 import eu.kanade.tachiyomi.ui.browse.manga.source.browse.BrowseMangaSourceScreen
@@ -110,12 +117,15 @@ import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.networkStateFlow
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -485,6 +495,29 @@ fun StandaloneHomeFeedScreen(
                 )
             }
 
+            val hasContent = visible.trending.isNotEmpty() ||
+                visible.recommended.isNotEmpty() ||
+                visible.popular.isNotEmpty() ||
+                visible.recent.isNotEmpty() ||
+                visible.continueList.isNotEmpty()
+            // A user without enabled extensions used to get a blank feed with no explanation.
+            if (!hasContent) {
+                EmptyScreen(
+                    stringRes = MR.strings.home_feed_no_content,
+                    modifier = modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    actions = persistentListOf(
+                        EmptyScreenAction(
+                            stringRes = MR.strings.browse,
+                            icon = Icons.Outlined.Explore,
+                            onClick = { navigator.push(BrowseTab) },
+                        ),
+                    ),
+                )
+                return@PullRefresh
+            }
+
             val hasMorePages = state.continueList.size > state.continueVisibleCount ||
                 state.sectionPages.values.any { it.hasNextPage && !it.isLoadingMore }
             LaunchedEffect(feedListState, hasMorePages) {
@@ -556,6 +589,7 @@ fun StandaloneHomeFeedScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .nestedScroll(StripNestedScroll)
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -688,6 +722,7 @@ fun StandaloneHomeFeedScreen(
                                 )
                                 LazyRow(
                                     state = continueState,
+                                    modifier = Modifier.nestedScroll(StripNestedScroll),
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
@@ -908,12 +943,22 @@ private fun FeedSection(
             onClick = onClick,
         )
     } else {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(items = feedItems, key = { "${it.isAnime}-${it.id}" }) { item ->
-                FeedCard(item, onClick = { onClick(item) })
+        val carouselRows by remember { Injekt.get<UiPreferences>() }.feedCarouselRows()
+            .collectPreferenceState()
+        if (carouselRows) {
+            FeedCarouselRow(
+                items = feedItems,
+                onClick = onClick,
+            )
+        } else {
+            LazyRow(
+                modifier = Modifier.nestedScroll(StripNestedScroll),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(items = feedItems, key = { "${it.isAnime}-${it.id}" }) { item ->
+                    FeedCard(item, onClick = { onClick(item) })
+                }
             }
         }
     }
@@ -1063,8 +1108,18 @@ private fun GlobalFeedRow(
             }
         }
     }
+    val carouselRows by remember { Injekt.get<UiPreferences>() }.feedCarouselRows()
+        .collectPreferenceState()
+    if (carouselRows) {
+        FeedCarouselRow(
+            items = items,
+            onClick = onClick,
+        )
+        return
+    }
     LazyRow(
         state = rowState,
+        modifier = Modifier.nestedScroll(StripNestedScroll),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1538,15 +1593,53 @@ private fun HeroPreviewSurface(
     }
 }
 
+/** Swallows horizontal leftovers so dragging a Home strip never slides the whole Explore. */
+private val StripNestedScroll = object : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        return Offset(available.x, 0f)
+    }
+}
+
+/**
+ * Material 3 multi-browse carousel for the Home strips: the neighbours peek in and slide as a
+ * single surface (the system AniTail uses). The classic flat row stays available in settings.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FeedCarouselRow(
+    items: List<StandaloneFeedScreenModel.FeedItem>,
+    onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
+) {
+    val carouselState = rememberCarouselState { items.size }
+    HorizontalMultiBrowseCarousel(
+        state = carouselState,
+        preferredItemWidth = 132.dp,
+        itemSpacing = 12.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .nestedScroll(StripNestedScroll)
+            .padding(horizontal = 16.dp),
+    ) { index ->
+        val item = items[index]
+        FeedCard(
+            item = item,
+            onClick = { onClick(item) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .maskClip(RoundedCornerShape(8.dp)),
+        )
+    }
+}
+
 @Composable
 private fun FeedCard(
     item: StandaloneFeedScreenModel.FeedItem,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier.width(120.dp),
 ) {
     Column(
-        modifier = Modifier
-            .width(120.dp)
-            .clickable(onClick = onClick),
+        modifier = modifier.clickable(onClick = onClick),
     ) {
         Box {
             AsyncImage(

@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.browse
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -30,6 +32,7 @@ import cafe.adriel.voyager.navigator.tab.TabOptions
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.ExploreSwipeMode
 import eu.kanade.domain.ui.model.NavTab
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.components.TabbedScreen
@@ -120,6 +123,7 @@ data object BrowseTab : Tab {
         val showStandaloneApps by uiPreferences.exploreShowStandaloneApps().collectPreferenceAsState()
         val invertSwipe by uiPreferences.exploreInvertSwipe().collectPreferenceAsState()
         val groupMedia by uiPreferences.exploreGroupMedia().collectPreferenceAsState()
+        val exploreSwipeMode by uiPreferences.exploreSwipeMode().collectPreferenceAsState()
 
         // Order grouped by function: all Sources, then all Extensions, then all Migrate (each in
         // anime/manga/novel order). The extension tabs carry their own search binding (see
@@ -145,6 +149,7 @@ data object BrowseTab : Tab {
                         titleRes = MR.strings.label_sources,
                         mediaTabs = listOf(animeSources, mangaSources, novelSources),
                         invertSwipe = invertSwipe,
+                        swipeMedia = exploreSwipeMode == ExploreSwipeMode.MEDIA,
                     ),
                 )
                 add(
@@ -152,6 +157,7 @@ data object BrowseTab : Tab {
                         titleRes = MR.strings.label_extensions,
                         mediaTabs = listOf(animeExtensions, mangaExtensions, novelExtensions),
                         invertSwipe = invertSwipe,
+                        swipeMedia = exploreSwipeMode == ExploreSwipeMode.MEDIA,
                     ),
                 )
                 add(
@@ -159,6 +165,7 @@ data object BrowseTab : Tab {
                         titleRes = MR.strings.label_migration,
                         mediaTabs = listOf(migrateAnime, migrateManga, migrateNovel),
                         invertSwipe = invertSwipe,
+                        swipeMedia = exploreSwipeMode == ExploreSwipeMode.MEDIA,
                     ),
                 )
             } else {
@@ -247,6 +254,7 @@ private fun groupedMediaTab(
     titleRes: StringResource,
     mediaTabs: List<TabContent>,
     invertSwipe: Boolean,
+    swipeMedia: Boolean,
 ): TabContent {
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState { mediaTabs.size }
@@ -264,14 +272,21 @@ private fun groupedMediaTab(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .consumeHorizontalDrags(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     mediaTabs.forEachIndexed { index, tab ->
                         FilterChip(
+                            modifier = Modifier.weight(1f),
                             selected = index == currentIndex,
                             onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                            label = { Text(stringResource(mediaLabel(index))) },
+                            label = {
+                                Text(
+                                    text = stringResource(mediaLabel(index)),
+                                    maxLines = 1,
+                                )
+                            },
                         )
                     }
                 }
@@ -281,12 +296,19 @@ private fun groupedMediaTab(
                         .weight(1f)
                         .fillMaxWidth(),
                     reverseLayout = invertSwipe,
+                    // In "between Explore tabs" mode the group pager owns the swipe and the media
+                    // is chosen with the chips above.
+                    userScrollEnabled = swipeMedia,
                 ) { page ->
                     mediaTabs[page].content(padding, snackbar)
                 }
             }
         },
     )
+}
+
+private fun Modifier.consumeHorizontalDrags(): Modifier = pointerInput(Unit) {
+    detectHorizontalDragGestures { change, _ -> change.consume() }
 }
 
 private fun mediaLabel(index: Int): StringResource = when (index) {

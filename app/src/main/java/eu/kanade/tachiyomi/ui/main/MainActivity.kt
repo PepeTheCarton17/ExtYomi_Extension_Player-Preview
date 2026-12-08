@@ -10,6 +10,8 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -120,7 +122,6 @@ import logcat.LogPriority
 import mihon.core.migration.Migrator
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
-import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.release.interactor.GetApplicationRelease
@@ -616,29 +617,31 @@ class MainActivity : BaseActivity() {
             position: Long? = null,
         ) {
             // libmpv is global: the hero must let go before the player creates its instance,
-            // otherwise the player can show the hero's previous video.
+            // otherwise the player can show the hero's previous video. The short delay gives the
+            // native instance time to finish shutting down; initializing a new one while the old
+            // one is still tearing down killed the process from the hero's long-press.
             HeroPreviewRegistry.releaseCurrent()
+            val handoff = Handler(Looper.getMainLooper())
             if (extPlayer) {
                 val intent = try {
                     ExternalIntents.newIntent(context, animeId, episodeId, video)
                 } catch (e: Exception) {
                     logcat(LogPriority.ERROR, e)
-                    withUIContext { Injekt.get<Application>().toast(e.message) }
+                    Injekt.get<Application>().toast(e.message)
                     null
                 } ?: return
-                externalPlayerResult?.launch(intent) ?: return
+                handoff.postDelayed({ externalPlayerResult?.launch(intent) }, MPV_HANDOFF_DELAY_MS)
             } else {
-                context.startActivity(
-                    PlayerActivity.newIntent(
-                        context,
-                        animeId,
-                        episodeId,
-                        hosterList,
-                        hosterIndex,
-                        videoIndex,
-                        position,
-                    ),
+                val intent = PlayerActivity.newIntent(
+                    context,
+                    animeId,
+                    episodeId,
+                    hosterList,
+                    hosterIndex,
+                    videoIndex,
+                    position,
                 )
+                handoff.postDelayed({ context.startActivity(intent) }, MPV_HANDOFF_DELAY_MS)
             }
         }
     }
@@ -647,4 +650,7 @@ class MainActivity : BaseActivity() {
 // Splash screen
 private const val SPLASH_MIN_DURATION = 500 // ms
 private const val SPLASH_MAX_DURATION = 5000 // ms
+
+/** Time given to the hero's libmpv instance to shut down before the player creates its own. */
+private const val MPV_HANDOFF_DELAY_MS = 300L
 private const val SPLASH_EXIT_ANIM_DURATION = 400L // ms
