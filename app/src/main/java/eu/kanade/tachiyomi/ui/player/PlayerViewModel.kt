@@ -1631,8 +1631,6 @@ class PlayerViewModel @JvmOverloads constructor(
      */
     fun updateHosterPriority(hosterNames: List<String>, disabledNames: Set<String>) {
         val source = currentSource.value ?: return
-        val anime = currentAnime.value ?: return
-        val episode = currentEpisode.value?.toDomainEpisode() ?: return
 
         // The choice made while watching becomes the default for every source...
         val globalOrder = HosterPriority.parseNames(playerPreferences.hosterPriority().get())
