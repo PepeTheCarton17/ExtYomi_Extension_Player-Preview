@@ -31,11 +31,19 @@ class MoveChapterPreferencesMigration : Migration {
             libraryPreferences.sortEpisodeByAscendingOrDescending(),
         )
 
+        val snapshot = prefs.all
         prefs.edit {
             preferences.forEach { preference ->
                 val key = preference.key()
-                val value = prefs.getInt(key, Int.MIN_VALUE)
-                if (value == Int.MIN_VALUE) return@forEach
+                // Older builds stored these as Int, newer ones as Long; some users even have
+                // strings. A plain getInt() crashed the app on launch (Long -> Integer cast).
+                val stored = snapshot[key] ?: return@forEach
+                val value = when (stored) {
+                    is Int -> stored
+                    is Long -> stored.toInt()
+                    is String -> stored.toIntOrNull() ?: return@forEach
+                    else -> return@forEach
+                }
                 remove(key)
                 putLong(key, value.toLong())
             }
