@@ -1112,6 +1112,8 @@ private fun feedRowTitle(row: StandaloneFeedScreenModel.FeedRow): String {
 
 /** Left panel width and media width of the wide hero; the title never crosses the middle. */
 private const val WIDE_TEXT_WIDTH = 0.46f
+private const val WIDE_PANEL_WIDTH = 0.50f
+private const val WIDE_PANEL_FADE = 0.52f
 private const val WIDE_MEDIA_WIDTH = 0.55f
 
 @Composable
@@ -1153,7 +1155,9 @@ private fun HeroCarousel(
         }
     }
     DisposableEffect(Unit) {
+        HeroPreviewRegistry.register { controller.release() }
         onDispose {
+            HeroPreviewRegistry.register(null)
             controller.onLoaded = null
             controller.release()
         }
@@ -1241,13 +1245,15 @@ private fun HeroCarousel(
                     },
             ) {
                 if (wide) {
-                    // Full-bleed cover under the scrim: the panel-to-cover edge is never visible.
+                    // The cover only occupies the right half; the panel covers the rest.
                     AsyncImage(
                         model = item.coverUrl,
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .fillMaxSize()
+                            .align(Alignment.CenterEnd)
+                            .fillMaxWidth(WIDE_PANEL_WIDTH)
+                            .fillMaxHeight()
                             .alpha(coverAlpha),
                     )
                     if (preview != null && isPreviewPage && !listScrolling) {
@@ -1263,13 +1269,13 @@ private fun HeroCarousel(
                     // Left half is the app's own surface colour, dissolving into the media.
                     HeroWideScrim()
                     if (videoVisible) {
-                        // While the player is active the cover fills the whole left panel with the
-                        // same blurred backdrop the entry screen uses, fading towards the video.
+                        // While the player is active the cover fills the left panel only (never the
+                        // video) with the appearance backdrop, fading towards the player.
                         HeroCoverBackdrop(
                             coverUrl = item.coverUrl,
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(WIDE_TEXT_WIDTH + 0.10f),
+                                .fillMaxWidth(WIDE_TEXT_WIDTH),
                         )
                     }
                     Column(
@@ -1385,17 +1391,16 @@ private fun HeroWideScrim() {
     }
     Canvas(modifier = Modifier.fillMaxSize()) {
         if (size.width <= 0f || size.height <= 0f) return@Canvas
-        val solidEnd = size.width * 0.30f
-        val fadeEnd = size.width * (WIDE_TEXT_WIDTH + 0.14f)
+        val solidEnd = size.width * 0.40f
+        val fadeEnd = size.width * WIDE_PANEL_FADE
         drawRect(
             brush = Brush.horizontalGradient(
                 colorStops = arrayOf(
                     0f to surface,
                     (solidEnd / size.width).coerceAtLeast(0.01f) to surface,
-                    0.38f to surface,
-                    0.44f to surface.copy(alpha = 0.94f),
-                    0.49f to surface.copy(alpha = 0.74f),
-                    0.53f to surface.copy(alpha = 0.42f),
+                    0.45f to surface,
+                    0.48f to surface.copy(alpha = 0.85f),
+                    0.50f to surface.copy(alpha = 0.55f),
                     (fadeEnd / size.width).coerceAtMost(0.99f) to Color.Transparent,
                 ),
                 startX = 0f,

@@ -72,6 +72,7 @@ import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.databinding.PlayerLayoutBinding
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
+import eu.kanade.tachiyomi.ui.home.HeroPreviewRegistry
 import eu.kanade.tachiyomi.ui.player.controls.PlayerControls
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
@@ -259,6 +260,9 @@ class PlayerActivity : BaseActivity() {
             finish()
         }
 
+        // The hero preview may still own the global libmpv instance if the player was opened from
+        // a notification or another entry point; free it before creating ours.
+        HeroPreviewRegistry.releaseCurrent()
         setupPlayerMPV()
         setupPlayerAudio()
         setupMediaSession()

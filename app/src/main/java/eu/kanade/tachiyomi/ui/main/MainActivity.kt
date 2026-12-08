@@ -95,6 +95,7 @@ import eu.kanade.tachiyomi.ui.deeplink.anime.DeepLinkAnimeScreen
 import eu.kanade.tachiyomi.ui.deeplink.manga.DeepLinkMangaScreen
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
 import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen
+import eu.kanade.tachiyomi.ui.home.HeroPreviewRegistry
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
@@ -614,6 +615,9 @@ class MainActivity : BaseActivity() {
             hosterList: List<Hoster>? = null,
             position: Long? = null,
         ) {
+            // libmpv is global: the hero must let go before the player creates its instance,
+            // otherwise the player can show the hero's previous video.
+            HeroPreviewRegistry.releaseCurrent()
             if (extPlayer) {
                 val intent = try {
                     ExternalIntents.newIntent(context, animeId, episodeId, video)
