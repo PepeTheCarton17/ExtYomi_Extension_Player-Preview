@@ -1332,14 +1332,14 @@ private fun HeroWideScrim() {
     }
     Canvas(modifier = Modifier.fillMaxSize()) {
         if (size.width <= 0f || size.height <= 0f) return@Canvas
-        val solidEnd = size.width * 0.30f
-        val fadeEnd = size.width * (WIDE_TEXT_WIDTH + 0.06f)
+        val solidEnd = size.width * 0.34f
+        val fadeEnd = size.width * (WIDE_TEXT_WIDTH + 0.10f)
         drawRect(
             brush = Brush.horizontalGradient(
                 colorStops = arrayOf(
                     0f to surface,
                     (solidEnd / size.width).coerceAtLeast(0.01f) to surface,
-                    0.42f to surface.copy(alpha = 0.78f),
+                    WIDE_TEXT_WIDTH to surface.copy(alpha = 0.9f),
                     (fadeEnd / size.width).coerceAtMost(0.99f) to Color.Transparent,
                 ),
                 startX = 0f,
