@@ -60,12 +60,14 @@ import dev.chrisbanes.haze.hazeSource
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppIcon
+import eu.kanade.domain.ui.model.ExploreSwipeMode
 import eu.kanade.domain.ui.model.HomeTabsMode
 import eu.kanade.domain.ui.model.NavBarLabelMode
 import eu.kanade.domain.ui.model.StandaloneHomeMode
 import eu.kanade.domain.ui.model.StartScreen
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
+import eu.kanade.domain.ui.model.UnifiedLibrarySectionStyle
 import eu.kanade.domain.ui.model.UnifiedLibrarySwipeMode
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.presentation.more.settings.Preference
@@ -345,6 +347,15 @@ object SettingsAppearanceScreen : SearchableSettings {
                                 subtitle = stringResource(swipeMode.summaryRes),
                             ),
                         )
+                        add(
+                            Preference.PreferenceItem.ListPreference(
+                                preference = uiPreferences.unifiedLibrarySectionStyle(),
+                                entries = UnifiedLibrarySectionStyle.entries
+                                    .associateWith { stringResource(it.titleRes) }
+                                    .toImmutableMap(),
+                                title = stringResource(AYMR.strings.pref_unified_library_section_style),
+                            ),
+                        )
                     }
                 }
                 add(
@@ -402,6 +413,8 @@ object SettingsAppearanceScreen : SearchableSettings {
     private fun getExploreGroup(
         uiPreferences: UiPreferences,
     ): Preference.PreferenceGroup {
+        val exploreSwipeMode by uiPreferences.exploreSwipeMode().collectAsState()
+        val grouped by uiPreferences.exploreGroupMedia().collectAsState()
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.pref_category_explore),
             preferenceItems = buildList<Preference.PreferenceItem<out Any>> {
@@ -437,6 +450,18 @@ object SettingsAppearanceScreen : SearchableSettings {
                         subtitle = stringResource(AYMR.strings.pref_explore_group_media_summary),
                     ),
                 )
+                if (grouped) {
+                    add(
+                        Preference.PreferenceItem.ListPreference(
+                            preference = uiPreferences.exploreSwipeMode(),
+                            entries = ExploreSwipeMode.entries
+                                .associateWith { stringResource(it.titleRes) }
+                                .toImmutableMap(),
+                            title = stringResource(AYMR.strings.pref_explore_swipe_mode),
+                            subtitle = stringResource(exploreSwipeMode.summaryRes),
+                        ),
+                    )
+                }
             }.toImmutableList(),
         )
     }

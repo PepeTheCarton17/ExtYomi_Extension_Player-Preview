@@ -315,6 +315,7 @@
     <string name="home_hero_preview_sound">Vista previa de destacados con sonido</string>
     <string name="home_hero_rotation">Rotación de destacados: %1$d s</string>
     <string name="home_hero_seconds">%1$d s</string>
+    <string name="home_feed_no_content">No hay fuentes ni contenido disponible. Activa extensiones en Explorar.</string>
     <string name="standalone_feed_items_per_section">Ítems por sección: %1$d</string>
     <string name="standalone_feed_empty">No hay títulos disponibles en esta fuente</string>
     <string name="standalone_feed_not_available">No está en esta fuente</string>

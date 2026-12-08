@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewModule
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -97,6 +98,7 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.ContentFormat
 import eu.kanade.domain.ui.model.HomeFeedSort
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
 import eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch.GlobalAnimeSearchScreen
 import eu.kanade.tachiyomi.ui.browse.manga.source.browse.BrowseMangaSourceScreen
@@ -110,12 +112,15 @@ import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.networkStateFlow
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -483,6 +488,29 @@ fun StandaloneHomeFeedScreen(
                         .sortedByDescending { it.seenAt }
                         .take(state.continueVisibleCount),
                 )
+            }
+
+            val hasContent = visible.trending.isNotEmpty() ||
+                visible.recommended.isNotEmpty() ||
+                visible.popular.isNotEmpty() ||
+                visible.recent.isNotEmpty() ||
+                visible.continueList.isNotEmpty()
+            // A user without enabled extensions used to get a blank feed with no explanation.
+            if (!hasContent) {
+                EmptyScreen(
+                    stringRes = MR.strings.home_feed_no_content,
+                    modifier = modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    actions = persistentListOf(
+                        EmptyScreenAction(
+                            stringRes = MR.strings.browse,
+                            icon = Icons.Outlined.Explore,
+                            onClick = { navigator.push(BrowseTab) },
+                        ),
+                    ),
+                )
+                return@PullRefresh
             }
 
             val hasMorePages = state.continueList.size > state.continueVisibleCount ||

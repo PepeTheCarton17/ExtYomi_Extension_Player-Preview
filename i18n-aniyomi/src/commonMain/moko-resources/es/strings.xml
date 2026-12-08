@@ -696,6 +696,14 @@
     <string name="pref_unified_swipe_section_summary">Deslizar cambia entre anime, manga y novelas; las categorías se eligen en sus pestañas</string>
     <string name="pref_unified_swipe_category">Solo cambiar de categoría</string>
     <string name="pref_unified_swipe_category_summary">Deslizar cambia de categoría; la sección se elige con las opciones de arriba</string>
+    <string name="pref_unified_library_section_style">Selector de sección</string>
+    <string name="pref_unified_section_chips">Botones</string>
+    <string name="pref_unified_section_dropdown">Desplegable</string>
+    <string name="pref_explore_swipe_mode">Comportamiento del deslizamiento</string>
+    <string name="pref_explore_swipe_media">Dentro del tipo</string>
+    <string name="pref_explore_swipe_media_summary">Deslizar cambia entre anime, manga y novelas; las pestañas cambian entre fuentes, extensiones y migrar</string>
+    <string name="pref_explore_swipe_group">Entre pestañas de Explorar</string>
+    <string name="pref_explore_swipe_group_summary">Deslizar cambia entre fuentes, extensiones y migrar; los botones cambian el tipo</string>
     <string name="pref_explore_group_media">Agrupar por tipo</string>
     <string name="pref_explore_group_media_summary">Fuentes, extensiones y migrar comparten una pestaña cada una, deslizando entre anime, manga y novelas</string>
     <string name="pref_category_explore">Explorar</string>

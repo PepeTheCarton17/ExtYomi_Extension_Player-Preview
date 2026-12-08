@@ -2,6 +2,7 @@ package eu.kanade.domain.ui
 
 import eu.kanade.domain.ui.model.AppIcon
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.domain.ui.model.ExploreSwipeMode
 import eu.kanade.domain.ui.model.HomeFeedSort
 import eu.kanade.domain.ui.model.HomeTabsMode
 import eu.kanade.domain.ui.model.NavBarLabelMode
@@ -10,6 +11,7 @@ import eu.kanade.domain.ui.model.StandaloneHomeMode
 import eu.kanade.domain.ui.model.StartScreen
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
+import eu.kanade.domain.ui.model.UnifiedLibrarySectionStyle
 import eu.kanade.domain.ui.model.UnifiedLibrarySwipeMode
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.isDynamicColorAvailable
@@ -95,6 +97,12 @@ class UiPreferences(
         UnifiedLibrarySwipeMode.EDGE,
     )
 
+    // Buttons or a dropdown for choosing anime/manga/novels in the unified library.
+    fun unifiedLibrarySectionStyle() = preferenceStore.getEnum(
+        "pref_unified_library_section_style",
+        UnifiedLibrarySectionStyle.CHIPS,
+    )
+
     fun unifiedLibrarySection() = preferenceStore.getInt("pref_unified_library_section", 0)
 
     // Explore hosts the new Home feed and the optional standalone apps panel next to the usual
@@ -108,7 +116,13 @@ class UiPreferences(
 
     // Explore groups sources, extensions and migrate into one tab each, swiping between anime,
     // manga and novels instead of showing nine separate tabs.
-    fun exploreGroupMedia() = preferenceStore.getBoolean("pref_explore_group_media", true)
+    fun exploreGroupMedia() = preferenceStore.getBoolean("pref_explore_group_media", false)
+
+    // What a horizontal swipe does inside a grouped Explore tab.
+    fun exploreSwipeMode() = preferenceStore.getEnum(
+        "pref_explore_swipe_mode",
+        ExploreSwipeMode.MEDIA,
+    )
 
     // Which Manga/Anime sub-tabs are shown (and the default) in Updates/History/Browse.
     fun homeTabsMode() = preferenceStore.getEnum("home_tabs_mode", HomeTabsMode.ALL)

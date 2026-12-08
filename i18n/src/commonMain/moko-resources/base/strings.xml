@@ -83,6 +83,7 @@
     <string name="home_hero_preview_sound">Featured preview with sound</string>
     <string name="home_hero_rotation">Featured rotation: %1$d s</string>
     <string name="home_hero_seconds">%1$d s</string>
+    <string name="home_feed_no_content">No sources or content available. Enable extensions in Explore.</string>
     <string name="standalone_feed_items_per_section">Items per section: %1$d</string>
     <string name="standalone_feed_empty">No titles available in this source</string>
     <string name="standalone_feed_not_available">Not in source</string>

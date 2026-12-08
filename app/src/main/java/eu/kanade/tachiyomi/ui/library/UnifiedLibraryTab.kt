@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.library
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +17,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -38,12 +44,14 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.UnifiedLibrarySectionStyle
 import eu.kanade.domain.ui.model.UnifiedLibrarySwipeMode
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryTab
@@ -121,6 +129,7 @@ data object UnifiedLibraryTab : Tab {
         val uiPreferences: UiPreferences by injectLazy()
         val invertSwipe by uiPreferences.unifiedLibraryInvertSwipe().collectPreferenceAsState()
         val swipeMode by uiPreferences.unifiedLibrarySwipeMode().collectPreferenceAsState()
+        val sectionStyle by uiPreferences.unifiedLibrarySectionStyle().collectPreferenceAsState()
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
         val layoutDirection = LocalLayoutDirection.current
@@ -213,9 +222,10 @@ data object UnifiedLibraryTab : Tab {
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            SectionChips(
+            SectionSelector(
                 sections = sections,
                 selectedSection = sections.getOrNull(pagerState.currentPage) ?: SECTION_ANIME,
+                style = sectionStyle,
                 onSelect = { section ->
                     scope.launch { pagerState.animateScrollToPage(sections.indexOf(section)) }
                 },
@@ -254,6 +264,35 @@ data object UnifiedLibraryTab : Tab {
 }
 
 @Composable
+private fun SectionSelector(
+    sections: List<Int>,
+    selectedSection: Int,
+    style: UnifiedLibrarySectionStyle,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (style) {
+        UnifiedLibrarySectionStyle.DROPDOWN -> SectionDropdown(
+            sections = sections,
+            selectedSection = selectedSection,
+            onSelect = onSelect,
+            modifier = modifier,
+        )
+        else -> SectionChips(
+            sections = sections,
+            selectedSection = selectedSection,
+            onSelect = onSelect,
+            modifier = modifier,
+        )
+    }
+}
+
+/** Swallows horizontal drags so touching the selector never flips to another section by accident. */
+private fun Modifier.consumeHorizontalDrags(): Modifier = pointerInput(Unit) {
+    detectHorizontalDragGestures { change, _ -> change.consume() }
+}
+
+@Composable
 private fun SectionChips(
     sections: List<Int>,
     selectedSection: Int,
@@ -261,15 +300,66 @@ private fun SectionChips(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = modifier
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .consumeHorizontalDrags(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         sections.forEach { section ->
             FilterChip(
+                modifier = Modifier.weight(1f),
                 selected = section == selectedSection,
                 onClick = { onSelect(section) },
-                label = { Text(stringResource(sectionTitle(section))) },
+                label = {
+                    Text(
+                        text = stringResource(sectionTitle(section)),
+                        maxLines = 1,
+                    )
+                },
             )
+        }
+    }
+}
+
+@Composable
+private fun SectionDropdown(
+    sections: List<Int>,
+    selectedSection: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier.consumeHorizontalDrags()) {
+        TextButton(
+            onClick = { expanded = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+        ) {
+            Text(
+                text = stringResource(sectionTitle(selectedSection)),
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Start,
+                maxLines = 1,
+            )
+            Icon(
+                imageVector = Icons.Outlined.ArrowDropDown,
+                contentDescription = stringResource(MR.strings.label_library),
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            sections.forEach { section ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(sectionTitle(section))) },
+                    onClick = {
+                        expanded = false
+                        onSelect(section)
+                    },
+                )
+            }
         }
     }
 }
