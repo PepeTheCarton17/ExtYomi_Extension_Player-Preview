@@ -621,35 +621,28 @@ class MainActivity : BaseActivity() {
             // native instance time to finish shutting down; initializing a new one while the old
             // one is still tearing down killed the process from the hero's long-press.
             HeroPreviewRegistry.releaseCurrent()
-            Handler(Looper.getMainLooper()).postDelayed(
-                {
-                    if (extPlayer) {
-                        val intent = try {
-                            ExternalIntents.newIntent(context, animeId, episodeId, video)
-                        } catch (e: Exception) {
-                            logcat(LogPriority.ERROR, e)
-                            Injekt.get<Application>().toast(e.message)
-                            null
-                        }
-                        if (intent != null) {
-                            externalPlayerResult?.launch(intent)
-                        }
-                    } else {
-                        context.startActivity(
-                            PlayerActivity.newIntent(
-                                context,
-                                animeId,
-                                episodeId,
-                                hosterList,
-                                hosterIndex,
-                                videoIndex,
-                                position,
-                            ),
-                        )
-                    }
-                },
-                MPV_HANDOFF_DELAY_MS,
-            )
+            val handoff = Handler(Looper.getMainLooper())
+            if (extPlayer) {
+                val intent = try {
+                    ExternalIntents.newIntent(context, animeId, episodeId, video)
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e)
+                    Injekt.get<Application>().toast(e.message)
+                    null
+                } ?: return
+                handoff.postDelayed({ externalPlayerResult?.launch(intent) }, MPV_HANDOFF_DELAY_MS)
+            } else {
+                val intent = PlayerActivity.newIntent(
+                    context,
+                    animeId,
+                    episodeId,
+                    hosterList,
+                    hosterIndex,
+                    videoIndex,
+                    position,
+                )
+                handoff.postDelayed({ context.startActivity(intent) }, MPV_HANDOFF_DELAY_MS)
+            }
         }
     }
 }
