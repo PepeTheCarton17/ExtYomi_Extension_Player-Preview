@@ -145,6 +145,9 @@ fun TabbedScreen(
                 state = state,
                 verticalAlignment = Alignment.Top,
                 reverseLayout = reverseLayout,
+                // A tab with its own app bar (the new Home) has its own horizontal strips; dragging
+                // them must not slide the whole Explore to another tab. Tap the tabs instead.
+                userScrollEnabled = currentTab?.ownsAppBar != true,
             ) { page ->
                 tabs[page].content(
                     PaddingValues(bottom = contentPadding.calculateBottomPadding()),
