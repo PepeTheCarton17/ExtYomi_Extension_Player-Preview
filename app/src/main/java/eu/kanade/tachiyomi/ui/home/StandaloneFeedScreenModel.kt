@@ -11,9 +11,12 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.ContentFormat
 import eu.kanade.domain.ui.model.HomeFeedSort
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
+import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilter
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.SAnime
+import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.home.HomeFeedDataSource
 import eu.kanade.tachiyomi.data.home.HomeFeedFormatMetadata
 import eu.kanade.tachiyomi.data.home.HomeFeedMedia
@@ -22,6 +25,8 @@ import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
+import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.reader.loader.NovelSourceCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -38,10 +43,12 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.entries.anime.interactor.GetAnime
 import tachiyomi.domain.entries.anime.interactor.NetworkToLocalAnime
 import tachiyomi.domain.entries.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.history.anime.interactor.GetAnimeHistory
 import tachiyomi.domain.history.manga.interactor.GetMangaHistory
+import tachiyomi.domain.items.episode.interactor.GetEpisode
 import tachiyomi.domain.items.episode.interactor.GetEpisodesByAnimeId
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.source.manga.service.MangaSourceManager
@@ -64,6 +71,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private val getAnimeHistory: GetAnimeHistory = Injekt.get()
     private val getMangaHistory: GetMangaHistory = Injekt.get()
     private val getEpisodesByAnimeId: GetEpisodesByAnimeId = Injekt.get()
+    private val getEpisode: GetEpisode = Injekt.get()
+    private val getAnime: GetAnime = Injekt.get()
     private val animeSourceManager: AnimeSourceManager = Injekt.get()
     private val mangaSourceManager: MangaSourceManager = Injekt.get()
     private val networkToLocalAnime: NetworkToLocalAnime = Injekt.get()
@@ -98,6 +107,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     private var refreshJob: Job? = null
     private var refreshGeneration = 0
+    private var heroPreviewJob: Job? = null
 
     /** Current Home filters, exposed so the in-place catalogue grid shows the same listing. */
     val activeAnimeFilters: AnimeFilterList? get() = currentAnimeFilters
@@ -970,6 +980,20 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val kind: String? = null,
     )
 
+    /** A resolved, playable preview for one hero card (already ordered by server priority). */
+    @Immutable
+    data class HeroPreview(
+        val key: String,
+        val animeId: Long,
+        val episodeId: Long,
+        val episodeNumber: Double,
+        val episodeLabel: String,
+        val videoUrl: String,
+        val httpHeaders: String?,
+        val mpvArgs: List<Pair<String, String>>,
+        val startSeconds: Long,
+    )
+
     /**
      * Finds the entry behind a title in [ref] and stores it locally so its details screen can open.
      * Used both for AniList suggestions and for cards restored from the cache without a local id.
@@ -1035,6 +1059,99 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             ?: episodes.firstOrNull { !it.seen }
             ?: episodes.first()
         entry.id to episode.id
+    }
+
+    /** Stable identity of a card, used to match the resolved preview with the pager page. */
+    fun heroPreviewKey(item: FeedItem): String = heroKey(item)
+
+    /**
+     * Starts resolving the muted preview of [item]'s episode. The caller decides whether previews
+     * are allowed right now (setting, mobile data, player in foreground or PiP).
+     */
+    fun prepareHeroPreview(item: FeedItem, allowed: Boolean) {
+        val key = heroPreviewKey(item)
+        val current = mutableState.value
+        if (!allowed) {
+            if (current.heroPreviewKey != null) stopHeroPreview()
+            return
+        }
+        if (!item.isAnime && item.sourceKind != KIND_ANIME) {
+            stopHeroPreview()
+            return
+        }
+        if (current.heroPreviewKey == key &&
+            (current.heroPreview != null || current.heroPreviewLoading)
+        ) {
+            return
+        }
+        heroPreviewJob?.cancel()
+        mutableState.update {
+            it.copy(heroPreviewKey = key, heroPreview = null, heroPreviewLoading = true)
+        }
+        heroPreviewJob = screenModelScope.launchIO {
+            val preview = runCatching { buildHeroPreview(item, key) }
+                .onFailure { logcat(LogPriority.WARN, it) { "Hero preview failed for ${item.title}" } }
+                .getOrNull()
+            mutableState.update { state ->
+                if (state.heroPreviewKey != key) {
+                    state
+                } else {
+                    state.copy(heroPreview = preview, heroPreviewLoading = false)
+                }
+            }
+        }
+    }
+
+    /** Stops the preview job and forgets the resolved video; the hero falls back to its cover. */
+    fun stopHeroPreview() {
+        heroPreviewJob?.cancel()
+        mutableState.update {
+            it.copy(heroPreview = null, heroPreviewKey = null, heroPreviewLoading = false)
+        }
+    }
+
+    private suspend fun buildHeroPreview(item: FeedItem, key: String): HeroPreview? {
+        val (animeId, episodeId) = resolvePlayableEpisode(item) ?: return null
+        val anime = getAnime.await(animeId) ?: return null
+        val episode = getEpisode.await(episodeId) ?: return null
+        val source = animeSourceManager.get(anime.source) ?: return null
+
+        // Home source priority already ordered the hosters; disabled servers are lazy and skipped so
+        // the preview never waits on one the user turned off.
+        val hosters = EpisodeLoader.getHosters(episode, anime, source)
+            .filterNot { it.lazy }
+            .take(MAX_PREVIEW_HOSTERS)
+        for (hoster in hosters) {
+            val state = EpisodeLoader.loadHosterVideos(source, hoster)
+            val video = (state as? HosterState.Ready)?.videoList
+                ?.firstOrNull { it.videoUrl.isNotBlank() }
+                ?: continue
+            return HeroPreview(
+                key = key,
+                animeId = animeId,
+                episodeId = episodeId,
+                episodeNumber = episode.episodeNumber,
+                episodeLabel = episode.name.ifBlank {
+                    "Ep. ${episode.episodeNumber.toInt().coerceAtLeast(1)}"
+                },
+                videoUrl = video.videoUrl,
+                httpHeaders = previewHeaders(video, source),
+                mpvArgs = video.mpvArgs,
+                startSeconds = if (episode.seen) 0L else episode.lastSecondSeen / 1_000L,
+            )
+        }
+        return null
+    }
+
+    /** Same header handling as the player, so protected streams play in the hero as well. */
+    private fun previewHeaders(video: Video, source: AnimeSource): String? {
+        val sourceHeaders = (source as? AnimeHttpSource)?.headers
+        val headers = video.headers ?: sourceHeaders ?: return null
+        return headers.toMultimap()
+            .mapValues { it.value.firstOrNull() ?: "" }
+            .map { (name, value) -> "$name: ${value.replace(",", "\\,")}" }
+            .joinToString(",")
+            .takeIf { it.isNotBlank() }
     }
 
     /**
@@ -1832,6 +1949,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val heroPreviewOnMobileData: Boolean = false,
         /** Seconds each featured title stays before the carousel moves on (30, 60 or 120). */
         val heroPreviewRotationSeconds: Int = 60,
+        /** Muted preview of the featured entry, null while there is nothing playable or it is off. */
+        val heroPreview: HeroPreview? = null,
+        /** Identity of the card the preview is being resolved for (set even while loading). */
+        val heroPreviewKey: String? = null,
+        val heroPreviewLoading: Boolean = false,
         val onlyAvailable: Boolean = true,
         val itemsPerSection: Int = 10,
     )
@@ -1952,6 +2074,10 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         const val MIN_HERO_ROTATION_SECONDS = 30
         const val MAX_HERO_ROTATION_SECONDS = 120
         val HERO_ROTATION_STEPS = listOf(30, 60, 120)
+        const val MAX_PREVIEW_HOSTERS = 3
+
+        /** Stable identity of a hero card, shared by the model and the carousel. */
+        fun heroKey(item: FeedItem): String = "${item.sourceId ?: 0L}:${item.id}:${item.title}"
     }
 }
 

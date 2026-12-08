@@ -173,6 +173,14 @@ class PlayerActivity : BaseActivity() {
         internal const val MPV_DIR = MpvEnvironment.MPV_DIR
         private const val MPV_SCRIPTS_DIR = "scripts"
 
+        /**
+         * True while a player instance exists, in the foreground or in PiP. libmpv is a single
+         * process-wide instance, so the Home hero preview only plays when this is false.
+         */
+        @Volatile
+        var playerRunning = false
+            private set
+
         // In a source-fallback session, mpv reporting eof within this many seconds of the (claimed) end
         // while the episode is still "loading" means the stream never really played — advance sources.
         private const val FALLBACK_END_TOLERANCE_SECONDS = 5f
@@ -248,6 +256,7 @@ class PlayerActivity : BaseActivity() {
         setupPlayerAudio()
         setupMediaSession()
         setupPlayerOrientation()
+        playerRunning = true
 
         viewModel.eventFlow
             .onEach { event ->
@@ -296,6 +305,7 @@ class PlayerActivity : BaseActivity() {
 
     override fun onDestroy() {
         player.isExiting = true
+        playerRunning = false
 
         audioFocusRequest?.let {
             AudioManagerCompat.abandonAudioFocusRequest(audioManager, it)

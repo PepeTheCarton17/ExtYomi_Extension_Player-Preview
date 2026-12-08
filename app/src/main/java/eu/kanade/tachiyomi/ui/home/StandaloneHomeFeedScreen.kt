@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.ui.home
 
+import android.view.LayoutInflater
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -50,9 +53,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -68,6 +75,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -75,6 +86,7 @@ import coil3.compose.AsyncImage
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.domain.ui.model.ContentFormat
 import eu.kanade.domain.ui.model.HomeFeedSort
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
 import eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch.GlobalAnimeSearchScreen
 import eu.kanade.tachiyomi.ui.browse.manga.source.browse.BrowseMangaSourceScreen
@@ -82,8 +94,12 @@ import eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.GlobalMangaSearch
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
 import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.player.AniyomiMPVView
+import eu.kanade.tachiyomi.ui.player.PlayerActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import eu.kanade.tachiyomi.util.system.activeNetworkState
+import eu.kanade.tachiyomi.util.system.networkStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
@@ -91,6 +107,8 @@ import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 private enum class FeedFormat {
     ALL,
@@ -197,7 +215,52 @@ fun StandaloneHomeFeedScreen(
     val extensionFilter = StandaloneScope.extensionPkg.ifBlank { null }
     val feedListState = rememberLazyListState()
 
+    // Hero previews: only with the setting on, on an unmetered network unless the user opted in,
+    // and never while the real player exists (foreground or PiP) because libmpv is process-wide.
+    val networkState by remember(context) { context.networkStateFlow() }
+        .collectAsState(initial = remember(context) { context.activeNetworkState() })
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    // The player can disappear while Home stays resumed (PiP closed), so re-check it periodically.
+    var playerCheckTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        var lastPlayerRunning = PlayerActivity.playerRunning
+        while (true) {
+            delay(5_000)
+            val running = PlayerActivity.playerRunning
+            if (running != lastPlayerRunning) {
+                lastPlayerRunning = running
+                playerCheckTick++
+            }
+        }
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> resumeTick++
+                // Leaving the Home (player, another app, screen off) releases libmpv at once.
+                Lifecycle.Event.ON_PAUSE -> screenModel.stopHeroPreview()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val heroPreviewAllowed = remember(
+        state.heroPreviewEnabled,
+        state.heroPreviewOnMobileData,
+        networkState.isUnmetered,
+        resumeTick,
+        playerCheckTick,
+    ) {
+        state.heroPreviewEnabled &&
+            (networkState.isUnmetered || state.heroPreviewOnMobileData) &&
+            !PlayerActivity.playerRunning
+    }
+
     val onFeedItemClick: (StandaloneFeedScreenModel.FeedItem) -> Unit = { item ->
+        // Opening any entry leaves the hero behind: release libmpv before navigating.
+        screenModel.stopHeroPreview()
         val localId = item.localId
         val isAnimeEntry = item.isAnime || item.sourceKind == StandaloneFeedScreenModel.KIND_ANIME
         when {
@@ -237,6 +300,7 @@ fun StandaloneHomeFeedScreen(
     }
 
     val onContinueClick: (StandaloneFeedScreenModel.ContinueItem) -> Unit = { item ->
+        screenModel.stopHeroPreview()
         val episodeId = item.episodeId
         val chapterId = item.chapterId
         when {
@@ -537,8 +601,16 @@ fun StandaloneHomeFeedScreen(
                                     items = visible.trending.take(6),
                                     autoScroll = state.autoScrollHero,
                                     rotationSeconds = state.heroPreviewRotationSeconds,
+                                    preview = state.heroPreview,
+                                    previewAllowed = heroPreviewAllowed,
+                                    requestTick = resumeTick,
+                                    listScrolling = feedListState.isScrollInProgress,
                                     onClick = onFeedItemClick,
                                     onLongClick = onHeroLongPress,
+                                    onRequestPreview = { item ->
+                                        screenModel.prepareHeroPreview(item, heroPreviewAllowed)
+                                    },
+                                    onStopPreview = screenModel::stopHeroPreview,
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
                             }
@@ -996,17 +1068,66 @@ private fun HeroCarousel(
     items: List<StandaloneFeedScreenModel.FeedItem>,
     autoScroll: Boolean,
     rotationSeconds: Int,
+    preview: StandaloneFeedScreenModel.HeroPreview?,
+    previewAllowed: Boolean,
+    requestTick: Int,
+    listScrolling: Boolean,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
     onLongClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
+    onRequestPreview: (StandaloneFeedScreenModel.FeedItem) -> Unit,
+    onStopPreview: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { items.size })
-    if (autoScroll && items.size > 1) {
-        LaunchedEffect(pagerState, items.size, rotationSeconds) {
-            while (true) {
-                delay(rotationSeconds.coerceIn(30, 120) * 1_000L)
-                pagerState.animateScrollToPage((pagerState.currentPage + 1) % items.size)
+    var loadedKey by remember { mutableStateOf<String?>(null) }
+    var paused by remember { mutableStateOf(false) }
+    val controller = remember {
+        HeroPreviewController(
+            context = context.applicationContext,
+            scope = scope,
+            advancedPreferences = Injekt.get(),
+            playerPreferences = Injekt.get(),
+            storageManager = Injekt.get(),
+            getTracks = Injekt.get(),
+            trackerManager = Injekt.get(),
+        ).apply {
+            onLoaded = { key ->
+                loadedKey = key
+                paused = false
             }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            controller.onLoaded = null
+            controller.release()
+        }
+    }
+
+    // A new resolved preview replaces the old one: the cover comes back until it loads.
+    LaunchedEffect(preview?.key) {
+        loadedKey = null
+        paused = false
+    }
+
+    // Resolve the preview for the settled page, and drop it as soon as previews are not allowed.
+    LaunchedEffect(pagerState.settledPage, previewAllowed, requestTick) {
+        if (!previewAllowed) {
+            onStopPreview()
+        } else {
+            items.getOrNull(pagerState.settledPage)?.let(onRequestPreview)
+        }
+    }
+
+    // The hero only rotates while its preview is actually playing, as asked.
+    val playing = loadedKey != null && !paused && !listScrolling
+    LaunchedEffect(autoScroll, rotationSeconds, playing, items.size) {
+        if (!autoScroll || !playing || items.size <= 1) return@LaunchedEffect
+        while (true) {
+            delay(rotationSeconds.coerceIn(30, 120) * 1_000L)
+            pagerState.animateScrollToPage((pagerState.currentPage + 1) % items.size)
         }
     }
 
@@ -1021,20 +1142,56 @@ private fun HeroCarousel(
                 .clip(RoundedCornerShape(12.dp)),
         ) { page ->
             val item = items[page]
+            val itemKey = StandaloneFeedScreenModel.heroKey(item)
+            val isPreviewPage = preview?.key == itemKey
+            val videoVisible = isPreviewPage && loadedKey == itemKey && !paused && !listScrolling
+            val coverAlpha by animateFloatAsState(
+                targetValue = if (videoVisible) 0f else 1f,
+                animationSpec = tween(400),
+                label = "hero-cover-alpha",
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .combinedClickable(
-                        onClick = { onClick(item) },
-                        onLongClick = { onLongClick(item) },
+                        onClick = {
+                            // Tap pauses the preview and shows the cover again; a second tap resumes.
+                            when {
+                                videoVisible -> {
+                                    controller.pause()
+                                    paused = true
+                                }
+                                isPreviewPage && loadedKey == itemKey -> {
+                                    controller.resume()
+                                    paused = false
+                                }
+                                else -> onClick(item)
+                            }
+                        },
+                        onLongClick = {
+                            controller.release()
+                            loadedKey = null
+                            paused = false
+                            onStopPreview()
+                            onLongClick(item)
+                        },
                     ),
             ) {
                 AsyncImage(
                     model = item.coverUrl,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(coverAlpha),
                 )
+                if (preview != null && isPreviewPage && !listScrolling) {
+                    HeroPreviewSurface(
+                        controller = controller,
+                        preview = preview,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 if (wide) {
                     Box(
                         modifier = Modifier
@@ -1076,13 +1233,25 @@ private fun HeroCarousel(
                                 )
                             }
                         }
-                        if (item.rating.isNotBlank()) {
-                            Text(
-                                text = "★ ${item.rating}",
-                                color = Color.White,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (isPreviewPage && preview != null) {
+                                Text(
+                                    text = preview.episodeLabel,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (item.rating.isNotBlank()) {
+                                Text(
+                                    text = "★ ${item.rating}",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
                     }
                 } else {
@@ -1100,6 +1269,15 @@ private fun HeroCarousel(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (isPreviewPage && preview != null) {
+                            Text(
+                                text = preview.episodeLabel,
+                                color = Color.White.copy(alpha = 0.9f),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         if (item.rating.isNotBlank()) {
                             Text(
                                 text = "★ ${item.rating}",
@@ -1118,6 +1296,30 @@ private fun HeroCarousel(
                 }
             }
         }
+    }
+}
+
+/** One MPV surface for the resolved preview; destroyed when the page leaves the composition. */
+@Composable
+private fun HeroPreviewSurface(
+    controller: HeroPreviewController,
+    preview: StandaloneFeedScreenModel.HeroPreview,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    key(preview.key) {
+        val view = remember {
+            LayoutInflater.from(context).inflate(R.layout.hero_preview_player, null) as AniyomiMPVView
+        }
+        DisposableEffect(view) {
+            controller.attach(view)
+            controller.play(preview)
+            onDispose { controller.release() }
+        }
+        AndroidView(
+            factory = { view },
+            modifier = modifier,
+        )
     }
 }
 
