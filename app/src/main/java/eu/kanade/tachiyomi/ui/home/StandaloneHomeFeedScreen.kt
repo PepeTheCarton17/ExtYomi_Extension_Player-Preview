@@ -119,6 +119,7 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.random.Random
+import tachiyomi.presentation.core.util.collectAsState as collectPreferenceState
 
 private enum class FeedFormat {
     ALL,
@@ -1401,9 +1402,9 @@ private fun HeroWideScrim() {
 @Composable
 private fun HeroCoverBackdrop(coverUrl: String?, modifier: Modifier = Modifier) {
     val uiPreferences = remember { Injekt.get<UiPreferences>() }
-    val opacity by uiPreferences.entryBackdropOpacity().collectAsState()
-    val blur by uiPreferences.entryBackdropBlur().collectAsState()
-    val dim by uiPreferences.entryBackdropDim().collectAsState()
+    val opacity by uiPreferences.entryBackdropOpacity().collectPreferenceState()
+    val blur by uiPreferences.entryBackdropBlur().collectPreferenceState()
+    val dim by uiPreferences.entryBackdropDim().collectPreferenceState()
     val surface = MaterialTheme.colorScheme.surface
     Box(modifier.clip(RoundedCornerShape(8.dp))) {
         AsyncImage(
