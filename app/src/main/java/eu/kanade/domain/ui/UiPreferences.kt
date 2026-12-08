@@ -118,6 +118,10 @@ class UiPreferences(
     // manga and novels instead of showing nine separate tabs.
     fun exploreGroupMedia() = preferenceStore.getBoolean("pref_explore_group_media", false)
 
+    // Material 3 multi-browse carousel for the Home horizontal sections; can be turned off to get
+    // the classic flat row back.
+    fun feedCarouselRows() = preferenceStore.getBoolean("pref_feed_carousel_rows", true)
+
     // What a horizontal swipe does inside a grouped Explore tab.
     fun exploreSwipeMode() = preferenceStore.getEnum(
         "pref_explore_swipe_mode",

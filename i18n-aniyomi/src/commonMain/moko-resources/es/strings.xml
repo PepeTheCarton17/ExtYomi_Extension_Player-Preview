@@ -706,6 +706,8 @@
     <string name="pref_explore_swipe_group_summary">Deslizar cambia entre fuentes, extensiones y migrar; los botones cambian el tipo</string>
     <string name="pref_explore_group_media">Agrupar por tipo</string>
     <string name="pref_explore_group_media_summary">Fuentes, extensiones y migrar comparten una pestaña cada una, deslizando entre anime, manga y novelas</string>
+    <string name="home_feed_carousel_rows">Tiras en carrusel</string>
+    <string name="home_feed_carousel_rows_summary">Tarjetas con vista previa que se deslizan como carrusel; desactívalo para la fila clásica</string>
     <string name="pref_category_explore">Explorar</string>
     <string name="pref_explore_show_new_home">Mostrar el Inicio nuevo</string>
     <string name="pref_explore_show_new_home_summary">Añade el feed de recomendaciones como primera pestaña de Explorar</string>

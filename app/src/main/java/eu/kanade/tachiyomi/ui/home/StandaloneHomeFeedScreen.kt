@@ -57,6 +57,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -936,12 +938,23 @@ private fun FeedSection(
             onClick = onClick,
         )
     } else {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(items = feedItems, key = { "${it.isAnime}-${it.id}" }) { item ->
-                FeedCard(item, onClick = { onClick(item) })
+        val carouselRows by remember { Injekt.get<UiPreferences>() }.feedCarouselRows()
+            .collectPreferenceState()
+        if (carouselRows) {
+            FeedCarouselRow(
+                items = feedItems,
+                hasMore = hasNextPage,
+                onLoadMore = onLoadMore,
+                onClick = onClick,
+            )
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(items = feedItems, key = { "${it.isAnime}-${it.id}" }) { item ->
+                    FeedCard(item, onClick = { onClick(item) })
+                }
             }
         }
     }
@@ -1090,6 +1103,23 @@ private fun GlobalFeedRow(
                 onLoadMore()
             }
         }
+    }
+    val carouselRows by remember { Injekt.get<UiPreferences>() }.feedCarouselRows()
+        .collectPreferenceState()
+    if (carouselRows) {
+        FeedCarouselRow(
+            items = visible,
+            hasMore = hasCachedMore || hasNextPage,
+            onLoadMore = {
+                if (hasCachedMore) {
+                    visibleCount = (visibleCount + pageSize).coerceAtMost(items.size)
+                } else if (hasNextPage && !isLoadingMore) {
+                    onLoadMore()
+                }
+            },
+            onClick = onClick,
+        )
+        return
     }
     LazyRow(
         state = rowState,
@@ -1566,15 +1596,54 @@ private fun HeroPreviewSurface(
     }
 }
 
+/**
+ * Material 3 multi-browse carousel for the Home strips: the neighbours peek in and slide as a
+ * single surface (the system AniTail uses). The classic flat row stays available in settings.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FeedCarouselRow(
+    items: List<StandaloneFeedScreenModel.FeedItem>,
+    hasMore: Boolean,
+    onLoadMore: () -> Unit,
+    onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
+) {
+    val carouselState = rememberCarouselState { items.size }
+    // The carousel has no scroll sentinel: prefetch when the user is close to the end.
+    LaunchedEffect(carouselState, items.size, hasMore) {
+        snapshotFlow { carouselState.currentItem }.collect { index ->
+            if (hasMore && items.isNotEmpty() && index >= items.lastIndex - 2) {
+                onLoadMore()
+            }
+        }
+    }
+    HorizontalMultiBrowseCarousel(
+        state = carouselState,
+        preferredItemWidth = 132.dp,
+        itemSpacing = 12.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) { index ->
+        val item = items[index]
+        FeedCard(
+            item = item,
+            onClick = { onClick(item) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .maskClip(RoundedCornerShape(8.dp)),
+        )
+    }
+}
+
 @Composable
 private fun FeedCard(
     item: StandaloneFeedScreenModel.FeedItem,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier.width(120.dp),
 ) {
     Column(
-        modifier = Modifier
-            .width(120.dp)
-            .clickable(onClick = onClick),
+        modifier = modifier.clickable(onClick = onClick),
     ) {
         Box {
             AsyncImage(
