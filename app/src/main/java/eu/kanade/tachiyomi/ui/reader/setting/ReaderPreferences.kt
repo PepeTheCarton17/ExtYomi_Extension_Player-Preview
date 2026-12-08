@@ -86,6 +86,26 @@ class ReaderPreferences(
     // Font family index: 0 = serif, 1 = sans-serif, 2 = monospace.
     fun novelFontFamily() = preferenceStore.getInt("pref_novel_font_family", 0)
 
+    // Selected font id. Built-ins are "serif"/"sans"/"mono"; other ids are fonts imported by the
+    // user or downloaded from Google Fonts. Kept separate from the legacy index above.
+    fun novelFontId() = preferenceStore.getString("pref_novel_font_id", "")
+
+    // Background and text colours of the novel viewer, as ARGB longs. 0 means "follow the reader
+    // theme", so the stock behaviour is unchanged until the user picks a colour.
+    fun novelBackgroundColor() = preferenceStore.getLong("pref_novel_background_color", 0L)
+
+    fun novelTextColor() = preferenceStore.getLong("pref_novel_text_color", 0L)
+
+    // Recently used and pinned colours, as comma-separated ARGB longs.
+    fun novelColorHistory() = preferenceStore.getString("pref_novel_color_history", "")
+
+    fun novelPinnedColors() = preferenceStore.getString("pref_novel_pinned_colors", "")
+
+    // On-device translation target language (BCP-47/ML Kit code) and whether it is on.
+    fun novelTranslationLanguage() = preferenceStore.getString("pref_novel_translation_language", "")
+
+    fun novelTranslationEnabled() = preferenceStore.getBoolean("pref_novel_translation_enabled", false)
+
     // Line height, as a percentage (e.g. 170 = line-height 1.7).
     fun novelLineHeight() = preferenceStore.getInt("pref_novel_line_height", 170)
 

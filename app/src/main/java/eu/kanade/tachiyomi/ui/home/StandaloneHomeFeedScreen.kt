@@ -239,6 +239,8 @@ fun StandaloneHomeFeedScreen(
 
     val extensionFilter = StandaloneScope.extensionPkg.ifBlank { null }
     val feedListState = rememberLazyListState()
+    // Kept outside the LazyColumn item so it survives the hero being disposed while scrolling.
+    val heroResumeState = remember { HeroResumeState() }
 
     // Hero previews: only with the setting on, on an unmetered network unless the user opted in,
     // and never while the real player exists (foreground or PiP) because libmpv is process-wide.
@@ -348,35 +350,37 @@ fun StandaloneHomeFeedScreen(
         }
     }
 
-    val onHeroLongPress: (StandaloneFeedScreenModel.FeedItem, Long?) -> Unit = { item, positionMs ->
-        scope.launch {
-            // If the hero already resolved this card, hand its hoster list to the player: it starts
-            // at the same second without loading servers again.
-            val resolved = state.heroPreview?.takeIf {
-                it.key == StandaloneFeedScreenModel.heroKey(item) && it.hosters.isNotEmpty()
-            }
-            if (resolved != null) {
-                MainActivity.startPlayerActivity(
-                    context = context,
-                    animeId = resolved.animeId,
-                    episodeId = resolved.episodeId,
-                    extPlayer = false,
-                    hosterIndex = resolved.hosterIndex,
-                    videoIndex = resolved.videoIndex,
-                    hosterList = resolved.hosters,
-                    position = positionMs ?: (resolved.startSeconds * 1_000L),
-                )
-                return@launch
-            }
-            // Otherwise resolve against the Home source priority and open the episode they left.
-            val playable = runCatching { screenModel.resolvePlayableEpisode(item) }.getOrNull()
-            if (playable != null) {
-                MainActivity.startPlayerActivity(context, playable.first, playable.second, false)
-            } else {
-                onFeedItemClick(item)
+    val onHeroLongPress: (StandaloneFeedScreenModel.FeedItem, Long?, StandaloneFeedScreenModel.HeroPreview?) -> Unit =
+        { item, positionMs, handedPreview ->
+            scope.launch {
+                // If the hero already resolved this card, hand its hoster list to the player: it starts
+                // at the same second without loading servers again. The preview is passed explicitly
+                // because the callers clear the state before opening the player.
+                val resolved = handedPreview?.takeIf {
+                    it.key == StandaloneFeedScreenModel.heroKey(item) && it.hosters.isNotEmpty()
+                }
+                if (resolved != null) {
+                    MainActivity.startPlayerActivity(
+                        context = context,
+                        animeId = resolved.animeId,
+                        episodeId = resolved.episodeId,
+                        extPlayer = false,
+                        hosterIndex = resolved.hosterIndex,
+                        videoIndex = resolved.videoIndex,
+                        hosterList = resolved.hosters,
+                        position = positionMs ?: (resolved.startSeconds * 1_000L),
+                    )
+                    return@launch
+                }
+                // Otherwise resolve against the Home source priority and open the episode they left.
+                val playable = runCatching { screenModel.resolvePlayableEpisode(item) }.getOrNull()
+                if (playable != null) {
+                    MainActivity.startPlayerActivity(context, playable.first, playable.second, false)
+                } else {
+                    onFeedItemClick(item)
+                }
             }
         }
-    }
 
     if (showSettings) {
         HostFeedSettingsDialog(
@@ -658,6 +662,7 @@ fun StandaloneHomeFeedScreen(
                                         screenModel.prepareHeroPreview(item, heroPreviewAllowed)
                                     },
                                     onStopPreview = screenModel::stopHeroPreview,
+                                    resumeState = heroResumeState,
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
                             }
@@ -1116,6 +1121,15 @@ private const val WIDE_PANEL_WIDTH = 0.50f
 private const val WIDE_PANEL_FADE = 0.52f
 private const val WIDE_MEDIA_WIDTH = 0.55f
 
+/**
+ * Last playback position of the featured preview, kept by the screen (not by the carousel) so it
+ * survives the hero item being disposed while the user scrolls the feed.
+ */
+private class HeroResumeState {
+    var previewKey: String? = null
+    var seconds: Double = -1.0
+}
+
 @Composable
 private fun HeroCarousel(
     items: List<StandaloneFeedScreenModel.FeedItem>,
@@ -1128,9 +1142,14 @@ private fun HeroCarousel(
     requestTick: Int,
     listScrolling: Boolean,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
-    onLongClick: (StandaloneFeedScreenModel.FeedItem, Long?) -> Unit,
+    onLongClick: (
+        StandaloneFeedScreenModel.FeedItem,
+        Long?,
+        StandaloneFeedScreenModel.HeroPreview?,
+    ) -> Unit,
     onRequestPreview: (StandaloneFeedScreenModel.FeedItem) -> Unit,
     onStopPreview: () -> Unit,
+    resumeState: HeroResumeState,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1169,8 +1188,30 @@ private fun HeroCarousel(
 
     // A new resolved preview replaces the old one: the cover comes back until it loads.
     LaunchedEffect(preview?.key) {
-        loadedKey = null
-        paused = false
+        if (resumeState.previewKey != preview?.key) {
+            resumeState.previewKey = preview?.key
+            resumeState.seconds = -1.0
+            loadedKey = null
+            paused = false
+        }
+    }
+
+    // Remember the playback position while the preview plays, for the next time this item composes.
+    LaunchedEffect(loadedKey) {
+        while (loadedKey != null) {
+            controller.currentPositionMs()?.let { if (it > 0) resumeState.seconds = it / 1_000.0 }
+            delay(1_000)
+        }
+    }
+
+    // Scrolling the feed pauses the preview instead of tearing libmpv down; the surface stays
+    // attached behind the cover and resumes exactly where it was.
+    LaunchedEffect(listScrolling) {
+        if (listScrolling) {
+            controller.pause()
+        } else if (!paused) {
+            controller.resume()
+        }
     }
 
     // Resolve the preview for the page being shown, and drop it as soon as previews are not allowed.
@@ -1235,11 +1276,12 @@ private fun HeroCarousel(
                             },
                             onLongPress = {
                                 val position = controller.currentPositionMs()
+                                val handedPreview = preview?.takeIf { it.key == itemKey }
                                 controller.release()
                                 loadedKey = null
                                 paused = false
                                 onStopPreview()
-                                onLongClick(item, position)
+                                onLongClick(item, position, handedPreview)
                             },
                         )
                     },
@@ -1256,14 +1298,22 @@ private fun HeroCarousel(
                             .fillMaxHeight()
                             .alpha(coverAlpha),
                     )
-                    if (preview != null && isPreviewPage && !listScrolling) {
+                    if (preview != null && isPreviewPage) {
                         HeroPreviewSurface(
                             controller = controller,
                             preview = preview,
+                            resumeSeconds = if (resumeState.previewKey == preview.key) {
+                                resumeState.seconds.takeIf { it > 0 }
+                            } else {
+                                null
+                            },
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .fillMaxWidth(WIDE_MEDIA_WIDTH)
-                                .fillMaxHeight(),
+                                .fillMaxHeight()
+                                // While the feed scrolls the surface stays attached (so the video
+                                // is not reloaded), but it must not cover the poster.
+                                .alpha(if (listScrolling) 0f else 1f),
                         )
                     }
                     // Left half is the app's own surface colour, dissolving into the media.
@@ -1329,11 +1379,18 @@ private fun HeroCarousel(
                             .fillMaxSize()
                             .alpha(coverAlpha),
                     )
-                    if (preview != null && isPreviewPage && !listScrolling) {
+                    if (preview != null && isPreviewPage) {
                         HeroPreviewSurface(
                             controller = controller,
                             preview = preview,
-                            modifier = Modifier.fillMaxSize(),
+                            resumeSeconds = if (resumeState.previewKey == preview.key) {
+                                resumeState.seconds.takeIf { it > 0 }
+                            } else {
+                                null
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(if (listScrolling) 0f else 1f),
                         )
                     }
                     Column(
@@ -1456,6 +1513,7 @@ private fun HeroCoverBackdrop(coverUrl: String?, modifier: Modifier = Modifier) 
 private fun HeroPreviewSurface(
     controller: HeroPreviewController,
     preview: StandaloneFeedScreenModel.HeroPreview,
+    resumeSeconds: Double? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1463,13 +1521,15 @@ private fun HeroPreviewSurface(
         val view = remember {
             LayoutInflater.from(context).inflate(R.layout.hero_preview_player, null) as AniyomiMPVView
         }
+        // Capture the resume position once per preview so the per-second updates don't reload it.
+        val startAt = remember(preview.key) { resumeSeconds }
         DisposableEffect(view, preview.key) {
             controller.attach(view)
             onDispose { controller.release(view) }
         }
         // Guarantee the surface plays the preview currently shown, even if the view is reused.
         LaunchedEffect(preview.key) {
-            controller.play(preview)
+            controller.play(preview, startAt)
         }
         AndroidView(
             factory = { view },

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.presentation.library.components.LibraryTabs
+import eu.kanade.tachiyomi.ui.library.LocalUnifiedLibraryEdges
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -58,6 +59,14 @@ fun MangaLibraryContent(
     ) {
         val coercedCurrentPage = remember { currentPage().coerceAtMost(categories.lastIndex) }
         val pagerState = rememberPagerState(coercedCurrentPage) { categories.size }
+        // The unified library uses these bounds to hand an edge drag over to the section switcher.
+        val libraryEdges = LocalUnifiedLibraryEdges.current
+        LaunchedEffect(pagerState.currentPage, pagerState.pageCount, pagerState.isScrollInProgress) {
+            libraryEdges?.update(
+                canScrollBack = pagerState.canScrollBackward,
+                canScrollForward = pagerState.canScrollForward,
+            )
+        }
 
         val scope = rememberCoroutineScope()
         var isRefreshing by remember(pagerState.currentPage) { mutableStateOf(false) }

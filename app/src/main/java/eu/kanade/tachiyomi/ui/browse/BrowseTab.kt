@@ -3,17 +3,24 @@ package eu.kanade.tachiyomi.ui.browse
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.domain.ui.StandaloneScope
+import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.NavTab
+import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
@@ -30,15 +37,20 @@ import eu.kanade.tachiyomi.ui.browse.novel.migrateNovelSourceTab
 import eu.kanade.tachiyomi.ui.browse.novel.novelExtensionsTab
 import eu.kanade.tachiyomi.ui.browse.novel.novelSourcesTab
 import eu.kanade.tachiyomi.ui.browse.standalone.standaloneAppsTab
+import eu.kanade.tachiyomi.ui.home.HomeFeedTab
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.loader.NovelSourceCompat
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import tachiyomi.presentation.core.util.collectAsState as collectPreferenceAsState
 
 data object BrowseTab : Tab {
 
@@ -87,6 +99,15 @@ data object BrowseTab : Tab {
         val animeExtensionsScreenModel = rememberScreenModel { AnimeExtensionsScreenModel() }
         val animeExtensionsState by animeExtensionsScreenModel.state.collectAsState()
 
+        // Explore also hosts the new Home feed (first tab) and, optionally, the standalone apps.
+        // If the Home tab is already enabled in the navigation bar, Explore does not repeat it.
+        val uiPreferences: UiPreferences = remember { Injekt.get<UiPreferences>() }
+        val exploreShowNewHome by uiPreferences.exploreShowNewHome().collectPreferenceAsState()
+        val navTabs by uiPreferences.bottomNavTabs().collectPreferenceAsState()
+        val showNewHome = exploreShowNewHome && NavTab.Home.prefKey !in navTabs
+        val showStandaloneApps by uiPreferences.exploreShowStandaloneApps().collectPreferenceAsState()
+        val invertSwipe by uiPreferences.exploreInvertSwipe().collectPreferenceAsState()
+
         // Order grouped by function: all Sources, then all Extensions, then all Migrate (each in
         // anime/manga/novel order). The extension tabs carry their own search binding (see
         // TabContent.onChangeSearchQuery), so this order no longer depends on the legacy
@@ -103,13 +124,21 @@ data object BrowseTab : Tab {
             migrateNovelSourceTab(),
         )
         // A generated standalone app must not offer a way to generate more apps.
-        val tabs = if (StandaloneScope.isActive) {
-            baseTabs
-        } else {
-            baseTabs.add(standaloneAppsTab())
-        }
+        val tabs = buildList {
+            if (showNewHome) add(homeFeedTab())
+            addAll(baseTabs)
+            if (!StandaloneScope.isActive && showStandaloneApps) add(standaloneAppsTab())
+        }.toImmutableList()
+        // Source-extension shortcuts address the fixed base order; offset them by the new Home tab.
+        val tabOffset = if (showNewHome) 1 else 0
 
         val state = rememberPagerState { tabs.size }
+        // Turning the Home tab on/off changes the number of pages; keep the index in range.
+        LaunchedEffect(tabs.size) {
+            if (state.currentPage > tabs.lastIndex) {
+                state.scrollToPage(tabs.lastIndex.coerceAtLeast(0))
+            }
+        }
 
         TabbedScreen(
             titleRes = MR.strings.browse,
@@ -120,10 +149,11 @@ data object BrowseTab : Tab {
             animeSearchQuery = animeExtensionsState.searchQuery,
             onChangeAnimeSearchQuery = animeExtensionsScreenModel::search,
             scrollable = true,
+            reverseLayout = invertSwipe,
         )
-        LaunchedEffect(Unit) {
+        LaunchedEffect(tabOffset, tabs.size) {
             switchToTabNumberChannel.receiveAsFlow()
-                .collectLatest { state.scrollToPage(it) }
+                .collectLatest { state.scrollToPage((it + tabOffset).coerceIn(0, tabs.lastIndex)) }
         }
 
         LaunchedEffect(Unit) {
@@ -131,3 +161,16 @@ data object BrowseTab : Tab {
         }
     }
 }
+
+/** The new Home feed, shown as the first Explore tab. */
+@Composable
+private fun homeFeedTab(): TabContent = TabContent(
+    titleRes = MR.strings.label_home,
+    ownsAppBar = true,
+    content = { padding, _ ->
+        // Keep the last cards clear of the floating navigation bar.
+        Box(modifier = Modifier.padding(bottom = padding.calculateBottomPadding())) {
+            HomeFeedTab.Content()
+        }
+    },
+)

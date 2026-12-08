@@ -21,8 +21,8 @@ android {
     defaultConfig {
         applicationId = "com.pepethecarton17.extyomi"
 
-        versionCode = 81
-        versionName = "0.1.81"
+        versionCode = 82
+        versionName = "0.2.0"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")
@@ -285,6 +285,10 @@ dependencies {
 
     // HTML parser
     implementation(libs.jsoup)
+
+    // On-device novel translation (models are downloaded per language at runtime).
+    implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.language.id)
 
     // Disk
     implementation(libs.disklrucache)

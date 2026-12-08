@@ -6,6 +6,7 @@ import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.ScreenModel
@@ -19,6 +20,7 @@ import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.ui.StandaloneScope
+import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.NavTab
 import eu.kanade.presentation.more.MoreScreen
 import eu.kanade.presentation.util.Tab
@@ -41,6 +43,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import tachiyomi.presentation.core.util.collectAsState as collectPreferenceAsState
 
 data object MoreTab : Tab {
 
@@ -70,9 +73,25 @@ data object MoreTab : Tab {
             ?.let(NavTab::allowedInStandalone)
             ?.map { it.prefKey }
             ?.toSet()
-        val hiddenNavTabs = NavTab.hidden(currentBottomNavTabs()).filter { navTab ->
+        val uiPreferences: UiPreferences = remember { Injekt.get<UiPreferences>() }
+        val unifiedLibrary by uiPreferences.unifiedLibrary().collectPreferenceAsState()
+        val exploreShowNewHome by uiPreferences.exploreShowNewHome().collectPreferenceAsState()
+        val unifiedActive = unifiedLibrary && !StandaloneScope.isActive
+        val navTabKeys = currentBottomNavTabs()
+        val hiddenNavTabs = buildList {
+            addAll(NavTab.hidden(navTabKeys, unifiedActive))
+            // In unified mode the three libraries are gone from the bar; offer the one library here.
+            if (unifiedActive && NavTab.LIBRARY_TABS.none { it.prefKey in navTabKeys }) {
+                add(NavTab.Library)
+            }
+        }.filter { navTab ->
             // A standalone only exposes navigation that belongs to its own content kind.
-            allowedStandaloneTabs?.contains(navTab.prefKey) ?: true
+            val allowed = allowedStandaloneTabs?.contains(navTab.prefKey) ?: true
+            // The new Home already lives in Explore; do not offer it a second time from More.
+            val duplicatedHome = navTab == NavTab.Home &&
+                exploreShowNewHome &&
+                NavTab.Browse.prefKey in navTabKeys
+            allowed && !duplicatedHome
         }
         MoreScreen(
             downloadQueueStateProvider = { downloadQueueState },

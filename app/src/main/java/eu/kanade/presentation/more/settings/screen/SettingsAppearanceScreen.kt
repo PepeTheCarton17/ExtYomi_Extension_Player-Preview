@@ -104,6 +104,7 @@ object SettingsAppearanceScreen : SearchableSettings {
             getThemeGroup(uiPreferences = uiPreferences),
             getGeneralGroup(uiPreferences = uiPreferences),
             getNavigationGroup(uiPreferences = uiPreferences),
+            getExploreGroup(uiPreferences = uiPreferences),
             getDateTimeGroup(uiPreferences = uiPreferences),
             getCoverBackdropGroup(uiPreferences = uiPreferences),
         )
@@ -206,10 +207,13 @@ object SettingsAppearanceScreen : SearchableSettings {
                         ),
                     )
                 } else {
+                    val unifiedLibrary by uiPreferences.unifiedLibrary().collectAsState()
                     add(
                         Preference.PreferenceItem.ListPreference(
                             preference = uiPreferences.startScreen(),
                             entries = StartScreen.entries
+                                // The unified library only makes sense while that mode is on.
+                                .filter { it != StartScreen.LIBRARY || unifiedLibrary }
                                 .associateWith { stringResource(it.titleRes) }
                                 .toImmutableMap(),
                             title = stringResource(AYMR.strings.pref_start_screen),
@@ -297,6 +301,7 @@ object SettingsAppearanceScreen : SearchableSettings {
     ): Preference.PreferenceGroup {
         val navigator = LocalNavigator.currentOrThrow
         val floatingNavBar by uiPreferences.bottomNavFloating().collectAsState()
+        val unifiedLibrary by uiPreferences.unifiedLibrary().collectAsState()
 
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.pref_category_navigation),
@@ -309,6 +314,27 @@ object SettingsAppearanceScreen : SearchableSettings {
                         onClick = { navigator.push(NavBarOrderScreen()) },
                     ),
                 )
+                if (!StandaloneScope.isActive) {
+                    // One Library tab for anime, manga and novels, switched with a horizontal swipe.
+                    add(
+                        Preference.PreferenceItem.SwitchPreference(
+                            preference = uiPreferences.unifiedLibrary(),
+                            title = stringResource(AYMR.strings.pref_unified_library),
+                            subtitle = stringResource(AYMR.strings.pref_unified_library_summary),
+                        ),
+                    )
+                    if (unifiedLibrary) {
+                        add(
+                            Preference.PreferenceItem.SwitchPreference(
+                                preference = uiPreferences.unifiedLibraryInvertSwipe(),
+                                title = stringResource(AYMR.strings.pref_unified_library_invert_swipe),
+                                subtitle = stringResource(
+                                    AYMR.strings.pref_unified_library_invert_swipe_summary,
+                                ),
+                            ),
+                        )
+                    }
+                }
                 add(
                     Preference.PreferenceItem.ListPreference(
                         preference = uiPreferences.bottomNavLabelMode(),
@@ -356,6 +382,42 @@ object SettingsAppearanceScreen : SearchableSettings {
                         },
                     )
                 }
+            }.toImmutableList(),
+        )
+    }
+
+    @Composable
+    private fun getExploreGroup(
+        uiPreferences: UiPreferences,
+    ): Preference.PreferenceGroup {
+        return Preference.PreferenceGroup(
+            title = stringResource(AYMR.strings.pref_category_explore),
+            preferenceItems = buildList<Preference.PreferenceItem<out Any>> {
+                add(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = uiPreferences.exploreShowNewHome(),
+                        title = stringResource(AYMR.strings.pref_explore_show_new_home),
+                        subtitle = stringResource(AYMR.strings.pref_explore_show_new_home_summary),
+                    ),
+                )
+                if (!StandaloneScope.isActive) {
+                    add(
+                        Preference.PreferenceItem.SwitchPreference(
+                            preference = uiPreferences.exploreShowStandaloneApps(),
+                            title = stringResource(AYMR.strings.pref_explore_show_standalone_apps),
+                            subtitle = stringResource(
+                                AYMR.strings.pref_explore_show_standalone_apps_summary,
+                            ),
+                        ),
+                    )
+                }
+                add(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = uiPreferences.exploreInvertSwipe(),
+                        title = stringResource(AYMR.strings.pref_explore_invert_swipe),
+                        subtitle = stringResource(AYMR.strings.pref_explore_invert_swipe_summary),
+                    ),
+                )
             }.toImmutableList(),
         )
     }
