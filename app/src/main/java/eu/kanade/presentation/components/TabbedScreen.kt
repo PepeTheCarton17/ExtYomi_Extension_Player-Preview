@@ -2,10 +2,13 @@ package eu.kanade.presentation.components
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -48,10 +51,12 @@ fun TabbedScreen(
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    // A tab may bring its own app bar (the new Home feed); then the shared one is not drawn.
+    val ownsAppBar = tabs.getOrNull(state.currentPage)?.ownsAppBar == true
 
     Scaffold(
         topBar = {
-            if (titleRes != null) {
+            if (titleRes != null && !ownsAppBar) {
                 val tab = tabs[state.currentPage]
                 val searchEnabled = tab.searchEnabled
 
@@ -95,11 +100,20 @@ fun TabbedScreen(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { contentPadding ->
         Column(
-            modifier = Modifier.padding(
-                top = contentPadding.calculateTopPadding(),
-                start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
-                end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
-            ),
+            modifier = Modifier
+                .padding(
+                    top = contentPadding.calculateTopPadding(),
+                    start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
+                    end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
+                )
+                // The tab's own app bar lies below the status bar already reserved above.
+                .then(
+                    if (ownsAppBar) {
+                        Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             // No point in a tab row for a single tab (e.g. when the user hides one of Manga/Anime).
             if (tabs.size > 1) {
@@ -151,6 +165,8 @@ data class TabContent(
     // (currentPage % 2) selection, so a tab manages its own search regardless of its position.
     val searchQuery: String? = null,
     val onChangeSearchQuery: ((String?) -> Unit)? = null,
+    // A tab that brings its own top app bar (e.g. the new Home feed) hides the shared one.
+    val ownsAppBar: Boolean = false,
 )
 
 @Composable

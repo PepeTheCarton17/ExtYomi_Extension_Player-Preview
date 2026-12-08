@@ -145,6 +145,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 heroPreviewRotationSeconds = uiPreferences.homeHeroPreviewRotationSeconds().get()
                     .coerceIn(MIN_HERO_ROTATION_SECONDS, MAX_HERO_ROTATION_SECONDS),
                 heroPreviewSound = uiPreferences.homeHeroPreviewSound().get(),
+                autoScrollHero = uiPreferences.homeHeroAutoScroll().get(),
             )
         }
         refresh()
@@ -508,7 +509,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     fun togglePopular() = mutableState.update { it.copy(showPopular = !it.showPopular) }
 
-    fun toggleAutoScrollHero() = mutableState.update { it.copy(autoScrollHero = !it.autoScrollHero) }
+    fun toggleAutoScrollHero() {
+        val enabled = !mutableState.value.autoScrollHero
+        uiPreferences.homeHeroAutoScroll().set(enabled)
+        mutableState.update { it.copy(autoScrollHero = enabled) }
+    }
 
     fun toggleHeroPreview() {
         val enabled = !mutableState.value.heroPreviewEnabled

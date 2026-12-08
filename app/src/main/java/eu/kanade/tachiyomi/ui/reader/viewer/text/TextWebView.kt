@@ -15,6 +15,8 @@ data class NovelStyle(
     val lineHeight: Float,
     val marginDp: Int,
     val justify: Boolean,
+    /** `@font-face` rule that declares a user-provided font; empty for the built-in families. */
+    val fontFaceCss: String = "",
 )
 
 /**
@@ -204,6 +206,9 @@ class TextWebView(
             append("<html><head>")
             append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
             append("<style>")
+            // The @font-face rule has to come before the rule that uses the family. It carries the
+            // font bytes as base64 because the WebView runs with file access disabled.
+            if (style.fontFaceCss.isNotBlank()) append(style.fontFaceCss)
             append("html,body{margin:0;padding:16px ").append(style.marginDp).append("px;")
             append("background:").append(bg).append(';')
             append("color:").append(fg).append(';')

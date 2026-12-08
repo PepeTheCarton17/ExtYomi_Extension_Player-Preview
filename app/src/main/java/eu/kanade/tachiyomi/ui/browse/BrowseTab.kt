@@ -47,6 +47,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import tachiyomi.presentation.core.util.collectAsState as collectPreferenceAsState
 
 data object BrowseTab : Tab {
 
@@ -98,11 +99,11 @@ data object BrowseTab : Tab {
         // Explore also hosts the new Home feed (first tab) and, optionally, the standalone apps.
         // If the Home tab is already enabled in the navigation bar, Explore does not repeat it.
         val uiPreferences: UiPreferences = remember { Injekt.get<UiPreferences>() }
-        val exploreShowNewHome by uiPreferences.exploreShowNewHome().collectAsState()
-        val navTabs by uiPreferences.bottomNavTabs().collectAsState()
+        val exploreShowNewHome by uiPreferences.exploreShowNewHome().collectPreferenceAsState()
+        val navTabs by uiPreferences.bottomNavTabs().collectPreferenceAsState()
         val showNewHome = exploreShowNewHome && NavTab.Home.prefKey !in navTabs
-        val showStandaloneApps by uiPreferences.exploreShowStandaloneApps().collectAsState()
-        val invertSwipe by uiPreferences.exploreInvertSwipe().collectAsState()
+        val showStandaloneApps by uiPreferences.exploreShowStandaloneApps().collectPreferenceAsState()
+        val invertSwipe by uiPreferences.exploreInvertSwipe().collectPreferenceAsState()
 
         // Order grouped by function: all Sources, then all Extensions, then all Migrate (each in
         // anime/manga/novel order). The extension tabs carry their own search binding (see
@@ -129,6 +130,12 @@ data object BrowseTab : Tab {
         val tabOffset = if (showNewHome) 1 else 0
 
         val state = rememberPagerState { tabs.size }
+        // Turning the Home tab on/off changes the number of pages; keep the index in range.
+        LaunchedEffect(tabs.size) {
+            if (state.currentPage > tabs.lastIndex) {
+                state.scrollToPage(tabs.lastIndex.coerceAtLeast(0))
+            }
+        }
 
         TabbedScreen(
             titleRes = MR.strings.browse,
@@ -156,5 +163,6 @@ data object BrowseTab : Tab {
 @Composable
 private fun homeFeedTab(): TabContent = TabContent(
     titleRes = MR.strings.label_home,
+    ownsAppBar = true,
     content = { _, _ -> HomeFeedTab.Content() },
 )

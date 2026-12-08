@@ -49,6 +49,8 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
 
     private val readerPreferences: ReaderPreferences by injectLazy()
 
+    private val fontStore = NovelFontStore(activity.applicationContext)
+
     private val scope = MainScope()
 
     private val adapter = TextViewerAdapter(readerPreferences.novelTextScale().get(), currentStyle())
@@ -108,21 +110,27 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
             .launchIn(scope)
         // Other typography changes re-render the visible sections with the new style.
         combine(
+            readerPreferences.novelFontId().changes(),
             readerPreferences.novelFontFamily().changes(),
             readerPreferences.novelLineHeight().changes(),
             readerPreferences.novelMargin().changes(),
             readerPreferences.novelJustify().changes(),
-        ) { _, _, _, _ -> currentStyle() }
+        ) { _, _, _, _, _ -> currentStyle() }
             .onEach { style ->
                 adapter.style = style
                 recyclerView.children.filterIsInstance<TextWebView>().forEach { it.applyStyle(style) }
             }
             .launchIn(scope)
-        // Reader background/text color (white/black/gray/automatic/beige) applies live.
-        readerPreferences.readerTheme().changes()
-            .onEach {
-                val (bg, text) = readerColors()
-                recyclerView.children.filterIsInstance<TextWebView>().forEach { it.setColors(bg, text) }
+        // Background/text colors: the reader theme, unless the reader picked its own colors.
+        combine(
+            readerPreferences.novelBackgroundColor().changes(),
+            readerPreferences.novelTextColor().changes(),
+            readerPreferences.readerTheme().changes(),
+        ) { _, _, _ -> readerColors() }
+            .onEach { (background, text) ->
+                recyclerView.children.filterIsInstance<TextWebView>().forEach {
+                    it.setColors(background, text)
+                }
             }
             .launchIn(scope)
     }
@@ -350,28 +358,38 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
         }
     }
 
-    private fun currentStyle() = NovelStyle(
-        fontFamily = when (readerPreferences.novelFontFamily().get()) {
-            1 -> "sans-serif"
-            2 -> "monospace"
-            else -> "serif"
-        },
-        lineHeight = readerPreferences.novelLineHeight().get() / 100f,
-        marginDp = readerPreferences.novelMargin().get(),
-        justify = readerPreferences.novelJustify().get(),
-    )
+    /**
+     * Typography for the visible sections. The font chosen in the settings wins; when none is set
+     * (or the font was deleted) the legacy family index applies, so old preferences keep working.
+     */
+    private fun currentStyle(): NovelStyle {
+        val font = fontStore.resolve(readerPreferences.novelFontId().get()) ?: legacyFont()
+        return NovelStyle(
+            fontFamily = font.cssFamily,
+            lineHeight = readerPreferences.novelLineHeight().get() / 100f,
+            marginDp = readerPreferences.novelMargin().get(),
+            justify = readerPreferences.novelJustify().get(),
+            fontFaceCss = fontStore.fontFaceRule(font),
+        )
+    }
 
-    /** Background + text colors for the current reader theme (white/black/gray/automatic/beige). */
-    private fun readerColors(): Pair<Int, Int> = when (readerPreferences.readerTheme().get()) {
-        0 -> Color.WHITE to READER_TEXT_DARK
-        2 -> READER_GRAY_BG to READER_TEXT_LIGHT
-        3 -> if (activity.isNightMode()) {
-            READER_GRAY_BG to READER_TEXT_LIGHT
-        } else {
-            Color.WHITE to READER_TEXT_DARK
-        }
-        4 -> READER_BEIGE_BG to READER_BEIGE_TEXT
-        else -> Color.BLACK to READER_TEXT_LIGHT
+    /** The family index used before the font manager existed: 0 = serif, 1 = sans, 2 = mono. */
+    private fun legacyFont(): NovelFont = when (readerPreferences.novelFontFamily().get()) {
+        1 -> NovelFontStore.SANS
+        2 -> NovelFontStore.MONO
+        else -> NovelFontStore.SERIF
+    }
+
+    /** Background + text colors: the reader's own colors when set, otherwise the reader theme. */
+    private fun readerColors(): Pair<Int, Int> {
+        val (themeBackground, themeText) = novelThemeColors(
+            theme = readerPreferences.readerTheme().get(),
+            isNightMode = activity.isNightMode(),
+        )
+        val background = readerPreferences.novelBackgroundColor().get()
+        val text = readerPreferences.novelTextColor().get()
+        return (if (background != 0L) background.toInt() else themeBackground) to
+            (if (text != 0L) text.toInt() else themeText)
     }
 
     private inner class TextViewerAdapter(
@@ -487,5 +505,17 @@ private val READER_BEIGE_BG = Color.rgb(0xF5, 0xEC, 0xD9)
 private val READER_BEIGE_TEXT = Color.rgb(0x5B, 0x46, 0x36)
 private val READER_TEXT_DARK = Color.rgb(0x1A, 0x1A, 0x1A)
 private val READER_TEXT_LIGHT = Color.rgb(0xE0, 0xE0, 0xE0)
+
+/**
+ * Background + text colors of a reader theme (white/black/gray/automatic/beige), shared with the
+ * reader settings so the color picker can show the theme colors as shortcuts.
+ */
+internal fun novelThemeColors(theme: Int, isNightMode: Boolean): Pair<Int, Int> = when (theme) {
+    0 -> Color.WHITE to READER_TEXT_DARK
+    2 -> READER_GRAY_BG to READER_TEXT_LIGHT
+    3 -> if (isNightMode) READER_GRAY_BG to READER_TEXT_LIGHT else Color.WHITE to READER_TEXT_DARK
+    4 -> READER_BEIGE_BG to READER_BEIGE_TEXT
+    else -> Color.BLACK to READER_TEXT_LIGHT
+}
 
 private fun pageIdentity(page: ReaderPage): String = "${page.chapter.chapter.url}#${page.index}"

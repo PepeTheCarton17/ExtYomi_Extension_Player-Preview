@@ -798,6 +798,8 @@
     <string name="novel_color_pin">Pin</string>
     <string name="novel_color_pinned">Pinned</string>
     <string name="novel_color_saved_hint">The last five colors are kept. Pinned colors are never dropped.</string>
+    <string name="novel_color_hex">Hex</string>
+    <string name="novel_color_recent">Recent</string>
     <string name="novel_translate">Translate</string>
     <string name="novel_translate_title">Translate chapter</string>
     <string name="novel_translate_target">Translate to</string>

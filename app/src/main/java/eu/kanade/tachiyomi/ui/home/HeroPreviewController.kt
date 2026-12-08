@@ -48,6 +48,10 @@ class HeroPreviewController(
     private var started = false
     private var pendingKey: String? = null
     private var pendingPreview: StandaloneFeedScreenModel.HeroPreview? = null
+
+    // Start position requested by the caller, so a hero recreated after scrolling resumes where it
+    // was instead of restarting the episode.
+    private var pendingStartSeconds: Double? = null
     private var currentPreview: StandaloneFeedScreenModel.HeroPreview? = null
     private var introCheckedFor: String? = null
     private var revealedKey: String? = null
@@ -155,6 +159,7 @@ class HeroPreviewController(
         view = attached
         pendingKey = null
         pendingPreview = null
+        pendingStartSeconds = null
         revealedKey = null
         try {
             val configDir = MpvEnvironment.prepare(context, advancedPreferences, storageManager)
@@ -175,9 +180,10 @@ class HeroPreviewController(
      * Queues [preview] and loads it as soon as the surface exists. Loading before the SurfaceView
      * has a valid surface makes mpv fail to create its video output.
      */
-    fun play(preview: StandaloneFeedScreenModel.HeroPreview) {
+    fun play(preview: StandaloneFeedScreenModel.HeroPreview, startSeconds: Double? = null) {
         if (pendingKey == preview.key || pendingPreview?.key == preview.key) return
         pendingPreview = preview
+        pendingStartSeconds = startSeconds
         if (started && view?.holder?.surface?.isValid == true) loadPending()
     }
 
@@ -193,7 +199,9 @@ class HeroPreviewController(
             "Hero preview: loading ${preview.episodeLabel} from ${preview.videoUrl.substringBefore('?')}"
         }
         MPVLib.setPropertyBoolean("mute", !soundEnabled)
-        MPVLib.command(arrayOf("set", "start", preview.startSeconds.toString()))
+        val start = pendingStartSeconds ?: preview.startSeconds
+        pendingStartSeconds = null
+        MPVLib.command(arrayOf("set", "start", start.toString()))
         preview.httpHeaders?.let { MPVLib.setOptionString("http-header-fields", it) }
         preview.mpvArgs.forEach { (option, value) -> MPVLib.setOptionString(option, value) }
         MPVLib.command(arrayOf("loadfile", preview.videoUrl, "replace"))
@@ -222,6 +230,7 @@ class HeroPreviewController(
         view = null
         pendingKey = null
         pendingPreview = null
+        pendingStartSeconds = null
         currentPreview = null
         introCheckedFor = null
         revealedKey = null

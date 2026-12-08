@@ -76,6 +76,7 @@ class UiPreferences(
     fun homeHeroPreviewMobileData() = preferenceStore.getBoolean("pref_home_hero_preview_mobile_data", false)
     fun homeHeroPreviewRotationSeconds() = preferenceStore.getInt("pref_home_hero_rotation_seconds", 60)
     fun homeHeroPreviewSound() = preferenceStore.getBoolean("pref_home_hero_preview_sound", true)
+    fun homeHeroAutoScroll() = preferenceStore.getBoolean("pref_home_hero_auto_scroll", true)
 
     fun bottomNavTabs() = preferenceStore.getStringSet("bottom_nav_tabs", NavTab.DEFAULT)
 

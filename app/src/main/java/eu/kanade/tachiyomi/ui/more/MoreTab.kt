@@ -43,6 +43,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import tachiyomi.presentation.core.util.collectAsState as collectPreferenceAsState
 
 data object MoreTab : Tab {
 
@@ -73,7 +74,7 @@ data object MoreTab : Tab {
             ?.map { it.prefKey }
             ?.toSet()
         val uiPreferences: UiPreferences = remember { Injekt.get<UiPreferences>() }
-        val unifiedLibrary by uiPreferences.unifiedLibrary().collectAsState()
+        val unifiedLibrary by uiPreferences.unifiedLibrary().collectPreferenceAsState()
         val unifiedActive = unifiedLibrary && !StandaloneScope.isActive
         val hiddenNavTabs = buildList {
             addAll(NavTab.hidden(currentBottomNavTabs(), unifiedActive))

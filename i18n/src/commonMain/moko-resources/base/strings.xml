@@ -78,10 +78,10 @@
     <string name="standalone_feed_settings">Feed settings</string>
     <string name="standalone_feed_only_available">Only titles in this source</string>
     <string name="standalone_feed_auto_scroll">Auto-scroll featured</string>
-    <string name="home_hero_preview_enabled">Featured hero preview</string>
-    <string name="home_hero_preview_mobile_data">Allow hero preview on mobile data</string>
-    <string name="home_hero_preview_sound">Hero preview with sound</string>
-    <string name="home_hero_rotation">Hero rotation: %1$d s</string>
+    <string name="home_hero_preview_enabled">Featured preview</string>
+    <string name="home_hero_preview_mobile_data">Allow featured preview on mobile data</string>
+    <string name="home_hero_preview_sound">Featured preview with sound</string>
+    <string name="home_hero_rotation">Featured rotation: %1$d s</string>
     <string name="home_hero_seconds">%1$d s</string>
     <string name="standalone_feed_items_per_section">Items per section: %1$d</string>
     <string name="standalone_feed_empty">No titles available in this source</string>

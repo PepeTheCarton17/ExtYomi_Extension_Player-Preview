@@ -30,6 +30,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.text.TextViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -49,6 +50,7 @@ fun ReaderAppBars(
     onOpenInWebView: (() -> Unit)?,
     onOpenInBrowser: (() -> Unit)?,
     onShare: (() -> Unit)?,
+    onTranslate: (() -> Unit)?,
 
     viewer: Viewer?,
     onNextChapter: () -> Unit,
@@ -141,6 +143,16 @@ fun ReaderAppBars(
                                             onClick = it,
                                         ),
                                     )
+                                }
+                                if (viewer is TextViewer) {
+                                    onTranslate?.let {
+                                        add(
+                                            AppBar.OverflowAction(
+                                                title = stringResource(AYMR.strings.novel_translate),
+                                                onClick = it,
+                                            ),
+                                        )
+                                    }
                                 }
                             }
                             .build(),

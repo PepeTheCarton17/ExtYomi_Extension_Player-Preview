@@ -717,6 +717,8 @@
     <string name="novel_color_pin">Fijar</string>
     <string name="novel_color_pinned">Fijado</string>
     <string name="novel_color_saved_hint">Se guardan los últimos cinco colores. Los fijados nunca se borran.</string>
+    <string name="novel_color_hex">Hex</string>
+    <string name="novel_color_recent">Recientes</string>
     <string name="novel_translate">Traducir</string>
     <string name="novel_translate_title">Traducir capítulo</string>
     <string name="novel_translate_target">Traducir a</string>

@@ -4,12 +4,18 @@ import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.reader.settings.NovelFontManagerDialog
+import eu.kanade.presentation.reader.settings.displayName
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.viewer.text.NovelFontStore
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
@@ -412,6 +418,31 @@ object SettingsReaderScreen : SearchableSettings {
         val textScale by readerPreferences.novelTextScale().collectAsState()
         val lineHeight by readerPreferences.novelLineHeight().collectAsState()
         val margin by readerPreferences.novelMargin().collectAsState()
+        val context = LocalContext.current
+        val fontStore = remember(context) { NovelFontStore(context) }
+        var showFontManager by remember { mutableStateOf(false) }
+        val fontId by readerPreferences.novelFontId().collectAsState()
+        val legacyFamily by readerPreferences.novelFontFamily().collectAsState()
+        val currentFont = remember(fontId, legacyFamily, showFontManager) {
+            fontStore.resolve(fontId) ?: when (legacyFamily) {
+                1 -> NovelFontStore.SANS
+                2 -> NovelFontStore.MONO
+                else -> NovelFontStore.SERIF
+            }
+        }
+
+        if (showFontManager) {
+            NovelFontManagerDialog(
+                selectedFontId = currentFont.id,
+                fontStore = fontStore,
+                onSelect = { font ->
+                    readerPreferences.novelFontId().set(font.id)
+                    showFontManager = false
+                },
+                onDismiss = { showFontManager = false },
+            )
+        }
+
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.pref_category_novel_reader),
             preferenceItems = persistentListOf(
@@ -425,14 +456,12 @@ object SettingsReaderScreen : SearchableSettings {
                         true
                     },
                 ),
-                Preference.PreferenceItem.ListPreference(
-                    preference = readerPreferences.novelFontFamily(),
-                    entries = persistentMapOf(
-                        0 to stringResource(AYMR.strings.pref_novel_font_sans),
-                        1 to stringResource(AYMR.strings.pref_novel_font_serif),
-                        2 to stringResource(AYMR.strings.pref_novel_font_mono),
-                    ),
+                // The font manager replaces the old three-family list: it can import files and
+                // download Google Fonts, and still exposes the built-ins.
+                Preference.PreferenceItem.TextPreference(
                     title = stringResource(AYMR.strings.pref_novel_font_family),
+                    subtitle = currentFont.displayName(),
+                    onClick = { showFontManager = true },
                 ),
                 Preference.PreferenceItem.SliderPreference(
                     value = lineHeight,

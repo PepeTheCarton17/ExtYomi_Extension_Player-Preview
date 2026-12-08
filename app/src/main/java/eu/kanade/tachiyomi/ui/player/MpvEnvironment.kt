@@ -54,7 +54,12 @@ object MpvEnvironment {
     /**
      * Starts libmpv for [view]. libmpv here is a process-wide instance, so callers must release it
      * (view.destroy()) before another surface, such as the player, initializes its own.
+     *
+     * Serialized with [releaseIfOwner]: the hero and the player can hand libmpv over at the same
+     * moment (long-press to open the player), and initializing while the previous instance is still
+     * being destroyed crashed the process.
      */
+    @Synchronized
     fun start(
         view: BaseMPVView,
         context: Context,
@@ -79,10 +84,13 @@ object MpvEnvironment {
      * Destroys libmpv only if [view] still owns it. A surface that was detached while another one
      * (the player) already created its own instance must never stop or destroy that one.
      */
+    @Synchronized
     fun releaseIfOwner(view: BaseMPVView) {
         if (owner !== view) return
-        owner = null
+        // Destroy before clearing the owner: a concurrent start waits for this to finish and then
+        // initializes a fresh instance, instead of initializing one that this call destroys.
         runCatching { view.destroy() }
+        owner = null
     }
 
     private fun UniFile.writeText(text: String) {

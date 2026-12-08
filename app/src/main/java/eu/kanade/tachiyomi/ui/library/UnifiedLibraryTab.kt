@@ -138,6 +138,7 @@ data object UnifiedLibraryTab : Tab {
                 var horizontal = false
                 var decided = false
                 var consuming = false
+                var triggered = false
                 var forward = false
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -160,12 +161,13 @@ data object UnifiedLibraryTab : Tab {
                         consuming = !hasRoom
                     }
                     if (consuming) {
+                        // The whole gesture belongs to the section switcher; the category pager
+                        // must not start moving from the remaining movement.
                         change.consume()
-                        if (abs(totalX) >= threshold) {
+                        if (!triggered && abs(totalX) >= threshold) {
+                            triggered = true
                             // Inverting swaps which gesture advances to the next section.
                             goToSection(pagerState.currentPage, if (invertSwipe) !forward else forward)
-                            consuming = false
-                            totalX = 0f
                         }
                     }
                 }
