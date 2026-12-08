@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.ui.player.MpvEnvironment
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.AniSkipApi
+import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import `is`.xyz.mpv.MPVLib
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -153,6 +154,7 @@ class HeroPreviewController(
      */
     private fun applyIntroSkip(preview: StandaloneFeedScreenModel.HeroPreview) {
         if (!playerPreferences.aniSkipEnabled().get()) return
+        if (playerPreferences.openingSkipMode().get() == ChapterSkipMode.Off) return
         if (introCheckedFor == preview.key) return
         introCheckedFor = preview.key
         scope.launch(Dispatchers.IO) {

@@ -305,7 +305,6 @@ class PlayerActivity : BaseActivity() {
 
     override fun onDestroy() {
         player.isExiting = true
-        playerRunning = false
 
         audioFocusRequest?.let {
             AudioManagerCompat.abandonAudioFocusRequest(audioManager, it)
@@ -326,6 +325,8 @@ class PlayerActivity : BaseActivity() {
         MPVLib.removeObserver(playerObserver)
         player.destroy()
         viewModel.stopHttpServer()
+        // Only now is libmpv free for another surface, such as the Home hero preview.
+        playerRunning = false
 
         super.onDestroy()
     }
