@@ -689,6 +689,15 @@
     <string name="pref_unified_library_summary">Anime, manga y novelas en una sola pestaña, cambiando con un deslizamiento. Las categorías siguen funcionando dentro de cada sección.</string>
     <string name="pref_unified_library_invert_swipe">Invertir dirección del deslizamiento</string>
     <string name="pref_unified_library_invert_swipe_summary">Cambia hacia qué lado se pasa a la siguiente sección</string>
+    <string name="pref_unified_library_swipe_mode">Comportamiento del deslizamiento</string>
+    <string name="pref_unified_swipe_edge">Al llegar al borde</string>
+    <string name="pref_unified_swipe_edge_summary">Deslizar cambia de categoría; al llegar a la primera o última, cambia de sección</string>
+    <string name="pref_unified_swipe_section">Cambiar de sección</string>
+    <string name="pref_unified_swipe_section_summary">Deslizar cambia entre anime, manga y novelas; las categorías se eligen en sus pestañas</string>
+    <string name="pref_unified_swipe_category">Solo cambiar de categoría</string>
+    <string name="pref_unified_swipe_category_summary">Deslizar cambia de categoría; la sección se elige con las opciones de arriba</string>
+    <string name="pref_explore_group_media">Agrupar por tipo</string>
+    <string name="pref_explore_group_media_summary">Fuentes, extensiones y migrar comparten una pestaña cada una, deslizando entre anime, manga y novelas</string>
     <string name="pref_category_explore">Explorar</string>
     <string name="pref_explore_show_new_home">Mostrar el Inicio nuevo</string>
     <string name="pref_explore_show_new_home_summary">Añade el feed de recomendaciones como primera pestaña de Explorar</string>

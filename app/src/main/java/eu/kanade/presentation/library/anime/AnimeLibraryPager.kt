@@ -53,6 +53,8 @@ fun AnimeLibraryPager(
             modifier = Modifier.fillMaxSize(),
             state = state,
             verticalAlignment = Alignment.Top,
+            // In the unified library the section can own the horizontal swipe instead of the categories.
+            userScrollEnabled = eu.kanade.tachiyomi.ui.library.LocalUnifiedLibraryCategorySwipe.current,
         ) { page ->
             if (page !in ((state.currentPage - 1)..(state.currentPage + 1))) {
                 // To make sure only one offscreen page is being composed
