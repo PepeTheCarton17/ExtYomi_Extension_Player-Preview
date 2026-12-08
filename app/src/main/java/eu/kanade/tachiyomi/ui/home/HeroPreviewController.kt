@@ -273,4 +273,4 @@ class HeroPreviewController(
 }
 
 /** Extra cover time after mpv restarts so the first decoded frame is already on screen. */
-private const val REVEAL_DELAY_MS = 250L
+private const val REVEAL_DELAY_MS = 800L
