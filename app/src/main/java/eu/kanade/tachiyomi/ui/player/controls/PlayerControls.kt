@@ -78,7 +78,6 @@ import eu.kanade.tachiyomi.ui.player.controls.components.VolumeSlider
 import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.OpenSubtitlesDialog
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.toFixed
-import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
@@ -634,25 +633,8 @@ fun PlayerControls(
                 disabled = disabled,
                 onDismissRequest = { showHosterPriorityDialog = false },
                 onConfirm = { newOrder, newDisabled ->
-                    if (source != null) {
-                        sourcePreferences.rememberHosterPriorityForSource(
-                            source.id,
-                            newOrder.joinToString(", "),
-                            newDisabled.joinToString(", "),
-                        )
-                    }
                     showHosterPriorityDialog = false
-                    if (source != null) {
-                        val list = viewModel.hosterList.value.orEmpty()
-                        val cache = HosterCache.shared()
-                        list.forEach { cache.invalidateVideos(source.id, it) }
-                        viewModel.loadHosters(
-                            source,
-                            EpisodeLoader.prioritizedHosters(list, source.id),
-                            -1,
-                            0,
-                        )
-                    }
+                    viewModel.updateHosterPriority(newOrder, newDisabled)
                 },
             )
         }

@@ -114,6 +114,9 @@ class HeroPreviewController(
         pendingKey = preview.key
         currentPreview = preview
         introCheckedFor = null
+        logcat(LogPriority.INFO) {
+            "Hero preview: loading ${preview.episodeLabel} from ${preview.videoUrl.substringBefore('?')}"
+        }
         MPVLib.setPropertyBoolean("mute", true)
         MPVLib.command(arrayOf("set", "start", preview.startSeconds.toString()))
         preview.httpHeaders?.let { MPVLib.setOptionString("http-header-fields", it) }
