@@ -78,7 +78,6 @@ import eu.kanade.tachiyomi.ui.player.controls.components.VolumeSlider
 import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.OpenSubtitlesDialog
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.toFixed
-import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
@@ -609,6 +608,8 @@ fun PlayerControls(
         val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
         if (showHosterPriorityDialog) {
             val source = currentSource
+            // Only the servers/qualities this episode is actually showing: the editor mirrors the
+            // qualities sheet instead of listing every hoster ever seen.
             val episodeNames = hosterState
                 .map { it.name }
                 .filter { it.isNotBlank() && it != Hoster.NO_HOSTER_LIST }
@@ -616,14 +617,16 @@ fun PlayerControls(
                 .filterIsInstance<HosterState.Ready>()
                 .flatMap { it.videoList }
                 .map { HosterPriority.serverName(it.videoTitle) }
-            val knownNames = playerPreferences.knownHosters().get().sorted()
-            val cachedNames = source?.let { HosterCache.shared().hosterNames(it.id) }.orEmpty()
-            val order = (
-                HosterPriority.parseNames(
-                    source?.let { sourcePreferences.hosterPriorityForSource(it.id) }
-                        ?: playerPreferences.hosterPriority().get(),
-                ) + episodeNames + videoNames + knownNames + cachedNames
-                ).distinct()
+            val currentNames = (episodeNames + videoNames).distinct()
+            val savedOrder = HosterPriority.parseNames(
+                source?.let { sourcePreferences.hosterPriorityForSource(it.id) }
+                    ?: playerPreferences.hosterPriority().get(),
+            )
+            val order = savedOrder.filter { saved ->
+                currentNames.any { it.equals(saved, ignoreCase = true) }
+            } + currentNames.filterNot { name ->
+                savedOrder.any { it.equals(name, ignoreCase = true) }
+            }
             val disabled = HosterPriority.parseNames(
                 source?.let { sourcePreferences.hosterDisabledForSource(it.id) }
                     ?: playerPreferences.disabledHosters().get(),

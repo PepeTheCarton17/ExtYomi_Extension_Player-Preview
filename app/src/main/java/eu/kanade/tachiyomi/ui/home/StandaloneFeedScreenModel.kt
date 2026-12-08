@@ -92,7 +92,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     private val cacheFile get() = java.io.File(
         Injekt.get<android.app.Application>().cacheDir,
-        "new_home_feed_cache.json",
+        // v2: older files could persist a wrong localId after a loose title match.
+        "new_home_feed_cache_v2.json",
     )
 
     // In the generator (no standalone config) the feed is global: show both anime and manga.
@@ -1048,8 +1049,22 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     /** Resolves a card/suggestion to a real entry, following the Home source priority order. */
     suspend fun resolveFeedEntry(item: FeedItem): ResolvedFeedEntry? {
-        item.localId?.let {
-            return ResolvedFeedEntry(it, item.isAnime || item.sourceKind == KIND_ANIME, item.sourceId, item.sourceKind)
+        val isAnimeEntry = item.isAnime || item.sourceKind == KIND_ANIME
+        item.localId?.let { id ->
+            // A cached id is only trustworthy while it still points at the same title. Older
+            // builds could store a wrong entry after a loose title match; re-resolve in that case.
+            val valid = if (isAnimeEntry) {
+                val anime = getAnime.await(id)
+                anime != null && normalized(anime.title) == normalized(item.title)
+            } else {
+                true
+            }
+            if (valid) {
+                return ResolvedFeedEntry(id, isAnimeEntry, item.sourceId, item.sourceKind)
+            }
+            logcat(LogPriority.WARN) {
+                "Home card ${item.title} pointed to another entry ($id); resolving again"
+            }
         }
         val kind = item.sourceKind ?: if (item.isAnime) KIND_ANIME else KIND_MANGA
         val ordered = hostSources().filter { it.kind == kind }
