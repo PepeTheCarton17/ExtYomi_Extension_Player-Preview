@@ -770,6 +770,15 @@
     <string name="pref_unified_library_summary">Anime, manga and novels in a single tab, switched by swiping. Categories keep working inside each section.</string>
     <string name="pref_unified_library_invert_swipe">Invert swipe direction</string>
     <string name="pref_unified_library_invert_swipe_summary">Swaps which way moves to the next section</string>
+    <string name="pref_unified_library_swipe_mode">Swipe behaviour</string>
+    <string name="pref_unified_swipe_edge">At the edge</string>
+    <string name="pref_unified_swipe_edge_summary">Swiping changes the category; at the first/last category it changes the section</string>
+    <string name="pref_unified_swipe_section">Change section</string>
+    <string name="pref_unified_swipe_section_summary">Swiping changes anime/manga/novels; categories are chosen in their tabs</string>
+    <string name="pref_unified_swipe_category">Change category only</string>
+    <string name="pref_unified_swipe_category_summary">Swiping changes categories; the section is chosen with the chips at the top</string>
+    <string name="pref_explore_group_media">Group by type</string>
+    <string name="pref_explore_group_media_summary">Sources, extensions and migrate share one tab each, swiping between anime, manga and novels</string>
     <string name="pref_category_explore">Explore</string>
     <string name="pref_explore_show_new_home">Show new Home</string>
     <string name="pref_explore_show_new_home_summary">Adds the recommendation feed as the first Explore tab</string>

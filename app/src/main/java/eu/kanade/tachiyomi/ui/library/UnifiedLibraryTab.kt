@@ -2,12 +2,23 @@ package eu.kanade.tachiyomi.ui.library
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -31,13 +42,16 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.UnifiedLibrarySwipeMode
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryTab
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryTab
 import eu.kanade.tachiyomi.ui.library.manga.NovelLibraryTab
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.injectLazy
 import kotlin.math.abs
@@ -59,7 +73,16 @@ class UnifiedLibraryEdges {
 
 val LocalUnifiedLibraryEdges = compositionLocalOf<UnifiedLibraryEdges?> { null }
 
-// Section ids, matching the order used by the saved preference and the library content below.
+/**
+ * False while the section itself owns the horizontal swipe, so the category pager does not fight
+ * the outer pager for the same gesture.
+ */
+val LocalUnifiedLibraryCategorySwipe = compositionLocalOf { true }
+
+/** True inside the unified library: category tabs are always shown so a swipe is never invisible. */
+val LocalUnifiedLibraryCategoryTabsVisible = compositionLocalOf { false }
+
+// Section ids, matching the order of the chips and the pages.
 private const val SECTION_ANIME = 0
 private const val SECTION_MANGA = 1
 private const val SECTION_NOVEL = 2
@@ -70,13 +93,14 @@ private const val GESTURE_TOP_EXCLUSION_DP = 128
 private const val SWIPE_THRESHOLD_DP = 56
 
 /**
- * One library tab for anime, manga and novels.
+ * One library tab for anime, manga and novels, with a visible section switcher on top.
  *
- * Each section keeps its own toolbar, category tabs and category pager. A horizontal swipe moves
- * through the categories; once the section's category pager reaches its first or last category, the
- * same drag switches to the previous/next section (wrapping from the last to the first).
+ * The chips always switch the section, so the other libraries are reachable even when a gesture
+ * would stay inside the categories. The swipe behaviour itself is configurable in Appearance.
  */
 data object UnifiedLibraryTab : Tab {
+
+    private val sections = listOf(SECTION_ANIME, SECTION_MANGA, SECTION_NOVEL)
 
     override val options: TabOptions
         @Composable
@@ -96,10 +120,7 @@ data object UnifiedLibraryTab : Tab {
     override fun Content() {
         val uiPreferences: UiPreferences by injectLazy()
         val invertSwipe by uiPreferences.unifiedLibraryInvertSwipe().collectPreferenceAsState()
-        // The unified library always has the three sections. Hiding a tab in the navigation bar
-        // only hides that tab, not the content inside the merged library.
-        val sections = remember { listOf(SECTION_ANIME, SECTION_MANGA, SECTION_NOVEL) }
-
+        val swipeMode by uiPreferences.unifiedLibrarySwipeMode().collectPreferenceAsState()
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
         val layoutDirection = LocalLayoutDirection.current
@@ -111,15 +132,9 @@ data object UnifiedLibraryTab : Tab {
                 .coerceAtLeast(0),
         ) { sections.size }
 
-        LaunchedEffect(pagerState.currentPage, sections) {
+        LaunchedEffect(pagerState.currentPage) {
             sections.getOrNull(pagerState.currentPage)?.let {
                 uiPreferences.unifiedLibrarySection().set(it)
-            }
-        }
-        // Disabling a library while it is open leaves the page index past the new end.
-        LaunchedEffect(sections.size) {
-            if (pagerState.currentPage > sections.lastIndex) {
-                pagerState.scrollToPage(sections.lastIndex.coerceAtLeast(0))
             }
         }
 
@@ -150,7 +165,7 @@ data object UnifiedLibraryTab : Tab {
             }
         }
 
-        val gestureModifier = Modifier.pointerInput(invertSwipe, threshold, topExclusion, layoutDirection) {
+        val edgeGesture = Modifier.pointerInput(invertSwipe, threshold, topExclusion, layoutDirection) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 // The app bar and the category tabs sit above this line and scroll horizontally
@@ -171,7 +186,6 @@ data object UnifiedLibraryTab : Tab {
                     totalX += delta.x
                     totalY += delta.y
                     if (!horizontal && abs(totalX) > viewConfiguration.touchSlop) {
-                        // A mostly vertical drag belongs to the list, not to the section switcher.
                         horizontal = abs(totalX) > abs(totalY)
                         if (!horizontal) break
                     }
@@ -188,12 +202,9 @@ data object UnifiedLibraryTab : Tab {
                         consuming = !hasRoom
                     }
                     if (consuming) {
-                        // The whole gesture belongs to the section switcher; the category pager
-                        // must not start moving from the remaining movement.
                         change.consume()
                         if (!triggered && abs(totalX) >= threshold) {
                             triggered = true
-                            // Inverting swaps which gesture advances to the next section.
                             goToSection(pagerState.currentPage, if (invertSwipe) !forward else forward)
                         }
                     }
@@ -201,22 +212,70 @@ data object UnifiedLibraryTab : Tab {
             }
         }
 
-        Box(modifier = Modifier.fillMaxSize().then(gestureModifier)) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-                // Only the edge gesture above moves between sections; the pages host their own
-                // horizontal category pagers.
-                userScrollEnabled = false,
-            ) { page ->
-                CompositionLocalProvider(LocalUnifiedLibraryEdges provides edges) {
-                    when (sections.getOrNull(page) ?: SECTION_ANIME) {
-                        SECTION_ANIME -> AnimeLibraryTab.Content()
-                        SECTION_MANGA -> MangaLibraryTab.Content()
-                        else -> NovelLibraryTab.Content()
+        Column(modifier = Modifier.fillMaxSize()) {
+            SectionChips(
+                sections = sections,
+                selectedSection = sections.getOrNull(pagerState.currentPage) ?: SECTION_ANIME,
+                onSelect = { section ->
+                    scope.launch { pagerState.animateScrollToPage(sections.indexOf(section)) }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    // The chips already reserved the status bar for the library toolbar below.
+                    .consumeWindowInsets(WindowInsets.statusBars)
+                    .then(if (swipeMode == UnifiedLibrarySwipeMode.EDGE) edgeGesture else Modifier),
+            ) {
+                CompositionLocalProvider(
+                    LocalUnifiedLibraryEdges provides edges,
+                    LocalUnifiedLibraryCategorySwipe provides (swipeMode != UnifiedLibrarySwipeMode.SECTION),
+                    LocalUnifiedLibraryCategoryTabsVisible provides true,
+                ) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        userScrollEnabled = swipeMode == UnifiedLibrarySwipeMode.SECTION,
+                    ) { page ->
+                        when (sections.getOrNull(page) ?: SECTION_ANIME) {
+                            SECTION_ANIME -> AnimeLibraryTab.Content()
+                            SECTION_MANGA -> MangaLibraryTab.Content()
+                            else -> NovelLibraryTab.Content()
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SectionChips(
+    sections: List<Int>,
+    selectedSection: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        sections.forEach { section ->
+            FilterChip(
+                selected = section == selectedSection,
+                onClick = { onSelect(section) },
+                label = { Text(stringResource(sectionTitle(section))) },
+            )
+        }
+    }
+}
+
+private fun sectionTitle(section: Int): StringResource = when (section) {
+    SECTION_MANGA -> AYMR.strings.label_manga
+    SECTION_NOVEL -> AYMR.strings.label_novel
+    else -> AYMR.strings.label_anime
 }

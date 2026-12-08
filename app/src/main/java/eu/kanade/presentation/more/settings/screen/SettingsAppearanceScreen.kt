@@ -66,6 +66,7 @@ import eu.kanade.domain.ui.model.StandaloneHomeMode
 import eu.kanade.domain.ui.model.StartScreen
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
+import eu.kanade.domain.ui.model.UnifiedLibrarySwipeMode
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguageScreen
@@ -333,6 +334,17 @@ object SettingsAppearanceScreen : SearchableSettings {
                                 ),
                             ),
                         )
+                        val swipeMode by uiPreferences.unifiedLibrarySwipeMode().collectAsState()
+                        add(
+                            Preference.PreferenceItem.ListPreference(
+                                preference = uiPreferences.unifiedLibrarySwipeMode(),
+                                entries = UnifiedLibrarySwipeMode.entries
+                                    .associateWith { stringResource(it.titleRes) }
+                                    .toImmutableMap(),
+                                title = stringResource(AYMR.strings.pref_unified_library_swipe_mode),
+                                subtitle = stringResource(swipeMode.summaryRes),
+                            ),
+                        )
                     }
                 }
                 add(
@@ -416,6 +428,13 @@ object SettingsAppearanceScreen : SearchableSettings {
                         preference = uiPreferences.exploreInvertSwipe(),
                         title = stringResource(AYMR.strings.pref_explore_invert_swipe),
                         subtitle = stringResource(AYMR.strings.pref_explore_invert_swipe_summary),
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = uiPreferences.exploreGroupMedia(),
+                        title = stringResource(AYMR.strings.pref_explore_group_media),
+                        subtitle = stringResource(AYMR.strings.pref_explore_group_media_summary),
                     ),
                 )
             }.toImmutableList(),
