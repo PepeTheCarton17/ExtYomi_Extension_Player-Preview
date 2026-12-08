@@ -948,8 +948,6 @@ private fun FeedSection(
         if (carouselRows) {
             FeedCarouselRow(
                 items = feedItems,
-                hasMore = hasNextPage,
-                onLoadMore = onLoadMore,
                 onClick = onClick,
             )
         } else {
@@ -1114,15 +1112,7 @@ private fun GlobalFeedRow(
         .collectPreferenceState()
     if (carouselRows) {
         FeedCarouselRow(
-            items = visible,
-            hasMore = hasCachedMore || hasNextPage,
-            onLoadMore = {
-                if (hasCachedMore) {
-                    visibleCount = (visibleCount + pageSize).coerceAtMost(items.size)
-                } else if (hasNextPage && !isLoadingMore) {
-                    onLoadMore()
-                }
-            },
+            items = items,
             onClick = onClick,
         )
         return
@@ -1619,19 +1609,9 @@ private val StripNestedScroll = object : NestedScrollConnection {
 @Composable
 private fun FeedCarouselRow(
     items: List<StandaloneFeedScreenModel.FeedItem>,
-    hasMore: Boolean,
-    onLoadMore: () -> Unit,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
 ) {
     val carouselState = rememberCarouselState { items.size }
-    // The carousel has no scroll sentinel: prefetch when the user is close to the end.
-    LaunchedEffect(carouselState, items.size, hasMore) {
-        snapshotFlow { carouselState.currentItem }.collect { index ->
-            if (hasMore && items.isNotEmpty() && index >= items.lastIndex - 2) {
-                onLoadMore()
-            }
-        }
-    }
     HorizontalMultiBrowseCarousel(
         state = carouselState,
         preferredItemWidth = 132.dp,

@@ -134,7 +134,9 @@ internal fun HostFeedSettingsDialog(
                         HostSwitchRow(
                             label = stringResource(AYMR.strings.home_feed_carousel_rows),
                             checked = carouselRows,
-                            onCheckedChange = { uiPreferences.feedCarouselRows().set(it) },
+                            onCheckedChange = {
+                                uiPreferences.feedCarouselRows().set(!carouselRows)
+                            },
                         )
                         HostSwitchRow(
                             label = stringResource(MR.strings.home_hero_preview_enabled),
