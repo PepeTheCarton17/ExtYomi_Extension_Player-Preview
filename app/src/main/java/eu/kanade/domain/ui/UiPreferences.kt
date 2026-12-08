@@ -79,6 +79,25 @@ class UiPreferences(
 
     fun bottomNavTabs() = preferenceStore.getStringSet("bottom_nav_tabs", NavTab.DEFAULT)
 
+    // Unified library: anime, manga and novels share one Library tab and are switched with a
+    // horizontal swipe. The last visited section is restored on the next start.
+    fun unifiedLibrary() = preferenceStore.getBoolean("pref_unified_library", false)
+
+    // Reverses which swipe goes to the next/previous section in the unified library.
+    fun unifiedLibraryInvertSwipe() =
+        preferenceStore.getBoolean("pref_unified_library_invert_swipe", false)
+
+    fun unifiedLibrarySection() = preferenceStore.getInt("pref_unified_library_section", 0)
+
+    // Explore hosts the new Home feed and the optional standalone apps panel next to the usual
+    // sources/extensions/migrate tabs. All of them can be turned off from Appearance.
+    fun exploreShowNewHome() = preferenceStore.getBoolean("pref_explore_show_new_home", true)
+
+    fun exploreShowStandaloneApps() =
+        preferenceStore.getBoolean("pref_explore_show_standalone_apps", true)
+
+    fun exploreInvertSwipe() = preferenceStore.getBoolean("pref_explore_invert_swipe", false)
+
     // Which Manga/Anime sub-tabs are shown (and the default) in Updates/History/Browse.
     fun homeTabsMode() = preferenceStore.getEnum("home_tabs_mode", HomeTabsMode.ALL)
 

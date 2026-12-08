@@ -765,4 +765,16 @@
     <string name="pref_novel_font_sans">Sans serif</string>
     <string name="pref_novel_font_serif">Serif</string>
     <string name="pref_novel_font_mono">Monospace</string>
+
+    <string name="pref_unified_library">Unified library</string>
+    <string name="pref_unified_library_summary">Anime, manga and novels in a single tab, switched by swiping. Categories keep working inside each section.</string>
+    <string name="pref_unified_library_invert_swipe">Invert swipe direction</string>
+    <string name="pref_unified_library_invert_swipe_summary">Swaps which way moves to the next section</string>
+    <string name="pref_category_explore">Explore</string>
+    <string name="pref_explore_show_new_home">Show new Home</string>
+    <string name="pref_explore_show_new_home_summary">Adds the recommendation feed as the first Explore tab</string>
+    <string name="pref_explore_show_standalone_apps">Show standalone apps</string>
+    <string name="pref_explore_show_standalone_apps_summary">Adds the generated-apps panel to Explore</string>
+    <string name="pref_explore_invert_swipe">Invert swipe direction</string>
+    <string name="pref_explore_invert_swipe_summary">Flips the direction used to move between Explore tabs</string>
 </resources>

@@ -78,6 +78,7 @@ import eu.kanade.tachiyomi.ui.download.DownloadsTab
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
 import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.history.HistoriesTab
+import eu.kanade.tachiyomi.ui.library.UnifiedLibraryTab
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryTab
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryTab
 import eu.kanade.tachiyomi.ui.library.manga.NovelLibraryTab
@@ -135,6 +136,9 @@ object HomeScreen : Screen() {
         val tabOrder by uiPreferences.bottomNavOrder().collectAsState()
         val standaloneHomeMode by uiPreferences.standaloneHomeMode().collectAsState()
         val startScreen by uiPreferences.startScreen().collectAsState()
+        val unifiedLibrary by uiPreferences.unifiedLibrary().collectAsState()
+        // A standalone app is built around one content kind, so it never merges the libraries.
+        val unifiedLibraryActive = unifiedLibrary && !StandaloneScope.isActive
         val defaultTab = startScreen.tab
         // The Home tab follows Appearance > Navigation bar > Navigation style. The old separate
         // "New Home" switch used to override that choice and has been removed.
@@ -175,13 +179,13 @@ object HomeScreen : Screen() {
                 add(MoreTab)
             }
         } else {
-            NavTab.shownTabs(effectiveEnabledTabs, tabOrder)
+            NavTab.shownTabs(effectiveEnabledTabs, tabOrder, unifiedLibraryActive)
         }
         val allowedStandaloneTabs = StandaloneScope.kind.takeIf { StandaloneScope.isActive }
             ?.let(NavTab::allowedInStandalone)
             ?.map { it.prefKey }
             ?.toSet()
-        val hiddenTabs = NavTab.hidden(effectiveEnabledTabs)
+        val hiddenTabs = NavTab.hidden(effectiveEnabledTabs, unifiedLibraryActive)
             .filter { navTab ->
                 // A standalone app must not offer navigation into the other content kinds.
                 allowedStandaloneTabs?.let { navTab.prefKey in it } ?: true
@@ -190,8 +194,16 @@ object HomeScreen : Screen() {
         val homeTab = if (StandaloneScope.isActive) {
             standaloneFeedTab
         } else {
+            // A start screen that pointed at one library becomes the unified library when enabled.
+            val startTarget = if (unifiedLibraryActive &&
+                defaultTab in listOf(AnimeLibraryTab, MangaLibraryTab, NovelLibraryTab)
+            ) {
+                UnifiedLibraryTab
+            } else {
+                defaultTab
+            }
             // The start-screen tab may have been hidden; fall back to the first shown tab.
-            defaultTab.takeIf { it in shownTabs } ?: shownTabs.first()
+            startTarget.takeIf { it in shownTabs } ?: shownTabs.first()
         }
         val floatingNavBar by uiPreferences.bottomNavFloating().collectAsState()
         val floatingNavBarAlpha by uiPreferences.bottomNavFloatingAlpha().collectAsState()

@@ -19,6 +19,7 @@ import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.ui.StandaloneScope
+import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.NavTab
 import eu.kanade.presentation.more.MoreScreen
 import eu.kanade.presentation.util.Tab
@@ -70,7 +71,16 @@ data object MoreTab : Tab {
             ?.let(NavTab::allowedInStandalone)
             ?.map { it.prefKey }
             ?.toSet()
-        val hiddenNavTabs = NavTab.hidden(currentBottomNavTabs()).filter { navTab ->
+        val uiPreferences: UiPreferences = remember { Injekt.get<UiPreferences>() }
+        val unifiedLibrary by uiPreferences.unifiedLibrary().collectAsState()
+        val unifiedActive = unifiedLibrary && !StandaloneScope.isActive
+        val hiddenNavTabs = buildList {
+            addAll(NavTab.hidden(currentBottomNavTabs(), unifiedActive))
+            // In unified mode the three libraries are gone from the bar; offer the one library here.
+            if (unifiedActive && NavTab.LIBRARY_TABS.none { it.prefKey in currentBottomNavTabs() }) {
+                add(NavTab.Library)
+            }
+        }.filter { navTab ->
             // A standalone only exposes navigation that belongs to its own content kind.
             allowedStandaloneTabs?.contains(navTab.prefKey) ?: true
         }

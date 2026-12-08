@@ -684,4 +684,16 @@
     <string name="pref_novel_font_sans">Sans serif</string>
     <string name="pref_novel_font_serif">Serif</string>
     <string name="pref_novel_font_mono">Monoespaciada</string>
+
+    <string name="pref_unified_library">Biblioteca unificada</string>
+    <string name="pref_unified_library_summary">Anime, manga y novelas en una sola pestaña, cambiando con un deslizamiento. Las categorías siguen funcionando dentro de cada sección.</string>
+    <string name="pref_unified_library_invert_swipe">Invertir dirección del deslizamiento</string>
+    <string name="pref_unified_library_invert_swipe_summary">Cambia hacia qué lado se pasa a la siguiente sección</string>
+    <string name="pref_category_explore">Explorar</string>
+    <string name="pref_explore_show_new_home">Mostrar el Inicio nuevo</string>
+    <string name="pref_explore_show_new_home_summary">Añade el feed de recomendaciones como primera pestaña de Explorar</string>
+    <string name="pref_explore_show_standalone_apps">Mostrar apps independientes</string>
+    <string name="pref_explore_show_standalone_apps_summary">Añade el panel de apps generadas a Explorar</string>
+    <string name="pref_explore_invert_swipe">Invertir dirección del deslizamiento</string>
+    <string name="pref_explore_invert_swipe_summary">Cambia la dirección para pasar entre las pestañas de Explorar</string>
 </resources>

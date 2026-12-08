@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.history.HistoriesTab
 import eu.kanade.tachiyomi.ui.home.HomeFeedTab
+import eu.kanade.tachiyomi.ui.library.UnifiedLibraryTab
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryTab
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryTab
 import eu.kanade.tachiyomi.ui.library.manga.NovelLibraryTab
@@ -41,6 +42,12 @@ enum class NavTab(
     History(HistoriesTab, "history", MR.strings.history),
     Browse(BrowseTab, "browse", MR.strings.browse),
     Novel(NovelLibraryTab, "novel", AYMR.strings.label_novel),
+
+    /**
+     * The single library tab of the unified mode. It is not stored in the enabled set; it stands in
+     * for whichever of [Anime]/[Manga]/[Novel] the user has enabled.
+     */
+    Library(UnifiedLibraryTab, "library", MR.strings.label_library),
     ;
 
     val icon: ImageVector
@@ -53,9 +60,13 @@ enum class NavTab(
             History -> Icons.Outlined.History
             Browse -> Icons.Outlined.Explore
             Novel -> Icons.Outlined.AutoStories
+            Library -> Icons.Outlined.CollectionsBookmark
         }
 
     companion object {
+        // Anime, manga and novels are the three sections the unified library can show.
+        val LIBRARY_TABS: List<NavTab> = listOf(Anime, Manga, Novel)
+
         // Novels sit beside Anime and Manga in the bottom bar instead of being buried in More.
         val DEFAULT: Set<String> = setOf(
             Home.prefKey,
@@ -72,19 +83,46 @@ enum class NavTab(
          */
         fun ordered(order: String): List<NavTab> {
             val keys = order.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-            // Home is always the first tab, like Animetail's house icon.
-            return listOf(Home) + entries.filter { it != Home }
+            // Home is always the first tab, like Animetail's house icon. Library is never ordered
+            // directly: the unified mode inserts it where the first library tab sits.
+            return listOf(Home) + entries.filter { it != Home && it != Library }
                 .sortedBy { keys.indexOf(it.prefKey).let { i -> if (i < 0) Int.MAX_VALUE else i } }
         }
 
         /** Tabs shown in the bottom bar, in the user's [order], for the [enabled] set (More is always last). */
-        fun shownTabs(enabled: Set<String>, order: String): List<Tab> = buildList {
-            ordered(order).forEach { if (it.prefKey in enabled) add(it.tab) }
+        fun shownTabs(
+            enabled: Set<String>,
+            order: String,
+            unifiedLibrary: Boolean = false,
+        ): List<Tab> = buildList {
+            if (unifiedLibrary) {
+                // The three libraries collapse into a single tab placed where the first one sits.
+                var libraryAdded = false
+                ordered(order).forEach { navTab ->
+                    if (navTab in LIBRARY_TABS) {
+                        if (!libraryAdded && navTab.prefKey in enabled) {
+                            add(Library.tab)
+                            libraryAdded = true
+                        }
+                    } else if (navTab.prefKey in enabled) {
+                        add(navTab.tab)
+                    }
+                }
+            } else {
+                ordered(order).forEach { if (it.prefKey in enabled) add(it.tab) }
+            }
             add(MoreTab)
         }
 
         /** Optional tabs not in the bottom bar; reached from the More tab. */
-        fun hidden(enabled: Set<String>): List<NavTab> = entries.filter { it.prefKey !in enabled }
+        fun hidden(
+            enabled: Set<String>,
+            unifiedLibrary: Boolean = false,
+        ): List<NavTab> = entries.filter {
+            it != Library &&
+                it.prefKey !in enabled &&
+                !(unifiedLibrary && it in LIBRARY_TABS)
+        }
 
         /**
          * Tabs that make sense in a standalone app of [kind]. The other content kinds and the

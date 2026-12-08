@@ -5,6 +5,7 @@ import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.history.HistoriesTab
 import eu.kanade.tachiyomi.ui.home.HomeFeedTab
+import eu.kanade.tachiyomi.ui.library.UnifiedLibraryTab
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryTab
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryTab
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
@@ -18,4 +19,5 @@ enum class StartScreen(val titleRes: StringResource, val tab: Tab) {
     UPDATES(MR.strings.label_recent_updates, UpdatesTab),
     HISTORY(MR.strings.label_recent_manga, HistoriesTab),
     BROWSE(MR.strings.browse, BrowseTab),
+    LIBRARY(MR.strings.label_library, UnifiedLibraryTab),
 }

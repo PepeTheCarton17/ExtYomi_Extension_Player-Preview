@@ -59,12 +59,38 @@ class NavBarOrderScreen : Screen() {
         val enabled by enabledPref.collectAsState()
         val savedOrder by orderPref.collectAsState()
         val standaloneKind = StandaloneScope.kind.takeIf { StandaloneScope.isActive }
-        val availableTabs = remember(standaloneKind, savedOrder) {
-            standaloneKind?.let(NavTab::allowedInStandalone) ?: NavTab.ordered(savedOrder)
+        val unifiedLibrary by uiPreferences.unifiedLibrary().collectAsState()
+        // A standalone app is built around one content kind and never merges the libraries.
+        val unifiedActive = unifiedLibrary && standaloneKind == null
+        val libraryKeys = remember { NavTab.LIBRARY_TABS.map { it.prefKey }.toSet() }
+        val availableTabs = remember(standaloneKind, savedOrder, unifiedActive) {
+            when {
+                standaloneKind != null -> NavTab.allowedInStandalone(standaloneKind)
+                unifiedActive -> {
+                    // The three libraries collapse into one row, where the first of them sat.
+                    val ordered = NavTab.ordered(savedOrder)
+                    val firstLibraryIndex = ordered.indexOfFirst { it in NavTab.LIBRARY_TABS }
+                    if (firstLibraryIndex < 0) {
+                        ordered
+                    } else {
+                        ordered.filterNot { it in NavTab.LIBRARY_TABS }
+                            .toMutableList()
+                            .apply { add(firstLibraryIndex.coerceAtMost(size), NavTab.Library) }
+                    }
+                }
+                else -> NavTab.ordered(savedOrder)
+            }
         }
         // Foreign tabs saved by older builds are ignored; Home and Updates stay checked.
-        val effectiveEnabled = standaloneKind?.let { NavTab.enabledInStandalone(enabled, it) }
-            ?: enabled
+        val effectiveEnabled = when {
+            standaloneKind != null -> NavTab.enabledInStandalone(enabled, standaloneKind)
+            unifiedActive -> if (enabled.any { it in libraryKeys }) {
+                enabled + NavTab.Library.prefKey
+            } else {
+                enabled - NavTab.Library.prefKey
+            }
+            else -> enabled
+        }
 
         Scaffold(
             topBar = { scrollBehavior ->
@@ -88,7 +114,15 @@ class NavBarOrderScreen : Screen() {
             // Persist only when the drag gesture ends, not on every reorder tick.
             LaunchedEffect(reorderableState.isAnyItemDragging) {
                 if (!reorderableState.isAnyItemDragging && dirty) {
-                    orderPref.set(localTabs.joinToString(",") { it.prefKey })
+                    // A collapsed Library row stands for the three classic keys, in this position.
+                    val keys = localTabs.flatMap { navTab ->
+                        if (navTab == NavTab.Library) {
+                            NavTab.LIBRARY_TABS.map { it.prefKey }
+                        } else {
+                            listOf(navTab.prefKey)
+                        }
+                    }
+                    orderPref.set(keys.joinToString(","))
                     dirty = false
                 }
             }
@@ -158,13 +192,20 @@ class NavBarOrderScreen : Screen() {
                                         enabled = !isFixed,
                                         onCheckedChange = {
                                             val current = enabledPref.get()
-                                            enabledPref.set(
-                                                if (navTab.prefKey in current) {
-                                                    current - navTab.prefKey
-                                                } else {
-                                                    current + navTab.prefKey
-                                                },
-                                            )
+                                            if (navTab == NavTab.Library) {
+                                                val on = current.any { it in libraryKeys }
+                                                enabledPref.set(
+                                                    if (on) current - libraryKeys else current + libraryKeys,
+                                                )
+                                            } else {
+                                                enabledPref.set(
+                                                    if (navTab.prefKey in current) {
+                                                        current - navTab.prefKey
+                                                    } else {
+                                                        current + navTab.prefKey
+                                                    },
+                                                )
+                                            }
                                         },
                                     )
                                 }
