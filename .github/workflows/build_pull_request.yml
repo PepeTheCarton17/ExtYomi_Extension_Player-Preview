@@ -46,7 +46,15 @@ jobs:
 
       - name: Check code format
         timeout-minutes: 10
-        run: ./gradlew spotlessCheck
+        # ktlint-cli is downloaded by Spotless at check time; a transient Maven Central error used
+        # to fail the whole PR. Retry the check instead of blocking the release.
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew spotlessCheck && exit 0
+            echo "spotlessCheck failed (attempt $attempt), retrying…"
+            sleep 20
+          done
+          exit 1
 
       - name: Build app
         timeout-minutes: 25
