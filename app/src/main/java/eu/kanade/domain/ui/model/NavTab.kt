@@ -68,8 +68,9 @@ enum class NavTab(
         val LIBRARY_TABS: List<NavTab> = listOf(Anime, Manga, Novel)
 
         // Novels sit beside Anime and Manga in the bottom bar instead of being buried in More.
+        // Home is not a default tab any more: the recommendation feed lives in Explore by default
+        // and is only added back to the bar from Appearance > Navigation style.
         val DEFAULT: Set<String> = setOf(
-            Home.prefKey,
             Anime.prefKey,
             Manga.prefKey,
             Novel.prefKey,

@@ -168,7 +168,8 @@ object HomeScreen : Screen() {
                         add(
                             when (navTab) {
                                 NavTab.Home -> standaloneFeedTab
-                                NavTab.Anime, NavTab.Manga, NavTab.Novel -> standaloneLibraryTab
+                                NavTab.Anime, NavTab.Manga, NavTab.Novel, NavTab.Library ->
+                                    standaloneLibraryTab
                                 NavTab.Updates -> UpdatesTab
                                 NavTab.History -> HistoriesTab
                                 NavTab.Browse -> standaloneFeedTab

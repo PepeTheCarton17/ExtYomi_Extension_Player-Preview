@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.Navigator
@@ -15,6 +16,7 @@ import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.NavTab
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.presentation.util.Tab
@@ -94,8 +96,11 @@ data object BrowseTab : Tab {
         val animeExtensionsState by animeExtensionsScreenModel.state.collectAsState()
 
         // Explore also hosts the new Home feed (first tab) and, optionally, the standalone apps.
+        // If the Home tab is already enabled in the navigation bar, Explore does not repeat it.
         val uiPreferences: UiPreferences = remember { Injekt.get<UiPreferences>() }
-        val showNewHome by uiPreferences.exploreShowNewHome().collectAsState()
+        val exploreShowNewHome by uiPreferences.exploreShowNewHome().collectAsState()
+        val navTabs by uiPreferences.bottomNavTabs().collectAsState()
+        val showNewHome = exploreShowNewHome && NavTab.Home.prefKey !in navTabs
         val showStandaloneApps by uiPreferences.exploreShowStandaloneApps().collectAsState()
         val invertSwipe by uiPreferences.exploreInvertSwipe().collectAsState()
 

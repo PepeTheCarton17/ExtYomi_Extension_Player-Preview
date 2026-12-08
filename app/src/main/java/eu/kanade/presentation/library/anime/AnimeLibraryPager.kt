@@ -53,13 +53,6 @@ fun AnimeLibraryPager(
             modifier = Modifier.fillMaxSize(),
             state = state,
             verticalAlignment = Alignment.Top,
-            // Inside the unified library a drag past the first/last category must reach the
-            // section switcher, so no edge glow may eat it.
-            overscrollEffect = if (eu.kanade.tachiyomi.ui.library.LocalUnifiedLibraryActive.current) {
-                null
-            } else {
-                androidx.compose.foundation.rememberOverscrollEffect()
-            },
         ) { page ->
             if (page !in ((state.currentPage - 1)..(state.currentPage + 1))) {
                 // To make sure only one offscreen page is being composed

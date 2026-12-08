@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.library
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
@@ -11,21 +13,21 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
@@ -43,18 +45,27 @@ import uy.kohesive.injekt.injectLazy
 import kotlin.math.abs
 
 /**
- * True while a library tab renders inside the unified pager. It turns off the inner category
- * pager's overscroll so a drag that reaches the first/last category is handed to the section
- * switcher instead of being eaten by the edge glow.
+ * Bounds of the category pager of the section that is currently visible. The unified library reads
+ * them to know when a horizontal drag has nowhere left to scroll inside the section.
  */
-val LocalUnifiedLibraryActive = compositionLocalOf { false }
+class UnifiedLibraryEdges {
+    var canScrollBack by mutableStateOf(true)
+    var canScrollForward by mutableStateOf(true)
+
+    fun update(canScrollBack: Boolean, canScrollForward: Boolean) {
+        this.canScrollBack = canScrollBack
+        this.canScrollForward = canScrollForward
+    }
+}
+
+val LocalUnifiedLibraryEdges = compositionLocalOf<UnifiedLibraryEdges?> { null }
 
 /**
  * One library tab for anime, manga and novels.
  *
  * Each section keeps its own toolbar, category tabs and category pager. A horizontal swipe moves
  * through the categories; once the section's category pager reaches its first or last category, the
- * leftover drag switches to the previous/next section (wrapping from novels back to anime).
+ * same drag switches to the previous/next section (wrapping from novels back to anime).
  */
 data object UnifiedLibraryTab : Tab {
 
@@ -82,6 +93,7 @@ data object UnifiedLibraryTab : Tab {
         val invertSwipe by uiPreferences.unifiedLibraryInvertSwipe().collectAsState()
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
+        val layoutDirection = LocalLayoutDirection.current
         val threshold = with(LocalDensity.current) { SWIPE_THRESHOLD_DP.dp.toPx() }
 
         val pagerState = rememberPagerState(
@@ -92,75 +104,83 @@ data object UnifiedLibraryTab : Tab {
             uiPreferences.unifiedLibrarySection().set(pagerState.currentPage)
         }
 
-        var accumulated by remember { mutableFloatStateOf(0f) }
+        val edges = remember { UnifiedLibraryEdges() }
         var switching by remember { mutableStateOf(false) }
 
-        val connection = remember(invertSwipe, threshold) {
-            object : NestedScrollConnection {
-                override fun onPostScroll(
-                    consumed: Offset,
-                    available: Offset,
-                    source: NestedScrollSource,
-                ): Offset {
-                    if (source != NestedScrollSource.UserInput) return Offset.Zero
-                    if (available.x == 0f) return Offset.Zero
-                    // A change of direction means the user dragged back: start counting again.
-                    if (accumulated != 0f && (accumulated > 0f) != (available.x > 0f)) {
-                        accumulated = 0f
+        fun goToSection(fromPage: Int, forward: Boolean) {
+            if (switching) return
+            val raw = if (forward) fromPage + 1 else fromPage - 1
+            val wrapped = raw !in 0 until SECTION_COUNT
+            val target = when {
+                raw >= SECTION_COUNT -> 0
+                raw < 0 -> SECTION_COUNT - 1
+                else -> raw
+            }
+            switching = true
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            scope.launch {
+                try {
+                    if (wrapped) {
+                        pagerState.scrollToPage(target)
+                    } else {
+                        pagerState.animateScrollToPage(target)
                     }
-                    accumulated += available.x
-                    if (!switching && abs(accumulated) >= threshold) {
-                        // Positive x means the finger moved right, i.e. towards the previous page.
-                        val towardsPrevious = accumulated > 0f
-                        accumulated = 0f
-                        val forward = if (invertSwipe) towardsPrevious else !towardsPrevious
-                        val current = pagerState.currentPage
-                        val raw = if (forward) current + 1 else current - 1
-                        val wrapped = raw !in 0 until SECTION_COUNT
-                        val target = when {
-                            raw >= SECTION_COUNT -> 0
-                            raw < 0 -> SECTION_COUNT - 1
-                            else -> raw
-                        }
-                        switching = true
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        scope.launch {
-                            try {
-                                if (wrapped) {
-                                    pagerState.scrollToPage(target)
-                                } else {
-                                    pagerState.animateScrollToPage(target)
-                                }
-                            } finally {
-                                switching = false
-                            }
-                        }
-                    }
-                    return Offset.Zero
-                }
-
-                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                    accumulated = 0f
-                    return Velocity.Zero
+                } finally {
+                    switching = false
                 }
             }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(connection),
-        ) {
+        val gestureModifier = Modifier.pointerInput(invertSwipe, threshold, layoutDirection) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                var totalX = 0f
+                var horizontal = false
+                var decided = false
+                var consuming = false
+                var forward = false
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.changedToUpIgnoreConsumed()) break
+                    totalX += change.positionChange().x
+                    if (!horizontal && abs(totalX) > viewConfiguration.touchSlop) {
+                        horizontal = true
+                    }
+                    if (!horizontal) continue
+                    if (!decided) {
+                        decided = true
+                        // A gesture towards the next page is a left drag in LTR and a right drag in RTL.
+                        forward = if (layoutDirection == LayoutDirection.Rtl) {
+                            totalX < 0f
+                        } else {
+                            totalX > 0f
+                        }
+                        val hasRoom = if (forward) edges.canScrollForward else edges.canScrollBack
+                        consuming = !hasRoom
+                    }
+                    if (consuming) {
+                        change.consume()
+                        if (abs(totalX) >= threshold) {
+                            // Inverting swaps which gesture advances to the next section.
+                            goToSection(pagerState.currentPage, if (invertSwipe) !forward else forward)
+                            consuming = false
+                            totalX = 0f
+                        }
+                    }
+                }
+            }
+        }
+
+        Box(modifier = Modifier.fillMaxSize().then(gestureModifier)) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                // Only the section switcher above moves the pages; the pages themselves host their
-                // own horizontal category pagers.
+                // Only the edge gesture above moves between sections; the pages host their own
+                // horizontal category pagers.
                 userScrollEnabled = false,
             ) { page ->
-                CompositionLocalProvider(
-                    LocalUnifiedLibraryActive provides true,
-                ) {
+                CompositionLocalProvider(LocalUnifiedLibraryEdges provides edges) {
                     when (page) {
                         0 -> AnimeLibraryTab.Content()
                         1 -> MangaLibraryTab.Content()
