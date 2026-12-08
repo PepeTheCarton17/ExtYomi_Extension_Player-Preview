@@ -1159,8 +1159,10 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         if (current.heroPreviewKey == key &&
             (current.heroPreview != null || current.heroPreviewLoading)
         ) {
+            logcat(LogPriority.DEBUG) { "Hero preview: '$key' already requested" }
             return
         }
+        logcat(LogPriority.INFO) { "Hero preview: request '${item.title}' ($key)" }
         heroPreviewJob?.cancel()
         mutableState.update {
             it.copy(heroPreviewKey = key, heroPreview = null, heroPreviewLoading = true)

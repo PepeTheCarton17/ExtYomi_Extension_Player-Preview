@@ -1458,10 +1458,13 @@ private fun HeroPreviewSurface(
         val view = remember {
             LayoutInflater.from(context).inflate(R.layout.hero_preview_player, null) as AniyomiMPVView
         }
-        DisposableEffect(view) {
+        DisposableEffect(view, preview.key) {
             controller.attach(view)
-            controller.play(preview)
             onDispose { controller.release(view) }
+        }
+        // Guarantee the surface plays the preview currently shown, even if the view is reused.
+        LaunchedEffect(preview.key) {
+            controller.play(preview)
         }
         AndroidView(
             factory = { view },
