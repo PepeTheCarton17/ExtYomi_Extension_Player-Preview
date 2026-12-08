@@ -37,6 +37,7 @@ import eu.kanade.tachiyomi.ui.library.LocalUnifiedLibrarySectionMenu
 import eu.kanade.tachiyomi.ui.library.UnifiedLibrarySectionMenu
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.active
@@ -184,7 +185,7 @@ private fun LibrarySectionTitle(
             )
             Icon(
                 imageVector = Icons.Outlined.ArrowDropDown,
-                contentDescription = stringResource(MR.strings.pref_unified_library_section_style),
+                contentDescription = stringResource(AYMR.strings.pref_unified_library_section_style),
             )
             if (title.numberOfEntries != null) {
                 Pill(
