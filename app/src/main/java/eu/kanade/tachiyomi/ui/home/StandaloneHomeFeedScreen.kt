@@ -1162,7 +1162,7 @@ private fun HeroCarousel(
         ) { page ->
             val item = items[page]
             val itemKey = StandaloneFeedScreenModel.heroKey(item)
-            val isPreviewPage = preview?.key == itemKey
+            val isPreviewPage = page == pagerState.settledPage && preview?.key == itemKey
             val videoVisible = isPreviewPage && loadedKey == itemKey && !paused && !listScrolling
             val coverAlpha by animateFloatAsState(
                 targetValue = if (videoVisible) 0f else 1f,
@@ -1373,7 +1373,7 @@ private fun HeroPreviewSurface(
         DisposableEffect(view) {
             controller.attach(view)
             controller.play(preview)
-            onDispose { controller.release() }
+            onDispose { controller.release(view) }
         }
         AndroidView(
             factory = { view },

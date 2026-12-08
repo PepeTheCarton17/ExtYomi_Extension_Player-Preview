@@ -1066,6 +1066,20 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     suspend fun resolvePlayableEpisode(item: FeedItem): Pair<Long, Long>? = withIOContext {
         val entry = resolveFeedEntry(item) ?: return@withIOContext null
         if (!entry.isAnime) return@withIOContext null
+
+        // 1. The episode this exact entry was left on.
+        val entryLastWatched = runCatching {
+            getAnimeHistory.await(entry.id).maxByOrNull { it.seenAt?.time ?: 0L }?.episodeId
+        }.getOrNull()
+        if (entryLastWatched != null) return@withIOContext entry.id to entryLastWatched
+
+        // 2. The same title may have been watched from another source/language variant: the Home
+        // already knows that "continue" row, so prefer the episode the user left there.
+        mutableState.value.continueList
+            .firstOrNull { it.isAnime && it.episodeId != null && normalized(it.title) == normalized(item.title) }
+            ?.let { return@withIOContext it.id to it.episodeId!! }
+
+        // 3. Earliest episode by number (never the newest just because the list comes reversed).
         var episodes = getEpisodesByAnimeId.await(entry.id)
         if (episodes.isEmpty()) {
             // Entries that only exist because the feed resolved them by title have no episodes yet;
@@ -1088,12 +1102,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         )
         if (episodes.isEmpty()) return@withIOContext null
 
-        val lastWatchedId = runCatching {
-            getAnimeHistory.await(entry.id).maxByOrNull { it.seenAt?.time ?: 0L }?.episodeId
-        }.getOrNull()
-        val episode = episodes.firstOrNull { it.id == lastWatchedId }
-            ?: episodes.firstOrNull { !it.seen }
-            ?: episodes.first()
+        val episode = episodes.firstOrNull { !it.seen } ?: episodes.first()
         entry.id to episode.id
     }
 

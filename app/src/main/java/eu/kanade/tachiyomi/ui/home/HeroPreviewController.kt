@@ -189,7 +189,9 @@ class HeroPreviewController(
     }
 
     /** Stops playback and releases the surface, so the player can take libmpv over. */
-    fun release() {
+    fun release(owner: AniyomiMPVView? = null) {
+        // A page leaving the composition must not destroy the instance another page already owns.
+        if (owner != null && view !== owner) return
         val attached = view
         view = null
         pendingKey = null
