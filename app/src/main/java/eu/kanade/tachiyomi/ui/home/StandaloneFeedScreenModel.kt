@@ -140,6 +140,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 heroPreviewOnMobileData = uiPreferences.homeHeroPreviewMobileData().get(),
                 heroPreviewRotationSeconds = uiPreferences.homeHeroPreviewRotationSeconds().get()
                     .coerceIn(MIN_HERO_ROTATION_SECONDS, MAX_HERO_ROTATION_SECONDS),
+                heroPreviewSound = uiPreferences.homeHeroPreviewSound().get(),
             )
         }
         refresh()
@@ -521,6 +522,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val coerced = seconds.coerceIn(MIN_HERO_ROTATION_SECONDS, MAX_HERO_ROTATION_SECONDS)
         uiPreferences.homeHeroPreviewRotationSeconds().set(coerced)
         mutableState.update { it.copy(heroPreviewRotationSeconds = coerced) }
+    }
+
+    fun toggleHeroPreviewSound() {
+        val sound = !mutableState.value.heroPreviewSound
+        uiPreferences.homeHeroPreviewSound().set(sound)
+        mutableState.update { it.copy(heroPreviewSound = sound) }
     }
 
     fun toggleOnlyAvailable() = mutableState.update { it.copy(onlyAvailable = !it.onlyAvailable) }
@@ -1059,6 +1066,20 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     suspend fun resolvePlayableEpisode(item: FeedItem): Pair<Long, Long>? = withIOContext {
         val entry = resolveFeedEntry(item) ?: return@withIOContext null
         if (!entry.isAnime) return@withIOContext null
+
+        // 1. The episode this exact entry was left on.
+        val entryLastWatched = runCatching {
+            getAnimeHistory.await(entry.id).maxByOrNull { it.seenAt?.time ?: 0L }?.episodeId
+        }.getOrNull()
+        if (entryLastWatched != null) return@withIOContext entry.id to entryLastWatched
+
+        // 2. The same title may have been watched from another source/language variant: the Home
+        // already knows that "continue" row, so prefer the episode the user left there.
+        mutableState.value.continueList
+            .firstOrNull { it.isAnime && it.episodeId != null && normalized(it.title) == normalized(item.title) }
+            ?.let { return@withIOContext it.id to it.episodeId!! }
+
+        // 3. Earliest episode by number (never the newest just because the list comes reversed).
         var episodes = getEpisodesByAnimeId.await(entry.id)
         if (episodes.isEmpty()) {
             // Entries that only exist because the feed resolved them by title have no episodes yet;
@@ -1081,12 +1102,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         )
         if (episodes.isEmpty()) return@withIOContext null
 
-        val lastWatchedId = runCatching {
-            getAnimeHistory.await(entry.id).maxByOrNull { it.seenAt?.time ?: 0L }?.episodeId
-        }.getOrNull()
-        val episode = episodes.firstOrNull { it.id == lastWatchedId }
-            ?: episodes.firstOrNull { !it.seen }
-            ?: episodes.first()
+        val episode = episodes.firstOrNull { !it.seen } ?: episodes.first()
         entry.id to episode.id
     }
 
@@ -2001,6 +2017,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val heroPreviewOnMobileData: Boolean = false,
         /** Seconds each featured title stays before the carousel moves on (30, 60 or 120). */
         val heroPreviewRotationSeconds: Int = 60,
+        /** Whether the preview plays its audio instead of staying muted. */
+        val heroPreviewSound: Boolean = true,
         /** Muted preview of the featured entry, null while there is nothing playable or it is off. */
         val heroPreview: HeroPreview? = null,
         /** Identity of the card the preview is being resolved for (set even while loading). */

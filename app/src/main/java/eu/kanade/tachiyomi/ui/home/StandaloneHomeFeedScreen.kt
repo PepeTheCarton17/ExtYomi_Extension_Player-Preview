@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.home
 import android.view.LayoutInflater
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,6 +71,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -110,6 +114,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlin.random.Random
 
 private enum class FeedFormat {
     ALL,
@@ -348,6 +353,7 @@ fun StandaloneHomeFeedScreen(
             onToggleAutoScrollHero = screenModel::toggleAutoScrollHero,
             onToggleHeroPreview = screenModel::toggleHeroPreview,
             onToggleHeroPreviewMobileData = screenModel::toggleHeroPreviewMobileData,
+            onToggleHeroPreviewSound = screenModel::toggleHeroPreviewSound,
             onSetHeroPreviewRotationSeconds = screenModel::setHeroPreviewRotationSeconds,
             onSetItemsPerSection = screenModel::setItemsPerSection,
             onEnabledCategoriesChanged = screenModel::setEnabledCategories,
@@ -606,6 +612,7 @@ fun StandaloneHomeFeedScreen(
                                     rotationSeconds = state.heroPreviewRotationSeconds,
                                     preview = state.heroPreview,
                                     previewAllowed = heroPreviewAllowed,
+                                    previewSound = state.heroPreviewSound,
                                     requestTick = resumeTick,
                                     listScrolling = feedListState.isScrollInProgress,
                                     onClick = onFeedItemClick,
@@ -1066,6 +1073,10 @@ private fun feedRowTitle(row: StandaloneFeedScreenModel.FeedRow): String {
     }
 }
 
+/** Left panel width and media width of the wide hero; the title never crosses the middle. */
+private const val WIDE_TEXT_WIDTH = 0.46f
+private const val WIDE_MEDIA_WIDTH = 0.55f
+
 @Composable
 private fun HeroCarousel(
     items: List<StandaloneFeedScreenModel.FeedItem>,
@@ -1073,6 +1084,7 @@ private fun HeroCarousel(
     rotationSeconds: Int,
     preview: StandaloneFeedScreenModel.HeroPreview?,
     previewAllowed: Boolean,
+    previewSound: Boolean,
     requestTick: Int,
     listScrolling: Boolean,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
@@ -1109,18 +1121,22 @@ private fun HeroCarousel(
         }
     }
 
+    LaunchedEffect(previewSound) {
+        controller.setSound(previewSound)
+    }
+
     // A new resolved preview replaces the old one: the cover comes back until it loads.
     LaunchedEffect(preview?.key) {
         loadedKey = null
         paused = false
     }
 
-    // Resolve the preview for the settled page, and drop it as soon as previews are not allowed.
-    LaunchedEffect(pagerState.settledPage, previewAllowed, requestTick) {
+    // Resolve the preview for the page being shown, and drop it as soon as previews are not allowed.
+    LaunchedEffect(pagerState.currentPage, previewAllowed, requestTick) {
         if (!previewAllowed) {
             onStopPreview()
         } else {
-            items.getOrNull(pagerState.settledPage)?.let(onRequestPreview)
+            items.getOrNull(pagerState.currentPage)?.let(onRequestPreview)
         }
     }
 
@@ -1146,7 +1162,7 @@ private fun HeroCarousel(
         ) { page ->
             val item = items[page]
             val itemKey = StandaloneFeedScreenModel.heroKey(item)
-            val isPreviewPage = preview?.key == itemKey
+            val isPreviewPage = page == pagerState.currentPage && preview?.key == itemKey
             val videoVisible = isPreviewPage && loadedKey == itemKey && !paused && !listScrolling
             val coverAlpha by animateFloatAsState(
                 targetValue = if (videoVisible) 0f else 1f,
@@ -1180,84 +1196,87 @@ private fun HeroCarousel(
                         },
                     ),
             ) {
-                AsyncImage(
-                    model = item.coverUrl,
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(coverAlpha),
-                )
-                if (preview != null && isPreviewPage && !listScrolling) {
-                    HeroPreviewSurface(
-                        controller = controller,
-                        preview = preview,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
                 if (wide) {
-                    Box(
+                    AsyncImage(
+                        model = item.coverUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.scrim.copy(alpha = 0.92f),
-                                        MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
-                                        Color.Transparent,
-                                    ),
-                                ),
-                            ),
+                            .align(Alignment.CenterEnd)
+                            .fillMaxWidth(WIDE_MEDIA_WIDTH)
+                            .fillMaxHeight()
+                            .alpha(coverAlpha),
                     )
-                    Row(
+                    if (preview != null && isPreviewPage && !listScrolling) {
+                        HeroPreviewSurface(
+                            controller = controller,
+                            preview = preview,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxWidth(WIDE_MEDIA_WIDTH)
+                                .fillMaxHeight(),
+                        )
+                    }
+                    // The left half is the app's own surface colour, dissolving into the cover.
+                    HeroWideScrim()
+                    Column(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth(WIDE_TEXT_WIDTH)
+                            .fillMaxHeight()
                             .padding(horizontal = 24.dp, vertical = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
+                        Text(
+                            text = item.title,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.headlineSmall,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (isPreviewPage && preview != null) {
                             Text(
-                                text = item.title,
-                                color = Color.White,
-                                style = MaterialTheme.typography.headlineSmall,
-                                maxLines = 2,
+                                text = preview.episodeLabel,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (item.genres.isNotEmpty()) {
-                                Text(
-                                    text = item.genres.take(3).joinToString(" • "),
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            if (isPreviewPage && preview != null) {
-                                Text(
-                                    text = preview.episodeLabel,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (item.rating.isNotBlank()) {
-                                Text(
-                                    text = "★ ${item.rating}",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
+                        if (item.genres.isNotEmpty()) {
+                            Text(
+                                text = item.genres.take(3).joinToString(" • "),
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (item.rating.isNotBlank()) {
+                            Text(
+                                text = "★ ${item.rating}",
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
                 } else {
+                    AsyncImage(
+                        model = item.coverUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(coverAlpha),
+                    )
+                    if (preview != null && isPreviewPage && !listScrolling) {
+                        HeroPreviewSurface(
+                            controller = controller,
+                            preview = preview,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -1302,6 +1321,43 @@ private fun HeroCarousel(
     }
 }
 
+/** Left panel of the wide hero: the app's surface colour dissolving into the cover with particles. */
+@Composable
+private fun HeroWideScrim() {
+    val surface = MaterialTheme.colorScheme.surface
+    // Fixed dissolve "particles" so the transition looks organic without recomputing each frame.
+    val particles = remember {
+        val random = Random(42)
+        List(90) { Triple(random.nextFloat(), random.nextFloat(), 0.6f + random.nextFloat() * 2.6f) }
+    }
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        val solidEnd = size.width * 0.34f
+        val fadeEnd = size.width * (WIDE_TEXT_WIDTH + 0.10f)
+        drawRect(
+            brush = Brush.horizontalGradient(
+                colorStops = arrayOf(
+                    0f to surface,
+                    (solidEnd / size.width).coerceAtLeast(0.01f) to surface,
+                    WIDE_TEXT_WIDTH to surface.copy(alpha = 0.9f),
+                    (fadeEnd / size.width).coerceAtMost(0.99f) to Color.Transparent,
+                ),
+                startX = 0f,
+                endX = size.width,
+            ),
+            size = Size(fadeEnd, size.height),
+        )
+        val band = fadeEnd - solidEnd
+        particles.forEach { (fractionX, fractionY, radiusDp) ->
+            drawCircle(
+                color = surface.copy(alpha = (1f - fractionX) * 0.85f),
+                radius = radiusDp.dp.toPx(),
+                center = Offset(solidEnd + fractionX * band, fractionY * size.height),
+            )
+        }
+    }
+}
+
 /** One MPV surface for the resolved preview; destroyed when the page leaves the composition. */
 @Composable
 private fun HeroPreviewSurface(
@@ -1317,7 +1373,7 @@ private fun HeroPreviewSurface(
         DisposableEffect(view) {
             controller.attach(view)
             controller.play(preview)
-            onDispose { controller.release() }
+            onDispose { controller.release(view) }
         }
         AndroidView(
             factory = { view },

@@ -1,9 +1,13 @@
 package eu.kanade.tachiyomi.ui.home
 
 import android.content.Context
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.view.SurfaceHolder
+import androidx.media.AudioAttributesCompat
+import androidx.media.AudioFocusRequestCompat
+import androidx.media.AudioManagerCompat
 import eu.kanade.tachiyomi.animesource.model.ChapterType
 import eu.kanade.tachiyomi.animesource.model.TimeStamp
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -46,8 +50,13 @@ class HeroPreviewController(
     private var pendingPreview: StandaloneFeedScreenModel.HeroPreview? = null
     private var currentPreview: StandaloneFeedScreenModel.HeroPreview? = null
     private var introCheckedFor: String? = null
+    private var revealedKey: String? = null
+    private var soundEnabled = false
 
-    /** Called on the main thread once the file has loaded, with the preview key. */
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private var audioFocusRequest: AudioFocusRequestCompat? = null
+
+    /** Called on the main thread once the first frame is on screen, with the preview key. */
     var onLoaded: ((String) -> Unit)? = null
 
     private val surfaceCallback = object : SurfaceHolder.Callback {
@@ -67,13 +76,57 @@ class HeroPreviewController(
         override fun efEvent(event: String) = Unit
 
         override fun event(id: Int) {
-            if (id != MPVLib.mpvEventId.MPV_EVENT_FILE_LOADED) return
             val key = pendingKey ?: return
-            MPVLib.setPropertyBoolean("pause", false)
-            currentPreview?.let { applyIntroSkip(it) }
-            // The observer runs on libmpv's thread; Compose state must be updated on the main one.
-            Handler(Looper.getMainLooper()).post { onLoaded?.invoke(key) }
+            when (id) {
+                MPVLib.mpvEventId.MPV_EVENT_FILE_LOADED -> {
+                    // Decoding started; unpause and let mpv reach the first frame before revealing
+                    // the surface, otherwise the user sees a black rectangle for a second or two.
+                    MPVLib.setPropertyBoolean("pause", false)
+                    currentPreview?.let { applyIntroSkip(it) }
+                }
+
+                MPVLib.mpvEventId.MPV_EVENT_PLAYBACK_RESTART -> {
+                    if (revealedKey == key) return
+                    revealedKey = key
+                    // The observer runs on libmpv's thread; Compose state must change on the main one.
+                    Handler(Looper.getMainLooper()).post { onLoaded?.invoke(key) }
+                }
+            }
         }
+    }
+
+    /** Mutes or unmutes the preview and keeps audio focus while it can be heard. */
+    fun setSound(enabled: Boolean) {
+        soundEnabled = enabled
+        if (started) MPVLib.setPropertyBoolean("mute", !enabled)
+        if (enabled) requestAudioFocus() else abandonAudioFocus()
+    }
+
+    private fun requestAudioFocus() {
+        if (audioManager == null || audioFocusRequest != null) return
+        val request = AudioFocusRequestCompat.Builder(AudioManagerCompat.AUDIOFOCUS_GAIN).apply {
+            setAudioAttributes(
+                AudioAttributesCompat.Builder()
+                    .setUsage(AudioAttributesCompat.USAGE_MEDIA)
+                    .setContentType(AudioAttributesCompat.CONTENT_TYPE_MOVIE)
+                    .build(),
+            )
+            setOnAudioFocusChangeListener { change ->
+                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                    MPVLib.setPropertyBoolean("pause", true)
+                }
+            }
+        }.build()
+        if (AudioManagerCompat.requestAudioFocus(audioManager, request) ==
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        ) {
+            audioFocusRequest = request
+        }
+    }
+
+    private fun abandonAudioFocus() {
+        audioFocusRequest?.let { AudioManagerCompat.abandonAudioFocusRequest(audioManager, it) }
+        audioFocusRequest = null
     }
 
     /** Attaches a freshly inflated MPV surface and starts libmpv for it. */
@@ -83,13 +136,15 @@ class HeroPreviewController(
         view = attached
         pendingKey = null
         pendingPreview = null
+        revealedKey = null
         try {
             val configDir = MpvEnvironment.prepare(context, advancedPreferences, storageManager)
             MpvEnvironment.start(attached, context, configDir, verboseLogging = false)
-            MPVLib.setPropertyBoolean("mute", true)
+            MPVLib.setPropertyBoolean("mute", !soundEnabled)
             MPVLib.addObserver(observer)
             attached.holder.addCallback(surfaceCallback)
             started = true
+            if (soundEnabled) requestAudioFocus()
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Hero preview could not start libmpv" }
             started = false
@@ -114,10 +169,11 @@ class HeroPreviewController(
         pendingKey = preview.key
         currentPreview = preview
         introCheckedFor = null
+        revealedKey = null
         logcat(LogPriority.INFO) {
             "Hero preview: loading ${preview.episodeLabel} from ${preview.videoUrl.substringBefore('?')}"
         }
-        MPVLib.setPropertyBoolean("mute", true)
+        MPVLib.setPropertyBoolean("mute", !soundEnabled)
         MPVLib.command(arrayOf("set", "start", preview.startSeconds.toString()))
         preview.httpHeaders?.let { MPVLib.setOptionString("http-header-fields", it) }
         preview.mpvArgs.forEach { (option, value) -> MPVLib.setOptionString(option, value) }
@@ -133,13 +189,17 @@ class HeroPreviewController(
     }
 
     /** Stops playback and releases the surface, so the player can take libmpv over. */
-    fun release() {
+    fun release(owner: AniyomiMPVView? = null) {
+        // A page leaving the composition must not destroy the instance another page already owns.
+        if (owner != null && view !== owner) return
         val attached = view
         view = null
         pendingKey = null
         pendingPreview = null
         currentPreview = null
         introCheckedFor = null
+        revealedKey = null
+        abandonAudioFocus()
         if (!started) {
             return
         }

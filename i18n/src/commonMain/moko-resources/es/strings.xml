@@ -312,6 +312,7 @@
     <string name="standalone_feed_auto_scroll">Desplazamiento automático de destacados</string>
     <string name="home_hero_preview_enabled">Vista previa del héroe</string>
     <string name="home_hero_preview_mobile_data">Permitir vista previa con datos móviles</string>
+    <string name="home_hero_preview_sound">Vista previa con sonido</string>
     <string name="home_hero_rotation">Rotación del héroe: %1$d s</string>
     <string name="home_hero_seconds">%1$d s</string>
     <string name="standalone_feed_items_per_section">Ítems por sección: %1$d</string>

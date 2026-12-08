@@ -63,6 +63,7 @@ internal fun HostFeedSettingsDialog(
     onToggleAutoScrollHero: () -> Unit,
     onToggleHeroPreview: () -> Unit,
     onToggleHeroPreviewMobileData: () -> Unit,
+    onToggleHeroPreviewSound: () -> Unit,
     onSetHeroPreviewRotationSeconds: (Int) -> Unit,
     onSetItemsPerSection: (Int) -> Unit,
     onEnabledCategoriesChanged: (Set<String>) -> Unit,
@@ -136,6 +137,11 @@ internal fun HostFeedSettingsDialog(
                             label = stringResource(MR.strings.home_hero_preview_mobile_data),
                             checked = state.heroPreviewOnMobileData,
                             onCheckedChange = onToggleHeroPreviewMobileData,
+                        )
+                        HostSwitchRow(
+                            label = stringResource(MR.strings.home_hero_preview_sound),
+                            checked = state.heroPreviewSound,
+                            onCheckedChange = onToggleHeroPreviewSound,
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
