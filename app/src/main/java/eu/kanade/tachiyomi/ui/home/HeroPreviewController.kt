@@ -151,6 +151,7 @@ class HeroPreviewController(
             attached.holder.addCallback(surfaceCallback)
             started = true
             if (soundEnabled) requestAudioFocus()
+            if (attached.holder.surface.isValid) loadPending()
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Hero preview could not start libmpv" }
             started = false
@@ -162,10 +163,9 @@ class HeroPreviewController(
      * has a valid surface makes mpv fail to create its video output.
      */
     fun play(preview: StandaloneFeedScreenModel.HeroPreview) {
-        if (!started) return
         if (pendingKey == preview.key || pendingPreview?.key == preview.key) return
         pendingPreview = preview
-        if (view?.holder?.surface?.isValid == true) loadPending()
+        if (started && view?.holder?.surface?.isValid == true) loadPending()
     }
 
     private fun loadPending() {
@@ -273,4 +273,4 @@ class HeroPreviewController(
 }
 
 /** Extra cover time after mpv restarts so the first decoded frame is already on screen. */
-private const val REVEAL_DELAY_MS = 250L
+private const val REVEAL_DELAY_MS = 800L

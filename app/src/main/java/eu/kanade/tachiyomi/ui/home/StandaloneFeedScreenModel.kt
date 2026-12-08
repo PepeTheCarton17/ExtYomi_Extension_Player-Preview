@@ -51,6 +51,7 @@ import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.anime.interactor.GetAnime
+import tachiyomi.domain.entries.anime.interactor.GetLibraryAnime
 import tachiyomi.domain.entries.anime.interactor.NetworkToLocalAnime
 import tachiyomi.domain.entries.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.history.anime.interactor.GetAnimeHistory
@@ -81,6 +82,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private val getEpisodesByAnimeId: GetEpisodesByAnimeId = Injekt.get()
     private val getEpisode: GetEpisode = Injekt.get()
     private val getAnime: GetAnime = Injekt.get()
+    private val getLibraryAnime: GetLibraryAnime = Injekt.get()
     private val syncEpisodesWithSource: SyncEpisodesWithSource = Injekt.get()
     private val animeSourceManager: AnimeSourceManager = Injekt.get()
     private val mangaSourceManager: MangaSourceManager = Injekt.get()
@@ -1093,7 +1095,22 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }.getOrNull()
         if (entryLastWatched != null) return@withIOContext entry.id to entryLastWatched
 
-        // 2. Otherwise the earliest episode by number (episode 1 for a normal season), never the
+        // 2. The same series may live under another source/language in the library. Match only a
+        // library entry with the exact same title that has actually been watched, and use its
+        // most recent history. This never searches by name outside the user's own library.
+        val libraryMatch = runCatching {
+            getLibraryAnime.await()
+                .filter { it.hasStarted && normalized(it.anime.title) == normalized(item.title) }
+                .maxByOrNull { it.lastSeen }
+        }.getOrNull()
+        if (libraryMatch != null) {
+            val libraryLastWatched = runCatching {
+                getAnimeHistory.await(libraryMatch.id).maxByOrNull { it.seenAt?.time ?: 0L }?.episodeId
+            }.getOrNull()
+            if (libraryLastWatched != null) return@withIOContext libraryMatch.id to libraryLastWatched
+        }
+
+        // 3. Otherwise the earliest episode by number (episode 1 for a normal season), never the
         // newest just because the list comes reversed and never "another title" guessed by name.
         var episodes = getEpisodesByAnimeId.await(entry.id)
         if (episodes.isEmpty()) {
@@ -1142,8 +1159,10 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         if (current.heroPreviewKey == key &&
             (current.heroPreview != null || current.heroPreviewLoading)
         ) {
+            logcat(LogPriority.DEBUG) { "Hero preview: '$key' already requested" }
             return
         }
+        logcat(LogPriority.INFO) { "Hero preview: request '${item.title}' ($key)" }
         heroPreviewJob?.cancel()
         mutableState.update {
             it.copy(heroPreviewKey = key, heroPreview = null, heroPreviewLoading = true)
@@ -1178,6 +1197,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val anime = getAnime.await(animeId) ?: return null
         val episode = getEpisode.await(episodeId) ?: return null
         val source = animeSourceManager.get(anime.source) ?: return null
+        logcat(LogPriority.INFO) {
+            "Hero preview: ${item.title} -> ${anime.title} ep ${episode.episodeNumber}"
+        }
 
         // Home source priority already ordered the hosters; disabled servers are lazy and skipped so
         // the preview never waits on one the user turned off.

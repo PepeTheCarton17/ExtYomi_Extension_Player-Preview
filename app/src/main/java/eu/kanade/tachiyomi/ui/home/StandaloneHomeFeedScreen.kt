@@ -649,6 +649,7 @@ fun StandaloneHomeFeedScreen(
                                     preview = state.heroPreview,
                                     previewAllowed = heroPreviewAllowed,
                                     previewSound = state.heroPreviewSound,
+                                    feedIdle = !state.isRefreshing && !state.isLoading,
                                     requestTick = resumeTick,
                                     listScrolling = feedListState.isScrollInProgress,
                                     onClick = onFeedItemClick,
@@ -1121,6 +1122,7 @@ private fun HeroCarousel(
     preview: StandaloneFeedScreenModel.HeroPreview?,
     previewAllowed: Boolean,
     previewSound: Boolean,
+    feedIdle: Boolean,
     requestTick: Int,
     listScrolling: Boolean,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
@@ -1168,10 +1170,11 @@ private fun HeroCarousel(
     }
 
     // Resolve the preview for the page being shown, and drop it as soon as previews are not allowed.
-    LaunchedEffect(pagerState.currentPage, previewAllowed, requestTick) {
+    // The first resolution waits for the feed to finish refreshing so Home loads fast.
+    LaunchedEffect(pagerState.currentPage, previewAllowed, preview, requestTick, feedIdle) {
         if (!previewAllowed) {
             onStopPreview()
-        } else {
+        } else if (feedIdle || preview != null) {
             items.getOrNull(pagerState.currentPage)?.let(onRequestPreview)
         }
     }
@@ -1259,6 +1262,16 @@ private fun HeroCarousel(
                     }
                     // Left half is the app's own surface colour, dissolving into the media.
                     HeroWideScrim()
+                    if (videoVisible) {
+                        // While the player is active the cover fills the whole left panel with the
+                        // same blurred backdrop the entry screen uses, fading towards the video.
+                        HeroCoverBackdrop(
+                            coverUrl = item.coverUrl,
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(WIDE_TEXT_WIDTH + 0.10f),
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth(WIDE_TEXT_WIDTH)
@@ -1298,17 +1311,6 @@ private fun HeroCarousel(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        if (videoVisible) {
-                            // The cover does not vanish: it moves under the title as the same blurred
-                            // backdrop the entry screen uses, honouring the appearance settings.
-                            Spacer(Modifier.height(10.dp))
-                            HeroCoverBackdrop(
-                                coverUrl = item.coverUrl,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(96.dp),
                             )
                         }
                     }
@@ -1456,10 +1458,13 @@ private fun HeroPreviewSurface(
         val view = remember {
             LayoutInflater.from(context).inflate(R.layout.hero_preview_player, null) as AniyomiMPVView
         }
-        DisposableEffect(view) {
+        DisposableEffect(view, preview.key) {
             controller.attach(view)
-            controller.play(preview)
             onDispose { controller.release(view) }
+        }
+        // Guarantee the surface plays the preview currently shown, even if the view is reused.
+        LaunchedEffect(preview.key) {
+            controller.play(preview)
         }
         AndroidView(
             factory = { view },
