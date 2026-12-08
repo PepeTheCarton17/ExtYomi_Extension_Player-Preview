@@ -88,8 +88,14 @@ class HeroPreviewController(
                 MPVLib.mpvEventId.MPV_EVENT_PLAYBACK_RESTART -> {
                     if (revealedKey == key) return
                     revealedKey = key
-                    // The observer runs on libmpv's thread; Compose state must change on the main one.
-                    Handler(Looper.getMainLooper()).post { onLoaded?.invoke(key) }
+                    // The observer runs on libmpv's thread; give the compositor a beat to actually
+                    // present the first frame, then update Compose state on the main thread.
+                    Handler(Looper.getMainLooper()).postDelayed(
+                        {
+                            if (pendingKey == key) onLoaded?.invoke(key)
+                        },
+                        REVEAL_DELAY_MS,
+                    )
                 }
             }
         }
@@ -188,6 +194,13 @@ class HeroPreviewController(
         if (started) MPVLib.setPropertyBoolean("pause", false)
     }
 
+    /** Current playback position in milliseconds, or null when nothing is loaded yet. */
+    fun currentPositionMs(): Long? {
+        if (!started) return null
+        val position = MPVLib.getPropertyDouble("time-pos") ?: return null
+        return (position * 1000).toLong().takeIf { it > 0 }
+    }
+
     /** Stops playback and releases the surface, so the player can take libmpv over. */
     fun release(owner: AniyomiMPVView? = null) {
         // A page leaving the composition must not destroy the instance another page already owns.
@@ -258,3 +271,6 @@ class HeroPreviewController(
         return null
     }
 }
+
+/** Extra cover time after mpv restarts so the first decoded frame is already on screen. */
+private const val REVEAL_DELAY_MS = 250L

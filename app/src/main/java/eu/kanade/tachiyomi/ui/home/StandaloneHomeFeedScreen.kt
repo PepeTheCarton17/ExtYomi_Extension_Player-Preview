@@ -6,7 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,11 +70,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +92,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import eu.kanade.domain.ui.StandaloneScope
+import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.ContentFormat
 import eu.kanade.domain.ui.model.HomeFeedSort
 import eu.kanade.tachiyomi.R
@@ -115,6 +119,7 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.random.Random
+import tachiyomi.presentation.core.util.collectAsState as collectPreferenceState
 
 private enum class FeedFormat {
     ALL,
@@ -329,10 +334,27 @@ fun StandaloneHomeFeedScreen(
         }
     }
 
-    val onHeroLongPress: (StandaloneFeedScreenModel.FeedItem) -> Unit = { item ->
+    val onHeroLongPress: (StandaloneFeedScreenModel.FeedItem, Long?) -> Unit = { item, positionMs ->
         scope.launch {
-            // The hero opens the real player on the episode the user left, without leaving the skin
-            // of the Home: resolve against the Home source priority, then hand off to PlayerActivity.
+            // If the hero already resolved this card, hand its hoster list to the player: it starts
+            // at the same second without loading servers again.
+            val resolved = state.heroPreview?.takeIf {
+                it.key == StandaloneFeedScreenModel.heroKey(item) && it.hosters.isNotEmpty()
+            }
+            if (resolved != null) {
+                MainActivity.startPlayerActivity(
+                    context = context,
+                    animeId = resolved.animeId,
+                    episodeId = resolved.episodeId,
+                    extPlayer = false,
+                    hosterIndex = resolved.hosterIndex,
+                    videoIndex = resolved.videoIndex,
+                    hosterList = resolved.hosters,
+                    position = positionMs ?: (resolved.startSeconds * 1_000L),
+                )
+                return@launch
+            }
+            // Otherwise resolve against the Home source priority and open the episode they left.
             val playable = runCatching { screenModel.resolvePlayableEpisode(item) }.getOrNull()
             if (playable != null) {
                 MainActivity.startPlayerActivity(context, playable.first, playable.second, false)
@@ -1088,7 +1110,7 @@ private fun HeroCarousel(
     requestTick: Int,
     listScrolling: Boolean,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
-    onLongClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
+    onLongClick: (StandaloneFeedScreenModel.FeedItem, Long?) -> Unit,
     onRequestPreview: (StandaloneFeedScreenModel.FeedItem) -> Unit,
     onStopPreview: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1172,39 +1194,43 @@ private fun HeroCarousel(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .combinedClickable(
-                        onClick = {
-                            // Tap pauses the preview and shows the cover again; a second tap resumes.
-                            when {
-                                videoVisible -> {
-                                    controller.pause()
-                                    paused = true
+                    .pointerInput(itemKey) {
+                        detectTapGestures(
+                            onTap = { offset ->
+                                val onMediaSide = offset.x > size.width * 0.5f
+                                when {
+                                    // Right side (the player) pauses or resumes the preview.
+                                    videoVisible && onMediaSide -> {
+                                        controller.pause()
+                                        paused = true
+                                    }
+                                    isPreviewPage && loadedKey == itemKey && onMediaSide -> {
+                                        controller.resume()
+                                        paused = false
+                                    }
+                                    // Left side (the title/panel) opens the anime, as before.
+                                    else -> onClick(item)
                                 }
-                                isPreviewPage && loadedKey == itemKey -> {
-                                    controller.resume()
-                                    paused = false
-                                }
-                                else -> onClick(item)
-                            }
-                        },
-                        onLongClick = {
-                            controller.release()
-                            loadedKey = null
-                            paused = false
-                            onStopPreview()
-                            onLongClick(item)
-                        },
-                    ),
+                            },
+                            onLongPress = {
+                                val position = controller.currentPositionMs()
+                                controller.release()
+                                loadedKey = null
+                                paused = false
+                                onStopPreview()
+                                onLongClick(item, position)
+                            },
+                        )
+                    },
             ) {
                 if (wide) {
+                    // Full-bleed cover under the scrim: the panel-to-cover edge is never visible.
                     AsyncImage(
                         model = item.coverUrl,
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .fillMaxWidth(WIDE_MEDIA_WIDTH)
-                            .fillMaxHeight()
+                            .fillMaxSize()
                             .alpha(coverAlpha),
                     )
                     if (preview != null && isPreviewPage && !listScrolling) {
@@ -1217,7 +1243,7 @@ private fun HeroCarousel(
                                 .fillMaxHeight(),
                         )
                     }
-                    // The left half is the app's own surface colour, dissolving into the cover.
+                    // Left half is the app's own surface colour, dissolving into the media.
                     HeroWideScrim()
                     Column(
                         modifier = Modifier
@@ -1258,6 +1284,17 @@ private fun HeroCarousel(
                                 color = MaterialTheme.colorScheme.onSurface,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        if (videoVisible) {
+                            // The cover does not vanish: it moves under the title as the same blurred
+                            // backdrop the entry screen uses, honouring the appearance settings.
+                            Spacer(Modifier.height(10.dp))
+                            HeroCoverBackdrop(
+                                coverUrl = item.coverUrl,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(96.dp),
                             )
                         }
                     }
@@ -1332,14 +1369,17 @@ private fun HeroWideScrim() {
     }
     Canvas(modifier = Modifier.fillMaxSize()) {
         if (size.width <= 0f || size.height <= 0f) return@Canvas
-        val solidEnd = size.width * 0.34f
-        val fadeEnd = size.width * (WIDE_TEXT_WIDTH + 0.10f)
+        val solidEnd = size.width * 0.30f
+        val fadeEnd = size.width * (WIDE_TEXT_WIDTH + 0.14f)
         drawRect(
             brush = Brush.horizontalGradient(
                 colorStops = arrayOf(
                     0f to surface,
                     (solidEnd / size.width).coerceAtLeast(0.01f) to surface,
-                    WIDE_TEXT_WIDTH to surface.copy(alpha = 0.9f),
+                    0.38f to surface,
+                    0.44f to surface.copy(alpha = 0.94f),
+                    0.49f to surface.copy(alpha = 0.74f),
+                    0.53f to surface.copy(alpha = 0.42f),
                     (fadeEnd / size.width).coerceAtMost(0.99f) to Color.Transparent,
                 ),
                 startX = 0f,
@@ -1350,9 +1390,41 @@ private fun HeroWideScrim() {
         val band = fadeEnd - solidEnd
         particles.forEach { (fractionX, fractionY, radiusDp) ->
             drawCircle(
-                color = surface.copy(alpha = (1f - fractionX) * 0.85f),
+                color = surface.copy(alpha = (1f - fractionX) * 0.8f),
                 radius = radiusDp.dp.toPx(),
                 center = Offset(solidEnd + fractionX * band, fractionY * size.height),
+            )
+        }
+    }
+}
+
+/** Cover under the title while the preview plays, using the entry backdrop appearance settings. */
+@Composable
+private fun HeroCoverBackdrop(coverUrl: String?, modifier: Modifier = Modifier) {
+    val uiPreferences = remember { Injekt.get<UiPreferences>() }
+    val opacity by uiPreferences.entryBackdropOpacity().collectPreferenceState()
+    val blur by uiPreferences.entryBackdropBlur().collectPreferenceState()
+    val dim by uiPreferences.entryBackdropDim().collectPreferenceState()
+    val surface = MaterialTheme.colorScheme.surface
+    Box(modifier.clip(RoundedCornerShape(8.dp))) {
+        AsyncImage(
+            model = coverUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .matchParentSize()
+                .drawWithContent {
+                    drawContent()
+                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, surface, surface)))
+                }
+                .blur(blur.dp)
+                .alpha(opacity / 100f),
+        )
+        if (dim > 0) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Color.Black.copy(alpha = dim / 100f)),
             )
         }
     }

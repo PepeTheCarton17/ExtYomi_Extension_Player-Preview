@@ -21,8 +21,8 @@ android {
     defaultConfig {
         applicationId = "com.pepethecarton17.extyomi"
 
-        versionCode = 75
-        versionName = "0.1.75"
+        versionCode = 76
+        versionName = "0.1.76"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")
@@ -370,7 +370,12 @@ androidComponents {
 // A stuck test must fail the build instead of keeping a CI job open for hours: the default
 // GitHub Actions job limit is 6 h, so a deadlocked test worker looked like "still running".
 tasks.withType<Test>().configureEach {
-    timeout.set(Duration.ofMinutes(15))
+    // A hung test fails the task instead of blocking CI for the whole job timeout.
+    timeout.set(Duration.ofMinutes(12))
+    // Name the offending test quickly; SEPARATE_THREAD keeps the timeout even if it ignores
+    // interrupts, and the task timeout above is the final backstop.
+    systemProperty("junit.jupiter.execution.timeout.default", "3m")
+    systemProperty("junit.jupiter.execution.timeout.thread.mode.default", "SEPARATE_THREAD")
 }
 
 buildscript {
