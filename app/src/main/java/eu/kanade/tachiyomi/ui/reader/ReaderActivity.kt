@@ -171,8 +171,8 @@ class ReaderActivity : BaseActivity() {
 
         super.onCreate(savedInstanceState)
 
-        NovelTranslationRuntime.setLanguage(translationLanguage)
-        NovelTranslationRuntime.setEnabled(readerPreferences.novelTranslationEnabled().get())
+        NovelTranslationRuntime.updateLanguage(translationLanguage)
+        NovelTranslationRuntime.updateEnabled(readerPreferences.novelTranslationEnabled().get())
         translationActive = NovelTranslationRuntime.enabled
 
         binding = ReaderActivityBinding.inflate(layoutInflater)
@@ -683,7 +683,7 @@ class ReaderActivity : BaseActivity() {
      */
     private fun toggleNovelTranslation() {
         val viewer = viewModel.state.value.viewer as? TextViewer ?: return
-        NovelTranslationRuntime.setLanguage(translationLanguage)
+        NovelTranslationRuntime.updateLanguage(translationLanguage)
         val active = NovelTranslationRuntime.toggle()
         translationActive = active
         readerPreferences.novelTranslationEnabled().set(active)
@@ -693,7 +693,7 @@ class ReaderActivity : BaseActivity() {
     private fun setNovelTranslationLanguage(language: NovelTranslationLanguage) {
         if (language == translationLanguage) return
         translationLanguage = language
-        NovelTranslationRuntime.setLanguage(language)
+        NovelTranslationRuntime.updateLanguage(language)
         readerPreferences.novelTranslationLanguage().set(language.code)
         if (NovelTranslationRuntime.enabled) {
             (viewModel.state.value.viewer as? TextViewer)?.reloadTranslation()

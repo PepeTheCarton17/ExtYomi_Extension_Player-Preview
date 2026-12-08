@@ -24,11 +24,11 @@ object NovelTranslationRuntime {
         return enabled
     }
 
-    fun setEnabled(value: Boolean) {
+    fun updateEnabled(value: Boolean) {
         enabled = value
     }
 
-    fun setLanguage(value: NovelTranslationLanguage) {
+    fun updateLanguage(value: NovelTranslationLanguage) {
         language = value
     }
 }
