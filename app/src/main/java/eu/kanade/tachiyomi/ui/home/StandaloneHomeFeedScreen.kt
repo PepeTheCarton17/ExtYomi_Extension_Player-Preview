@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.home
 
 import android.view.LayoutInflater
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -202,13 +203,26 @@ fun StandaloneHomeFeedScreen(
     var gridSections by remember { mutableStateOf(emptySet<String>()) }
     // One section can be expanded in-place to a full-screen vertical catalogue view.
     var fullScreenSection by remember { mutableStateOf<String?>(null) }
+    // Back undoes the last section turned into a vertical strip before leaving the Home.
+    var lastGridSection by remember { mutableStateOf<String?>(null) }
 
     fun toggleSectionView(sectionKey: String) {
         gridSections = if (sectionKey in gridSections) {
+            if (lastGridSection == sectionKey) lastGridSection = null
             gridSections - sectionKey
         } else {
+            lastGridSection = sectionKey
             gridSections + sectionKey
         }
+    }
+
+    BackHandler(enabled = fullScreenSection != null) {
+        fullScreenSection = null
+    }
+    BackHandler(enabled = fullScreenSection == null && gridSections.isNotEmpty()) {
+        val key = lastGridSection ?: gridSections.last()
+        gridSections = gridSections - key
+        lastGridSection = null
     }
 
     fun toggleFullScreenSection(sectionKey: String) {

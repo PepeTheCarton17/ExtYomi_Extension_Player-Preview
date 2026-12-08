@@ -38,7 +38,14 @@ jobs:
 
       - name: Check code format
         timeout-minutes: 10
-        run: ./gradlew spotlessCheck
+        # Same retry as the PR build: Spotless downloads ktlint-cli lazily.
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew spotlessCheck && exit 0
+            echo "spotlessCheck failed (attempt $attempt), retrying…"
+            sleep 20
+          done
+          exit 1
 
       - name: Build app
         timeout-minutes: 20

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -161,16 +162,30 @@ fun StandaloneLocalHomeFeedScreen(
 
     // The toggle only changes how this section is shown: the vertical view is the real catalogue
     // grid, with the same listing/filters as the horizontal rows, embedded in this same Home.
+    var lastGridSection by remember { mutableStateOf<String?>(null) }
+
     fun toggleSectionView(sectionKey: String) {
         gridSections = if (sectionKey in gridSections) {
+            if (lastGridSection == sectionKey) lastGridSection = null
             gridSections - sectionKey
         } else {
+            lastGridSection = sectionKey
             gridSections + sectionKey
         }
     }
 
     fun toggleFullScreenSection(sectionKey: String) {
         fullScreenSection = if (fullScreenSection == sectionKey) null else sectionKey
+    }
+
+    // Back exits the fullscreen section first, then the last vertical strip, before leaving Home.
+    BackHandler(enabled = fullScreenSection != null) {
+        fullScreenSection = null
+    }
+    BackHandler(enabled = fullScreenSection == null && gridSections.isNotEmpty()) {
+        val key = lastGridSection ?: gridSections.last()
+        gridSections = gridSections - key
+        lastGridSection = null
     }
 
     fun openFilters() {
