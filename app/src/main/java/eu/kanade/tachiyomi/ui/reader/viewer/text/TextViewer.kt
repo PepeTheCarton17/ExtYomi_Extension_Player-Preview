@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationRuntime
 import eu.kanade.tachiyomi.ui.reader.viewer.AutoScrollFrameClock
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.util.system.isNightMode
@@ -34,8 +35,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.i18n.aniyomi.AYMR
 import uy.kohesive.injekt.injectLazy
 import kotlin.math.roundToInt
 
@@ -172,6 +175,11 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
         if (index >= 0) {
             recyclerView.smoothScrollToPosition(index)
         }
+    }
+
+    /** Re-renders the visible pages, e.g. after turning the inline translation on or off. */
+    fun reloadTranslation() {
+        adapter.notifyDataSetChanged()
     }
 
     override fun handleKeyEvent(event: KeyEvent): Boolean {
@@ -422,7 +430,16 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
 
         override fun onBindViewHolder(holder: TextPageHolder, position: Int) {
             val (bgColor, textColor) = readerColors()
-            holder.bind(pages[position], textScale, style, bgColor, textColor, scope, ::onPageReachedEnd)
+            holder.bind(
+                page = pages[position],
+                textScale = textScale,
+                style = style,
+                bgColor = bgColor,
+                textColor = textColor,
+                scope = scope,
+                translatingLabel = activity.stringResource(AYMR.strings.novel_translate_working),
+                onReachedEnd = ::onPageReachedEnd,
+            )
         }
 
         override fun onViewRecycled(holder: TextPageHolder) {
@@ -444,6 +461,7 @@ private class TextPageHolder(
         bgColor: Int,
         textColor: Int,
         scope: CoroutineScope,
+        translatingLabel: String,
         onReachedEnd: (ReaderPage) -> Unit,
     ) {
         job?.cancel()
@@ -469,10 +487,31 @@ private class TextPageHolder(
                 ""
             }
             val hasText = html.isNotBlank()
+            // Translation runs inside the page (not over the reader), so the title and the exit
+            // button stay usable. While it runs, the page shows a small inline note.
+            val shown = if (hasText && NovelTranslationRuntime.enabled) {
+                webView.load(
+                    "<p style=\"opacity:0.5\">$translatingLabel</p>",
+                    style,
+                    trackReading = false,
+                    isFinalContent = false,
+                )
+                val chapterKey = page.chapter.chapter.id?.toString() ?: page.chapter.chapter.url
+                runCatching {
+                    NovelTranslationRuntime.controller.translatePage(
+                        chapterKey = chapterKey,
+                        pageIndex = page.index,
+                        html = html,
+                        target = NovelTranslationRuntime.language,
+                    )
+                }.getOrNull() ?: html
+            } else {
+                html
+            }
             webView.load(
-                html.ifBlank { "<p style=\"opacity:0.5\">(empty)</p>" },
+                shown.ifBlank { "<p style=\"opacity:0.5\">(empty)</p>" },
                 style,
-                trackReading = hasText,
+                trackReading = shown.isNotBlank(),
             )
         }
     }

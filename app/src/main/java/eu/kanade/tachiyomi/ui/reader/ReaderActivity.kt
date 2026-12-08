@@ -19,7 +19,6 @@ import android.view.MotionEvent
 import android.view.View.LAYER_TYPE_HARDWARE
 import android.view.WindowManager
 import android.widget.Toast
-import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -49,7 +48,6 @@ import dev.chrisbanes.insetter.applyInsetter
 import eu.kanade.core.util.ifMangaSourcesLoaded
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.reader.DisplayRefreshHost
-import eu.kanade.presentation.reader.NovelTranslationScreen
 import eu.kanade.presentation.reader.OrientationSelectDialog
 import eu.kanade.presentation.reader.PageIndicatorText
 import eu.kanade.presentation.reader.ReaderContentOverlay
@@ -77,8 +75,8 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
-import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationController
 import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationLanguage
+import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationRuntime
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.reader.viewer.text.TextViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
@@ -89,7 +87,6 @@ import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
@@ -106,7 +103,6 @@ import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
-import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -150,31 +146,12 @@ class ReaderActivity : BaseActivity() {
     var isScrollingThroughPages = false
         private set
 
-    private val translationController = NovelTranslationController()
+    private var translationActive by mutableStateOf(false)
 
-    private var translationJob: Job? = null
-
-    /** Target language of the translation layer, persisted in [ReaderPreferences]. */
+    /** Target language of the inline novel translation, persisted in [ReaderPreferences]. */
     private var translationLanguage by mutableStateOf(
         NovelTranslationLanguage.fromCode(readerPreferences.novelTranslationLanguage().get()),
     )
-
-    private var translationVisible by mutableStateOf(false)
-
-    private var translationShowOriginal by mutableStateOf(false)
-
-    /** Chapter the layer is showing, so switching chapters closes it instead of showing stale text. */
-    private var translationChapterKey: String? = null
-
-    /** Whether the layer has to be reopened after a configuration change. */
-    private var translationRestorePending = false
-
-    /** Back closes the translation layer before leaving the reader. */
-    private val translationBackCallback = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() {
-            closeNovelTranslation()
-        }
-    }
 
     /**
      * Called when the activity is created. Initializes the presenter and configuration.
@@ -194,10 +171,9 @@ class ReaderActivity : BaseActivity() {
 
         super.onCreate(savedInstanceState)
 
-        onBackPressedDispatcher.addCallback(this, translationBackCallback)
-        // Reopen the translation layer after a configuration change if it was open before.
-        translationRestorePending = savedInstanceState != null &&
-            readerPreferences.novelTranslationEnabled().get()
+        NovelTranslationRuntime.setLanguage(translationLanguage)
+        NovelTranslationRuntime.setEnabled(readerPreferences.novelTranslationEnabled().get())
+        translationActive = NovelTranslationRuntime.enabled
 
         binding = ReaderActivityBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -290,9 +266,7 @@ class ReaderActivity : BaseActivity() {
      * Called when the activity is destroyed. Cleans up the viewer, configuration and any view.
      */
     override fun onDestroy() {
-        translationJob?.cancel()
-        translationJob = null
-        translationController.close()
+        NovelTranslationRuntime.controller.close()
         super.onDestroy()
         viewModel.state.value.viewer?.destroy()
         config = null
@@ -414,10 +388,6 @@ class ReaderActivity : BaseActivity() {
             val isFullscreen by readerPreferences.fullscreen().collectAsState()
             val flashOnPageChange by readerPreferences.flashOnPageChange().collectAsState()
 
-            val novelTextScale by readerPreferences.novelTextScale().collectAsState()
-            val novelLineHeight by readerPreferences.novelLineHeight().collectAsState()
-            val novelMargin by readerPreferences.novelMargin().collectAsState()
-
             val colorOverlayEnabled by readerPreferences.colorFilter().collectAsState()
             val colorOverlay by readerPreferences.colorFilterValue().collectAsState()
             val colorOverlayMode by readerPreferences.colorFilterMode().collectAsState()
@@ -449,7 +419,10 @@ class ReaderActivity : BaseActivity() {
                 onOpenInWebView = ::openChapterInWebView.takeIf { isHttpSource },
                 onOpenInBrowser = ::openChapterInBrowser.takeIf { isHttpSource },
                 onShare = ::shareChapter.takeIf { isHttpSource },
-                onTranslate = ::openNovelTranslation.takeIf { state.viewer is TextViewer },
+                onTranslate = ::toggleNovelTranslation.takeIf { state.viewer is TextViewer },
+                translationActive = translationActive,
+                translationLanguage = translationLanguage,
+                onSelectTranslationLanguage = ::setNovelTranslationLanguage,
 
                 viewer = state.viewer,
 
@@ -488,27 +461,6 @@ class ReaderActivity : BaseActivity() {
                     }
                 },
             )
-
-            if (translationVisible && state.viewer is TextViewer) {
-                val translationState by translationController.state.collectAsState()
-                val translatedParagraphs by translationController.translatedParagraphs.collectAsState()
-                val originalParagraphs by translationController.originalParagraphs.collectAsState()
-
-                NovelTranslationScreen(
-                    state = translationState,
-                    targetLanguage = translationLanguage,
-                    translatedParagraphs = translatedParagraphs,
-                    originalParagraphs = originalParagraphs,
-                    showOriginal = translationShowOriginal,
-                    onSelectLanguage = ::setNovelTranslationLanguage,
-                    onToggleOriginal = { translationShowOriginal = !translationShowOriginal },
-                    onRetry = ::retryNovelTranslation,
-                    onClose = ::closeNovelTranslation,
-                    textScale = novelTextScale,
-                    lineHeightPercent = novelLineHeight,
-                    marginDp = novelMargin,
-                )
-            }
 
             if (flashOnPageChange) {
                 DisplayRefreshHost(
@@ -718,18 +670,6 @@ class ReaderActivity : BaseActivity() {
         binding.readerContainer.removeView(loadingIndicator)
         viewModel.state.value.viewer?.setChapters(viewerChapters)
 
-        val isNovel = viewerChapters.currChapter.pageLoader is TextPageLoader
-        if (translationVisible) {
-            // Chapters are switched with the overlay closed; if it happens anyway, don't show the
-            // previous chapter's translation under the new one.
-            if (!isNovel || novelChapterKey(viewerChapters.currChapter) != translationChapterKey) {
-                closeNovelTranslation()
-            }
-        } else if (translationRestorePending) {
-            translationRestorePending = false
-            if (isNovel) openNovelTranslation()
-        }
-
         lifecycleScope.launchIO {
             viewModel.getChapterUrl()?.let { url ->
                 assistUrl = url
@@ -738,73 +678,27 @@ class ReaderActivity : BaseActivity() {
     }
 
     /**
-     * Opens the on-device translation layer for the current novel chapter. Only reachable from the
-     * reader menu when the text viewer is active.
+     * Turns the inline on-device translation on or off for the current novel. The text viewer
+     * translates each page in place, so nothing covers the chapter title or the exit button.
      */
-    private fun openNovelTranslation() {
-        val chapter = viewModel.state.value.currentChapter ?: return
-        val loader = chapter.pageLoader as? TextPageLoader ?: return
-        if (chapter.pages.isNullOrEmpty()) {
-            toast(AYMR.strings.novel_translate_failed)
-            return
-        }
-
-        translationVisible = true
-        translationShowOriginal = false
-        translationBackCallback.isEnabled = true
-        readerPreferences.novelTranslationEnabled().set(true)
-        setMenuVisibility(false)
-        startNovelTranslation(chapter, loader)
-    }
-
-    private fun retryNovelTranslation() {
-        val chapter = viewModel.state.value.currentChapter ?: return
-        val loader = chapter.pageLoader as? TextPageLoader ?: return
-        startNovelTranslation(chapter, loader)
-    }
-
-    private fun startNovelTranslation(chapter: ReaderChapter, loader: TextPageLoader) {
-        translationJob?.cancel()
-        val pages = chapter.pages.orEmpty()
-        val chapterKey = novelChapterKey(chapter)
-        translationChapterKey = chapterKey
-        translationShowOriginal = false
-        translationJob = lifecycleScope.launch {
-            translationController.translate(
-                chapterKey = chapterKey,
-                pages = pages,
-                loader = loader,
-                target = translationLanguage,
-            )
-        }
+    private fun toggleNovelTranslation() {
+        val viewer = viewModel.state.value.viewer as? TextViewer ?: return
+        NovelTranslationRuntime.setLanguage(translationLanguage)
+        val active = NovelTranslationRuntime.toggle()
+        translationActive = active
+        readerPreferences.novelTranslationEnabled().set(active)
+        viewer.reloadTranslation()
     }
 
     private fun setNovelTranslationLanguage(language: NovelTranslationLanguage) {
         if (language == translationLanguage) return
         translationLanguage = language
+        NovelTranslationRuntime.setLanguage(language)
         readerPreferences.novelTranslationLanguage().set(language.code)
-
-        val chapter = viewModel.state.value.currentChapter ?: return
-        val loader = chapter.pageLoader as? TextPageLoader ?: return
-        startNovelTranslation(chapter, loader)
-    }
-
-    private fun closeNovelTranslation() {
-        translationJob?.cancel()
-        translationJob = null
-        translationVisible = false
-        translationShowOriginal = false
-        translationChapterKey = null
-        translationBackCallback.isEnabled = false
-        translationController.reset()
-        readerPreferences.novelTranslationEnabled().set(false)
-        if (!isFinishing) {
-            setMenuVisibility(true)
+        if (NovelTranslationRuntime.enabled) {
+            (viewModel.state.value.viewer as? TextViewer)?.reloadTranslation()
         }
     }
-
-    private fun novelChapterKey(chapter: ReaderChapter): String =
-        chapter.chapter.id?.toString() ?: chapter.chapter.url
 
     /**
      * Called from the presenter if the initial load couldn't load the pages of the chapter. In

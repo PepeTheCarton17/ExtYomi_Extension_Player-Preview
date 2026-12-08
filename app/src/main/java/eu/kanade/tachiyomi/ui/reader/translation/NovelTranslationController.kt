@@ -125,6 +125,67 @@ class NovelTranslationController {
     private var activeTranslator: Translator? = null
 
     /**
+     * Translates a single page in place and returns the translated HTML, or null when there is
+     * nothing to translate. Used by the reader to show the translation inside the page instead of a
+     * blocking overlay.
+     */
+    suspend fun translatePage(
+        chapterKey: String,
+        pageIndex: Int,
+        html: String,
+        target: NovelTranslationLanguage,
+    ): String? {
+        val paragraphs = htmlToParagraphs(html)
+        if (paragraphs.isEmpty()) return null
+        val translated = translateBlocks(paragraphs, target, "$chapterKey#$pageIndex|${target.code}")
+            ?: return null
+        return translated.joinToString(separator = "") { paragraph ->
+            "<p>" + TextNode(paragraph).outerHtml() + "</p>"
+        }
+    }
+
+    /** Shared translation core: detect the source, download the model and translate the blocks. */
+    private suspend fun translateBlocks(
+        paragraphs: List<String>,
+        target: NovelTranslationLanguage,
+        cacheKey: String,
+    ): List<String>? = mutex.withLock {
+        translationCache[cacheKey]?.let { return@withLock it }
+        val source = detectSourceLanguage(paragraphs) ?: return@withLock null
+        // Nothing to do when the text is already in the target language.
+        if (source == target.code) return@withLock paragraphs
+
+        var translator: Translator? = null
+        try {
+            val chunksPerParagraph = paragraphs.map { splitIntoChunks(it, MAX_CHUNK_LENGTH) }
+            val client = Translation.getClient(buildOptions(source, target.code)).also {
+                translator = it
+                activeTranslator = it
+            }
+            client.downloadModelIfNeeded().awaitResult()
+            val translated = ArrayList<String>(paragraphs.size)
+            for (chunks in chunksPerParagraph) {
+                val translatedChunks = ArrayList<String>(chunks.size)
+                for (chunk in chunks) {
+                    translatedChunks += client.translate(chunk).awaitResult()
+                }
+                translated += translatedChunks.joinToString(" ")
+            }
+            translationCache[cacheKey] = translated
+            translated
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } finally {
+            translator?.close()
+            if (activeTranslator === translator) {
+                activeTranslator = null
+            }
+        }
+    }
+
+    /**
      * Loads the chapter's text and translates it to [target]. Serialised with a mutex so two runs
      * never share an ML Kit translator; cancelling the calling coroutine cancels the run.
      */
