@@ -408,6 +408,12 @@ internal class ShosetsuPluginRuntime(
             .url(parsed)
             .header("User-Agent", USER_AGENT)
             .header("Accept", if (acceptHtml) "text/html,application/xhtml+xml" else "*/*")
+            .apply {
+                runCatching { android.webkit.CookieManager.getInstance().getCookie(parsed) }
+                    .getOrNull()
+                    ?.takeIf(String::isNotBlank)
+                    ?.let { header("Cookie", it) }
+            }
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
@@ -434,6 +440,10 @@ internal class ShosetsuPluginRuntime(
     private fun execute(request: ShosetsuRequest): ShosetsuResponse {
         val builder = Request.Builder().url(request.url)
         request.headers.values.forEach { (name, value) -> builder.addHeader(name, value) }
+        runCatching { android.webkit.CookieManager.getInstance().getCookie(request.url) }
+            .getOrNull()
+            ?.takeIf(String::isNotBlank)
+            ?.let { builder.header("Cookie", it) }
         when (request.method.uppercase()) {
             "POST" -> {
                 val body = request.body
