@@ -60,7 +60,10 @@ class IReaderPluginSource(
     override val lang: String = plugin.normalizedLanguage()
     override val supportsLatest: Boolean = true
     override val isNovelSource: Boolean = true
-    override val siteUrl: String = plugin.site.trim().trimEnd('/')
+    @Volatile private var siteUrlCache: String = plugin.site.trim().trimEnd('/')
+
+    override val siteUrl: String
+        get() = siteUrlCache
 
     private val packageId: String = plugin.metadata["bridgeId"]
         ?: plugin.metadata["pkg"].orEmpty()
@@ -241,6 +244,7 @@ class IReaderPluginSource(
 
     private suspend fun attempt(call: String): String {
         val instance = getOrCreateInstance()
+        cacheSiteUrl(instance)
         val token = "ireader_${callCounter.incrementAndGet()}_${System.nanoTime()}"
         try {
             instance.execute(
@@ -282,6 +286,24 @@ class IReaderPluginSource(
                 )
             }
         }
+    }
+
+    /**
+     * IReader's index has no site URL; each source reports it from `SourceBridge.getSourceInfo`.
+     * Cache it on the first call so WebView/login can open the real site instead of a local stub.
+     */
+    private suspend fun cacheSiteUrl(instance: NovelPluginInstance) {
+        if (siteUrlCache.isNotBlank()) return
+        val raw = runCatching {
+            instance.execute(
+                "String(globalThis.__extyomiIReader.SourceBridge.getSourceInfo(${JsonPrimitive(packageId)}))",
+            ) as? String
+        }.getOrNull().orEmpty()
+        if (raw.isBlank()) return
+        val base = runCatching {
+            json.parseToJsonElement(raw).jsonObject["baseUrl"]?.jsonPrimitive?.contentOrNull
+        }.getOrNull()
+        if (!base.isNullOrBlank()) siteUrlCache = base.trim().trimEnd('/')
     }
 
     private suspend fun getOrCreateInstance(): NovelPluginInstance {
