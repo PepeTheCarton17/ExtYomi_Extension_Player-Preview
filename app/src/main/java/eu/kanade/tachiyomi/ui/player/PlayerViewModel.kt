@@ -2515,6 +2515,11 @@ class PlayerViewModel @JvmOverloads constructor(
         get() = playerPreferences.openingSkipMode().get() != ChapterSkipMode.Off ||
             playerPreferences.endingSkipMode().get() != ChapterSkipMode.Off
 
+    fun resetChapterSkipState() {
+        chapterSkipPlanner.reset()
+        aniSkipFetchedEpisodeId = null
+    }
+
     private val chapterSkipPlanner = ChapterSkipPlanner()
 
     private fun plannerChapters() = chapters.value.map {

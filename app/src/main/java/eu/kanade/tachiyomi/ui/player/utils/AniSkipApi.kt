@@ -25,10 +25,21 @@ class AniSkipApi {
     private val json: Json by injectLazy()
 
     // credits: https://github.com/saikou-app/saikou/blob/main/app/src/main/java/ani/saikou/others/AniSkip.kt
-    fun getResult(malId: Int, episodeNumber: Int, episodeLength: Long): List<TimeStamp>? {
-        val url =
+    fun getResult(malId: Int, episodeNumber: Int, episodeLength: Long): List<TimeStamp>? =
+        fetchSkipTimes(malId, episodeNumber, episodeLength.takeIf { it > 0 })
+            // Different qualities report a slightly different duration; a length mismatch makes
+            // AniSkip return no results, which used to hide the button only in some qualities.
+            ?: fetchSkipTimes(malId, episodeNumber, null)
+
+    private fun fetchSkipTimes(
+        malId: Int,
+        episodeNumber: Int,
+        episodeLength: Long?,
+    ): List<TimeStamp>? {
+        val base =
             "https://api.aniskip.com/v2/skip-times/$malId/$episodeNumber?types[]=ed" +
-                "&types[]=mixed-ed&types[]=mixed-op&types[]=op&types[]=recap&episodeLength=$episodeLength"
+                "&types[]=mixed-ed&types[]=mixed-op&types[]=op&types[]=recap"
+        val url = episodeLength?.let { "$base&episodeLength=$it" } ?: base
         return try {
             client.newCall(GET(url)).execute().use { response ->
                 if (!response.isSuccessful) return null

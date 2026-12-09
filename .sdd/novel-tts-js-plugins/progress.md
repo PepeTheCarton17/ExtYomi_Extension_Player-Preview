@@ -93,6 +93,15 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
 - Restored the three legacy intro-skip switches in the player settings (Enable skip intro,
   Enable auto skip, Enable Netflix style); they write the per-type opening/ending modes.
 
+## 0.3.11 (Hayai voices + AniSkip)
+- La selección de voces existente carga las voces de HayaiTTS: el loader fija el locale antes de
+  leer `TextToSpeech.voices` y reintenta brevemente, en vez de mostrar el selector vacío.
+- HayaiTTS se puede descargar e instalar desde el propio ajuste (APK oficial) y, ya instalado,
+  aparece “Gestionar voces de HayaiTTS” dentro del selector para bajar más voces.
+- AniSkip: el planner se reinicia al cargar archivo/calidad y al fusionar los tiempos, así no marca
+  el capítulo como saltado antes de tener los stamps; se reintenta sin `episodeLength` cuando una
+  calidad devuelve vacío. El salto automático vuelve a ejecutarse con el modo AutoSkip.
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

@@ -1,6 +1,8 @@
 package eu.kanade.presentation.reader.settings
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import androidx.compose.foundation.clickable
@@ -28,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +45,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
 import eu.kanade.tachiyomi.ui.reader.tts.NovelTtsRuntime
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.CheckboxItem
@@ -84,6 +88,23 @@ internal fun ColumnScope.TtsSettingsPage(
     val pitch by preferences.novelTtsPitch().collectAsState()
     val engineState = rememberTtsEngineState()
     val effectiveEngine = NovelTtsRuntime.preferredEngine(context, engine)
+    val hayaiInstalled = remember(engineState.engines) {
+        NovelTtsRuntime.isHayaiTtsInstalled(context)
+    }
+    val scope = rememberCoroutineScope()
+    var installingHayai by remember { mutableStateOf(false) }
+    val installHayai: () -> Unit = {
+        if (!installingHayai) {
+            installingHayai = true
+            scope.launch {
+                val apk = NovelTtsRuntime.downloadHayaiTts(context)
+                if (apk == null || !NovelTtsRuntime.installHayaiTts(context, apk)) {
+                    context.toast(AYMR.strings.novel_tts_download_failed)
+                }
+                installingHayai = false
+            }
+        }
+    }
     var showVoiceDialog by remember { mutableStateOf(false) }
 
     HeadingItem(AYMR.strings.novel_tts_title)
@@ -130,8 +151,16 @@ internal fun ColumnScope.TtsSettingsPage(
                 TextButton(onClick = { NovelTtsRuntime.openSystemTtsSettings(context) }) {
                     Text(text = stringResource(AYMR.strings.novel_tts_open_settings))
                 }
-                TextButton(onClick = { NovelTtsRuntime.openHayaiTts(context) }) {
-                    Text(text = stringResource(AYMR.strings.novel_tts_install_hayaitts))
+                TextButton(onClick = installHayai, enabled = !installingHayai) {
+                    Text(
+                        text = stringResource(
+                            if (installingHayai) {
+                                AYMR.strings.novel_tts_downloading
+                            } else {
+                                AYMR.strings.novel_tts_install_hayaitts
+                            },
+                        ),
+                    )
                 }
             }
         }
@@ -181,6 +210,24 @@ internal fun ColumnScope.TtsSettingsPage(
             vertical = MaterialTheme.padding.small,
         ),
     )
+    FlowRow(
+        modifier = Modifier.padding(horizontal = SettingsItemsPaddings.Horizontal),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+    ) {
+        if (!hayaiInstalled) {
+            TextButton(onClick = installHayai, enabled = !installingHayai) {
+                Text(
+                    text = stringResource(
+                        if (installingHayai) {
+                            AYMR.strings.novel_tts_downloading
+                        } else {
+                            AYMR.strings.novel_tts_install_hayaitts
+                        },
+                    ),
+                )
+            }
+        }
+    }
 
     val languageTags = remember { ttsLanguageTags() }
     val automaticLanguage = language.isBlank() || language == "auto"
@@ -307,6 +354,20 @@ fun NovelTtsInstallDialog(
 ) {
     val context = LocalContext.current
     val engineState = rememberTtsEngineState()
+    val scope = rememberCoroutineScope()
+    var installingHayai by remember { mutableStateOf(false) }
+    val installHayai: () -> Unit = {
+        if (!installingHayai) {
+            installingHayai = true
+            scope.launch {
+                val apk = NovelTtsRuntime.downloadHayaiTts(context)
+                if (apk == null || !NovelTtsRuntime.installHayaiTts(context, apk)) {
+                    context.toast(AYMR.strings.novel_tts_download_failed)
+                }
+                installingHayai = false
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -341,8 +402,16 @@ fun NovelTtsInstallDialog(
                         Text(text = stringResource(AYMR.strings.novel_tts_module_install))
                     }
                 } else {
-                    TextButton(onClick = { NovelTtsRuntime.openHayaiTts(context) }) {
-                        Text(text = stringResource(AYMR.strings.novel_tts_install_hayaitts))
+                    TextButton(onClick = installHayai, enabled = !installingHayai) {
+                        Text(
+                            text = stringResource(
+                                if (installingHayai) {
+                                    AYMR.strings.novel_tts_downloading
+                                } else {
+                                    AYMR.strings.novel_tts_install_hayaitts
+                                },
+                            ),
+                        )
                     }
                     TextButton(onClick = { NovelTtsRuntime.openSystemTtsSettings(context) }) {
                         Text(text = stringResource(AYMR.strings.novel_tts_open_settings))
@@ -362,7 +431,9 @@ private fun TtsVoiceDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val loader = remember(enginePackage) { TtsVoiceLoader(context.applicationContext, enginePackage) }
+    val loader = remember(enginePackage, language) {
+        TtsVoiceLoader(context.applicationContext, enginePackage, language)
+    }
     DisposableEffect(loader) {
         onDispose { loader.release() }
     }
@@ -408,6 +479,16 @@ private fun TtsVoiceDialog(
                         },
                     )
                 }
+                if (NovelTtsRuntime.isHayaiTtsInstalled(context)) {
+                    TextButton(
+                        onClick = {
+                            NovelTtsRuntime.openHayaiTtsVoices(context)
+                            onDismiss()
+                        },
+                    ) {
+                        Text(text = stringResource(AYMR.strings.novel_tts_hayaitts_voices))
+                    }
+                }
                 TextButton(
                     onClick = onDismiss,
                     modifier = Modifier.align(Alignment.End),
@@ -450,17 +531,30 @@ private fun loadTtsEngineState(context: Context): TtsEngineState = TtsEngineStat
 )
 
 /** Loads the voices of the selected engine once [TextToSpeech] finishes initialising. */
-private class TtsVoiceLoader(context: Context, enginePackage: String) {
+private class TtsVoiceLoader(
+    context: Context,
+    enginePackage: String,
+    languageTag: String,
+) {
 
     private var tts: TextToSpeech? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var released = false
 
     var voices by mutableStateOf<List<Voice>>(emptyList())
         private set
 
     init {
+        val locale = languageTag
+            .takeIf { it.isNotBlank() && it != "auto" }
+            ?.let { runCatching { Locale.forLanguageTag(it) }.getOrNull() }
+            ?.takeIf { it.language.isNotBlank() }
+            ?: Locale.getDefault()
         val listener = TextToSpeech.OnInitListener { status ->
             if (status == TextToSpeech.SUCCESS) {
-                voices = tts?.voices?.toList().orEmpty()
+                // HayaiTTS (and several OEM engines) only populate `voices` for a concrete locale.
+                runCatching { tts?.setLanguage(locale) }
+                loadVoices(attempt = 0)
             }
         }
         tts = runCatching {
@@ -472,7 +566,20 @@ private class TtsVoiceLoader(context: Context, enginePackage: String) {
         }.getOrNull()
     }
 
+    private fun loadVoices(attempt: Int) {
+        if (released) return
+        val loaded = runCatching { tts?.voices?.toList().orEmpty() }.getOrDefault(emptyList())
+        voices = loaded
+        // Some engines publish the catalog after OnInit, so retry briefly instead of showing an
+        // empty selector for HayaiTTS.
+        if (loaded.isEmpty() && attempt < 6) {
+            handler.postDelayed({ loadVoices(attempt + 1) }, 200)
+        }
+    }
+
     fun release() {
+        released = true
+        handler.removeCallbacksAndMessages(null)
         tts?.stop()
         tts?.shutdown()
         tts = null
