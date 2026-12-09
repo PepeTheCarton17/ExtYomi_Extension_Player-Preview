@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.ui.player.AniyomiMPVView
 import eu.kanade.tachiyomi.ui.player.MpvEnvironment
+import eu.kanade.tachiyomi.ui.player.PlayerActivity
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.AniSkipApi
@@ -154,6 +155,11 @@ class HeroPreviewController(
 
     /** Attaches a freshly inflated MPV surface and starts libmpv for it. */
     fun attach(attached: AniyomiMPVView) {
+        // The real player owns the engine while it runs; never initialize over it.
+        if (PlayerActivity.playerRunning) {
+            started = false
+            return
+        }
         if (view === attached && started) return
         release()
         view = attached
@@ -163,7 +169,19 @@ class HeroPreviewController(
         revealedKey = null
         try {
             val configDir = MpvEnvironment.prepare(context, advancedPreferences, storageManager)
-            MpvEnvironment.start(attached, context, configDir, verboseLogging = false)
+            val startedNow = MpvEnvironment.start(
+                view = attached,
+                context = context,
+                configDir = configDir,
+                verboseLogging = false,
+            )
+            if (!startedNow) {
+                // Another surface (the real player) owns libmpv. Never initialize over it.
+                logcat(LogPriority.WARN) { "Hero preview: libmpv is owned by another surface" }
+                view = null
+                started = false
+                return
+            }
             MPVLib.setPropertyBoolean("mute", !soundEnabled)
             MPVLib.addObserver(observer)
             attached.holder.addCallback(surfaceCallback)

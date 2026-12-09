@@ -445,6 +445,8 @@ class PlayerActivity : BaseActivity() {
                 context = applicationContext,
                 configDir = mpvDir,
                 verboseLogging = networkPreferences.verboseLogging().get(),
+                // The player always takes the engine over from a preview that is still holding it.
+                force = true,
             )
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "mpv initialization failed" }
