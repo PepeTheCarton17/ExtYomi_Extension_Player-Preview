@@ -14,13 +14,15 @@ import java.net.URI
 /**
  * Repo formats that can appear in the novel extensions screen.
  *
- * Only [APK] and [LNREADER_JS] are executable today. The other two are recognised so the UI can
- * explain why they cannot be added instead of silently creating a dead repo.
+ * Only [APK], [LNREADER_JS], [MANGAYOMI], [IREADER] and [SHOSETSU_LUA] are executable today.
+ * The other kinds are recognised so the UI can explain why they cannot be added instead of silently
+ * creating a dead repo.
  */
 enum class NovelRepoKind {
     APK,
     LNREADER_JS,
     MANGAYOMI,
+    IREADER,
     SHOSETSU_LUA,
     UNKNOWN,
 }
@@ -58,6 +60,8 @@ internal object NovelRepoFormatDetector {
         candidates += "$base/index.min.json"
         candidates += "$base/novel_index.json"
         candidates += "$base/novel_index.min.json"
+        candidates += "$base/js/js-index.min.json"
+        candidates += "$base/js-index.min.json"
         candidates += "$base/index.json"
         candidates += "$base/index.pb"
         candidates += "$base/repo/index.min.json"
@@ -113,6 +117,7 @@ internal object NovelRepoFormatDetector {
         return when {
             keys.contains("extensionList") || keys.contains("meta") -> NovelRepoKind.APK
             keys.contains("pkg") && (keys.contains("apk") || keys.contains("apkUrl")) -> NovelRepoKind.APK
+            keys.contains("pkg") && keys.contains("initFunction") -> NovelRepoKind.IREADER
             keys.contains("sourceCodeUrl") ||
                 keys.contains("sourceCodeLanguage") ||
                 keys.contains("itemType") -> NovelRepoKind.MANGAYOMI
@@ -137,6 +142,7 @@ internal object NovelRepoFormatDetector {
             // A JS index is safe to accept even if this particular fetch failed: the manager will
             // show the repository error and retry on refresh.
             "novel_index.json" in lower -> NovelRepoKind.MANGAYOMI
+            "js-index" in lower -> NovelRepoKind.IREADER
             "plugins.min.json" in lower || ".dist/" in lower -> NovelRepoKind.LNREADER_JS
             // Do not add an APK repo whose JSON index could not be fetched; that would create a
             // dead entry in the extension list with no useful error.

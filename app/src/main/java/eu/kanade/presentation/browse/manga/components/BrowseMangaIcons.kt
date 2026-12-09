@@ -11,8 +11,10 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -31,11 +33,14 @@ import eu.kanade.presentation.util.rememberResourceBitmapPainter
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.extension.manga.model.MangaExtension
 import eu.kanade.tachiyomi.extension.manga.util.MangaExtensionLoader
+import eu.kanade.tachiyomi.novelplugin.NovelPluginManager
 import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.source.manga.model.Source
 import tachiyomi.source.local.entries.manga.LocalMangaSource
 import tachiyomi.source.local.entries.novel.LocalNovelSource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 private val defaultModifier = Modifier
     .height(40.dp)
@@ -47,6 +52,12 @@ fun MangaSourceIcon(
     modifier: Modifier = Modifier,
 ) {
     val icon = source.icon
+    val pluginManager = remember { Injekt.get<NovelPluginManager>() }
+    val catalog by pluginManager.catalog.collectAsState()
+    val pluginIcon = catalog.sources
+        .firstOrNull { it.id == source.id }
+        ?.iconUrl
+        ?.takeIf { it.startsWith("https://") }
 
     when {
         source.isStub && icon == null -> {
@@ -62,6 +73,17 @@ fun MangaSourceIcon(
                 bitmap = icon,
                 contentDescription = null,
                 modifier = modifier.then(defaultModifier),
+            )
+        }
+        pluginIcon != null -> {
+            AsyncImage(
+                model = pluginIcon,
+                contentDescription = null,
+                placeholder = ColorPainter(Color(0x1F888888)),
+                error = rememberResourceBitmapPainter(id = R.drawable.cover_error),
+                modifier = modifier
+                    .then(defaultModifier)
+                    .clip(MaterialTheme.shapes.extraSmall),
             )
         }
         source.id == LocalMangaSource.ID ||

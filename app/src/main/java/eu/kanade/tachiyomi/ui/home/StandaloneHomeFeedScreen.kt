@@ -1324,7 +1324,8 @@ private fun HeroCarousel(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (wide) 280.dp else 210.dp)
-                .clip(RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
         ) { page ->
             val item = items[page]
             val itemKey = StandaloneFeedScreenModel.heroKey(item)
@@ -1372,16 +1373,6 @@ private fun HeroCarousel(
             ) {
                 if (wide) {
                     // The cover only occupies the right half; the panel covers the rest.
-                    AsyncImage(
-                        model = item.coverUrl,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .fillMaxWidth(WIDE_PANEL_WIDTH)
-                            .fillMaxHeight()
-                            .alpha(coverAlpha),
-                    )
                     if (preview != null && isPreviewPage) {
                         HeroPreviewSurface(
                             controller = controller,
@@ -1394,12 +1385,19 @@ private fun HeroCarousel(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .fillMaxWidth(WIDE_MEDIA_WIDTH)
-                                .fillMaxHeight()
-                                // While the feed scrolls the surface stays attached (so the video
-                                // is not reloaded), but it must not cover the poster.
-                                .alpha(if (listScrolling) 0f else 1f),
+                                .fillMaxHeight(),
                         )
                     }
+                    AsyncImage(
+                        model = item.coverUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxWidth(WIDE_PANEL_WIDTH)
+                            .fillMaxHeight()
+                            .alpha(coverAlpha),
+                    )
                     // Left half is the app's own surface colour, dissolving into the media.
                     HeroWideScrim()
                     if (videoVisible) {
@@ -1455,14 +1453,6 @@ private fun HeroCarousel(
                         }
                     }
                 } else {
-                    AsyncImage(
-                        model = item.coverUrl,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(coverAlpha),
-                    )
                     if (preview != null && isPreviewPage) {
                         HeroPreviewSurface(
                             controller = controller,
@@ -1472,11 +1462,17 @@ private fun HeroCarousel(
                             } else {
                                 null
                             },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .alpha(if (listScrolling) 0f else 1f),
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
+                    AsyncImage(
+                        model = item.coverUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(coverAlpha),
+                    )
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)

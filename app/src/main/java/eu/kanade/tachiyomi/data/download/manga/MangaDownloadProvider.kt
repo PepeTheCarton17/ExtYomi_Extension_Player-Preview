@@ -11,6 +11,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.items.chapter.model.Chapter
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.domain.storage.service.ensureDirectory
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -38,8 +39,8 @@ class MangaDownloadProvider(
     internal fun getMangaDir(mangaTitle: String, source: MangaSource): UniFile {
         try {
             return downloadsDir!!
-                .createDirectory(getSourceDirName(source))!!
-                .createDirectory(getMangaDirName(mangaTitle))!!
+                .ensureDirectory(getSourceDirName(source))!!
+                .ensureDirectory(getMangaDirName(mangaTitle))!!
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Invalid download directory" }
             throw Exception(

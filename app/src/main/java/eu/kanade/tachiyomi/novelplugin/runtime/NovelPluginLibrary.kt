@@ -52,13 +52,19 @@ import javax.crypto.spec.SecretKeySpec
 internal class NovelPluginLibrary(
     context: Context,
     private val pluginId: String,
-    private val siteUrl: String? = null,
+    siteUrl: String? = null,
 ) {
+    @Volatile private var siteUrl: String? = siteUrl
     private val networkHelper: NetworkHelper = Injekt.get()
     private val client = networkHelper.client.newBuilder()
         .addNetworkInterceptor(NovelNetworkPolicy.networkInterceptor())
         .build()
     private val context = context.applicationContext
+
+    /** Set once a runtime discovers the public site (IReader reports it from SourceBridge). */
+    fun updateSiteUrl(value: String) {
+        siteUrl = value.trim().trimEnd('/').takeIf(String::isNotBlank)
+    }
 
     // Prefer the bundled LNReader-compatible Cheerio implementation. The Jsoup bridge remains
     // available as a fallback if the asset cannot be loaded or evaluated on a device.
@@ -72,11 +78,12 @@ internal class NovelPluginLibrary(
     // In-memory cache backed by SharedPreferences
     private val storage = ConcurrentHashMap<String, String>()
 
-    private val siteHost: String? = siteUrl
-        ?.trim()
-        ?.toHttpUrlOrNull()
-        ?.host
-        ?.lowercase()
+    private val siteHost: String?
+        get() = siteUrl
+            ?.trim()
+            ?.toHttpUrlOrNull()
+            ?.host
+            ?.lowercase()
 
     /** Cookies are bridged only for the plugin's own site, never for arbitrary fetch targets. */
     private fun isPluginSite(host: String): Boolean {

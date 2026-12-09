@@ -17,11 +17,15 @@ import java.security.MessageDigest
 enum class NovelPluginRuntimeKind {
     LNREADER,
     MANGAYOMI,
+    IREADER,
+    SHOSETSU,
 }
 
 enum class NovelPluginRepositoryKind {
     LNREADER,
     MANGAYOMI,
+    IREADER,
+    SHOSETSU,
 }
 
 @Serializable
@@ -219,6 +223,13 @@ data class InstalledNovelPlugin(
 interface NovelRuntimeSource : CatalogueSource, NovelSource, AutoCloseable {
     val pluginId: String
     val codeSha256: String
+
+    /** Public website used for WebView/login; plugin sources have no HttpSource baseUrl. */
+    val siteUrl: String
+
+    /** Icon published by the repository, used in Sources/Extensions when available. */
+    val iconUrl: String
+        get() = ""
 
     fun isSamePlugin(other: InstalledNovelPlugin): Boolean
 }

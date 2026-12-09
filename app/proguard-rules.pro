@@ -18,6 +18,8 @@
 -keep,allowoptimization class org.jsoup.** { public protected *; }
 -keep,allowoptimization class rx.** { public protected *; }
 -keep,allowoptimization class com.dokar.quickjs.** { public protected *; }
+-keep,allowoptimization class org.luaj.** { public protected *; }
+-keepclassmembers class eu.kanade.tachiyomi.novelplugin.runtime.ShosetsuPluginRuntime$* { public *; }
 -keep,allowoptimization class uy.kohesive.injekt.** { public protected *; }
 -keep,allowoptimization class is.xyz.mpv.** { public protected *; }
 -keep,allowoptimization class com.arthenica.** { public protected *; }

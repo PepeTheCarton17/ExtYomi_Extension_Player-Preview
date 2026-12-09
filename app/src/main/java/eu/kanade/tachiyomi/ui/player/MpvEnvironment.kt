@@ -9,6 +9,7 @@ import `is`.xyz.mpv.MPVLib
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.domain.storage.service.ensureDirectory
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -38,7 +39,7 @@ object MpvEnvironment {
         advancedPreferences: AdvancedPlayerPreferences,
         storageManager: StorageManager,
     ): UniFile {
-        val mpvDir = UniFile.fromFile(context.filesDir)!!.createDirectory(MPV_DIR)!!
+        val mpvDir = UniFile.fromFile(context.filesDir)!!.ensureDirectory(MPV_DIR)!!
 
         val mpvConfFile = mpvDir.createFile("mpv.conf")!!
         advancedPreferences.mpvConf().get().let { mpvConfFile.writeText(it) }
@@ -122,9 +123,9 @@ object MpvEnvironment {
         storageManager: StorageManager,
     ) {
         // First, delete all present scripts
-        val scriptsDir = { mpvDir.createDirectory(MPV_SCRIPTS_DIR) }
-        val scriptOptsDir = { mpvDir.createDirectory(MPV_SCRIPTS_OPTS_DIR) }
-        val shadersDir = { mpvDir.createDirectory(MPV_SHADERS_DIR) }
+        val scriptsDir = { mpvDir.ensureDirectory(MPV_SCRIPTS_DIR) }
+        val scriptOptsDir = { mpvDir.ensureDirectory(MPV_SCRIPTS_OPTS_DIR) }
+        val shadersDir = { mpvDir.ensureDirectory(MPV_SHADERS_DIR) }
 
         scriptsDir()?.delete()
         scriptOptsDir()?.delete()
@@ -188,5 +189,5 @@ object MpvEnvironment {
     }
 
     /** Fonts directory used by libmpv for both subtitles and the OSD. */
-    fun fontsDirectory(configDir: UniFile): UniFile = configDir.createDirectory(MPV_FONTS_DIR)!!
+    fun fontsDirectory(configDir: UniFile): UniFile = configDir.ensureDirectory(MPV_FONTS_DIR)!!
 }

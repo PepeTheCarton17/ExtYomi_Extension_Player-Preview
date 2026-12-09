@@ -367,9 +367,31 @@ class NovelTtsPlaybackService : Service() {
             ?.let { runCatching { Locale.forLanguageTag(it) }.getOrNull() }
             ?.takeIf { it.language.isNotBlank() }
             ?: Locale.getDefault()
+
+        fun voicesNow(): List<android.speech.tts.Voice> =
+            runCatching { tts.voices?.toList().orEmpty() }.getOrDefault(emptyList())
+
+        fun voiceForRequestedLanguage(voices: List<android.speech.tts.Voice>) =
+            voices.firstOrNull { voice ->
+                voice.name == voiceName && voice.locale.language.equals(requestedLocale.language, true)
+            } ?: voices.firstOrNull { voice ->
+                voice.locale.language.equals(requestedLocale.language, true)
+            }
+
+        // HayaiTTS (and some sherpa engines) expose voices but report LANG_MISSING_DATA from
+        // setLanguage(). Select a real installed voice first; only report an error when there is
+        // no voice for the language and setLanguage also fails.
+        val installedVoice = voiceForRequestedLanguage(voicesNow())
+        if (installedVoice != null) {
+            runCatching { tts.voice = installedVoice }
+            return
+        }
         if (tts.setLanguage(requestedLocale) < TextToSpeech.LANG_AVAILABLE) {
-            // A missing language must not leave the engine in its previous (wrong) locale. Fall
-            // back to the system locale and keep playing instead of getting stuck.
+            val afterLanguageChange = voiceForRequestedLanguage(voicesNow())
+            if (afterLanguageChange != null) {
+                runCatching { tts.voice = afterLanguageChange }
+                return
+            }
             val fallback = Locale.getDefault()
             if (tts.setLanguage(fallback) < TextToSpeech.LANG_AVAILABLE) {
                 configurationError = stringResource(
@@ -379,24 +401,9 @@ class NovelTtsPlaybackService : Service() {
                 return
             }
         }
-        if (voiceName.isNotBlank()) {
-            // Only apply the stored voice when it belongs to the selected language; otherwise the
-            // old voice (for example a Microsoft English voice) overrides a language change.
-            val matchingVoice = tts.voices
-                ?.firstOrNull { voice ->
-                    voice.name == voiceName &&
-                        (
-                            requestedLocale.language.isBlank() ||
-                                voice.locale.language.equals(requestedLocale.language, ignoreCase = true)
-                            )
-                }
-            runCatching {
-                if (matchingVoice != null) {
-                    tts.voice = matchingVoice
-                } else {
-                    tts.defaultVoice?.let { tts.voice = it }
-                }
-            }
+        val preferredVoice = tts.voices?.firstOrNull { it.name == voiceName }
+        if (preferredVoice != null) {
+            runCatching { tts.voice = preferredVoice }
         }
     }
 

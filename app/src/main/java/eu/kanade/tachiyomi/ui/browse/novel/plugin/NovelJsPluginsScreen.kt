@@ -31,6 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +45,8 @@ import coil3.compose.AsyncImage
 import eu.kanade.presentation.browse.BaseBrowseItem
 import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.presentation.util.Screen
+import eu.kanade.presentation.util.rememberResourceBitmapPainter
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.novelplugin.InstalledNovelPlugin
 import eu.kanade.tachiyomi.novelplugin.NovelPluginDescriptor
 import eu.kanade.tachiyomi.util.system.LocaleHelper
@@ -316,7 +321,10 @@ internal fun NovelPluginsExtensionsSection(
     }
     if (installed.isEmpty() && available.isEmpty()) return
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+    ) {
         SectionHeader(stringResource(AYMR.strings.novel_js_plugins))
         installed.forEach { plugin ->
             InstalledPluginRow(
@@ -472,7 +480,11 @@ private fun PluginIcon(descriptor: NovelPluginDescriptor, repositoryUrl: String?
                 model = iconUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(40.dp),
+                placeholder = ColorPainter(Color(0x1F888888)),
+                error = rememberResourceBitmapPainter(id = R.drawable.cover_error),
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(MaterialTheme.shapes.extraSmall),
             )
         } else {
             Icon(imageVector = Icons.Outlined.Code, contentDescription = null)

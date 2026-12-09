@@ -21,8 +21,8 @@ android {
     defaultConfig {
         applicationId = "com.pepethecarton17.extyomi"
 
-        versionCode = 96
-        versionName = "0.3.12"
+        versionCode = 97
+        versionName = "0.3.13"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")
@@ -285,6 +285,7 @@ dependencies {
 
     // HTML parser
     implementation(libs.jsoup)
+    implementation(libs.luaj)
 
     // JavaScript engine shared with the LNReader-compatible novel plugin runtime.
     implementation(libs.bundles.js.engine)

@@ -102,6 +102,7 @@ import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.custombuttons.model.CustomButton
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.domain.storage.service.ensureDirectory
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import uy.kohesive.injekt.Injekt
@@ -481,8 +482,8 @@ class PlayerActivity : BaseActivity() {
         CoroutineScope(Dispatchers.IO).launchIO {
             val scriptsDir = {
                 UniFile.fromFile(applicationContext.filesDir)
-                    ?.createDirectory(MPV_DIR)
-                    ?.createDirectory(MPV_SCRIPTS_DIR)
+                    ?.ensureDirectory(MPV_DIR)
+                    ?.ensureDirectory(MPV_SCRIPTS_DIR)
             }
 
             val primaryButtonId = viewModel.primaryButton.value?.id ?: 0L

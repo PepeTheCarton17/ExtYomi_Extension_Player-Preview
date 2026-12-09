@@ -81,7 +81,7 @@ class PlayerPreferences(
     }
     fun waitingTimeIntroSkip() = preferenceStore.getInt("pref_waiting_time_aniskip", 5)
     fun aniSkipEnabled() = preferenceStore.getBoolean("pref_enable_ani_skip", false)
-    fun disableAniSkipOnChapters() = preferenceStore.getBoolean("pref_disabled_ani_skip_chapters", true)
+    fun disableAniSkipOnChapters() = preferenceStore.getBoolean("pref_disabled_ani_skip_chapters", false)
 
     // Legacy switches restored in the intro-skip settings. They write the per-type modes, so the
     // planner and the dropdowns stay in sync.

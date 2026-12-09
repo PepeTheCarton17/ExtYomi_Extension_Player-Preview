@@ -54,12 +54,19 @@ object NovelTtsRuntime {
      * this module is offline neural speech.
      */
     fun preferredEngine(context: Context, configured: String): String {
+        val engines = installedEngines(context)
         if (configured == SYSTEM_ENGINE) return ""
-        if (configured.isNotBlank()) return configured
-        return installedEngines(context)
-            .firstOrNull { it.packageName == HAYAI_TTS_PACKAGE || it.label.contains("Hayai", ignoreCase = true) }
-            ?.packageName
-            .orEmpty()
+        if (configured.isNotBlank()) {
+            // A previously selected engine can be uninstalled (HayaiTTS is a separate app). Do not
+            // keep binding a missing package; fall back to the best available engine.
+            if (engines.any { it.packageName == configured }) return configured
+            return engines.firstOrNull {
+                it.packageName == HAYAI_TTS_PACKAGE || it.label.contains("Hayai", ignoreCase = true)
+            }?.packageName.orEmpty()
+        }
+        return engines.firstOrNull {
+            it.packageName == HAYAI_TTS_PACKAGE || it.label.contains("Hayai", ignoreCase = true)
+        }?.packageName.orEmpty()
     }
 
     fun setInstalled(prefs: ReaderPreferences, installed: Boolean) {

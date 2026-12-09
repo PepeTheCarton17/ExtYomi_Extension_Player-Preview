@@ -25,11 +25,15 @@ class AniSkipApi {
     private val json: Json by injectLazy()
 
     // credits: https://github.com/saikou-app/saikou/blob/main/app/src/main/java/ani/saikou/others/AniSkip.kt
-    fun getResult(malId: Int, episodeNumber: Int, episodeLength: Long): List<TimeStamp>? =
-        fetchSkipTimes(malId, episodeNumber, episodeLength.takeIf { it > 0 })
-            // Different qualities report a slightly different duration; a length mismatch makes
-            // AniSkip return no results, which used to hide the button only in some qualities.
-            ?: fetchSkipTimes(malId, episodeNumber, null)
+    fun getResult(malId: Int, episodeNumber: Int, episodeLength: Long): List<TimeStamp>? {
+        val length = episodeLength.takeIf { it > 0 }
+            ?: return fetchSkipTimes(malId, episodeNumber, null)?.takeIf { it.isNotEmpty() }
+        val withLength = fetchSkipTimes(malId, episodeNumber, length)?.takeIf { it.isNotEmpty() }
+        if (withLength != null) return withLength
+        // Different qualities report a slightly different duration; AniSkip can answer with
+        // found=true plus an empty list, which used to hide the button only in some qualities.
+        return fetchSkipTimes(malId, episodeNumber, null)?.takeIf { it.isNotEmpty() }
+    }
 
     private fun fetchSkipTimes(
         malId: Int,
@@ -53,7 +57,7 @@ class AniSkipApi {
                             name = it.skipType.getString(),
                             type = it.skipType.toChapterType(),
                         )
-                    }
+                    }?.takeIf { it.isNotEmpty() }
                 } else {
                     null
                 }
@@ -69,12 +73,36 @@ class AniSkipApi {
                 Media(id:$id){idMal}
                 }
         """.trimMargin()
+        return graphqlMalId(query, variables = null)
+    }
+
+    /** Finds a MAL id by title when the anime has no MAL/AniList track (AniSkip needs one). */
+    fun findMalId(title: String): Long {
+        val query = """
+            query(${'$'}search: String) {
+              Media(search: ${'$'}search, type: ANIME) { idMal }
+            }
+        """.trimIndent()
+        return graphqlMalId(query, variables = mapOf("search" to title))
+    }
+
+    private fun graphqlMalId(query: String, variables: Map<String, String>?): Long {
+        val payload = kotlinx.serialization.json.buildJsonObject {
+            put("query", query)
+            if (variables != null) {
+                put(
+                    "variables",
+                    kotlinx.serialization.json.buildJsonObject {
+                        variables.forEach { (key, value) -> put(key, value) }
+                    },
+                )
+            }
+        }.toString()
         val response = try {
             client.newCall(
                 POST(
                     "https://graphql.anilist.co",
-                    body = buildJsonObject { put("query", query) }.toString()
-                        .toRequestBody(jsonMime),
+                    body = payload.toRequestBody(jsonMime),
                 ),
             ).execute()
         } catch (_: Exception) {

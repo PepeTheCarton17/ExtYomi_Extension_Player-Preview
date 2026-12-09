@@ -2474,10 +2474,6 @@ class PlayerViewModel @JvmOverloads constructor(
 
         return withContext(Dispatchers.IO) {
             val tracks = getTracks.await(anime.id)
-            if (tracks.isEmpty()) {
-                logcat { "AniSkip: No tracks found for anime ${anime.id}" }
-                return@withContext null
-            }
             val trackerManager = Injekt.get<TrackerManager>()
             var stamps: List<TimeStamp>? = null
             for (track in tracks) {
@@ -2489,6 +2485,17 @@ class PlayerViewModel @JvmOverloads constructor(
                 if (malId == null || malId <= 0) continue
                 stamps = AniSkipApi().getResult(malId.toInt(), episodeNumber, duration.toLong())
                 if (stamps != null) break
+            }
+            if (stamps == null) {
+                // No tracker (or the tracked entry has no MAL id): resolve by title so AniSkip still
+                // works for people who don't use MAL/AniList.
+                val malId = AniSkipApi().findMalId(anime.title)
+                if (malId > 0) {
+                    stamps = AniSkipApi().getResult(malId.toInt(), episodeNumber, duration.toLong())
+                }
+                if (tracks.isEmpty()) {
+                    logcat { "AniSkip: no tracks for anime ${anime.id}; title lookup malId=$malId" }
+                }
             }
             if (stamps != null) aniSkipFetchedEpisodeId = episodeId
             stamps
