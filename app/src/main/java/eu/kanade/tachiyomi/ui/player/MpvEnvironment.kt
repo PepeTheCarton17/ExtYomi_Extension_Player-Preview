@@ -65,7 +65,21 @@ object MpvEnvironment {
         context: Context,
         configDir: UniFile,
         verboseLogging: Boolean,
-    ) {
+        force: Boolean = false,
+    ): Boolean {
+        // mpv_initialize aborts the process if the global engine is already initialized. A second
+        // surface (the Home hero composing behind the player) must never try to initialize it.
+        val previous = owner
+        if (previous != null && previous !== view) {
+            if (!force) {
+                logcat(LogPriority.WARN) {
+                    "MpvEnvironment: refusing to start, another surface owns libmpv"
+                }
+                return false
+            }
+            runCatching { previous.destroy() }
+            owner = null
+        }
         view.initialize(
             configDir = configDir.filePath!!,
             cacheDir = context.cacheDir.path,
@@ -76,6 +90,7 @@ object MpvEnvironment {
         MPVLib.setOptionString("sub-ass-force-margins", "yes")
         MPVLib.setOptionString("sub-use-margins", "yes")
         owner = view
+        return true
     }
 
     /** True while [view] is the surface that owns the current libmpv instance. */
