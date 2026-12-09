@@ -573,7 +573,7 @@ private fun RowScope.LibraryExtraActionsButton(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        Button(
+        this@LibraryExtraActionsButton.Button(
             title = stringResource(MR.strings.label_more),
             icon = Icons.Outlined.MoreVert,
             toConfirm = false,
