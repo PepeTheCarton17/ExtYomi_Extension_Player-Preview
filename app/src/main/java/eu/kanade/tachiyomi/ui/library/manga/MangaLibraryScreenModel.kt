@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastDistinctBy
 import androidx.compose.ui.util.fastFilter
@@ -768,6 +769,13 @@ class MangaLibraryScreenModel(
         return mangaCategories.flatten().distinct().subtract(common)
     }
 
+    /**
+     * Downloads require an HttpSource; JavaScript novel plugins are online-only for now. Hiding
+     * the action avoids creating orphan download entries that the cache cannot map on restart.
+     */
+    fun canDownloadSelection(): Boolean =
+        state.value.selection.fastAll { sourceManager.getOrStub(it.manga.source) is HttpSource }
+
     fun runDownloadActionSelection(action: DownloadAction) {
         val selection = state.value.selection
         val mangas = selection.map { it.manga }.toList()
@@ -790,6 +798,7 @@ class MangaLibraryScreenModel(
     private fun downloadUnreadChapters(mangas: List<Manga>, amount: Int?) {
         screenModelScope.launchNonCancellable {
             mangas.forEach { manga ->
+                if (sourceManager.getOrStub(manga.source) !is HttpSource) return@forEach
                 val chapters = getNextChapters.await(manga.id)
                     .fastFilterNot { chapter ->
                         downloadManager.getQueuedDownloadOrNull(chapter.id) != null ||

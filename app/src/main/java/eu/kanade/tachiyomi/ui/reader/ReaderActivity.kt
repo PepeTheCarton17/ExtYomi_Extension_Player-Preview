@@ -63,6 +63,7 @@ import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.databinding.ReaderActivityBinding
+import eu.kanade.tachiyomi.novelplugin.source.NovelPluginSource
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.main.MainActivity
@@ -414,6 +415,7 @@ class ReaderActivity : BaseActivity() {
             }
 
             val isHttpSource = viewModel.getSource() is HttpSource
+            val isJsNovelSource = viewModel.getMangaSource() is NovelPluginSource
             val isFullscreen by readerPreferences.fullscreen().collectAsState()
             val flashOnPageChange by readerPreferences.flashOnPageChange().collectAsState()
 
@@ -445,7 +447,7 @@ class ReaderActivity : BaseActivity() {
                 onClickTopAppBar = ::openMangaScreen,
                 bookmarked = state.bookmarked,
                 onToggleBookmarked = viewModel::toggleChapterBookmark,
-                onOpenInWebView = ::openChapterInWebView.takeIf { isHttpSource },
+                onOpenInWebView = ::openChapterInWebView.takeIf { isHttpSource || isJsNovelSource },
                 onOpenInBrowser = ::openChapterInBrowser.takeIf { isHttpSource },
                 onShare = ::shareChapter.takeIf { isHttpSource },
                 onTranslate = ::toggleNovelTranslation.takeIf {
@@ -673,11 +675,13 @@ class ReaderActivity : BaseActivity() {
 
     private fun openChapterInWebView() {
         val manga = viewModel.manga ?: return
-        val source = viewModel.getSource() ?: return
-        assistUrl?.let {
-            val intent = WebViewActivity.newIntent(this@ReaderActivity, it, source.id, manga.title)
-            startActivity(intent)
-        }
+        val source = viewModel.getMangaSource() ?: return
+        // JavaScript plugin sources have no HttpSource to build a chapter URL, but opening their
+        // site lets the user clear Cloudflare/login challenges; the runtime reuses those cookies.
+        val url = assistUrl
+            ?: (source as? NovelPluginSource)?.siteUrl?.takeIf(String::isNotBlank)
+            ?: return
+        startActivity(WebViewActivity.newIntent(this@ReaderActivity, url, source.id, manga.title))
     }
 
     private fun openChapterInBrowser() {

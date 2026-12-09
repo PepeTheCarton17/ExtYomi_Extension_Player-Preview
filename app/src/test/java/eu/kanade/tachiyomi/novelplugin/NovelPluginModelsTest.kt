@@ -77,6 +77,28 @@ class NovelPluginModelsTest {
     }
 
     @Test
+    fun `javascript repositories and code require https`() {
+        val httpRepo = runCatching {
+            descriptor.validate("http://example.com/index.json")
+        }.exceptionOrNull()
+        assertTrue(httpRepo is NovelPluginException)
+
+        val httpCode = runCatching {
+            descriptor.copy(url = "http://example.com/alpha.js")
+                .validate("https://example.com/index.json")
+        }.exceptionOrNull()
+        assertTrue(httpCode is NovelPluginException)
+    }
+
+    @Test
+    fun `broken icon does not invalidate a plugin`() {
+        val broken = descriptor.copy(iconUrl = "https://user:pass@example.com/icon.png")
+
+        assertEquals(broken.id, broken.validate("https://example.com/index.json").id)
+        assertEquals(null, broken.resolvedIconUrl("https://example.com/index.json"))
+    }
+
+    @Test
     fun `invalid plugin ids are rejected`() {
         val error = runCatching {
             descriptor.copy(id = "../alpha").validate("https://example.com/index.json")

@@ -46,6 +46,7 @@ internal class NovelTtsController(
     }
 
     val isPlaying: Boolean get() = service?.isPlaying == true
+    val isPaused: Boolean get() = service?.isPaused == true
     val hasActivePlayback: Boolean get() = service?.hasActivePlayback == true
     val currentParagraphIndex: Int get() = service?.currentParagraphIndex ?: 0
 

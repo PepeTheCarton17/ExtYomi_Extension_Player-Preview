@@ -65,6 +65,7 @@ class NovelTtsPlaybackService : Service() {
     private var chapterTitle = ""
 
     val isPlaying: Boolean get() = initialized && playing && !paused
+    val isPaused: Boolean get() = initialized && paused && queue.chunks.isNotEmpty()
     val hasActivePlayback: Boolean get() = queue.chunks.isNotEmpty() && (playing || paused)
     val currentParagraphIndex: Int get() = queue.paragraphIndex
 
@@ -247,9 +248,10 @@ class NovelTtsPlaybackService : Service() {
         paused = true
         playing = false
         callbacks.get()?.onPlaybackChanged(false)
-        if (allowBackground) {
-            removeForeground()
-            stopSelf()
+        if (allowBackground && foregroundStarted) {
+            // Keep the media notification so the user can resume; a paused FGS is still valid.
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+                .notify(NOTIFICATION_ID, notification())
         }
     }
 

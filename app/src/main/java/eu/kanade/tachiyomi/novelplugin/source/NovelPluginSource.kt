@@ -83,6 +83,10 @@ class NovelPluginSource(
     private val jsDispatcher = jsExecutor.asCoroutineDispatcher()
 
     private val instanceMutex = Mutex()
+
+    // Serialises whole plugin calls: evaluations suspend while polling, and the shared VM plus the
+    // fallback cheerio cache are not reentrant.
+    private val executionMutex = Mutex()
     private val instanceLock = Any()
 
     @Volatile private var cachedInstance: NovelPluginInstance? = null
@@ -251,8 +255,10 @@ class NovelPluginSource(
             val now = System.currentTimeMillis()
             parseNovelCache[path]?.takeIf { (now - it.second) < CACHE_TTL_MS }?.let { return@withLock it.first }
             val result = executePluginMethod("plugin.parseNovel('$path')")
-            parseNovelCache[path] = result to now
-            trimCache(parseNovelCache)
+            if (result.length <= MAX_CACHE_ENTRY_CHARS) {
+                parseNovelCache[path] = result to now
+                trimCache(parseNovelCache)
+            }
             result
         }
     }
@@ -264,8 +270,10 @@ class NovelPluginSource(
             val now = System.currentTimeMillis()
             parseChapterCache[path]?.takeIf { (now - it.second) < CACHE_TTL_MS }?.let { return@withLock it.first }
             val result = executePluginMethod("plugin.parseChapter('$path')")
-            parseChapterCache[path] = result to now
-            trimCache(parseChapterCache)
+            if (result.length <= MAX_CACHE_ENTRY_CHARS) {
+                parseChapterCache[path] = result to now
+                trimCache(parseChapterCache)
+            }
             result
         }
     }
@@ -280,18 +288,22 @@ class NovelPluginSource(
 
     private suspend fun executePluginMethod(methodCall: String): String =
         withContext(jsDispatcher) {
-            if (closed) pluginFailure("Plugin $pluginId is closed")
-            try {
-                runAttempt(methodCall)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                if (!closed && isClosedRuntimeError(error)) {
-                    logcat(LogPriority.WARN) { "NovelPluginSource[$pluginId]: runtime was closed, recreating once" }
-                    invalidateInstance()
+            executionMutex.withLock {
+                if (closed) pluginFailure("Plugin $pluginId is closed")
+                try {
                     runAttempt(methodCall)
-                } else {
+                } catch (error: CancellationException) {
                     throw error
+                } catch (error: Exception) {
+                    if (!closed && isClosedRuntimeError(error)) {
+                        logcat(LogPriority.WARN) {
+                            "NovelPluginSource[$pluginId]: runtime was closed, recreating once"
+                        }
+                        invalidateInstance()
+                        runAttempt(methodCall)
+                    } else {
+                        throw error
+                    }
                 }
             }
         }
@@ -631,9 +643,10 @@ class NovelPluginSource(
         private const val DEFAULT_SITE = "https://example.com"
         private const val EXECUTION_TIMEOUT_MS = 60_000L
         private const val TIMEOUT_GRACE_MS = 10_000L
-        private const val POLL_INTERVAL_MS = 25L
+        private const val POLL_INTERVAL_MS = 100L
         private const val CACHE_TTL_MS = 60_000L
-        private const val MAX_CACHE_ENTRIES = 8
+        private const val MAX_CACHE_ENTRIES = 4
+        private const val MAX_CACHE_ENTRY_CHARS = 2_000_000
         private const val MAX_CHAPTER_PAGES = 100
         private const val MAX_ERROR_CHARS = 4_000
         private const val PAGE_SIZE_HINT = 20

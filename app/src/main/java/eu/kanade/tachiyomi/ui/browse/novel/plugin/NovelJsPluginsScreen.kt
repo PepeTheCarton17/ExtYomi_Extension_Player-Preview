@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -104,28 +106,33 @@ private fun NovelJsPluginsContent(
 
     Scaffold(
         topBar = {
-            SearchToolbar(
-                searchQuery = if (searchActive) state.query else null,
-                onChangeSearchQuery = { query ->
-                    if (query == null) {
-                        searchActive = false
-                        onSearch("")
-                    } else {
-                        searchActive = true
-                        onSearch(query)
-                    }
-                },
-                titleContent = { Text(text = stringResource(AYMR.strings.novel_js_plugins)) },
-                navigateUp = navigateUp,
-                actions = {
-                    IconButton(onClick = onRefresh) {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = stringResource(MR.strings.action_webview_refresh),
-                        )
-                    }
-                },
-            )
+            Column {
+                SearchToolbar(
+                    searchQuery = if (searchActive) state.query else null,
+                    onChangeSearchQuery = { query ->
+                        if (query == null) {
+                            searchActive = false
+                            onSearch("")
+                        } else {
+                            searchActive = true
+                            onSearch(query)
+                        }
+                    },
+                    titleContent = { Text(text = stringResource(AYMR.strings.novel_js_plugins)) },
+                    navigateUp = navigateUp,
+                    actions = {
+                        IconButton(onClick = onRefresh) {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = stringResource(AYMR.strings.novel_js_plugin_refresh),
+                            )
+                        }
+                    },
+                )
+                if (state.catalog.refreshing) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
         },
     ) { contentPadding ->
         val installed = state.installed()
@@ -140,6 +147,9 @@ private fun NovelJsPluginsContent(
                     modifier = Modifier.padding(contentPadding),
                 )
             }
+            state.catalog.refreshing && installed.isEmpty() && available.isEmpty() -> {
+                LoadingScreen(Modifier.padding(contentPadding))
+            }
             installed.isEmpty() && available.isEmpty() -> {
                 EmptyScreen(
                     stringRes = if (state.query.isBlank()) MR.strings.empty_screen else MR.strings.no_results_found,
@@ -152,6 +162,8 @@ private fun NovelJsPluginsContent(
                     available = available,
                     state = state,
                     contentPadding = contentPadding,
+                    origins = state.catalog.availableOrigins,
+                    errors = state.catalog.errors,
                     onInstall = onInstall,
                     onUpdate = onUpdate,
                     onUninstall = onUninstall,
@@ -170,6 +182,8 @@ private fun PluginList(
     available: List<NovelPluginDescriptor>,
     state: NovelJsPluginsScreenModel.State,
     contentPadding: PaddingValues,
+    origins: Map<String, String>,
+    errors: Map<String, Throwable>,
     onInstall: (NovelPluginDescriptor) -> Unit,
     onUpdate: (NovelPluginDescriptor) -> Unit,
     onUninstall: (InstalledNovelPlugin) -> Unit,
@@ -183,6 +197,11 @@ private fun PluginList(
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         modifier = Modifier.fillMaxSize(),
     ) {
+        if (errors.isNotEmpty()) {
+            item(key = "load-errors") {
+                LoadErrors(errors)
+            }
+        }
         if (installed.isNotEmpty()) {
             item(key = "installed-header") {
                 SectionHeader(stringResource(AYMR.strings.novel_js_plugins_installed))
@@ -218,6 +237,7 @@ private fun PluginList(
                 items(plugins, key = { "available-${it.id}" }) { descriptor ->
                     AvailablePluginRow(
                         descriptor = descriptor,
+                        repositoryUrl = origins[descriptor.id],
                         working = descriptor.id in state.working,
                         onInstall = { onInstall(descriptor) },
                     )
@@ -226,6 +246,42 @@ private fun PluginList(
         }
     }
 }
+
+@Composable
+private fun LoadErrors(errors: Map<String, Throwable>) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = stringResource(AYMR.strings.novel_js_plugin_error),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        errors.entries.take(3).forEach { (url, error) ->
+            val message = error.message
+                ?.lineSequence()
+                ?.firstOrNull()
+                ?.take(160)
+                ?.takeIf(String::isNotBlank)
+                ?: error.javaClass.simpleName.orEmpty()
+            Text(
+                text = stringResource(
+                    AYMR.strings.novel_js_plugin_repo_error_detail,
+                    repoLabel(url),
+                    message,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun repoLabel(url: String): String =
+    url.substringAfter("://").substringBefore('/').ifBlank { url }
 
 @Composable
 private fun SectionHeader(text: String) {
@@ -293,15 +349,16 @@ private fun InstalledPluginRow(
 @Composable
 private fun AvailablePluginRow(
     descriptor: NovelPluginDescriptor,
+    repositoryUrl: String?,
     working: Boolean,
     onInstall: () -> Unit,
 ) {
     BaseBrowseItem(
-        icon = { PluginIcon(descriptor, null) },
+        icon = { PluginIcon(descriptor, repositoryUrl) },
         content = {
             PluginContent(
                 descriptor = descriptor,
-                repositoryUrl = null,
+                repositoryUrl = repositoryUrl,
                 modifier = Modifier.weight(1f),
             )
         },

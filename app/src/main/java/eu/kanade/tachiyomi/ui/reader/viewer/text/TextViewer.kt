@@ -136,7 +136,7 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
             // changes, which briefly reports "not playing").
             scope.launch {
                 delay(TTS_STATE_SETTLE_MS)
-                if (ttsController?.hasActivePlayback != true &&
+                if ((ttsController?.hasActivePlayback != true || ttsController?.isPaused == true) &&
                     !ttsHandoffInProgress &&
                     ttsJob?.isActive != true
                 ) {

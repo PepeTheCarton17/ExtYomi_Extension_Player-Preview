@@ -892,6 +892,7 @@
     <string name="novel_repo_checking">Checking repository…</string>
     <string name="novel_repo_added">Repository added</string>
     <string name="novel_repo_detect_failed">Could not check this repository</string>
+    <string name="novel_repo_https_required">JavaScript plugin repositories must use HTTPS.</string>
     <string name="novel_repo_add_message">Paste the repository index URL. APK extensions (index.min.json or index.pb), LNReader JavaScript plugins (plugins.min.json) and compatibility repos are supported. Mangayomi and native Shosetsu Lua repos are detected but cannot run yet.</string>
     <string name="novel_js_plugins">JS plugins</string>
     <string name="novel_js_plugins_installed">Installed</string>
@@ -908,4 +909,5 @@
     <string name="novel_js_plugin_enabled">Enabled</string>
     <string name="novel_js_plugin_disabled">Disabled</string>
     <string name="novel_js_plugin_error">Some repositories could not be loaded</string>
+    <string name="novel_js_plugin_repo_error_detail">%1$s: %2$s</string>
 </resources>
