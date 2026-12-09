@@ -725,15 +725,19 @@ internal class ShosetsuPluginRuntime(
             KEY_NOVEL_URL = 1
             KEY_CHAPTER_URL = 2
 
-            ChapterType = { HTML = 0, STRING = 1 }
+            ChapterType = { STRING = 0, HTML = 1 }
+            -- Shosetsu's own enum: PUBLISHING=0, COMPLETED=1, PAUSED=2, UNKNOWN=-1.
+            -- Aliases keep older scripts that use IReader-style names working.
             NovelStatus = {
-                UNKNOWN = 0,
-                ONGOING = 1,
-                COMPLETED = 2,
-                LICENSED = 3,
-                PUBLISHING_FINISHED = 4,
-                CANCELLED = 5,
-                ON_HIATUS = 6,
+                PUBLISHING = 0,
+                COMPLETED = 1,
+                PAUSED = 2,
+                UNKNOWN = -1,
+                ONGOING = 0,
+                PUBLISHING_FINISHED = 1,
+                ON_HIATUS = 2,
+                CANCELLED = -1,
+                LICENSED = -1,
             }
             setmetatable(NovelStatus, { __call = function(_, value) return value end })
 

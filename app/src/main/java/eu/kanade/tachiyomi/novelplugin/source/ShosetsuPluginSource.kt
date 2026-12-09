@@ -167,10 +167,9 @@ class ShosetsuPluginSource(
     }
 
     private fun Int.toSMangaStatus(): Int = when (this) {
-        1 -> SManga.ONGOING
-        2, 4 -> SManga.COMPLETED
-        5 -> 5 // cancelled
-        6 -> 6 // hiatus
+        0 -> SManga.ONGOING
+        1 -> SManga.COMPLETED
+        2 -> 6 // Shosetsu PAUSED / on hiatus
         else -> SManga.UNKNOWN
     }
 

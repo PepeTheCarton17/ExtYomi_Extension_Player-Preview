@@ -71,6 +71,7 @@ class ShosetsuPluginRuntimeTest {
             assertEquals("Novel", details.title)
             assertEquals(listOf("Author"), details.authors)
             assertEquals(listOf("Drama"), details.genres)
+            assertEquals(0, details.status)
             assertEquals(2, details.chapters.size)
             assertEquals("/ch/2", details.chapters[1].link)
 
