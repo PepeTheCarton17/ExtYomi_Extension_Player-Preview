@@ -102,6 +102,14 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   el capítulo como saltado antes de tener los stamps; se reintenta sin `episodeLength` cuando una
   calidad devuelve vacío. El salto automático vuelve a ejecutarse con el modo AutoSkip.
 
+## 0.3.12 (plugins en Extensiones)
+- La pestaña de Extensiones de novelas incluye una sección “Plugins JS” al final con
+  instalar/actualizar/activar/desactivar/desinstalar, usando el mismo buscador y filtro de idiomas.
+- Los metadatos de plugins instalados con repos/código http antiguos ya no se descartan al leerlos;
+  solo las instalaciones nuevas exigen HTTPS. Esto evita que un plugin instalado desaparezca de
+  Fuentes sin explicación.
+- Los repos de raw.githubusercontent/jsDelivr se muestran como `owner/repo` en vez del host.
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

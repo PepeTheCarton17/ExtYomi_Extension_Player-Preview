@@ -40,7 +40,7 @@ data class NovelPluginDescriptor(
     /** Extra descriptor fields a runtime needs (Mangayomi apiUrl/dateFormat/itemType...). */
     val metadata: Map<String, String> = emptyMap(),
 ) {
-    fun validate(repositoryUrl: String): NovelPluginDescriptor {
+    fun validate(repositoryUrl: String, requireHttps: Boolean = true): NovelPluginDescriptor {
         requireValidPluginId(id)
         pluginRequire(name.isNotBlank() && name.length <= 256) { "Plugin $id has an invalid name" }
         pluginRequire(lang.isNotBlank() && lang.length <= 64) { "Plugin $id has an invalid language" }
@@ -53,8 +53,8 @@ data class NovelPluginDescriptor(
             pluginRequire(SHA256_PATTERN.matches(it)) { "Plugin $id has an invalid sha256" }
         }
 
-        val repository = requirePublicHttpUrl(repositoryUrl, "Repository URL", requireHttps = true)
-        resolvePluginUrl(repository, url, "Plugin $id code URL", requireHttps = true)
+        val repository = requirePublicHttpUrl(repositoryUrl, "Repository URL", requireHttps = requireHttps)
+        resolvePluginUrl(repository, url, "Plugin $id code URL", requireHttps = requireHttps)
         if (site.isNotBlank()) requirePublicHttpUrl(site, "Plugin $id site URL")
         // Optional metadata must never hide a plugin: a broken icon simply falls back to the
         // generic placeholder when resolvedIconUrl() cannot build a URL.

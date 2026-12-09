@@ -35,6 +35,7 @@ fun mangaExtensionsTab(
     searchEnabled: Boolean = true,
     // When true this is the Novel extensions tab, so the language filter scopes to novel extensions.
     novelOnly: Boolean = false,
+    extraContent: (@Composable () -> Unit)? = null,
 ): TabContent {
     val navigator = LocalNavigator.currentOrThrow
     val context = LocalContext.current
@@ -98,6 +99,7 @@ fun mangaExtensionsTab(
                 onUpdateExtension = extensionsScreenModel::updateExtension,
                 onRefresh = extensionsScreenModel::findAvailableExtensions,
                 reposScreen = reposScreen,
+                extraContent = extraContent,
             )
 
             privateExtensionToUninstall?.let { extension ->

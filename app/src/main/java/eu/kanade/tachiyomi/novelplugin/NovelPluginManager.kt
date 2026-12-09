@@ -355,10 +355,15 @@ class NovelPluginManager(
 
     private fun repositoryName(url: String): String {
         val parsed = url.toHttpUrlOrNull() ?: return url
-        return if (parsed.host == "raw.githubusercontent.com" && parsed.encodedPath.contains("/lnreader-plugins/")) {
-            "LNReader"
-        } else {
-            parsed.host
+        val segments = parsed.pathSegments.filter(String::isNotBlank)
+        return when {
+            parsed.host == "raw.githubusercontent.com" && parsed.encodedPath.contains("/lnreader-plugins/") ->
+                "LNReader"
+            parsed.host == "raw.githubusercontent.com" || parsed.host == "github.com" ->
+                segments.take(2).joinToString("/").ifBlank { parsed.host }
+            parsed.host == "cdn.jsdelivr.net" ->
+                segments.drop(1).take(2).joinToString("/").ifBlank { parsed.host }
+            else -> parsed.host
         }
     }
 

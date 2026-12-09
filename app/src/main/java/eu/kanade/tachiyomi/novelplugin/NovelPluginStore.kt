@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.novelplugin
 import android.content.Context
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
@@ -33,7 +35,9 @@ internal class NovelPluginStore(
                         "Plugin metadata is empty or too large"
                     }
                     val installed = json.decodeFromString<InstalledNovelPlugin>(metadata.readText())
-                    installed.descriptor.validate(installed.repositoryUrl)
+                    // Installed plugins are already on disk; tolerate legacy http repos/code so an
+                    // old plugin is not silently dropped (new installs still require HTTPS).
+                    installed.descriptor.validate(installed.repositoryUrl, requireHttps = false)
                     pluginRequire(isSafeCodeFile(installed)) { "Unsafe plugin code path" }
                     val code = File(root, installed.codeFile)
                     pluginRequire(code.isFile && code.length() in 1L..MAX_PLUGIN_BYTES) {
@@ -43,6 +47,10 @@ internal class NovelPluginStore(
                         "Plugin code checksum does not match"
                     }
                     installed
+                }.onFailure {
+                    logcat(LogPriority.WARN, it) {
+                        "Ignoring installed novel plugin metadata ${metadata.name}"
+                    }
                 }.getOrNull()
             }
             .distinctBy { it.descriptor.id }

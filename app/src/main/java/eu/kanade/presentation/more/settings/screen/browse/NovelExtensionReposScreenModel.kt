@@ -246,10 +246,12 @@ class NovelExtensionReposScreenModel(
         return when {
             // raw.githubusercontent.com/<owner>/<repo>/... or github.com/<owner>/<repo>
             host.contains("githubusercontent.com") || host.contains("github.com") ->
-                segments.firstOrNull() ?: host
+                segments.take(2).joinToString("/").ifBlank { host }
             // cdn.jsdelivr.net/gh/<owner>/<repo>@<ref>/...
             host.contains("jsdelivr") ->
-                segments.getOrNull(1) ?: segments.firstOrNull() ?: host
+                segments.drop(1).take(2).joinToString("/").ifBlank {
+                    segments.firstOrNull() ?: host
+                }
             else -> host
         }
     }
