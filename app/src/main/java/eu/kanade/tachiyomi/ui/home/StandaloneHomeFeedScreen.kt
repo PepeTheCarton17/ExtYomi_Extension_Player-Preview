@@ -346,6 +346,7 @@ fun StandaloneHomeFeedScreen(
         val chapterId = item.chapterId
         when {
             item.isAnime && episodeId != null -> scope.launch {
+                releaseHeroBeforePlayer()
                 MainActivity.startPlayerActivity(context, item.id, episodeId, false)
             }
             !item.isAnime && chapterId != null -> {
@@ -372,6 +373,7 @@ fun StandaloneHomeFeedScreen(
                     it.key == StandaloneFeedScreenModel.heroKey(item) && it.hosters.isNotEmpty()
                 }
                 if (resolved != null) {
+                    releaseHeroBeforePlayer()
                     MainActivity.startPlayerActivity(
                         context = context,
                         animeId = resolved.animeId,
@@ -387,6 +389,7 @@ fun StandaloneHomeFeedScreen(
                 // Otherwise resolve against the Home source priority and open the episode they left.
                 val playable = runCatching { screenModel.resolvePlayableEpisode(item) }.getOrNull()
                 if (playable != null) {
+                    releaseHeroBeforePlayer()
                     MainActivity.startPlayerActivity(context, playable.first, playable.second, false)
                 } else {
                     onFeedItemClick(item)
@@ -1185,6 +1188,18 @@ private const val WIDE_PANEL_FADE = 0.52f
 private const val WIDE_MEDIA_WIDTH = 0.55f
 
 /**
+ * libmpv is process-wide. Destroy the hero instance and give the surface one frame to detach before
+ * [PlayerActivity] initializes its own engine; on some devices the player otherwise starts against
+ * a half-released instance and stays black.
+ */
+private suspend fun releaseHeroBeforePlayer() {
+    HeroPreviewRegistry.releaseCurrent()
+    // The hero surface is disposed on the next recomposition; give it enough time to detach
+    // before PlayerActivity calls mpv_initialize.
+    delay(650)
+}
+
+/**
  * Last playback position of the featured preview, kept by the screen (not by the carousel) so it
  * survives the hero item being disposed while the user scrolls the feed.
  */
@@ -1289,10 +1304,14 @@ private fun HeroCarousel(
 
     // The hero only rotates while its preview is actually playing, as asked.
     val playing = loadedKey != null && !paused && !listScrolling
+    val heroAutoScrollPreference = remember { Injekt.get<eu.kanade.domain.ui.UiPreferences>().homeHeroAutoScroll() }
     LaunchedEffect(autoScroll, rotationSeconds, playing, items.size) {
         if (!autoScroll || !playing || items.size <= 1) return@LaunchedEffect
         while (true) {
             delay(rotationSeconds.coerceIn(30, 120) * 1_000L)
+            // Belt and suspenders: the switch can be turned off while this timer is already
+            // sleeping, before the state recomposition cancels this effect.
+            if (!autoScroll || !heroAutoScrollPreference.get()) break
             pagerState.animateScrollToPage((pagerState.currentPage + 1) % items.size)
         }
     }

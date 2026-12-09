@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.launchIO
@@ -1213,7 +1214,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             .filterNot { it.value.lazy }
             .take(MAX_PREVIEW_HOSTERS)
         for ((hosterIndex, hoster) in candidates) {
-            val state = EpisodeLoader.loadHosterVideos(source, hoster, episodeUrl = episode.url)
+            // A single dead/slow hoster must not leave the hero on a black surface forever: cap
+            // each attempt and fall through to the next candidate.
+            val state = withTimeoutOrNull(PREVIEW_HOSTER_TIMEOUT) {
+                EpisodeLoader.loadHosterVideos(source, hoster, episodeUrl = episode.url)
+            } ?: continue
             val videos = (state as? HosterState.Ready)?.videoList.orEmpty()
                 .filter { it.videoUrl.isNotBlank() && it.videoUrl != "null" }
                 .take(MAX_PREVIEW_VIDEOS)
@@ -2204,6 +2209,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         const val MAX_PREVIEW_HOSTERS = 3
         const val MAX_PREVIEW_VIDEOS = 3
         const val PREVIEW_EPISODE_TIMEOUT = 15_000L
+        private const val PREVIEW_HOSTER_TIMEOUT = 12_000L
 
         /** Stable identity of a hero card, shared by the model and the carousel. */
         fun heroKey(item: FeedItem): String = "${item.sourceId ?: 0L}:${item.id}:${item.title}"

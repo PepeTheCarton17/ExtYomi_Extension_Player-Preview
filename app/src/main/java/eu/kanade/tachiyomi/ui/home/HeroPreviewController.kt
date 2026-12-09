@@ -220,9 +220,16 @@ class HeroPreviewController(
         val start = pendingStartSeconds ?: preview.startSeconds
         pendingStartSeconds = null
         MPVLib.command(arrayOf("set", "start", start.toString()))
-        preview.httpHeaders?.let { MPVLib.setOptionString("http-header-fields", it) }
-        preview.mpvArgs.forEach { (option, value) -> MPVLib.setOptionString(option, value) }
-        MPVLib.command(arrayOf("loadfile", preview.videoUrl, "replace"))
+        // Reset headers as well: a previous hoster's headers must not leak into this load.
+        MPVLib.setOptionString("http-header-fields", preview.httpHeaders.orEmpty())
+        // Per-file options, exactly like the full player. Setting these globally (hwdec, vo,
+        // demuxer overrides...) can leave the hero surface black on devices where the hoster
+        // asks for a decoder the embedded surface cannot use; the full player only applies them
+        // to this load.
+        val videoOptions = preview.mpvArgs.joinToString(",") { (option, value) ->
+            "$option=\"$value\""
+        }
+        MPVLib.command(arrayOf("loadfile", preview.videoUrl, "replace", "0", videoOptions))
     }
 
     fun pause() {

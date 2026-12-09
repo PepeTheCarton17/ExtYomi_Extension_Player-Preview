@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.source.manga
 import android.content.Context
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
+import eu.kanade.tachiyomi.novelplugin.NovelPluginManager
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -15,9 +16,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.manga.repository.MangaRepository
 import tachiyomi.domain.source.manga.model.StubMangaSource
 import tachiyomi.domain.source.manga.repository.MangaStubSourceRepository
@@ -34,6 +39,7 @@ import java.util.concurrent.ConcurrentHashMap
 class AndroidMangaSourceManager(
     private val context: Context,
     private val extensionManager: MangaExtensionManager,
+    private val pluginManager: NovelPluginManager,
     private val sourceRepository: MangaStubSourceRepository,
 ) : MangaSourceManager {
 
@@ -55,8 +61,13 @@ class AndroidMangaSourceManager(
 
     init {
         scope.launch {
-            extensionManager.installedExtensionsFlow
-                .collectLatest { extensions ->
+            combine(
+                extensionManager.installedExtensionsFlow,
+                pluginManager.catalog,
+            ) { extensions, catalog ->
+                extensions to catalog.sources
+            }.distinctUntilChanged()
+                .collectLatest { (extensions, pluginSources) ->
                     // A dedicated local novel source, backed by the same machinery pointed at the
                     // `localnovel` dir, so local epub novels classify as novels instead of manga.
                     val novelFileSystem = LocalMangaSourceFileSystem(Injekt.get(), novel = true)
@@ -95,6 +106,18 @@ class AndroidMangaSourceManager(
                             }
                         }
                     }
+                    // JavaScript novel plugins always implement our NovelSource, so they are kept
+                    // as-is and never overwrite an APK extension that happened to claim the same id.
+                    pluginSources.forEach { source ->
+                        if (mutableMap.containsKey(source.id)) {
+                            logcat(LogPriority.WARN) {
+                                "Novel plugin ${source.pluginId} skipped: source id ${source.id} already exists"
+                            }
+                        } else {
+                            mutableMap[source.id] = source
+                            registerStubSource(StubMangaSource.from(source))
+                        }
+                    }
                     sourcesMapFlow.value = mutableMap
                     _isInitialized.value = true
                     // Reconcile the persisted is_novel flag from the now-loaded novel sources. Additive
@@ -130,8 +153,11 @@ class AndroidMangaSourceManager(
     override fun getCatalogueSources() = sourcesMapFlow.value.values.filterIsInstance<CatalogueSource>()
 
     override fun getStubSources(): List<StubMangaSource> {
-        val onlineSourceIds = getOnlineSources().map { it.id }
-        return stubSourcesMap.values.filterNot { it.id in onlineSourceIds }
+        // All active sources, not only HttpSource: JavaScript novel plugins are active catalogue
+        // sources without being HttpSource, and a duplicate stub for them would confuse download
+        // indexing and migration.
+        val activeSourceIds = sourcesMapFlow.value.keys
+        return stubSourcesMap.values.filterNot { it.id in activeSourceIds }
     }
 
     private suspend fun reconcileNovelFlags(sources: Map<Long, MangaSource>) {

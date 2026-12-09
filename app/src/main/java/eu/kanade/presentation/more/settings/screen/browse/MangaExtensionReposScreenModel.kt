@@ -129,6 +129,10 @@ sealed class RepoEvent {
     data object InvalidUrl : LocalizedMessage(MR.strings.invalid_repo_name)
     data object RepoAlreadyExists : LocalizedMessage(MR.strings.error_repo_exists)
     data object IncompatibleFormat : LocalizedMessage(AYMR.strings.error_repo_incompatible_format)
+    data object UnsupportedMangayomi : LocalizedMessage(AYMR.strings.novel_repo_unsupported_mangayomi)
+    data object UnsupportedShosetsuLua : LocalizedMessage(AYMR.strings.novel_repo_unsupported_shosetsu)
+    data object UnknownNovelFormat : LocalizedMessage(AYMR.strings.novel_repo_unknown)
+    data object NovelRepoDetectFailed : LocalizedMessage(AYMR.strings.novel_repo_detect_failed)
 }
 
 sealed class RepoDialog {

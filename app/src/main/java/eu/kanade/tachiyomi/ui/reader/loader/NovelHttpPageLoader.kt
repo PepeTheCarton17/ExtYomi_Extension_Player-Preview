@@ -1,21 +1,26 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
+import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import kotlinx.coroutines.CancellationException
 
 /**
- * Loader for online novel chapters. The [source] is a manga [HttpSource] that also implements the
- * `NovelSource` marker (tsundoku / NovelSourcery format): it returns a normal page list, and each
- * page's text is fetched on demand via `fetchPageText`. Rendered by the text viewer.
+ * Loader for online novel chapters. The [source] is a manga source that also implements the
+ * `NovelSource` contract (tsundoku / NovelSourcery APK extensions and the built-in JavaScript
+ * plugin sources): it returns a normal page list, and each page's text is fetched on demand via
+ * `fetchPageText`. Rendered by the text viewer.
+ *
+ * It takes [MangaSource] rather than `HttpSource` so JavaScript plugin sources, which are not
+ * backed by an HTTP source class, use the same reader path.
  *
  * Detection + the text fetch go through [NovelSourceCompat] because third-party extensions bundle
  * their own `NovelSource` class (different class loader), so a direct cast/`is` would fail.
  */
 internal class NovelHttpPageLoader(
     private val chapter: ReaderChapter,
-    private val source: HttpSource,
+    private val source: MangaSource,
 ) : PageLoader(), TextPageLoader {
 
     override var isLocal: Boolean = false
@@ -28,7 +33,13 @@ internal class NovelHttpPageLoader(
         // The tsundoku / NovelSourcery contract instead short-circuits getPageList to a single stub
         // page (or may fail outright when the chapter redirects), so fall back to one page whose url
         // is the chapter when the source doesn't provide a usable list.
-        val sourcePages = runCatching { source.getPageList(chapter.chapter) }.getOrNull()
+        val sourcePages = try {
+            source.getPageList(chapter.chapter)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
         if (!sourcePages.isNullOrEmpty()) {
             return sourcePages.mapIndexed { index, page ->
                 ReaderPage(index, page.url, page.imageUrl).apply {

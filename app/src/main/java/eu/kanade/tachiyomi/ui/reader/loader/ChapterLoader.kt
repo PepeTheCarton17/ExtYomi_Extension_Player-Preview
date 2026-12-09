@@ -101,8 +101,8 @@ class ChapterLoader(
             )
             source is LocalMangaSource -> source.getFormat(chapter.chapter).toLocalPageLoader()
             source is LocalNovelSource -> source.getFormat(chapter.chapter).toLocalPageLoader()
-            source is HttpSource && NovelSourceCompat.isNovelSource(source) ->
-                NovelHttpPageLoader(chapter, source)
+            // NovelSource covers both HTTP-based APK extensions and the built-in JS plugin sources.
+            NovelSourceCompat.isNovelSource(source) -> NovelHttpPageLoader(chapter, source)
             source is HttpSource -> HttpPageLoader(chapter, source)
             source is StubMangaSource -> error(
                 context.stringResource(MR.strings.source_not_installed, source.toString()),

@@ -48,6 +48,15 @@ class SourcePreferences(
     // extension system, so MangaExtensionApi fetches these in addition to the manga repos.
     fun novelExtensionRepos() = preferenceStore.getStringSet("novel_extension_repos", emptySet())
 
+    // LNReader-compatible JavaScript novel plugin repositories (index arrays of plugin descriptors).
+    // These are separate from APK extension repos: they are downloaded and executed by the app's
+    // QuickJS novel plugin runtime instead of being installed as APKs.
+    fun novelJsPluginRepos() = preferenceStore.getStringSet("novel_js_plugin_repos", emptySet())
+
+    // JavaScript plugins the user deliberately turned off. Installed plugins stay on disk so
+    // enabling one again is instant and does not need a re-download.
+    fun disabledNovelJsPlugins() = preferenceStore.getStringSet("novel_js_plugins_disabled", emptySet())
+
     /**
      * Base URL -> exact URL the user pasted. The repo tables keep only the canonical base, so
      * without this the Copy button invents `index.min.json` even when the user pasted `index.pb`.

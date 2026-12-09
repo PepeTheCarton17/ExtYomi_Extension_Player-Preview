@@ -35,6 +35,7 @@ fun ExtensionReposContent(
     onCopyUrl: (ExtensionRepo) -> Unit,
     onClickDelete: (String) -> Unit,
     modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null,
 ) {
     LazyColumn(
         state = lazyListState,
@@ -42,6 +43,9 @@ fun ExtensionReposContent(
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         modifier = modifier,
     ) {
+        if (header != null) {
+            item(key = "repos-header") { header() }
+        }
         repos.forEach {
             item {
                 ExtensionRepoListItem(

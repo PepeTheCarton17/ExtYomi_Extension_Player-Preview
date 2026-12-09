@@ -2,7 +2,9 @@
 
 package eu.kanade.presentation.more.settings.screen.browse.components
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -33,6 +35,7 @@ fun ExtensionReposScreen(
     onClickDelete: (String) -> Unit,
     onClickRefresh: () -> Unit,
     navigateUp: () -> Unit,
+    header: (@Composable () -> Unit)? = null,
 ) {
     val lazyListState = rememberLazyListState()
     Scaffold(
@@ -59,10 +62,17 @@ fun ExtensionReposScreen(
         },
     ) { paddingValues ->
         if (state.isEmpty) {
-            EmptyScreen(
-                MR.strings.information_empty_repos,
-                modifier = Modifier.padding(paddingValues),
-            )
+            Column(
+                modifier = Modifier
+                    .padding(paddingValues)
+                    .fillMaxSize(),
+            ) {
+                header?.invoke()
+                EmptyScreen(
+                    MR.strings.information_empty_repos,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             return@Scaffold
         }
 
@@ -74,6 +84,7 @@ fun ExtensionReposScreen(
             onOpenWebsite = onOpenWebsite,
             onCopyUrl = onCopyUrl,
             onClickDelete = onClickDelete,
+            header = header,
         )
     }
 }
