@@ -54,7 +54,7 @@ class ShosetsuPluginSource(
             ?: plugin.site.trim().trimEnd('/')
 
     val version: String = plugin.version
-    val iconUrl: String = plugin.resolvedIconUrl(installedPlugin.repositoryUrl).orEmpty()
+    override val iconUrl: String = plugin.resolvedIconUrl(installedPlugin.repositoryUrl).orEmpty()
 
     override fun toString(): String = "$name (${lang.uppercase()}) (Shosetsu)"
 

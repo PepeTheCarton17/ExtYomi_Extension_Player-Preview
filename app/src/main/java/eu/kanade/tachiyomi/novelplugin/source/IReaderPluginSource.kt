@@ -71,6 +71,9 @@ class IReaderPluginSource(
     private val initFunction: String = plugin.metadata["initFunction"].orEmpty()
     private val chapterCache = HashMap<String, Pair<Long, List<SChapter>>>()
 
+    val version: String = plugin.version
+    override val iconUrl: String = plugin.resolvedIconUrl(installedPlugin.repositoryUrl).orEmpty()
+
     override fun toString(): String = "$name (${lang.uppercase()}) (IReader)"
 
     private val jsExecutor = Executors.newSingleThreadExecutor { runnable ->

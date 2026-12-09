@@ -65,7 +65,7 @@ class MangayomiPluginSource(
     override val isNovelSource: Boolean = true
 
     val version: String = plugin.version
-    val iconUrl: String = plugin.resolvedIconUrl(installedPlugin.repositoryUrl).orEmpty()
+    override val iconUrl: String = plugin.resolvedIconUrl(installedPlugin.repositoryUrl).orEmpty()
     override val siteUrl: String = plugin.site.trim().trimEnd('/')
 
     override fun toString(): String = "$name (${lang.uppercase()}) (Mangayomi)"

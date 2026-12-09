@@ -227,6 +227,10 @@ interface NovelRuntimeSource : CatalogueSource, NovelSource, AutoCloseable {
     /** Public website used for WebView/login; plugin sources have no HttpSource baseUrl. */
     val siteUrl: String
 
+    /** Icon published by the repository, used in Sources/Extensions when available. */
+    val iconUrl: String
+        get() = ""
+
     fun isSamePlugin(other: InstalledNovelPlugin): Boolean
 }
 

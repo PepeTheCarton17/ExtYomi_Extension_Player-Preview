@@ -65,7 +65,7 @@ class NovelPluginSource(
     override val pluginId: String = plugin.id
     override val codeSha256: String = installedPlugin.codeSha256
     val version: String = plugin.version
-    val iconUrl: String = plugin.resolvedIconUrl(installedPlugin.repositoryUrl).orEmpty()
+    override val iconUrl: String = plugin.resolvedIconUrl(installedPlugin.repositoryUrl).orEmpty()
     override val siteUrl: String = plugin.site.trim().trimEnd('/').ifBlank { DEFAULT_SITE }
 
     override val id: Long = plugin.sourceId()
