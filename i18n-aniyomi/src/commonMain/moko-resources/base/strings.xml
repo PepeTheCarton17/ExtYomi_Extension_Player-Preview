@@ -857,6 +857,9 @@
     <string name="novel_tts_open_settings">Open TTS settings</string>
     <string name="novel_tts_install_hayaitts">Install HayaiTTS engine extension</string>
     <string name="novel_tts_engine_extension_hint">TTS engines are separate apps/extensions; ExtYomi does not bundle them.</string>
+    <string name="novel_tts_hayaitts_voices">Open HayaiTTS voices</string>
+    <string name="novel_tts_downloading">Downloading…</string>
+    <string name="novel_tts_download_failed">Could not download HayaiTTS. Check your connection and try again.</string>
     <string name="novel_tts_language">Reading language</string>
     <string name="novel_tts_language_auto">Automatic (text language)</string>
     <string name="novel_tts_speed">Speed</string>

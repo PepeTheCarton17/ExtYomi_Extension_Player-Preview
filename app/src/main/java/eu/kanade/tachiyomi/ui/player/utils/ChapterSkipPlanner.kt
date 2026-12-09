@@ -80,6 +80,19 @@ class ChapterSkipPlanner {
     private val handledChapterStarts = mutableSetOf<Float>()
     private var countdown: Countdown? = null
 
+    /**
+     * Forgets which chapters were already handled. Called when the chapter list is rebuilt (new
+     * file/quality or AniSkip merged after the source timestamps), so AniSkip segments are not
+     * mistaken for an already-skipped opening and left as a button.
+     */
+    @Synchronized
+    fun reset() {
+        episodeKey = null
+        lastPosition = null
+        handledChapterStarts.clear()
+        countdown = null
+    }
+
     @Synchronized
     fun onPosition(
         episodeKey: Any?,

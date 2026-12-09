@@ -1214,6 +1214,7 @@ class PlayerActivity : BaseActivity() {
     // at void is.xyz.mpv.MPVLib.event(int) (MPVLib.java:86)
     private suspend fun fileLoaded() {
         if (player.isExiting) return
+        viewModel.resetChapterSkipState()
         setMpvOptions()
         setMpvMediaTitle()
         setupPlayerOrientation()
@@ -1244,6 +1245,7 @@ class PlayerActivity : BaseActivity() {
                             duration = duration,
                         ),
                     )
+                    viewModel.resetChapterSkipState()
                     viewModel.setChapter(viewModel.pos.value)
                 }
             }

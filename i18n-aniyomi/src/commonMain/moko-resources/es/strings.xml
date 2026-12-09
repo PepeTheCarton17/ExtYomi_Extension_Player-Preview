@@ -776,6 +776,9 @@
     <string name="novel_tts_open_settings">Abrir ajustes de TTS</string>
     <string name="novel_tts_install_hayaitts">Instalar extensión de motor HayaiTTS</string>
     <string name="novel_tts_engine_extension_hint">Los motores TTS son apps/extensiones aparte; ExtYomi no los incluye.</string>
+    <string name="novel_tts_hayaitts_voices">Abrir voces de HayaiTTS</string>
+    <string name="novel_tts_downloading">Descargando…</string>
+    <string name="novel_tts_download_failed">No se pudo descargar HayaiTTS. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="novel_tts_language">Idioma de lectura</string>
     <string name="novel_tts_language_auto">Automático (idioma del texto)</string>
     <string name="novel_tts_speed">Velocidad</string>
