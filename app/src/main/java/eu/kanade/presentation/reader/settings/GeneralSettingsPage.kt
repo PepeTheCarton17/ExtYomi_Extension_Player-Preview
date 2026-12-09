@@ -17,6 +17,7 @@ import tachiyomi.presentation.core.components.SliderItem
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import androidx.compose.runtime.collectAsState as collectFlowAsState
 
 private val themes = listOf(
     MR.strings.black_background to 1,
@@ -58,7 +59,7 @@ internal fun ColumnScope.GeneralPage(screenModel: ReaderSettingsScreenModel) {
     }
 
     // Novel-only custom background/text colors live next to the reader theme, as requested.
-    val viewer by screenModel.viewerFlow.collectAsState()
+    val viewer by screenModel.viewerFlow.collectFlowAsState()
     if (viewer is TextViewer) {
         NovelColorsSection(screenModel)
     }
