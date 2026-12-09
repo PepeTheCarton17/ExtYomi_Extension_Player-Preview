@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.novelplugin
 import android.content.Context
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.novelplugin.source.IReaderPluginSource
 import eu.kanade.tachiyomi.novelplugin.source.MangayomiPluginSource
 import eu.kanade.tachiyomi.novelplugin.source.NovelPluginSource
 import kotlinx.coroutines.CancellationException
@@ -242,6 +243,7 @@ class NovelPluginManager(
                 val preference = when (kind) {
                     NovelPluginRepositoryKind.LNREADER -> sourcePreferences.novelJsPluginRepos()
                     NovelPluginRepositoryKind.MANGAYOMI -> sourcePreferences.novelMangayomiRepos()
+                    NovelPluginRepositoryKind.IREADER -> sourcePreferences.novelIReaderRepos()
                 }
                 preference.set(preference.get() + clean)
                 publish(_catalog.value.copy(repositories = loadRepositories()))
@@ -265,12 +267,19 @@ class NovelPluginManager(
                         val preference = sourcePreferences.novelMangayomiRepos()
                         preference.set(preference.get() - clean)
                     }
+                    NovelPluginRepositoryKind.IREADER -> {
+                        val preference = sourcePreferences.novelIReaderRepos()
+                        preference.set(preference.get() - clean)
+                    }
                     null -> {
                         sourcePreferences.novelJsPluginRepos().set(
                             sourcePreferences.novelJsPluginRepos().get() - clean,
                         )
                         sourcePreferences.novelMangayomiRepos().set(
                             sourcePreferences.novelMangayomiRepos().get() - clean,
+                        )
+                        sourcePreferences.novelIReaderRepos().set(
+                            sourcePreferences.novelIReaderRepos().get() - clean,
                         )
                     }
                 }
@@ -306,6 +315,8 @@ class NovelPluginManager(
                         NovelPluginSource(appContext, installed, store.readCode(installed))
                     NovelPluginRuntimeKind.MANGAYOMI ->
                         MangayomiPluginSource(appContext, installed, store.readCode(installed))
+                    NovelPluginRuntimeKind.IREADER ->
+                        IReaderPluginSource(appContext, installed, store.readCode(installed))
                 }
             }.onSuccess { sources += it }
                 .onFailure {
@@ -336,7 +347,10 @@ class NovelPluginManager(
         val mangayomi = sourcePreferences.novelMangayomiRepos().get().map {
             NovelPluginRepositoryKind.MANGAYOMI to it
         }
-        return (lnreader + mangayomi)
+        val ireader = sourcePreferences.novelIReaderRepos().get().map {
+            NovelPluginRepositoryKind.IREADER to it
+        }
+        return (lnreader + mangayomi + ireader)
             .mapNotNull { (kind, raw) ->
                 val url = raw.trim()
                 if (url.isEmpty()) return@mapNotNull null
@@ -383,6 +397,8 @@ class NovelPluginManager(
             }
             NovelPluginRepositoryKind.MANGAYOMI ->
                 MangayomiRepositoryDocument.decode(json, text, repository.url)
+            NovelPluginRepositoryKind.IREADER ->
+                IReaderRepositoryDocument.decode(json, text, repository.url)
         }
         pluginRequire(descriptors.size <= MAX_REPOSITORY_PLUGINS) {
             "Repository $host publishes too many plugins"

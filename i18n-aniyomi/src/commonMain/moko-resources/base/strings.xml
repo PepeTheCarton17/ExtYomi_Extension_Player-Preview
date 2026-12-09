@@ -899,7 +899,7 @@
     <string name="novel_repo_added">Repository added</string>
     <string name="novel_repo_detect_failed">Could not check this repository</string>
     <string name="novel_repo_https_required">JavaScript plugin repositories must use HTTPS.</string>
-    <string name="novel_repo_add_message">Paste the repository index URL. APK extensions (index.min.json or index.pb), LNReader JavaScript plugins (plugins.min.json) and Mangayomi JavaScript extensions (index.json or novel_index.json) are supported.</string>
+    <string name="novel_repo_add_message">Paste the repository index URL. APK extensions (index.min.json or index.pb), LNReader JavaScript plugins (plugins.min.json), Mangayomi JavaScript extensions (index.json or novel_index.json) and IReader bundles (js-index.min.json) are supported.</string>
     <string name="novel_js_plugins">JS plugins</string>
     <string name="novel_js_plugins_installed">Installed</string>
     <string name="novel_js_plugins_available">Available</string>

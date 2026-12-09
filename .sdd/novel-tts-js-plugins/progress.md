@@ -110,17 +110,18 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   Fuentes sin explicación.
 - Los repos de raw.githubusercontent/jsDelivr se muestran como `owner/repo` en vez del host.
 
-## 0.3.13 (TTS, WebView de plugins y AniSkip)
+## 0.3.13 (IReader, TTS, WebView y AniSkip)
+- **IReader real**: repos `js/js-index.min.json`, bundle `sources-bundle.js`, runtime que llama
+  `initFunction()` y usa `SourceBridge` (`getPopular/getLatest/search/getBookDetails/getChapters/
+  getContentText`). Sin tratarlo como APK ni como local.
 - HayaiTTS/VoxSherpa: se elige una voz realmente instalada antes de exigir `setLanguage`; si el
   motor cambió/desapareció, se cae al motor disponible en vez de fallar con “idioma no instalado”.
-- Fuentes de plugins: WebView y “abrir sitio” usan `siteUrl` del plugin (no `HttpSource`), así no
-  se tratan como locales.
+- Fuentes de plugins: WebView y “abrir sitio” usan `siteUrl` del plugin (no `HttpSource`).
 - Errores de browse de plugins se propagan para que la pantalla muestre reintento en vez de una
   lista vacía.
-- AniSkip: si no hay tracking, busca el MAL id por título; `disableAniSkipOnChapters` por defecto es
-  false para que los tiempos de AniSkip no se ignoren cuando la fuente ya trae capítulos.
-- Carpetas: todos los creadores de directorios usan `ensureDirectory` y se limpian duplicados
-  numerados vacíos, evitando `downloads(1)`, `local(1)`, etc.
+- AniSkip: si no hay tracking, busca el MAL id por título; reintenta sin `episodeLength` también
+  cuando la calidad devuelve una lista vacía; `disableAniSkipOnChapters` por defecto es false.
+- Carpetas: todos los creadores usan `ensureDirectory` y se limpian duplicados numerados vacíos.
 
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción

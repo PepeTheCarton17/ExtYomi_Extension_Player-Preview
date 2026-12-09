@@ -17,11 +17,13 @@ import java.security.MessageDigest
 enum class NovelPluginRuntimeKind {
     LNREADER,
     MANGAYOMI,
+    IREADER,
 }
 
 enum class NovelPluginRepositoryKind {
     LNREADER,
     MANGAYOMI,
+    IREADER,
 }
 
 @Serializable

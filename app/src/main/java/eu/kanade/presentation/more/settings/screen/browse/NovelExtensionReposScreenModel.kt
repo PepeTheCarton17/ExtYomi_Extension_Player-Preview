@@ -53,10 +53,15 @@ class NovelExtensionReposScreenModel(
                 preferences.novelExtensionRepos().changes(),
                 preferences.novelJsPluginRepos().changes(),
                 preferences.novelMangayomiRepos().changes(),
-            ) { apkRepos, jsRepos, mangayomiRepos ->
-                Triple(apkRepos, jsRepos, mangayomiRepos)
+                preferences.novelIReaderRepos().changes(),
+            ) { apkRepos, jsRepos, mangayomiRepos, ireaderRepos ->
+                listOf(apkRepos, jsRepos, mangayomiRepos, ireaderRepos)
             }
-                .collectLatest { (apkRepos, jsRepos, mangayomiRepos) ->
+                .collectLatest { reposByKind ->
+                    val apkRepos = reposByKind[0]
+                    val jsRepos = reposByKind[1]
+                    val mangayomiRepos = reposByKind[2]
+                    val ireaderRepos = reposByKind[3]
                     val repos = buildList {
                         apkRepos.sorted().forEach { add(it.toRepoShim(kind = null)) }
                         jsRepos.sorted().forEach {
@@ -64,6 +69,9 @@ class NovelExtensionReposScreenModel(
                         }
                         mangayomiRepos.sorted().forEach {
                             add(it.toRepoShim(kind = NovelPluginRepositoryKind.MANGAYOMI))
+                        }
+                        ireaderRepos.sorted().forEach {
+                            add(it.toRepoShim(kind = NovelPluginRepositoryKind.IREADER))
                         }
                     }
                     mutableState.update {
@@ -111,6 +119,11 @@ class NovelExtensionReposScreenModel(
                     input,
                     NovelPluginRepositoryKind.MANGAYOMI,
                 )
+                NovelRepoKind.IREADER -> addJsRepo(
+                    detected.resolvedUrl,
+                    input,
+                    NovelPluginRepositoryKind.IREADER,
+                )
                 NovelRepoKind.SHOSETSU_LUA -> _events.send(RepoEvent.UnsupportedShosetsuLua)
                 NovelRepoKind.UNKNOWN -> _events.send(RepoEvent.UnknownNovelFormat)
             }
@@ -142,6 +155,7 @@ class NovelExtensionReposScreenModel(
         val existing = when (kind) {
             NovelPluginRepositoryKind.LNREADER -> preferences.novelJsPluginRepos().get()
             NovelPluginRepositoryKind.MANGAYOMI -> preferences.novelMangayomiRepos().get()
+            NovelPluginRepositoryKind.IREADER -> preferences.novelIReaderRepos().get()
         }
         if (resolvedUrl in existing) {
             _events.send(RepoEvent.RepoAlreadyExists)
@@ -196,6 +210,7 @@ class NovelExtensionReposScreenModel(
             preferences.novelExtensionRepos().getAndSet { it - baseUrl }
             preferences.novelJsPluginRepos().getAndSet { it - baseUrl }
             preferences.novelMangayomiRepos().getAndSet { it - baseUrl }
+            preferences.novelIReaderRepos().getAndSet { it - baseUrl }
             preferences.forgetRepoSourceUrl(baseUrl)
             runCatching { extensionManager.findAvailableExtensions() }
             refreshJsPlugins()
@@ -227,6 +242,7 @@ class NovelExtensionReposScreenModel(
         name = when (kind) {
             NovelPluginRepositoryKind.LNREADER -> "LNReader JS · ${repoDisplayName(this)}"
             NovelPluginRepositoryKind.MANGAYOMI -> "Mangayomi · ${repoDisplayName(this)}"
+            NovelPluginRepositoryKind.IREADER -> "IReader · ${repoDisplayName(this)}"
             null -> repoDisplayName(this)
         },
         shortName = null,
