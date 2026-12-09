@@ -1622,10 +1622,15 @@ private fun FeedCarouselRow(
     onLoadMore: () -> Unit,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
 ) {
-    // The carousel state updates its item count after the list changes, so it can briefly compose
-    // an index past the new end. A stale index used to crash with IndexOutOfBoundsException.
-    val extra = if (hasMore) 1 else 0
-    val carouselState = rememberCarouselState { items.size + extra }
+    // Always reserve one extra slot for the end sentinel, even before the first page reports
+    // hasNextPage, so the count is never stale when the user reaches the last card.
+    val carouselState = rememberCarouselState { items.size + 1 }
+    // Small rows preload a second page immediately; the sentinel below handles the rest.
+    LaunchedEffect(items.size, hasMore, isLoadingMore) {
+        if (hasMore && !isLoadingMore && items.size < 12) {
+            onLoadMore()
+        }
+    }
     HorizontalMultiBrowseCarousel(
         state = carouselState,
         preferredItemWidth = 132.dp,
@@ -1636,13 +1641,15 @@ private fun FeedCarouselRow(
             .padding(horizontal = 16.dp),
     ) { index ->
         val item = items.getOrNull(index)
-        if (item == null && hasMore) {
+        if (item == null) {
             // End sentinel: it only composes when the user reaches the last cards, which loads the
             // next page like the classic row's sentinel did.
-            LaunchedEffect(items.size) {
-                if (!isLoadingMore) onLoadMore()
+            if (hasMore) {
+                LaunchedEffect(items.size) {
+                    if (!isLoadingMore) onLoadMore()
+                }
             }
-        } else if (item != null) {
+        } else {
             FeedCard(
                 item = item,
                 onClick = { onClick(item) },

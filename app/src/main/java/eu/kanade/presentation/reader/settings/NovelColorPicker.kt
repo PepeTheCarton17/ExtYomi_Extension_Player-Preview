@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,15 +46,22 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
+import eu.kanade.tachiyomi.ui.reader.viewer.text.novelThemeColors
+import eu.kanade.tachiyomi.util.system.isNightMode
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.presentation.core.components.HeadingItem
+import tachiyomi.presentation.core.components.SettingsItemsPaddings
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -530,4 +538,121 @@ private fun wheelGeometry(width: Float, height: Float): WheelGeometry {
 
 private fun hueWheelColors(): List<Color> = List(25) { index ->
     Color(AndroidColor.HSVToColor(floatArrayOf(index * 15f, 1f, 1f)))
+}
+
+/** Novel background/text colors, shown in the reader's General page next to the reader theme. */
+@Composable
+internal fun NovelColorsSection(screenModel: ReaderSettingsScreenModel) {
+    val context = LocalContext.current
+    val backgroundPreference by screenModel.preferences.novelBackgroundColor().collectAsState()
+    val textPreference by screenModel.preferences.novelTextColor().collectAsState()
+    val historyPreference by screenModel.preferences.novelColorHistory().collectAsState()
+    val pinnedPreference by screenModel.preferences.novelPinnedColors().collectAsState()
+    val readerTheme by screenModel.preferences.readerTheme().collectAsState()
+    var colorTarget by remember { mutableStateOf<NovelColorTarget?>(null) }
+
+    val isNightMode = context.isNightMode()
+    val (themeBackground, themeText) = novelThemeColors(readerTheme, isNightMode)
+    val resolvedBackground = if (backgroundPreference != 0L) backgroundPreference.toInt() else themeBackground
+    val resolvedText = if (textPreference != 0L) textPreference.toInt() else themeText
+    val history = remember(historyPreference) { NovelColorPalette.parse(historyPreference) }
+    val pinned = remember(pinnedPreference) { NovelColorPalette.parse(pinnedPreference) }
+
+    HeadingItem(AYMR.strings.novel_colors)
+    ColorSettingRow(
+        label = stringResource(AYMR.strings.novel_color_background),
+        color = resolvedBackground,
+        onClick = { colorTarget = NovelColorTarget.Background },
+    )
+    ColorSettingRow(
+        label = stringResource(AYMR.strings.novel_color_text),
+        color = resolvedText,
+        onClick = { colorTarget = NovelColorTarget.Text },
+    )
+    Column(modifier = Modifier.padding(horizontal = SettingsItemsPaddings.Horizontal)) {
+        Text(
+            text = stringResource(AYMR.strings.novel_color_saved_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(
+            onClick = {
+                screenModel.preferences.novelBackgroundColor().set(0L)
+                screenModel.preferences.novelTextColor().set(0L)
+            },
+            modifier = Modifier.align(Alignment.End),
+        ) {
+            Text(text = stringResource(AYMR.strings.novel_color_reset))
+        }
+    }
+
+    colorTarget?.let { target ->
+        val themeColors = listOf(0, 1, 2, 4)
+            .map { theme ->
+                val (themeBackgroundColor, themeTextColor) = novelThemeColors(theme, isNightMode)
+                if (target == NovelColorTarget.Background) themeBackgroundColor else themeTextColor
+            }
+            .distinct()
+        NovelColorPickerDialog(
+            target = target,
+            currentBackground = resolvedBackground,
+            currentText = resolvedText,
+            historyColors = history,
+            pinnedColors = pinned,
+            themeColors = themeColors,
+            onTogglePin = { color ->
+                val updated = NovelColorPalette.togglePin(pinned, color)
+                screenModel.preferences.novelPinnedColors().set(NovelColorPalette.encode(updated))
+            },
+            onConfirm = { color ->
+                val targetPreference = when (target) {
+                    NovelColorTarget.Background -> screenModel.preferences.novelBackgroundColor()
+                    NovelColorTarget.Text -> screenModel.preferences.novelTextColor()
+                }
+                targetPreference.set(NovelColorPalette.toPreference(color))
+                screenModel.preferences.novelColorHistory().set(
+                    NovelColorPalette.encode(NovelColorPalette.withHistory(history, pinned, color)),
+                )
+                colorTarget = null
+            },
+            onDismiss = { colorTarget = null },
+        )
+    }
+}
+
+@Composable
+internal fun ColorSettingRow(
+    label: String,
+    color: Int,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(
+                horizontal = SettingsItemsPaddings.Horizontal,
+                vertical = SettingsItemsPaddings.Vertical,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(MaterialTheme.padding.large)
+                .clip(CircleShape)
+                .background(Color(color))
+                .border(width = 1.dp, color = MaterialTheme.colorScheme.outlineVariant, shape = CircleShape),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = Icons.Outlined.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }

@@ -106,6 +106,13 @@ class ReaderPreferences(
 
     fun novelTranslationEnabled() = preferenceStore.getBoolean("pref_novel_translation_enabled", false)
 
+    // Start translating as soon as a novel is opened.
+    fun novelAutoTranslate() = preferenceStore.getBoolean("pref_novel_auto_translate", false)
+
+    // Whether the reader shows the translate action at all.
+    fun novelTranslationAvailable() =
+        preferenceStore.getBoolean("pref_novel_translation_available", true)
+
     // Line height, as a percentage (e.g. 170 = line-height 1.7).
     fun novelLineHeight() = preferenceStore.getInt("pref_novel_line_height", 170)
 

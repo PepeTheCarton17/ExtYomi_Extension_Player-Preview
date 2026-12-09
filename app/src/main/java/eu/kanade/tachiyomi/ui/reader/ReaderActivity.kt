@@ -172,7 +172,7 @@ class ReaderActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
 
         NovelTranslationRuntime.updateLanguage(translationLanguage)
-        NovelTranslationRuntime.updateEnabled(readerPreferences.novelTranslationEnabled().get())
+        NovelTranslationRuntime.updateEnabled(readerPreferences.novelAutoTranslate().get())
         translationActive = NovelTranslationRuntime.enabled
 
         binding = ReaderActivityBinding.inflate(layoutInflater)
@@ -371,6 +371,7 @@ class ReaderActivity : BaseActivity() {
         binding.dialogRoot.setComposeContent {
             val state by viewModel.state.collectAsState()
             val autoScrollActive by viewModel.autoScrollActive.collectAsState()
+            val translationAvailable by readerPreferences.novelTranslationAvailable().collectAsState()
             val settingsScreenModel = remember {
                 ReaderSettingsScreenModel(
                     readerState = viewModel.state,
@@ -419,7 +420,9 @@ class ReaderActivity : BaseActivity() {
                 onOpenInWebView = ::openChapterInWebView.takeIf { isHttpSource },
                 onOpenInBrowser = ::openChapterInBrowser.takeIf { isHttpSource },
                 onShare = ::shareChapter.takeIf { isHttpSource },
-                onTranslate = ::toggleNovelTranslation.takeIf { state.viewer is TextViewer },
+                onTranslate = ::toggleNovelTranslation.takeIf {
+                    state.viewer is TextViewer && translationAvailable
+                },
                 translationActive = translationActive,
                 translationLanguage = translationLanguage,
                 onSelectTranslationLanguage = ::setNovelTranslationLanguage,

@@ -114,6 +114,9 @@ class UiPreferences(
 
     fun exploreInvertSwipe() = preferenceStore.getBoolean("pref_explore_invert_swipe", false)
 
+    // Library selection actions as a vertical list under the entries instead of the bottom bar row.
+    fun libraryActionsAsList() = preferenceStore.getBoolean("pref_library_actions_as_list", false)
+
     // Explore groups sources, extensions and migrate into one tab each, swiping between anime,
     // manga and novels instead of showing nine separate tabs.
     fun exploreGroupMedia() = preferenceStore.getBoolean("pref_explore_group_media", false)

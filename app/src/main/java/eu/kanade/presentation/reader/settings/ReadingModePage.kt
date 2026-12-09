@@ -1,37 +1,18 @@
 package eu.kanade.presentation.reader.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.FontDownload
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import eu.kanade.domain.entries.manga.model.readerOrientation
 import eu.kanade.domain.entries.manga.model.readingMode
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
@@ -40,18 +21,14 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.text.NovelFontStore
 import eu.kanade.tachiyomi.ui.reader.viewer.text.TextViewer
-import eu.kanade.tachiyomi.ui.reader.viewer.text.novelThemeColors
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
-import eu.kanade.tachiyomi.util.system.isNightMode
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.HeadingItem
 import tachiyomi.presentation.core.components.IconItem
 import tachiyomi.presentation.core.components.SettingsChipRow
-import tachiyomi.presentation.core.components.SettingsItemsPaddings
 import tachiyomi.presentation.core.components.SliderItem
-import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import java.text.NumberFormat
@@ -113,14 +90,8 @@ private fun ColumnScope.TextViewerSettings(screenModel: ReaderSettingsScreenMode
 
     val fontId by screenModel.preferences.novelFontId().collectAsState()
     val legacyFontFamily by screenModel.preferences.novelFontFamily().collectAsState()
-    val backgroundPreference by screenModel.preferences.novelBackgroundColor().collectAsState()
-    val textPreference by screenModel.preferences.novelTextColor().collectAsState()
-    val historyPreference by screenModel.preferences.novelColorHistory().collectAsState()
-    val pinnedPreference by screenModel.preferences.novelPinnedColors().collectAsState()
-    val readerTheme by screenModel.preferences.readerTheme().collectAsState()
 
     var showFontManager by remember { mutableStateOf(false) }
-    var colorTarget by remember { mutableStateOf<NovelColorTarget?>(null) }
 
     HeadingItem(AYMR.strings.novel_viewer)
 
@@ -174,43 +145,6 @@ private fun ColumnScope.TextViewerSettings(screenModel: ReaderSettingsScreenMode
         pref = screenModel.preferences.novelJustify(),
     )
 
-    // Colors: the resolved values (theme color when the reader hasn't picked one) drive the swatches.
-    // The night mode is read once; the "automatic" theme colors only change with the configuration.
-    val isNightMode = context.isNightMode()
-    val (themeBackground, themeText) = novelThemeColors(readerTheme, isNightMode)
-    val resolvedBackground = if (backgroundPreference != 0L) backgroundPreference.toInt() else themeBackground
-    val resolvedText = if (textPreference != 0L) textPreference.toInt() else themeText
-    val history = remember(historyPreference) { NovelColorPalette.parse(historyPreference) }
-    val pinned = remember(pinnedPreference) { NovelColorPalette.parse(pinnedPreference) }
-
-    HeadingItem(AYMR.strings.novel_colors)
-    ColorSettingRow(
-        label = stringResource(AYMR.strings.novel_color_background),
-        color = resolvedBackground,
-        onClick = { colorTarget = NovelColorTarget.Background },
-    )
-    ColorSettingRow(
-        label = stringResource(AYMR.strings.novel_color_text),
-        color = resolvedText,
-        onClick = { colorTarget = NovelColorTarget.Text },
-    )
-    Column(modifier = Modifier.padding(horizontal = SettingsItemsPaddings.Horizontal)) {
-        Text(
-            text = stringResource(AYMR.strings.novel_color_saved_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        TextButton(
-            onClick = {
-                screenModel.preferences.novelBackgroundColor().set(0L)
-                screenModel.preferences.novelTextColor().set(0L)
-            },
-            modifier = Modifier.align(Alignment.End),
-        ) {
-            Text(text = stringResource(AYMR.strings.novel_color_reset))
-        }
-    }
-
     // Auto-scroll speed (shared with the webtoon reader; drives the reader's auto-scroll button).
     val autoScrollSpeed by screenModel.preferences.webtoonAutoScrollSpeed().collectAsState()
     SliderItem(
@@ -228,73 +162,6 @@ private fun ColumnScope.TextViewerSettings(screenModel: ReaderSettingsScreenMode
             fontStore = fontStore,
             onSelect = { font -> screenModel.preferences.novelFontId().set(font.id) },
             onDismiss = { showFontManager = false },
-        )
-    }
-
-    colorTarget?.let { target ->
-        val themeColors = listOf(0, 1, 2, 4)
-            .map { theme ->
-                val (themeBackgroundColor, themeTextColor) = novelThemeColors(theme, isNightMode)
-                if (target == NovelColorTarget.Background) themeBackgroundColor else themeTextColor
-            }
-            .distinct()
-        NovelColorPickerDialog(
-            target = target,
-            currentBackground = resolvedBackground,
-            currentText = resolvedText,
-            historyColors = history,
-            pinnedColors = pinned,
-            themeColors = themeColors,
-            onTogglePin = { color ->
-                val updated = NovelColorPalette.togglePin(pinned, color)
-                screenModel.preferences.novelPinnedColors().set(NovelColorPalette.encode(updated))
-            },
-            onConfirm = { color ->
-                val targetPreference = when (target) {
-                    NovelColorTarget.Background -> screenModel.preferences.novelBackgroundColor()
-                    NovelColorTarget.Text -> screenModel.preferences.novelTextColor()
-                }
-                targetPreference.set(NovelColorPalette.toPreference(color))
-                screenModel.preferences.novelColorHistory().set(
-                    NovelColorPalette.encode(NovelColorPalette.withHistory(history, pinned, color)),
-                )
-                colorTarget = null
-            },
-            onDismiss = { colorTarget = null },
-        )
-    }
-}
-
-@Composable
-private fun ColorSettingRow(
-    label: String,
-    color: Int,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = SettingsItemsPaddings.Horizontal, vertical = SettingsItemsPaddings.Vertical),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(MaterialTheme.padding.large)
-                .clip(CircleShape)
-                .background(Color(color))
-                .border(width = 1.dp, color = MaterialTheme.colorScheme.outlineVariant, shape = CircleShape),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = Icons.Outlined.ChevronRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

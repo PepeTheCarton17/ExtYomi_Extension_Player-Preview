@@ -706,6 +706,8 @@
     <string name="pref_explore_swipe_group_summary">Deslizar cambia entre fuentes, extensiones y migrar; los botones cambian el tipo</string>
     <string name="pref_explore_group_media">Agrupar por tipo</string>
     <string name="pref_explore_group_media_summary">Fuentes, extensiones y migrar comparten una pestaña cada una, deslizando entre anime, manga y novelas</string>
+    <string name="pref_library_actions_as_list">Acciones de biblioteca como lista</string>
+    <string name="pref_library_actions_as_list_summary">Muestra anclaje, agrupación, categoría y el resto como una lista debajo de las entradas en vez de la barra inferior</string>
     <string name="home_feed_carousel_rows">Tiras en carrusel</string>
     <string name="home_feed_carousel_rows_summary">Tarjetas con vista previa que se deslizan como carrusel; desactívalo para la fila clásica</string>
     <string name="pref_category_explore">Explorar</string>
@@ -748,4 +750,9 @@
     <string name="novel_translate_working">Traduciendo…</string>
     <string name="novel_translate_failed">No se pudo traducir</string>
     <string name="novel_translate_model_download">El modelo del idioma se descargará una vez</string>
+    <string name="pref_novel_auto_translate">Traducir al abrir</string>
+    <string name="pref_novel_auto_translate_summary">Empieza a traducir en cuanto abres una novela</string>
+    <string name="pref_novel_translation_available">Mostrar opción de traducir</string>
+    <string name="pref_novel_translation_available_summary">Añade el botón de traducir al lector de novelas</string>
+    <string name="pref_novel_translation_language">Idioma de traducción</string>
 </resources>

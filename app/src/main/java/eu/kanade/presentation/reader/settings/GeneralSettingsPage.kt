@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
+import eu.kanade.tachiyomi.ui.reader.viewer.text.TextViewer
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.CheckboxItem
@@ -54,6 +55,12 @@ internal fun ColumnScope.GeneralPage(screenModel: ReaderSettingsScreenModel) {
                 label = { Text(stringResource(labelRes)) },
             )
         }
+    }
+
+    // Novel-only custom background/text colors live next to the reader theme, as requested.
+    val viewer by screenModel.viewerFlow.collectAsState()
+    if (viewer is TextViewer) {
+        NovelColorsSection(screenModel)
     }
 
     CheckboxItem(

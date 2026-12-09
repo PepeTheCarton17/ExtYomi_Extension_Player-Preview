@@ -294,6 +294,13 @@ object SettingsAppearanceScreen : SearchableSettings {
                         subtitle = stringResource(AYMR.strings.pref_show_download_size_summary),
                     ),
                 )
+                add(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = uiPreferences.libraryActionsAsList(),
+                        title = stringResource(AYMR.strings.pref_library_actions_as_list),
+                        subtitle = stringResource(AYMR.strings.pref_library_actions_as_list_summary),
+                    ),
+                )
             }.toImmutableList(),
         )
     }
