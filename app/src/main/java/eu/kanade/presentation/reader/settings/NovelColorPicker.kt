@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -260,6 +263,9 @@ internal fun NovelColorPickerDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
+            modifier = Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxHeight(0.85f),
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
@@ -276,6 +282,7 @@ internal fun NovelColorPickerDialog(
                     onColorChange = { selected = it },
                     holeColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
+                        .sizeIn(maxWidth = 260.dp, maxHeight = 260.dp)
                         .fillMaxWidth()
                         .padding(horizontal = MaterialTheme.padding.large)
                         .aspectRatio(1f),
