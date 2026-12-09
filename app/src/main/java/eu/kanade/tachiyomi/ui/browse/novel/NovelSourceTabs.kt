@@ -8,12 +8,10 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.more.settings.screen.browse.NovelExtensionReposScreen
-import eu.kanade.domain.source.service.SourcePreferences
-import eu.kanade.tachiyomi.ui.browse.novel.plugin.NovelJsPluginsScreenModel
-import eu.kanade.tachiyomi.ui.browse.novel.plugin.NovelPluginsExtensionsSection
 import eu.kanade.tachiyomi.ui.browse.manga.extension.MangaExtensionsScreenModel
 import eu.kanade.tachiyomi.ui.browse.manga.extension.mangaExtensionsTab
 import eu.kanade.tachiyomi.ui.browse.manga.migration.sources.MigrateMangaSourceScreenModel
@@ -21,6 +19,8 @@ import eu.kanade.tachiyomi.ui.browse.manga.migration.sources.migrateMangaSourceT
 import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesScreenModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.mangaSourcesTab
 import eu.kanade.tachiyomi.ui.browse.novel.plugin.NovelJsPluginsScreen
+import eu.kanade.tachiyomi.ui.browse.novel.plugin.NovelJsPluginsScreenModel
+import eu.kanade.tachiyomi.ui.browse.novel.plugin.NovelPluginsExtensionsSection
 import eu.kanade.tachiyomi.ui.reader.loader.NovelSourceCompat
 import kotlinx.collections.immutable.toImmutableList
 import tachiyomi.i18n.aniyomi.AYMR
