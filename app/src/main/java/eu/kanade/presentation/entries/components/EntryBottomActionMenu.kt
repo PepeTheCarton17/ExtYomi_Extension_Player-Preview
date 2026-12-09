@@ -38,10 +38,13 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Input
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.LayersClear
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NewLabel
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.RemoveDone
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -346,32 +349,27 @@ fun LibraryBottomActionMenu(
             }
             val uiPreferences = remember { Injekt.get<UiPreferences>() }
             val listMode by uiPreferences.libraryActionsAsList().collectAsState()
-            if (listMode) {
-                LibraryActionList(
-                    pinned = pinned,
-                    grouped = grouped,
-                    hasGroupCover = hasGroupCover,
-                    isManga = isManga,
-                    onPinClicked = onPinClicked,
-                    onUngroupClicked = onUngroupClicked,
-                    onGroupIntoSeriesClicked = onGroupIntoSeriesClicked,
-                    onSetGroupCoverClicked = onSetGroupCoverClicked,
-                    onRemoveGroupCoverClicked = onRemoveGroupCoverClicked,
-                    onChangeCategoryClicked = onChangeCategoryClicked,
-                    onMarkAsViewedClicked = onMarkAsViewedClicked,
-                    onMarkAsUnviewedClicked = onMarkAsUnviewedClicked,
-                    onDownloadClicked = onDownloadClicked,
-                    onDeleteClicked = onDeleteClicked,
-                )
-            } else {
-                Row(
-                    modifier = Modifier
-                        .windowInsetsPadding(
-                            WindowInsets.navigationBars
-                                .only(WindowInsetsSides.Bottom),
-                        )
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                ) {
+            Row(
+                modifier = Modifier
+                    .windowInsetsPadding(
+                        WindowInsets.navigationBars
+                            .only(WindowInsetsSides.Bottom),
+                    )
+                    .padding(horizontal = 8.dp, vertical = 12.dp),
+            ) {
+                if (listMode) {
+                    LibraryExtraActionsButton(
+                        pinned = pinned,
+                        grouped = grouped,
+                        hasGroupCover = hasGroupCover,
+                        onPinClicked = onPinClicked,
+                        onUngroupClicked = onUngroupClicked,
+                        onGroupIntoSeriesClicked = onGroupIntoSeriesClicked,
+                        onSetGroupCoverClicked = onSetGroupCoverClicked,
+                        onRemoveGroupCoverClicked = onRemoveGroupCoverClicked,
+                        onChangeCategoryClicked = onChangeCategoryClicked,
+                    )
+                } else {
                     Button(
                         title = stringResource(if (pinned) MR.strings.action_unpin else MR.strings.action_pin),
                         icon = if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
@@ -404,48 +402,48 @@ fun LibraryBottomActionMenu(
                         onLongClick = { onLongClickItem(0) },
                         onClick = onChangeCategoryClicked,
                     )
-                    val viewed = if (isManga) MR.strings.action_mark_as_read else AYMR.strings.action_mark_as_seen
-                    Button(
-                        title = stringResource(viewed),
-                        icon = Icons.Outlined.DoneAll,
-                        toConfirm = confirm[1],
-                        onLongClick = { onLongClickItem(1) },
-                        onClick = onMarkAsViewedClicked,
-                    )
-                    val unviewed = if (isManga) MR.strings.action_mark_as_unread else AYMR.strings.action_mark_as_unseen
-                    Button(
-                        title = stringResource(unviewed),
-                        icon = Icons.Outlined.RemoveDone,
-                        toConfirm = confirm[2],
-                        onLongClick = { onLongClickItem(2) },
-                        onClick = onMarkAsUnviewedClicked,
-                    )
-                    if (onDownloadClicked != null) {
-                        var downloadExpanded by remember { mutableStateOf(false) }
-                        Button(
-                            title = stringResource(MR.strings.action_download),
-                            icon = Icons.Outlined.Download,
-                            toConfirm = confirm[3],
-                            onLongClick = { onLongClickItem(3) },
-                            onClick = { downloadExpanded = !downloadExpanded },
-                        ) {
-                            val onDismissRequest = { downloadExpanded = false }
-                            EntryDownloadDropdownMenu(
-                                expanded = downloadExpanded,
-                                onDismissRequest = onDismissRequest,
-                                onDownloadClicked = onDownloadClicked,
-                                isManga = isManga,
-                            )
-                        }
-                    }
-                    Button(
-                        title = stringResource(MR.strings.action_delete),
-                        icon = Icons.Outlined.Delete,
-                        toConfirm = confirm[4],
-                        onLongClick = { onLongClickItem(4) },
-                        onClick = onDeleteClicked,
-                    )
                 }
+                val viewed = if (isManga) MR.strings.action_mark_as_read else AYMR.strings.action_mark_as_seen
+                Button(
+                    title = stringResource(viewed),
+                    icon = Icons.Outlined.DoneAll,
+                    toConfirm = confirm[1],
+                    onLongClick = { onLongClickItem(1) },
+                    onClick = onMarkAsViewedClicked,
+                )
+                val unviewed = if (isManga) MR.strings.action_mark_as_unread else AYMR.strings.action_mark_as_unseen
+                Button(
+                    title = stringResource(unviewed),
+                    icon = Icons.Outlined.RemoveDone,
+                    toConfirm = confirm[2],
+                    onLongClick = { onLongClickItem(2) },
+                    onClick = onMarkAsUnviewedClicked,
+                )
+                if (onDownloadClicked != null) {
+                    var downloadExpanded by remember { mutableStateOf(false) }
+                    Button(
+                        title = stringResource(MR.strings.action_download),
+                        icon = Icons.Outlined.Download,
+                        toConfirm = confirm[3],
+                        onLongClick = { onLongClickItem(3) },
+                        onClick = { downloadExpanded = !downloadExpanded },
+                    ) {
+                        val onDismissRequest = { downloadExpanded = false }
+                        EntryDownloadDropdownMenu(
+                            expanded = downloadExpanded,
+                            onDismissRequest = onDismissRequest,
+                            onDownloadClicked = onDownloadClicked,
+                            isManga = isManga,
+                        )
+                    }
+                }
+                Button(
+                    title = stringResource(MR.strings.action_delete),
+                    icon = Icons.Outlined.Delete,
+                    toConfirm = confirm[4],
+                    onLongClick = { onLongClickItem(4) },
+                    onClick = onDeleteClicked,
+                )
             }
         }
     }
@@ -557,5 +555,82 @@ private fun LibraryActionRow(
     ) {
         Icon(imageVector = icon, contentDescription = null)
         Text(text = title, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** Small "More" box that hosts pin, grouping and category when the list mode is on. */
+@Composable
+private fun RowScope.LibraryExtraActionsButton(
+    pinned: Boolean,
+    grouped: Boolean,
+    hasGroupCover: Boolean,
+    onPinClicked: () -> Unit,
+    onUngroupClicked: () -> Unit,
+    onGroupIntoSeriesClicked: () -> Unit,
+    onSetGroupCoverClicked: (() -> Unit)?,
+    onRemoveGroupCoverClicked: () -> Unit,
+    onChangeCategoryClicked: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Button(
+            title = stringResource(MR.strings.label_more),
+            icon = Icons.Outlined.MoreVert,
+            toConfirm = false,
+            onLongClick = {},
+            onClick = { expanded = true },
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(stringResource(if (pinned) MR.strings.action_unpin else MR.strings.action_pin))
+                },
+                onClick = {
+                    expanded = false
+                    onPinClicked()
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (grouped) MR.strings.action_ungroup else MR.strings.action_group_into_series,
+                        ),
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    if (grouped) onUngroupClicked() else onGroupIntoSeriesClicked()
+                },
+            )
+            if (onSetGroupCoverClicked != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(MR.strings.action_group_cover)) },
+                    onClick = {
+                        expanded = false
+                        onSetGroupCoverClicked()
+                    },
+                )
+            }
+            if (hasGroupCover) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(MR.strings.action_remove_group_cover)) },
+                    onClick = {
+                        expanded = false
+                        onRemoveGroupCoverClicked()
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(MR.strings.action_move_category)) },
+                onClick = {
+                    expanded = false
+                    onChangeCategoryClicked()
+                },
+            )
+        }
     }
 }

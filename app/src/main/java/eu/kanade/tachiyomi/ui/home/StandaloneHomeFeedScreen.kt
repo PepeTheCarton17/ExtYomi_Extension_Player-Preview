@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -1642,11 +1643,19 @@ private fun FeedCarouselRow(
     ) { index ->
         val item = items.getOrNull(index)
         if (item == null) {
-            // End sentinel: it only composes when the user reaches the last cards, which loads the
-            // next page like the classic row's sentinel did.
-            if (hasMore) {
-                LaunchedEffect(items.size) {
-                    if (!isLoadingMore) onLoadMore()
+            // A real (sizeable) end card instead of an empty slot: the carousel can always scroll
+            // to it, and composing it loads the next page like the classic row's sentinel did.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(190.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (hasMore) {
+                    CircularProgressIndicator()
+                    LaunchedEffect(items.size) {
+                        if (!isLoadingMore) onLoadMore()
+                    }
                 }
             }
         } else {

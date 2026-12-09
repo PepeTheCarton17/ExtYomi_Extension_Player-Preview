@@ -8,10 +8,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
+import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationLanguage
+import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationRuntime
 import eu.kanade.tachiyomi.ui.reader.viewer.text.TextViewer
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.CheckboxItem
+import tachiyomi.presentation.core.components.HeadingItem
 import tachiyomi.presentation.core.components.SettingsChipRow
 import tachiyomi.presentation.core.components.SliderItem
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -62,6 +65,29 @@ internal fun ColumnScope.GeneralPage(screenModel: ReaderSettingsScreenModel) {
     val viewer by screenModel.viewerFlow.collectFlowAsState()
     if (viewer is TextViewer) {
         NovelColorsSection(screenModel)
+        HeadingItem(AYMR.strings.novel_translate)
+        CheckboxItem(
+            label = stringResource(AYMR.strings.pref_novel_auto_translate),
+            pref = screenModel.preferences.novelAutoTranslate(),
+        )
+        val translationLanguage by screenModel.preferences.novelTranslationLanguage().collectAsState()
+        SettingsChipRow(AYMR.strings.pref_novel_translation_language) {
+            FilterChip(
+                selected = translationLanguage.isBlank(),
+                onClick = { screenModel.preferences.novelTranslationLanguage().set("") },
+                label = { Text(stringResource(MR.strings.automatic_background)) },
+            )
+            NovelTranslationLanguage.entries.forEach { language ->
+                FilterChip(
+                    selected = translationLanguage == language.code,
+                    onClick = {
+                        screenModel.preferences.novelTranslationLanguage().set(language.code)
+                        NovelTranslationRuntime.updateLanguage(language)
+                    },
+                    label = { Text(language.label) },
+                )
+            }
+        }
     }
 
     CheckboxItem(
