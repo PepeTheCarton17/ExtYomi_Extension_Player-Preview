@@ -314,8 +314,9 @@ class IReaderPluginSource(
         if (closed) throw NovelPluginException("Plugin $pluginId is closed")
         return instanceMutex.withLock {
             synchronized(instanceLock) { cachedInstance }?.let { return@withLock it }
-            val created = IReaderPluginRuntime(appContext, pluginId, jsDispatcher)
-                .open(bundle, initFunction)
+            val runtime = IReaderPluginRuntime(appContext, pluginId, jsDispatcher)
+            val created = runtime.open(bundle, initFunction, packageId)
+            if (runtime.siteUrl.isNotBlank()) siteUrlCache = runtime.siteUrl
             synchronized(instanceLock) { cachedInstance = created }
             created
         }

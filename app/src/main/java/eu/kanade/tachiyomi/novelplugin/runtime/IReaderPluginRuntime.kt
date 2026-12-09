@@ -23,15 +23,22 @@ internal class IReaderPluginRuntime(
 ) {
     private val library = NovelPluginLibrary(context, pluginId, siteUrl = "")
 
+    @Volatile var siteUrl: String = ""
+        private set
+
     suspend fun open(
         bundle: String,
         initFunction: String,
+        bridgeId: String,
     ): NovelPluginInstance {
         if (bundle.length !in 1..MAX_BUNDLE_CHARS) {
             throw NovelPluginException("IReader bundle is empty or too large")
         }
         if (!INIT_FUNCTION_PATTERN.matches(initFunction)) {
             throw NovelPluginException("Invalid IReader init function")
+        }
+        if (!BRIDGE_ID_PATTERN.matches(bridgeId)) {
+            throw NovelPluginException("Invalid IReader source id")
         }
         val runtime = QuickJs.create(dispatcher)
         runtime.memoryLimit = MAX_MEMORY_BYTES
@@ -67,6 +74,21 @@ internal class IReaderPluginRuntime(
                     asModule = false,
                 )
             }
+            val info = runCatching {
+                runtime.evaluate<String?>(
+                    "String(globalThis.__extyomiIReader.SourceBridge.getSourceInfo(\"$bridgeId\"))",
+                    "$pluginId-source-info.js",
+                    asModule = false,
+                )
+            }.getOrNull()
+            Regex("\"baseUrl\"\\s*:\\s*\"([^\"]+)\"")
+                .find(info.orEmpty())
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.let {
+                    library.updateSiteUrl(it)
+                    siteUrl = it.trim().trimEnd('/')
+                }
             return NovelPluginInstance(runtime, library)
         } catch (error: Throwable) {
             logger.warn(error)
@@ -87,5 +109,6 @@ internal class IReaderPluginRuntime(
         private const val MAX_STACK_BYTES = 4L * 1024 * 1024
         private const val EVALUATION_TIMEOUT_MS = 120_000L
         private val INIT_FUNCTION_PATTERN = Regex("[A-Za-z_][A-Za-z0-9_]*")
+        private val BRIDGE_ID_PATTERN = Regex("[A-Za-z0-9._-]{1,128}")
     }
 }
