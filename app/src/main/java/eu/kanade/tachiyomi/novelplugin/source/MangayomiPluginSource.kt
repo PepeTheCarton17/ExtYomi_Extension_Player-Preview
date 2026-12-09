@@ -66,7 +66,7 @@ class MangayomiPluginSource(
 
     val version: String = plugin.version
     val iconUrl: String = plugin.resolvedIconUrl(installedPlugin.repositoryUrl).orEmpty()
-    val siteUrl: String = plugin.site.trim().trimEnd('/')
+    override val siteUrl: String = plugin.site.trim().trimEnd('/')
 
     override fun toString(): String = "$name (${lang.uppercase()}) (Mangayomi)"
 
@@ -256,7 +256,7 @@ class MangayomiPluginSource(
             throw error
         } catch (error: Exception) {
             logcat(LogPriority.ERROR, error) { "MangayomiPluginSource[$pluginId]: browse failed" }
-            MangasPage(emptyList(), false)
+            throw error
         }
 
     private suspend fun executeJson(call: String): String =

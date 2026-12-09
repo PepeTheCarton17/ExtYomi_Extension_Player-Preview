@@ -220,6 +220,9 @@ interface NovelRuntimeSource : CatalogueSource, NovelSource, AutoCloseable {
     val pluginId: String
     val codeSha256: String
 
+    /** Public website used for WebView/login; plugin sources have no HttpSource baseUrl. */
+    val siteUrl: String
+
     fun isSamePlugin(other: InstalledNovelPlugin): Boolean
 }
 

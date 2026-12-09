@@ -170,7 +170,7 @@ private fun UniFile.findExistingDirectory(name: String): UniFile? {
     return listFiles()?.firstOrNull { it.isDirectory && it.name == name }
 }
 
-private fun UniFile.ensureDirectory(name: String): UniFile? {
+fun UniFile.ensureDirectory(name: String): UniFile? {
     return findExistingDirectory(name) ?: createDirectory(name)
 }
 

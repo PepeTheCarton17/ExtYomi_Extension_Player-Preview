@@ -18,6 +18,7 @@ import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.domain.storage.service.SCRIPTS_PATH
 import tachiyomi.domain.storage.service.SCRIPT_OPTS_PATH
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.domain.storage.service.ensureDirectory
 import tachiyomi.i18n.aniyomi.AYMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -53,7 +54,7 @@ class PlayerSettingsEditorScreenModel(
 
     fun createFile(fileName: String) {
         storageManager.getMPVConfigDirectory()
-            ?.createDirectory(selectedType.value.directoryName)
+            ?.ensureDirectory(selectedType.value.directoryName)
             ?.createFile(fileName)
             ?: run {
                 context.toast(context.stringResource(AYMR.strings.editor_create_error))
@@ -65,7 +66,7 @@ class PlayerSettingsEditorScreenModel(
 
     fun editFile(originalFile: String, fileName: String) {
         val file = storageManager.getMPVConfigDirectory()
-            ?.createDirectory(selectedType.value.directoryName)
+            ?.ensureDirectory(selectedType.value.directoryName)
             ?.createFile(originalFile)
 
         if (file?.renameTo(fileName) == true) {
@@ -77,7 +78,7 @@ class PlayerSettingsEditorScreenModel(
 
     fun deleteFile(name: String) {
         val file = storageManager.getMPVConfigDirectory()
-            ?.createDirectory(selectedType.value.directoryName)
+            ?.ensureDirectory(selectedType.value.directoryName)
             ?.findFile(name)
 
         if (file?.delete() == true) {
@@ -122,7 +123,7 @@ class PlayerSettingsEditorScreenModel(
     }
 
     private fun getEditorListItems(type: EditorListType): List<EditorListItem> {
-        val directory = storageManager.getMPVConfigDirectory()?.createDirectory(type.directoryName)
+        val directory = storageManager.getMPVConfigDirectory()?.ensureDirectory(type.directoryName)
             ?: return emptyList()
 
         val dateFormat = SimpleDateFormat("MMMM d, yyyy HH:mm", Locale.getDefault())

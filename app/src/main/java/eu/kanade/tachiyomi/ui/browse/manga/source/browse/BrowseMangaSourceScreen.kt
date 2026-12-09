@@ -58,6 +58,7 @@ import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.StandaloneSourceIcon
 import eu.kanade.tachiyomi.core.common.Constants
+import eu.kanade.tachiyomi.novelplugin.NovelRuntimeSource
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.manga.extension.details.MangaSourcePreferencesScreen
@@ -141,10 +142,13 @@ data class BrowseMangaSourceScreen(
 
         val onHelpClick = { uriHandler.openUri(LocalMangaSource.HELP_URL) }
         val onWebViewClick = f@{
-            val source = screenModel.source as? HttpSource ?: return@f
+            val source = screenModel.source
+            val url = (source as? HttpSource)?.baseUrl
+                ?: (source as? NovelRuntimeSource)?.siteUrl?.takeIf { it.isNotBlank() }
+                ?: return@f
             navigator.push(
                 WebViewScreen(
-                    url = source.baseUrl,
+                    url = url,
                     initialTitle = source.name,
                     sourceId = source.id,
                 ),
@@ -191,6 +195,7 @@ data class BrowseMangaSourceScreen(
 
         LaunchedEffect(screenModel.source) {
             assistUrl = (screenModel.source as? HttpSource)?.baseUrl
+                ?: (screenModel.source as? NovelRuntimeSource)?.siteUrl?.takeIf { it.isNotBlank() }
         }
 
         val mangaList = screenModel.mangaPagerFlowFlow.collectAsLazyPagingItems()

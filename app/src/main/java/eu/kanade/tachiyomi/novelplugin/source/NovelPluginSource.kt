@@ -66,7 +66,7 @@ class NovelPluginSource(
     override val codeSha256: String = installedPlugin.codeSha256
     val version: String = plugin.version
     val iconUrl: String = plugin.resolvedIconUrl(installedPlugin.repositoryUrl).orEmpty()
-    val siteUrl: String = plugin.site.trim().trimEnd('/').ifBlank { DEFAULT_SITE }
+    override val siteUrl: String = plugin.site.trim().trimEnd('/').ifBlank { DEFAULT_SITE }
 
     override val id: Long = plugin.sourceId()
     override val name: String = plugin.name
@@ -242,7 +242,8 @@ class NovelPluginSource(
             throw error
         } catch (error: Exception) {
             logcat(LogPriority.ERROR, error) { "NovelPluginSource[$pluginId]: browse failed" }
-            MangasPage(emptyList(), false)
+            // Let the paging layer show a retry/error instead of silently rendering an empty list.
+            throw error
         }
 
     private fun popularCall(page: Int, latest: Boolean): String =

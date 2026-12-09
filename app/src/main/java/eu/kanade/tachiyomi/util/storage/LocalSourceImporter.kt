@@ -6,6 +6,7 @@ import tachiyomi.core.common.storage.extension
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.domain.storage.service.ensureDirectory
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -48,7 +49,7 @@ class LocalSourceImporter(
         val folderName = DiskUtil.buildValidFilename(cleanTitle)
         val existingDir = baseDir.findFile(folderName)?.takeIf { it.isDirectory }
         val entryDir = existingDir
-            ?: baseDir.createDirectory(folderName)
+            ?: baseDir.ensureDirectory(folderName)
             ?: return@withIOContext ImportResult.NoStorage
         val createdFresh = existingDir == null
 
@@ -90,7 +91,7 @@ class LocalSourceImporter(
 
         if (source.isDirectory) {
             val subDir = targetDir.findFile(name)?.takeIf { it.isDirectory }
-                ?: targetDir.createDirectory(name)
+                ?: targetDir.ensureDirectory(name)
                 ?: return 0 to 1
             var copied = 0
             var failed = 0

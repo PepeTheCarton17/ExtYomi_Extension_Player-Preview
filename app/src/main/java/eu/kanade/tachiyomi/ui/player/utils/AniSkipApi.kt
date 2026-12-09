@@ -69,12 +69,36 @@ class AniSkipApi {
                 Media(id:$id){idMal}
                 }
         """.trimMargin()
+        return graphqlMalId(query, variables = null)
+    }
+
+    /** Finds a MAL id by title when the anime has no MAL/AniList track (AniSkip needs one). */
+    fun findMalId(title: String): Long {
+        val query = """
+            query(${'$'}search: String) {
+              Media(search: ${'$'}search, type: ANIME) { idMal }
+            }
+        """.trimIndent()
+        return graphqlMalId(query, variables = mapOf("search" to title))
+    }
+
+    private fun graphqlMalId(query: String, variables: Map<String, String>?): Long {
+        val payload = kotlinx.serialization.json.buildJsonObject {
+            put("query", query)
+            if (variables != null) {
+                put(
+                    "variables",
+                    kotlinx.serialization.json.buildJsonObject {
+                        variables.forEach { (key, value) -> put(key, value) }
+                    },
+                )
+            }
+        }.toString()
         val response = try {
             client.newCall(
                 POST(
                     "https://graphql.anilist.co",
-                    body = buildJsonObject { put("query", query) }.toString()
-                        .toRequestBody(jsonMime),
+                    body = payload.toRequestBody(jsonMime),
                 ),
             ).execute()
         } catch (_: Exception) {
