@@ -787,6 +787,8 @@
     <string name="pref_explore_swipe_group_summary">Swiping changes sources/extensions/migrate; the buttons change the type</string>
     <string name="pref_explore_group_media">Group by type</string>
     <string name="pref_explore_group_media_summary">Sources, extensions and migrate share one tab each, swiping between anime, manga and novels</string>
+    <string name="pref_library_actions_as_list">Library actions as a list</string>
+    <string name="pref_library_actions_as_list_summary">Shows pin, grouping, category and the rest as a list under the entries instead of the bottom bar</string>
     <string name="home_feed_carousel_rows">Carousel rows</string>
     <string name="home_feed_carousel_rows_summary">Peeking cards that slide as a carousel; turn off for the classic row</string>
     <string name="pref_category_explore">Explore</string>
@@ -829,4 +831,9 @@
     <string name="novel_translate_working">Translating…</string>
     <string name="novel_translate_failed">Translation failed</string>
     <string name="novel_translate_model_download">The language model will be downloaded once</string>
+    <string name="pref_novel_auto_translate">Translate on open</string>
+    <string name="pref_novel_auto_translate_summary">Starts translating as soon as a novel is opened</string>
+    <string name="pref_novel_translation_available">Show translate action</string>
+    <string name="pref_novel_translation_available_summary">Adds the translate button to the novel reader</string>
+    <string name="pref_novel_translation_language">Translation language</string>
 </resources>

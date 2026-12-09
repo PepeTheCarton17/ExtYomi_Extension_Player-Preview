@@ -15,6 +15,7 @@ import eu.kanade.presentation.reader.settings.displayName
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationLanguage
 import eu.kanade.tachiyomi.ui.reader.viewer.text.NovelFontStore
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
@@ -486,6 +487,24 @@ object SettingsReaderScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.novelJustify(),
                     title = stringResource(AYMR.strings.pref_novel_justify),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.novelTranslationAvailable(),
+                    title = stringResource(AYMR.strings.pref_novel_translation_available),
+                    subtitle = stringResource(AYMR.strings.pref_novel_translation_available_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.novelAutoTranslate(),
+                    title = stringResource(AYMR.strings.pref_novel_auto_translate),
+                    subtitle = stringResource(AYMR.strings.pref_novel_auto_translate_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = readerPreferences.novelTranslationLanguage(),
+                    entries = buildMap {
+                        put("", stringResource(MR.strings.automatic_background))
+                        NovelTranslationLanguage.entries.forEach { put(it.code, it.label) }
+                    }.toImmutableMap(),
+                    title = stringResource(AYMR.strings.pref_novel_translation_language),
                 ),
             ),
         )

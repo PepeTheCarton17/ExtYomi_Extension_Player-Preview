@@ -139,7 +139,13 @@ class NovelTranslationController {
         if (paragraphs.isEmpty()) return null
         val translated = translateBlocks(paragraphs, target, "$chapterKey#$pageIndex|${target.code}")
             ?: return null
-        return translated.joinToString(separator = "") { paragraph ->
+        // Some sources include a "Traducción:" heading in the chapter body; it looked like the
+        // translator added it, so drop it from the first paragraph.
+        val cleaned = translated.toMutableList()
+        cleaned.getOrNull(0)?.let { first ->
+            cleaned[0] = first.replace(TRANSLATION_LABEL_REGEX, "")
+        }
+        return cleaned.filter { it.isNotBlank() }.joinToString(separator = "") { paragraph ->
             "<p>" + TextNode(paragraph).outerHtml() + "</p>"
         }
     }
@@ -500,6 +506,10 @@ private const val CACHE_INITIAL_CAPACITY = 8
 private const val SOURCE_SAMPLE_LENGTH = 2_000
 
 private val WHITESPACE_REGEX = Regex("[\\s\\u00A0]+")
+private val TRANSLATION_LABEL_REGEX = Regex(
+    "^\\s*(traducci[oó]n|translation)\\s*:\\s*",
+    RegexOption.IGNORE_CASE,
+)
 private val WORD_SEPARATOR_REGEX = Regex("\\s+")
 
 /** Splits after sentence-ending punctuation without dropping any character of the text. */
