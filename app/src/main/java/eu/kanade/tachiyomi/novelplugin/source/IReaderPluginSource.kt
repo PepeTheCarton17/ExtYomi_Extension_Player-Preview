@@ -60,6 +60,7 @@ class IReaderPluginSource(
     override val lang: String = plugin.normalizedLanguage()
     override val supportsLatest: Boolean = true
     override val isNovelSource: Boolean = true
+
     @Volatile private var siteUrlCache: String = plugin.site.trim().trimEnd('/')
 
     override val siteUrl: String

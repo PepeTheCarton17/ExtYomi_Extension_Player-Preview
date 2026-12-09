@@ -1373,16 +1373,6 @@ private fun HeroCarousel(
             ) {
                 if (wide) {
                     // The cover only occupies the right half; the panel covers the rest.
-                    AsyncImage(
-                        model = item.coverUrl,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .fillMaxWidth(WIDE_PANEL_WIDTH)
-                            .fillMaxHeight()
-                            .alpha(coverAlpha),
-                    )
                     if (preview != null && isPreviewPage) {
                         HeroPreviewSurface(
                             controller = controller,
@@ -1395,13 +1385,19 @@ private fun HeroCarousel(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .fillMaxWidth(WIDE_MEDIA_WIDTH)
-                                .fillMaxHeight()
-                                // Keep the surface composed while it loads, but hidden: an mpv
-                                // surface that has not rendered yet is black and used to cover the
-                                // poster until (or unless) the preview loaded.
-                                .alpha(if (videoVisible && !listScrolling) 1f else 0f),
+                                .fillMaxHeight(),
                         )
                     }
+                    AsyncImage(
+                        model = item.coverUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxWidth(WIDE_PANEL_WIDTH)
+                            .fillMaxHeight()
+                            .alpha(coverAlpha),
+                    )
                     // Left half is the app's own surface colour, dissolving into the media.
                     HeroWideScrim()
                     if (videoVisible) {
@@ -1457,14 +1453,6 @@ private fun HeroCarousel(
                         }
                     }
                 } else {
-                    AsyncImage(
-                        model = item.coverUrl,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(coverAlpha),
-                    )
                     if (preview != null && isPreviewPage) {
                         HeroPreviewSurface(
                             controller = controller,
@@ -1474,11 +1462,17 @@ private fun HeroCarousel(
                             } else {
                                 null
                             },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .alpha(if (videoVisible && !listScrolling) 1f else 0f),
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
+                    AsyncImage(
+                        model = item.coverUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(coverAlpha),
+                    )
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
