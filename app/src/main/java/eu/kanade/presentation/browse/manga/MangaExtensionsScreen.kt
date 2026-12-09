@@ -89,6 +89,9 @@ fun MangaExtensionScreen(
     // Repos screen to open from the empty-state shortcut. Novels pass their own repos screen so a
     // new user landing on the empty novel extensions list doesn't get sent to the manga repos.
     reposScreen: Screen = MangaExtensionReposScreen(),
+    // Optional extra section rendered at the end of the list (JavaScript/Mangayomi plugins for the
+    // novel tab). It is an item so it scrolls with the extensions and uses the same filters.
+    extraContent: (@Composable () -> Unit)? = null,
 ) {
     val navigator = LocalNavigator.currentOrThrow
 
@@ -99,7 +102,7 @@ fun MangaExtensionScreen(
     ) {
         when {
             state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
-            state.isEmpty -> {
+            state.isEmpty && extraContent == null -> {
                 val msg = if (!searchQuery.isNullOrEmpty()) {
                     MR.strings.no_results_found
                 } else {
@@ -130,6 +133,7 @@ fun MangaExtensionScreen(
                     onTrustExtension = onTrustExtension,
                     onOpenExtension = onOpenExtension,
                     onClickUpdateAll = onClickUpdateAll,
+                    extraContent = extraContent,
                 )
             }
         }
@@ -149,6 +153,7 @@ private fun ExtensionContent(
     onTrustExtension: (MangaExtension.Untrusted) -> Unit,
     onOpenExtension: (MangaExtension.Installed) -> Unit,
     onClickUpdateAll: () -> Unit,
+    extraContent: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var trustState by remember { mutableStateOf<MangaExtension.Untrusted?>(null) }
@@ -257,6 +262,11 @@ private fun ExtensionContent(
                         }
                     },
                 )
+            }
+        }
+        if (extraContent != null) {
+            item(key = "extra-extensions-content") {
+                extraContent()
             }
         }
     }

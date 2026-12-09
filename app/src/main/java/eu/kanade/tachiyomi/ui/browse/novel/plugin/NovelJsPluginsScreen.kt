@@ -281,8 +281,76 @@ private fun LoadErrors(errors: Map<String, Throwable>) {
     }
 }
 
-private fun repoLabel(url: String): String =
-    url.substringAfter("://").substringBefore('/').ifBlank { url }
+private fun repoLabel(url: String): String = repositoryLabel(url)
+
+private fun repositoryLabel(url: String): String {
+    val withoutScheme = url.substringAfter("://").trimEnd('/')
+    val host = withoutScheme.substringBefore('/')
+    val segments = withoutScheme.substringAfter('/', "").split('/').filter { it.isNotBlank() }
+    return when {
+        host.contains("githubusercontent.com") || host.contains("github.com") ->
+            segments.take(2).joinToString("/").ifBlank { host }
+        host.contains("jsdelivr") ->
+            segments.drop(1).take(2).joinToString("/").ifBlank { segments.firstOrNull() ?: host }
+        else -> host
+    }
+}
+
+@Composable
+internal fun NovelPluginsExtensionsSection(
+    state: NovelJsPluginsScreenModel.State,
+    searchQuery: String,
+    enabledLanguages: Set<String>,
+    onInstall: (NovelPluginDescriptor) -> Unit,
+    onUpdate: (NovelPluginDescriptor) -> Unit,
+    onUninstall: (InstalledNovelPlugin) -> Unit,
+    onToggleEnabled: (InstalledNovelPlugin, Boolean) -> Unit,
+    hasUpdate: (NovelPluginDescriptor) -> Boolean,
+    isEnabled: (String) -> Boolean,
+) {
+    val filtered = state.copy(query = searchQuery)
+    val installed = filtered.installed()
+    val available = filtered.available().filter { descriptor ->
+        val language = descriptor.normalizedLanguage()
+        language == "all" || language in enabledLanguages
+    }
+    if (installed.isEmpty() && available.isEmpty()) return
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SectionHeader(stringResource(AYMR.strings.novel_js_plugins))
+        installed.forEach { plugin ->
+            InstalledPluginRow(
+                plugin = plugin,
+                working = plugin.descriptor.id in state.working,
+                enabled = isEnabled(plugin.descriptor.id),
+                update = hasUpdate(plugin.descriptor),
+                error = state.catalog.sourceErrors[plugin.descriptor.id],
+                onUpdate = { onUpdate(plugin.descriptor) },
+                onUninstall = { onUninstall(plugin) },
+                onToggleEnabled = { onToggleEnabled(plugin, it) },
+            )
+        }
+        if (available.isNotEmpty()) {
+            Text(
+                text = stringResource(AYMR.strings.novel_js_plugins_available),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(
+                    horizontal = MaterialTheme.padding.medium,
+                    vertical = MaterialTheme.padding.small,
+                ),
+            )
+            available.forEach { descriptor ->
+                AvailablePluginRow(
+                    descriptor = descriptor,
+                    repositoryUrl = state.catalog.availableOrigins[descriptor.id],
+                    working = descriptor.id in state.working,
+                    onInstall = { onInstall(descriptor) },
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun SectionHeader(text: String) {
@@ -442,9 +510,9 @@ private fun PluginContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            repositoryUrl?.substringAfter("://")?.substringBefore('/')?.let { host ->
+            repositoryUrl?.let { url ->
                 Text(
-                    text = host,
+                    text = repositoryLabel(url),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
