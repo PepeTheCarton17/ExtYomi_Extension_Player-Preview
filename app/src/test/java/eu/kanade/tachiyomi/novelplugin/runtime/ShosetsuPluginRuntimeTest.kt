@@ -123,9 +123,18 @@ class ShosetsuPluginRuntimeTest {
                         listings = {
                             Listing("All", false, function()
                                 local doc = GETDocument(api .. "/page")
+                                local requested = RequestDocument(
+                                    RequestBuilder():url(api .. "/page"):addHeader("X-Test", "1"):build()
+                                )
+                                local posted = RequestDocument(
+                                    POST(api .. "/page", nil, FormBodyBuilder():add("q", "x"):build())
+                                )
                                 return {
                                     Novel {
-                                        title = Common.label .. " " .. doc:selectFirst("h1"):text(),
+                                        title = Common.label .. " " ..
+                                            doc:selectFirst("h1"):text() ..
+                                            requested:selectFirst("h1"):text() ..
+                                            posted:selectFirst("h1"):text(),
                                         link = "/x",
                                     },
                                 }
@@ -135,7 +144,7 @@ class ShosetsuPluginRuntimeTest {
                     """.trimIndent(),
                 )
 
-                assertEquals("FromLib Hello", runtime.popular(1).novels.single().title)
+                assertEquals("FromLib HelloHelloHello", runtime.popular(1).novels.single().title)
             } finally {
                 runtime.close()
             }
