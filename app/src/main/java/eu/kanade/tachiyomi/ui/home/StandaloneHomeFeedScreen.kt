@@ -1324,7 +1324,8 @@ private fun HeroCarousel(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (wide) 280.dp else 210.dp)
-                .clip(RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
         ) { page ->
             val item = items[page]
             val itemKey = StandaloneFeedScreenModel.heroKey(item)
@@ -1395,9 +1396,10 @@ private fun HeroCarousel(
                                 .align(Alignment.CenterEnd)
                                 .fillMaxWidth(WIDE_MEDIA_WIDTH)
                                 .fillMaxHeight()
-                                // While the feed scrolls the surface stays attached (so the video
-                                // is not reloaded), but it must not cover the poster.
-                                .alpha(if (listScrolling) 0f else 1f),
+                                // Keep the surface composed while it loads, but hidden: an mpv
+                                // surface that has not rendered yet is black and used to cover the
+                                // poster until (or unless) the preview loaded.
+                                .alpha(if (videoVisible && !listScrolling) 1f else 0f),
                         )
                     }
                     // Left half is the app's own surface colour, dissolving into the media.
@@ -1474,7 +1476,7 @@ private fun HeroCarousel(
                             },
                             modifier = Modifier
                                 .fillMaxSize()
-                                .alpha(if (listScrolling) 0f else 1f),
+                                .alpha(if (videoVisible && !listScrolling) 1f else 0f),
                         )
                     }
                     Column(

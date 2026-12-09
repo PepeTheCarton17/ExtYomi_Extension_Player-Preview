@@ -167,11 +167,45 @@ internal fun String.isNumberedDuplicateOf(base: String): Boolean {
 }
 
 private fun UniFile.findExistingDirectory(name: String): UniFile? {
-    return listFiles()?.firstOrNull { it.isDirectory && it.name == name }
+    return listFiles()?.firstOrNull { it.isDirectory && it.name?.trim() == name }
 }
 
+private fun UniFile.removeEmptyNumberedDuplicates(name: String) {
+    listFiles()?.forEach { child ->
+        if (child.isDirectory &&
+            child.name?.isNumberedDuplicateOf(name) == true &&
+            child.listFiles()?.isEmpty() == true
+        ) {
+            child.delete()
+        }
+    }
+}
+
+/**
+ * Returns the directory with exactly [name], creating it only when it does not exist.
+ *
+ * Some SAF providers answer `createDirectory("downloads")` with `downloads (1)` even though
+ * `downloads` exists, and `listFiles()` can race with the provider. In that case the real folder is
+ * looked up again and the empty numbered copy is removed instead of being left behind.
+ */
 fun UniFile.ensureDirectory(name: String): UniFile? {
-    return findExistingDirectory(name) ?: createDirectory(name)
+    findExistingDirectory(name)?.let {
+        removeEmptyNumberedDuplicates(name)
+        return it
+    }
+    val created = createDirectory(name) ?: return null
+    val createdName = created.name?.trim()
+    if (createdName != null && createdName != name) {
+        val existing = findFile(name)?.takeIf { it.isDirectory } ?: findExistingDirectory(name)
+        if (existing != null) {
+            if (createdName.isNumberedDuplicateOf(name) && created.listFiles()?.isEmpty() == true) {
+                created.delete()
+            }
+            removeEmptyNumberedDuplicates(name)
+            return existing
+        }
+    }
+    return created
 }
 
 private val NUMBERED_SUFFIX_REGEX = Regex("""\s*\(\d+\)""")

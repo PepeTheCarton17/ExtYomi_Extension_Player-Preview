@@ -38,6 +38,7 @@ camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" 
 conscrypt-android = "org.conscrypt:conscrypt-android:2.5.3"
 
 quickjs-kt = "io.github.dokar3:quickjs-kt:1.0.0-alpha13"
+luaj = "org.luaj:luaj-jse:3.0.1"
 
 mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkit-translate" }
 mlkit-language-id = { module = "com.google.mlkit:language-id", version.ref = "mlkit-language-id" }

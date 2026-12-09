@@ -26,14 +26,13 @@ import uy.kohesive.injekt.api.get
 /**
  * Manages novel extension repos of every supported format:
  *
- * - **APK extensions** (tsundoku / NovelSourcery / IReader + Shosetsu compatibility) are stored in
+ * - **APK extensions** (tsundoku / NovelSourcery / IReader compatibility) are stored in
  *   [SourcePreferences.novelExtensionRepos] and installed through the manga extension pipeline.
- * - **LNReader JavaScript plugins** are stored separately in
- *   [SourcePreferences.novelJsPluginRepos] and executed by [NovelPluginManager].
+ * - **LNReader and Mangayomi JavaScript plugins** and **Shosetsu Lua extensions** are stored per
+ *   runtime and executed by [NovelPluginManager].
  *
- * Repo formats that need a runtime this app does not ship yet (Mangayomi Dart/Flutter, native
- * Shosetsu Lua) are detected and rejected with a concrete explanation instead of being added as a
- * dead entry.
+ * A repo whose index is recognized but whose runtime does not match is rejected with a concrete
+ * explanation instead of being added as a dead entry.
  */
 class NovelExtensionReposScreenModel(
     private val preferences: SourcePreferences = Injekt.get(),
@@ -54,14 +53,16 @@ class NovelExtensionReposScreenModel(
                 preferences.novelJsPluginRepos().changes(),
                 preferences.novelMangayomiRepos().changes(),
                 preferences.novelIReaderRepos().changes(),
-            ) { apkRepos, jsRepos, mangayomiRepos, ireaderRepos ->
-                listOf(apkRepos, jsRepos, mangayomiRepos, ireaderRepos)
+                preferences.novelShosetsuRepos().changes(),
+            ) { apkRepos, jsRepos, mangayomiRepos, ireaderRepos, shosetsuRepos ->
+                listOf(apkRepos, jsRepos, mangayomiRepos, ireaderRepos, shosetsuRepos)
             }
                 .collectLatest { reposByKind ->
                     val apkRepos = reposByKind[0]
                     val jsRepos = reposByKind[1]
                     val mangayomiRepos = reposByKind[2]
                     val ireaderRepos = reposByKind[3]
+                    val shosetsuRepos = reposByKind[4]
                     val repos = buildList {
                         apkRepos.sorted().forEach { add(it.toRepoShim(kind = null)) }
                         jsRepos.sorted().forEach {
@@ -72,6 +73,9 @@ class NovelExtensionReposScreenModel(
                         }
                         ireaderRepos.sorted().forEach {
                             add(it.toRepoShim(kind = NovelPluginRepositoryKind.IREADER))
+                        }
+                        shosetsuRepos.sorted().forEach {
+                            add(it.toRepoShim(kind = NovelPluginRepositoryKind.SHOSETSU))
                         }
                     }
                     mutableState.update {
@@ -100,7 +104,12 @@ class NovelExtensionReposScreenModel(
 
             // JavaScript plugins execute code, so their repositories and code must use TLS.
             // APK compatibility repos keep accepting legacy http indexes.
-            if (detected.kind == NovelRepoKind.LNREADER_JS &&
+            if (detected.kind in setOf(
+                    NovelRepoKind.LNREADER_JS,
+                    NovelRepoKind.MANGAYOMI,
+                    NovelRepoKind.IREADER,
+                    NovelRepoKind.SHOSETSU_LUA,
+                ) &&
                 !detected.resolvedUrl.startsWith("https://", ignoreCase = true)
             ) {
                 _events.send(RepoEvent.HttpsRequired)
@@ -124,7 +133,11 @@ class NovelExtensionReposScreenModel(
                     input,
                     NovelPluginRepositoryKind.IREADER,
                 )
-                NovelRepoKind.SHOSETSU_LUA -> _events.send(RepoEvent.UnsupportedShosetsuLua)
+                NovelRepoKind.SHOSETSU_LUA -> addJsRepo(
+                    detected.resolvedUrl,
+                    input,
+                    NovelPluginRepositoryKind.SHOSETSU,
+                )
                 NovelRepoKind.UNKNOWN -> _events.send(RepoEvent.UnknownNovelFormat)
             }
         }
@@ -156,6 +169,7 @@ class NovelExtensionReposScreenModel(
             NovelPluginRepositoryKind.LNREADER -> preferences.novelJsPluginRepos().get()
             NovelPluginRepositoryKind.MANGAYOMI -> preferences.novelMangayomiRepos().get()
             NovelPluginRepositoryKind.IREADER -> preferences.novelIReaderRepos().get()
+            NovelPluginRepositoryKind.SHOSETSU -> preferences.novelShosetsuRepos().get()
         }
         if (resolvedUrl in existing) {
             _events.send(RepoEvent.RepoAlreadyExists)
@@ -163,7 +177,7 @@ class NovelExtensionReposScreenModel(
         }
         runCatching { pluginManager.addRepository(resolvedUrl, kind) }
             .onFailure { error ->
-                logcat(LogPriority.WARN, error) { "Rejected JavaScript novel repo $resolvedUrl" }
+                logcat(LogPriority.WARN, error) { "Rejected novel plugin repo $resolvedUrl" }
                 _events.send(RepoEvent.NovelRepoDetectFailed)
                 return
             }
@@ -211,6 +225,7 @@ class NovelExtensionReposScreenModel(
             preferences.novelJsPluginRepos().getAndSet { it - baseUrl }
             preferences.novelMangayomiRepos().getAndSet { it - baseUrl }
             preferences.novelIReaderRepos().getAndSet { it - baseUrl }
+            preferences.novelShosetsuRepos().getAndSet { it - baseUrl }
             preferences.forgetRepoSourceUrl(baseUrl)
             runCatching { extensionManager.findAvailableExtensions() }
             refreshJsPlugins()
@@ -243,6 +258,7 @@ class NovelExtensionReposScreenModel(
             NovelPluginRepositoryKind.LNREADER -> "LNReader JS · ${repoDisplayName(this)}"
             NovelPluginRepositoryKind.MANGAYOMI -> "Mangayomi · ${repoDisplayName(this)}"
             NovelPluginRepositoryKind.IREADER -> "IReader · ${repoDisplayName(this)}"
+            NovelPluginRepositoryKind.SHOSETSU -> "Shosetsu · ${repoDisplayName(this)}"
             null -> repoDisplayName(this)
         },
         shortName = null,

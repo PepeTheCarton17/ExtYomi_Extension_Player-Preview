@@ -285,6 +285,7 @@ dependencies {
 
     // HTML parser
     implementation(libs.jsoup)
+    implementation(libs.luaj)
 
     // JavaScript engine shared with the LNReader-compatible novel plugin runtime.
     implementation(libs.bundles.js.engine)

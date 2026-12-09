@@ -892,15 +892,13 @@
     <string name="novel_repo_kind_apk">APK extension</string>
     <string name="novel_repo_kind_mangayomi">Mangayomi (unsupported)</string>
     <string name="novel_repo_kind_shosetsu">Shosetsu Lua (unsupported)</string>
-    <string name="novel_repo_unsupported_mangayomi">Mangayomi repos use Dart/Flutter extensions and cannot run in ExtYomi yet. Add an LNReader repo or an APK compatibility repo instead.</string>
-    <string name="novel_repo_unsupported_shosetsu">Native Shosetsu repos use Lua. Add the Shosetsu + IReader compatibility repo instead; it runs both through the APK extension runtime.</string>
     <string name="novel_repo_unknown">This repo format is not recognised. Paste the repo index URL (index.min.json, index.json, index.pb or plugins.min.json).</string>
     <string name="novel_repo_checking">Checking repository…</string>
     <string name="novel_repo_added">Repository added</string>
     <string name="novel_repo_detect_failed">Could not check this repository</string>
     <string name="novel_repo_https_required">JavaScript plugin repositories must use HTTPS.</string>
-    <string name="novel_repo_add_message">Paste the repository index URL. APK extensions (index.min.json or index.pb), LNReader JavaScript plugins (plugins.min.json), Mangayomi JavaScript extensions (index.json or novel_index.json) and IReader bundles (js-index.min.json) are supported.</string>
-    <string name="novel_js_plugins">JS plugins</string>
+    <string name="novel_repo_add_message">Paste the repository index URL. APK extensions (index.min.json or index.pb), LNReader JavaScript plugins (plugins.min.json), Mangayomi JavaScript extensions (index.json or novel_index.json), IReader bundles (js-index.min.json) and Shosetsu Lua repositories (index.json with scripts/libraries) are supported.</string>
+    <string name="novel_js_plugins">Plugins</string>
     <string name="novel_js_plugins_installed">Installed</string>
     <string name="novel_js_plugins_available">Available</string>
     <string name="novel_js_plugin_install">Install</string>
@@ -910,7 +908,7 @@
     <string name="novel_js_plugin_installed">Installed</string>
     <string name="novel_js_plugin_update">Update</string>
     <string name="novel_js_plugin_refresh">Refresh catalog</string>
-    <string name="novel_js_plugin_no_repos">Add an LNReader repo in Novel extension repos to see JavaScript plugins.</string>
+    <string name="novel_js_plugin_no_repos">Add an LNReader, Mangayomi, IReader or Shosetsu repo in Novel extension repos to see plugins.</string>
     <string name="novel_js_plugin_source_hint">Enabled plugins appear in Novel sources.</string>
     <string name="novel_js_plugin_enabled">Enabled</string>
     <string name="novel_js_plugin_disabled">Disabled</string>

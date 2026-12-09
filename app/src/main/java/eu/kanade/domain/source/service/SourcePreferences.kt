@@ -59,6 +59,9 @@ class SourcePreferences(
     // IReader repositories (js/js-index.min.json + self-contained sources-bundle.js).
     fun novelIReaderRepos() = preferenceStore.getStringSet("novel_ireader_repos", emptySet())
 
+    // Shosetsu repositories (index.json + Lua scripts under src/<lang>/).
+    fun novelShosetsuRepos() = preferenceStore.getStringSet("novel_shosetsu_repos", emptySet())
+
     // JavaScript plugins the user deliberately turned off. Installed plugins stay on disk so
     // enabling one again is instant and does not need a re-download.
     fun disabledNovelJsPlugins() = preferenceStore.getStringSet("novel_js_plugins_disabled", emptySet())

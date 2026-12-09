@@ -14,8 +14,9 @@ import java.net.URI
 /**
  * Repo formats that can appear in the novel extensions screen.
  *
- * Only [APK] and [LNREADER_JS] are executable today. The other two are recognised so the UI can
- * explain why they cannot be added instead of silently creating a dead repo.
+ * Only [APK], [LNREADER_JS], [MANGAYOMI], [IREADER] and [SHOSETSU_LUA] are executable today.
+ * The other kinds are recognised so the UI can explain why they cannot be added instead of silently
+ * creating a dead repo.
  */
 enum class NovelRepoKind {
     APK,

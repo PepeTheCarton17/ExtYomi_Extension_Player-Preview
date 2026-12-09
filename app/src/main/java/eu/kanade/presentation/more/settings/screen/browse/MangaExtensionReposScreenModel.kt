@@ -132,8 +132,6 @@ sealed class RepoEvent {
     data object Checking : LocalizedMessage(AYMR.strings.novel_repo_checking)
     data object Added : LocalizedMessage(AYMR.strings.novel_repo_added)
     data object HttpsRequired : LocalizedMessage(AYMR.strings.novel_repo_https_required)
-    data object UnsupportedMangayomi : LocalizedMessage(AYMR.strings.novel_repo_unsupported_mangayomi)
-    data object UnsupportedShosetsuLua : LocalizedMessage(AYMR.strings.novel_repo_unsupported_shosetsu)
     data object UnknownNovelFormat : LocalizedMessage(AYMR.strings.novel_repo_unknown)
     data object NovelRepoDetectFailed : LocalizedMessage(AYMR.strings.novel_repo_detect_failed)
 }

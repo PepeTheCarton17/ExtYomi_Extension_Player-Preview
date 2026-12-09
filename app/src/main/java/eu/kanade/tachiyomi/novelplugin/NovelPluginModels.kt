@@ -18,12 +18,14 @@ enum class NovelPluginRuntimeKind {
     LNREADER,
     MANGAYOMI,
     IREADER,
+    SHOSETSU,
 }
 
 enum class NovelPluginRepositoryKind {
     LNREADER,
     MANGAYOMI,
     IREADER,
+    SHOSETSU,
 }
 
 @Serializable

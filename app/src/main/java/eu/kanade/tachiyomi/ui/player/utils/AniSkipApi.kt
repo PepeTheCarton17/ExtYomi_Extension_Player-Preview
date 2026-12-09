@@ -25,12 +25,15 @@ class AniSkipApi {
     private val json: Json by injectLazy()
 
     // credits: https://github.com/saikou-app/saikou/blob/main/app/src/main/java/ani/saikou/others/AniSkip.kt
-    fun getResult(malId: Int, episodeNumber: Int, episodeLength: Long): List<TimeStamp>? =
-        fetchSkipTimes(malId, episodeNumber, episodeLength.takeIf { it > 0 })
-            ?.takeIf { it.isNotEmpty() }
-            // Different qualities report a slightly different duration; AniSkip can answer with
-            // found=true plus an empty list, which used to hide the button only in some qualities.
-            ?: fetchSkipTimes(malId, episodeNumber, null)
+    fun getResult(malId: Int, episodeNumber: Int, episodeLength: Long): List<TimeStamp>? {
+        val length = episodeLength.takeIf { it > 0 }
+            ?: return fetchSkipTimes(malId, episodeNumber, null)?.takeIf { it.isNotEmpty() }
+        val withLength = fetchSkipTimes(malId, episodeNumber, length)?.takeIf { it.isNotEmpty() }
+        if (withLength != null) return withLength
+        // Different qualities report a slightly different duration; AniSkip can answer with
+        // found=true plus an empty list, which used to hide the button only in some qualities.
+        return fetchSkipTimes(malId, episodeNumber, null)?.takeIf { it.isNotEmpty() }
+    }
 
     private fun fetchSkipTimes(
         malId: Int,

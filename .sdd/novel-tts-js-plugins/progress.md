@@ -10,9 +10,8 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   paragraph highlight, resume position, selection actions, TTS settings tab, auto-scroll coupled.
 - LNReader-compatible JavaScript novel plugins: repo catalog, install/update/uninstall, source
   registration, browse/search/details/chapters/text.
-- APK-compatible repos (Tsundoku, NovelSourcery, IReader/Shosetsu compatibility) remain supported.
-- Mangayomi (Dart/Flutter) and native Shosetsu Lua runtimes are a later phase; the repo dialog must
-  detect them and explain the limitation instead of silently adding a dead repo.
+- Mangayomi JavaScript and IReader Kotlin/JS bundle runtimes, plus native Shosetsu Lua extensions.
+- APK-compatible repos (Tsundoku, NovelSourcery) remain supported.
 
 ## Ownership
 - Main: build/deps, QuickJS migration, manifest, i18n, integration, compile, audit.
@@ -110,10 +109,16 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   Fuentes sin explicación.
 - Los repos de raw.githubusercontent/jsDelivr se muestran como `owner/repo` en vez del host.
 
-## 0.3.13 (IReader, TTS, WebView y AniSkip)
+## 0.3.13 (IReader, Shosetsu, TTS, WebView y AniSkip)
 - **IReader real**: repos `js/js-index.min.json`, bundle `sources-bundle.js`, runtime que llama
   `initFunction()` y usa `SourceBridge` (`getPopular/getLatest/search/getBookDetails/getChapters/
   getContentText`). Sin tratarlo como APK ni como local.
+- **Shosetsu real**: repos `index.json` con `scripts`/`libraries`, runtime LuaJ con el API de
+  Shosetsu (`Require`, `GETDocument`, jsoup `Document`/`Element`, `NovelInfo`, `NovelChapter`,
+  `Listing`, `map`/`mapNotNil`, `AsList`, filtros, `dkjson`, builders HTTP) y source que mapea
+  listados/búsqueda/detalles/capítulos/texto. Librerías `lib/<name>.lua` se cargan del repo.
+- Plugins en Extensiones: la sección usa las mismas filas `BaseBrowseItem`, espaciado e iconos con
+  recorte/placeholder que las extensiones nativas; el label pasa a “Plugins”.
 - HayaiTTS/VoxSherpa: se elige una voz realmente instalada antes de exigir `setLanguage`; si el
   motor cambió/desapareció, se cae al motor disponible en vez de fallar con “idioma no instalado”.
 - Fuentes de plugins: WebView y “abrir sitio” usan `siteUrl` del plugin (no `HttpSource`).
@@ -121,7 +126,10 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   lista vacía.
 - AniSkip: si no hay tracking, busca el MAL id por título; reintenta sin `episodeLength` también
   cuando la calidad devuelve una lista vacía; `disableAniSkipOnChapters` por defecto es false.
-- Carpetas: todos los creadores usan `ensureDirectory` y se limpian duplicados numerados vacíos.
+- Hero: la superficie mpv se mantiene invisible hasta que el preview carga, en vez de tapar el
+  póster con un surface negro en móvil/WSA.
+- Carpetas: todos los creadores usan `ensureDirectory`, se eliminan duplicados numerados vacíos y
+  se reutiliza la carpeta real cuando el proveedor SAF responde `name (1)`.
 
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
