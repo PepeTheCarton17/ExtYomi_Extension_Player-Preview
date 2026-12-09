@@ -13,6 +13,7 @@ import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.asyncFunction
 import com.dokar.quickjs.binding.function
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.novelplugin.NovelNetworkPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,7 +55,9 @@ internal class NovelPluginLibrary(
     private val siteUrl: String? = null,
 ) {
     private val networkHelper: NetworkHelper = Injekt.get()
-    private val client = networkHelper.client
+    private val client = networkHelper.client.newBuilder()
+        .addNetworkInterceptor(NovelNetworkPolicy.networkInterceptor())
+        .build()
     private val context = context.applicationContext
 
     // Prefer the bundled LNReader-compatible Cheerio implementation. The Jsoup bridge remains
@@ -80,23 +83,6 @@ internal class NovelPluginLibrary(
         val base = siteHost ?: return false
         val candidate = host.lowercase()
         return candidate == base || candidate.endsWith(".$base")
-    }
-
-    /** Blocks loopback, link-local and private ranges so a plugin cannot probe the local network. */
-    private fun isBlockedHost(host: String): Boolean {
-        val normalized = host.lowercase().trim('[', ']')
-        if (normalized == "localhost" || normalized.endsWith(".localhost")) return true
-        if (normalized == "::1" || normalized == "0:0:0:0:0:0:0:1") return true
-        val parts = normalized.split('.')
-        if (parts.size != 4) return false
-        val octets = parts.map { it.toIntOrNull() ?: return false }
-        if (octets.any { it !in 0..255 }) return false
-        return octets[0] == 0 ||
-            octets[0] == 10 ||
-            octets[0] == 127 ||
-            (octets[0] == 169 && octets[1] == 254) ||
-            (octets[0] == 172 && octets[1] in 16..31) ||
-            (octets[0] == 192 && octets[1] == 168)
     }
 
     // Element cache for cheerio bridge
@@ -298,7 +284,7 @@ internal class NovelPluginLibrary(
         withContext(Dispatchers.IO) {
             val normalizedUrl = resolveFetchUrl(url)
             val target = normalizedUrl.toHttpUrlOrNull()
-            if (target == null || isBlockedHost(target.host)) {
+            if (target == null) {
                 return@withContext FetchResponse(
                     ok = false,
                     status = 0,
@@ -1551,10 +1537,10 @@ internal class NovelPluginLibrary(
 
         // Fetch API wrapper
         async function fetch(url, init) {
-            console.log('[FETCH] Calling URL: ' + url);
+            console.log('[FETCH] Calling ' + String(url).split('?')[0]);
             var jsonStr = await __fetch(url, init || {});
             var r = JSON.parse(jsonStr);
-            console.log('[FETCH] Response status=' + r.status + ', ok=' + r.ok + ', textLen=' + (r.text || '').length);
+            console.log('[FETCH] Response status=' + r.status + ', ok=' + r.ok);
             var isBinary = !!(r.headers && (r.headers['x-binary-base64'] === 'true' || r.headers['x-binary-base64'] === true));
             return {
                 ok: !!r.ok,
@@ -2657,7 +2643,7 @@ internal class NovelPluginLibrary(
         // Longest single setTimeout/setInterval delay honored. Keeps a stray long timer from
         // blocking evaluate() job-draining longer than the 60s executePluginMethod poll window.
         private const val MAX_TIMER_DELAY_MS = 15_000L
-        private const val MAX_FETCH_BYTES = 16L * 1024 * 1024
+        private const val MAX_FETCH_BYTES = 8L * 1024 * 1024
 
         // Real-cheerio bundle string, read from assets once and reused across plugin runtimes.
         @Volatile

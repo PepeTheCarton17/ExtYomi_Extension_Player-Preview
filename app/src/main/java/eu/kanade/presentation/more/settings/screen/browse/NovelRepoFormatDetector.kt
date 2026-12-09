@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.settings.screen.browse
 
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.awaitSuccess
+import eu.kanade.tachiyomi.novelplugin.NovelNetworkPolicy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -67,9 +68,12 @@ internal object NovelRepoFormatDetector {
         client: OkHttpClient,
         rawUrl: String,
     ): DetectedNovelRepo = withIOContext {
+        val guarded = client.newBuilder()
+            .addNetworkInterceptor(NovelNetworkPolicy.networkInterceptor())
+            .build()
         val candidates = candidateUrls(rawUrl)
         for (candidate in candidates) {
-            val fetched = runCatching { fetchKind(client, candidate) }.getOrNull()
+            val fetched = runCatching { fetchKind(guarded, candidate) }.getOrNull()
             val detected = fetched ?: kindFromUrl(candidate)
             if (detected != NovelRepoKind.UNKNOWN) {
                 return@withIOContext DetectedNovelRepo(detected, candidate)
@@ -95,7 +99,11 @@ internal object NovelRepoFormatDetector {
         val root = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return NovelRepoKind.UNKNOWN
         val first = when (root) {
             is JsonArray -> root.firstOrNull() as? JsonObject
-            is JsonObject -> root
+            is JsonObject -> {
+                // LNReader repos are arrays, but some mirrors wrap them in plugins/sources.
+                val nested = (root["plugins"] as? JsonArray) ?: (root["sources"] as? JsonArray)
+                if (nested != null) nested.firstOrNull() as? JsonObject else root
+            }
             else -> null
         } ?: return NovelRepoKind.UNKNOWN
 

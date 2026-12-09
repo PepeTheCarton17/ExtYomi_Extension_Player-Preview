@@ -71,12 +71,22 @@ class NovelExtensionReposScreenModel(
                 _events.send(RepoEvent.InvalidUrl)
                 return@launchIO
             }
+            _events.send(RepoEvent.Checking)
 
             val detected = runCatching {
                 NovelRepoFormatDetector.detect(networkHelper.client, input)
             }.getOrElse { error ->
                 logcat(LogPriority.WARN, error) { "Failed to detect novel repo format for $input" }
                 _events.send(RepoEvent.NovelRepoDetectFailed)
+                return@launchIO
+            }
+
+            // JavaScript plugins execute code, so their repositories and code must use TLS.
+            // APK compatibility repos keep accepting legacy http indexes.
+            if (detected.kind == NovelRepoKind.LNREADER_JS &&
+                !detected.resolvedUrl.startsWith("https://", ignoreCase = true)
+            ) {
+                _events.send(RepoEvent.HttpsRequired)
                 return@launchIO
             }
 
@@ -104,6 +114,7 @@ class NovelExtensionReposScreenModel(
         // Trust is decided against the manga repo table, so register the real fingerprint here.
         registerTrustFingerprint(url)
         runCatching { extensionManager.findAvailableExtensions() }
+        _events.send(RepoEvent.Added)
     }
 
     private suspend fun addJsRepo(
@@ -122,6 +133,7 @@ class NovelExtensionReposScreenModel(
             }
         preferences.rememberRepoSourceUrl(resolvedUrl, pastedUrl)
         refreshJsPlugins()
+        _events.send(RepoEvent.Added)
     }
 
     fun refreshRepos() {

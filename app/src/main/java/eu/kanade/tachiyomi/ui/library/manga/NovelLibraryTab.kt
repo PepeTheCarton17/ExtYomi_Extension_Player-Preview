@@ -292,7 +292,7 @@ data object NovelLibraryTab : Tab {
                     onMarkAsViewedClicked = { screenModel.markReadSelection(true) },
                     onMarkAsUnviewedClicked = { screenModel.markReadSelection(false) },
                     onDownloadClicked = screenModel::runDownloadActionSelection
-                        .takeIf { state.selection.fastAll { !it.manga.isLocal() } },
+                        .takeIf { screenModel.canDownloadSelection() },
                     onDeleteClicked = screenModel::openDeleteMangaDialog,
                     onPinClicked = screenModel::togglePinSelection,
                     onGroupIntoSeriesClicked = screenModel::openGroupIntoSeriesDialog,

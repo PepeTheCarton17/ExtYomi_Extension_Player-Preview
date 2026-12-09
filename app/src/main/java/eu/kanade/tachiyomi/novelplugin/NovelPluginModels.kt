@@ -37,10 +37,11 @@ data class NovelPluginDescriptor(
             pluginRequire(SHA256_PATTERN.matches(it)) { "Plugin $id has an invalid sha256" }
         }
 
-        val repository = requirePublicHttpUrl(repositoryUrl, "Repository URL")
-        resolvePluginUrl(repository, url, "Plugin $id code URL")
+        val repository = requirePublicHttpUrl(repositoryUrl, "Repository URL", requireHttps = true)
+        resolvePluginUrl(repository, url, "Plugin $id code URL", requireHttps = true)
         if (site.isNotBlank()) requirePublicHttpUrl(site, "Plugin $id site URL")
-        if (iconUrl.isNotBlank()) resolvePluginUrl(repository, iconUrl, "Plugin $id icon URL")
+        // Optional metadata must never hide a plugin: a broken icon simply falls back to the
+        // generic placeholder when resolvedIconUrl() cannot build a URL.
         return this
     }
 
@@ -69,8 +70,12 @@ data class NovelPluginDescriptor(
     }
 
     fun resolvedCodeUrl(repositoryUrl: String): String =
-        resolvePluginUrl(requirePublicHttpUrl(repositoryUrl, "Repository URL"), url, "Plugin $id code URL")
-            .toString()
+        resolvePluginUrl(
+            requirePublicHttpUrl(repositoryUrl, "Repository URL", requireHttps = true),
+            url,
+            "Plugin $id code URL",
+            requireHttps = true,
+        ).toString()
 
     fun resolvedIconUrl(repositoryUrl: String): String? =
         iconUrl
@@ -78,9 +83,10 @@ data class NovelPluginDescriptor(
             ?.let {
                 runCatching {
                     resolvePluginUrl(
-                        requirePublicHttpUrl(repositoryUrl, "Repository URL"),
+                        requirePublicHttpUrl(repositoryUrl, "Repository URL", requireHttps = true),
                         it,
                         "Plugin $id icon URL",
+                        requireHttps = true,
                     ).toString()
                 }.getOrNull()
             }
@@ -204,11 +210,16 @@ internal fun requireValidPluginId(id: String) {
     pluginRequire(ID_PATTERN.matches(id) && id != "." && id != "..") { "Invalid plugin id: $id" }
 }
 
-internal fun requirePublicHttpUrl(value: String, label: String): HttpUrl {
+internal fun requirePublicHttpUrl(
+    value: String,
+    label: String,
+    requireHttps: Boolean = false,
+): HttpUrl {
     pluginRequire(value.length in 1..MAX_URL_CHARS) { "$label is empty or too long" }
     val url = value.toHttpUrlOrNull()
         ?: pluginFailure("$label is not a valid absolute URL")
     pluginRequire(url.scheme == "http" || url.scheme == "https") { "$label must use http(s)" }
+    pluginRequire(!requireHttps || url.scheme == "https") { "$label must use https" }
     pluginRequire(url.username.isEmpty() && url.password.isEmpty()) { "$label must not contain credentials" }
     pluginRequire(!isPrivateHost(url.host)) { "$label must not point to localhost or a private address" }
     return url
@@ -218,11 +229,13 @@ internal fun resolvePluginUrl(
     repositoryUrl: HttpUrl,
     value: String,
     label: String,
+    requireHttps: Boolean = false,
 ): HttpUrl {
     pluginRequire(value.length in 1..MAX_URL_CHARS) { "$label is empty or too long" }
     val resolved = value.toHttpUrlOrNull() ?: repositoryUrl.resolve(value)
         ?: pluginFailure("$label is not absolute or relative to its repository")
     pluginRequire(resolved.scheme == "http" || resolved.scheme == "https") { "$label must use http(s)" }
+    pluginRequire(!requireHttps || resolved.scheme == "https") { "$label must use https" }
     pluginRequire(resolved.username.isEmpty() && resolved.password.isEmpty()) {
         "$label must not contain credentials"
     }

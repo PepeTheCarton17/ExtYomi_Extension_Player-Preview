@@ -21,6 +21,9 @@ internal class NovelPluginRuntime(
     suspend fun open(code: String): NovelPluginInstance {
         requireCodeSize(code)
         val runtime = QuickJs.create(dispatcher)
+        // Bound each plugin VM: a malicious or buggy plugin must not take the whole app down.
+        runtime.memoryLimit = MAX_MEMORY_BYTES
+        runtime.maxStackSize = MAX_STACK_BYTES
         try {
             withTimeout(EVALUATION_TIMEOUT_MS) { library.setup(runtime) }
             withTimeout(EVALUATION_TIMEOUT_MS) {
@@ -66,6 +69,8 @@ internal class NovelPluginRuntime(
 
     companion object {
         private const val MAX_CODE_CHARS = 8 * 1024 * 1024
+        private const val MAX_MEMORY_BYTES = 64L * 1024 * 1024
+        private const val MAX_STACK_BYTES = 4L * 1024 * 1024
         private const val EVALUATION_TIMEOUT_MS = 60_000L
     }
 }

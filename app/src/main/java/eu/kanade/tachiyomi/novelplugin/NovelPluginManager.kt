@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +29,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import tachiyomi.core.common.util.system.logcat
 import java.io.ByteArrayOutputStream
+import kotlin.coroutines.coroutineContext
 
 /**
  * State exposed to the settings UI and to the source manager.
@@ -70,7 +72,9 @@ class NovelPluginManager(
         explicitNulls = false
     }
     private val store = NovelPluginStore(appContext, json)
-    private val client: OkHttpClient = networkHelper.client
+    private val client: OkHttpClient = networkHelper.client.newBuilder()
+        .addNetworkInterceptor(NovelNetworkPolicy.networkInterceptor())
+        .build()
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _catalog = MutableStateFlow(NovelPluginCatalog(repositories = loadRepositories()))
@@ -157,20 +161,23 @@ class NovelPluginManager(
     }
 
     suspend fun install(pluginId: String): InstalledNovelPlugin = withContext(Dispatchers.IO) {
+        // Resolve and download before taking the catalog lock: a slow CDN must not block
+        // uninstall/enable/disable or repository edits for the whole request.
+        val state = _catalog.value
+        val descriptor = state.available.firstOrNull { it.id == pluginId }
+            ?: pluginFailure("Plugin $pluginId is not available; refresh repositories first")
+        val repositoryUrl = state.availableOrigins[pluginId]
+            ?: pluginFailure("Plugin $pluginId has no known repository")
+        val bytes = download(
+            descriptor.resolvedCodeUrl(repositoryUrl),
+            NovelPluginStore.MAX_PLUGIN_BYTES,
+        )
         mutex.withLock {
-            val state = _catalog.value
-            val descriptor = state.available.firstOrNull { it.id == pluginId }
-                ?: pluginFailure("Plugin $pluginId is not available; refresh repositories first")
-            val repositoryUrl = state.availableOrigins[pluginId]
-                ?: pluginFailure("Plugin $pluginId has no known repository")
-            val bytes = download(
-                descriptor.resolvedCodeUrl(repositoryUrl),
-                NovelPluginStore.MAX_PLUGIN_BYTES,
-            )
             val installed = store.install(descriptor, repositoryUrl, bytes)
+            val current = _catalog.value
             publish(
-                state.copy(
-                    installed = state.installed.filterNot { it.descriptor.id == pluginId } + installed,
+                current.copy(
+                    installed = current.installed.filterNot { it.descriptor.id == pluginId } + installed,
                 ),
             )
             installed
@@ -230,7 +237,7 @@ class NovelPluginManager(
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 val clean = url.trim()
-                requirePublicHttpUrl(clean, "Repository URL")
+                requirePublicHttpUrl(clean, "Repository URL", requireHttps = true)
                 sourcePreferences.novelJsPluginRepos().set(
                     sourcePreferences.novelJsPluginRepos().get() + clean,
                 )
@@ -359,7 +366,7 @@ class NovelPluginManager(
     }
 
     private suspend fun download(url: String, maxBytes: Long): ByteArray = withContext(Dispatchers.IO) {
-        val parsed = requirePublicHttpUrl(url, "Download URL")
+        val parsed = requirePublicHttpUrl(url, "Download URL", requireHttps = true)
         val request = Request.Builder()
             .url(parsed)
             .header("Accept", "application/json, text/javascript, */*")
@@ -380,6 +387,7 @@ class NovelPluginManager(
                 val buffer = ByteArray(8192)
                 var total = 0L
                 while (true) {
+                    coroutineContext.ensureActive()
                     val read = input.read(buffer)
                     if (read < 0) break
                     total += read
