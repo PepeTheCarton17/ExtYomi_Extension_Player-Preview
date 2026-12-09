@@ -115,10 +115,12 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   getContentText`). Sin tratarlo como APK ni como local.
 - **Shosetsu real**: repos `index.json` con `scripts`/`libraries`, runtime LuaJ con el API de
   Shosetsu (`Require`, `GETDocument`, jsoup `Document`/`Element`, `NovelInfo`, `NovelChapter`,
-  `Listing`, `map`/`mapNotNil`, `AsList`, filtros, `dkjson`, builders HTTP) y source que mapea
-  listados/búsqueda/detalles/capítulos/texto. Librerías `lib/<name>.lua` se cargan del repo.
+  `Listing`, `map`/`mapNotNil`, `AsList`, filtros, `dkjson`, builders HTTP, `NovelStatus`/`ChapterType`
+  reales) y source que mapea listados/búsqueda/detalles/capítulos/texto. Librerías `lib/<name>.lua`
+  se cargan del repo y las peticiones adjuntan cookies del WebView.
 - Plugins en Extensiones: la sección usa las mismas filas `BaseBrowseItem`, espaciado e iconos con
-  recorte/placeholder que las extensiones nativas; el label pasa a “Plugins”.
+  recorte/placeholder que las extensiones nativas y el icono real del repo; el label pasa a “Plugins”.
+  Sources usa ese mismo icono.
 - HayaiTTS/VoxSherpa: se elige una voz realmente instalada antes de exigir `setLanguage`; si el
   motor cambió/desapareció, se cae al motor disponible en vez de fallar con “idioma no instalado”.
 - Fuentes de plugins: WebView y “abrir sitio” usan `siteUrl` del plugin (no `HttpSource`).

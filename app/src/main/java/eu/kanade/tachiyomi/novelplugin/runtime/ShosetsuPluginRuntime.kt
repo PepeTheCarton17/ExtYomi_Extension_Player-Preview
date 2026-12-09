@@ -162,7 +162,7 @@ internal class ShosetsuPluginRuntime(
             description = table.get("description").optjstring("").takeIf(String::isNotBlank),
             authors = strings(table.get("authors")) + strings(table.get("author")),
             genres = strings(table.get("genres")),
-            status = table.get("status").optint(0),
+            status = table.get("status").optint(-1),
             chapters = chapters,
         )
     }
