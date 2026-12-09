@@ -83,6 +83,12 @@ class PlayerPreferences(
     fun aniSkipEnabled() = preferenceStore.getBoolean("pref_enable_ani_skip", false)
     fun disableAniSkipOnChapters() = preferenceStore.getBoolean("pref_disabled_ani_skip_chapters", true)
 
+    // Legacy switches restored in the intro-skip settings. They write the per-type modes, so the
+    // planner and the dropdowns stay in sync.
+    fun skipIntroEnabled() = preferenceStore.getBoolean("pref_enable_skip_intro", true)
+    fun autoSkipEnabled() = preferenceStore.getBoolean("pref_enable_auto_skip_ani_skip", false)
+    fun netflixStyleSkipEnabled() = preferenceStore.getBoolean("pref_enable_netflixStyle_aniskip", false)
+
     // PiP
 
     fun enablePip() = preferenceStore.getBoolean("pref_enable_pip", true)

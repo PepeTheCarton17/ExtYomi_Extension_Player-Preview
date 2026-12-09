@@ -189,8 +189,18 @@ class NovelTtsPlaybackService : Service() {
             stopEngine(clearNotification = true)
             createEngine(normalizedPackage)
         } else if (initialized) {
+            val wasPlaying = isPlaying
             applyConfiguration()
-            if (isPlaying) configurationError?.let(::reportError)
+            if (wasPlaying) {
+                configurationError?.let(::reportError)
+                if (configurationError == null) {
+                    // setLanguage/voice on most engines invalidates the utterance that is already
+                    // being synthesized. Re-speak the current chunk so the new voice is heard now
+                    // instead of after a manual pause/engine switch.
+                    engine?.stop()
+                    speakCurrent(flush = true)
+                }
+            }
         }
     }
 
@@ -237,7 +247,7 @@ class NovelTtsPlaybackService : Service() {
         paused = false
         playing = true
         if (allowBackground) startForegroundPlayback()
-        speakCurrent()
+        speakCurrent(flush = true)
         if (isPlaying) callbacks.get()?.onPlaybackChanged(true)
     }
 
@@ -282,14 +292,15 @@ class NovelTtsPlaybackService : Service() {
 
     private fun seekParagraph(delta: Int) {
         val target = queue.seekParagraph(delta) ?: return
-        if (isPlaying) speakCurrent() else callbacks.get()?.onParagraphChanged(target)
+        if (isPlaying) speakCurrent(flush = true) else callbacks.get()?.onParagraphChanged(target)
     }
 
     private fun advance() {
         if (paused) return
         queue.advance()
         if (queue.current != null) {
-            speakCurrent()
+            // Do not flush: some engines click/pop when the queue is cleared between utterances.
+            speakCurrent(flush = false)
         } else {
             playing = false
             stopEngine(clearNotification = true)
@@ -300,12 +311,13 @@ class NovelTtsPlaybackService : Service() {
         }
     }
 
-    private fun speakCurrent() {
+    private fun speakCurrent(flush: Boolean) {
         val chunk = queue.current ?: return
         val tts = engine ?: return reportError(stringResource(AYMR.strings.novel_tts_unavailable))
         generation += 1
         activeUtterance = "extyomi-tts-$generation-${queue.position}"
-        if (tts.speak(chunk.text, TextToSpeech.QUEUE_FLUSH, Bundle(), activeUtterance) == TextToSpeech.ERROR) {
+        val queueMode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+        if (tts.speak(chunk.text, queueMode, Bundle(), activeUtterance) == TextToSpeech.ERROR) {
             reportError(stringResource(AYMR.strings.novel_tts_passage_error))
             return
         }
@@ -356,16 +368,35 @@ class NovelTtsPlaybackService : Service() {
             ?.takeIf { it.language.isNotBlank() }
             ?: Locale.getDefault()
         if (tts.setLanguage(requestedLocale) < TextToSpeech.LANG_AVAILABLE) {
-            configurationError = stringResource(
-                AYMR.strings.novel_tts_language_unavailable,
-                requestedLocale.displayName,
-            )
-            return
+            // A missing language must not leave the engine in its previous (wrong) locale. Fall
+            // back to the system locale and keep playing instead of getting stuck.
+            val fallback = Locale.getDefault()
+            if (tts.setLanguage(fallback) < TextToSpeech.LANG_AVAILABLE) {
+                configurationError = stringResource(
+                    AYMR.strings.novel_tts_language_unavailable,
+                    requestedLocale.displayName,
+                )
+                return
+            }
         }
         if (voiceName.isNotBlank()) {
-            tts.voices
-                ?.firstOrNull { it.name == voiceName }
-                ?.let { voice -> runCatching { tts.voice = voice } }
+            // Only apply the stored voice when it belongs to the selected language; otherwise the
+            // old voice (for example a Microsoft English voice) overrides a language change.
+            val matchingVoice = tts.voices
+                ?.firstOrNull { voice ->
+                    voice.name == voiceName &&
+                        (
+                            requestedLocale.language.isBlank() ||
+                                voice.locale.language.equals(requestedLocale.language, ignoreCase = true)
+                            )
+                }
+            runCatching {
+                if (matchingVoice != null) {
+                    tts.voice = matchingVoice
+                } else {
+                    tts.defaultVoice?.let { tts.voice = it }
+                }
+            }
         }
     }
 

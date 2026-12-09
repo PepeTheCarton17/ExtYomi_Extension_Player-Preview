@@ -118,7 +118,15 @@ class ReaderPreferences(
         preferenceStore.getStringSet("pref_novel_auto_translate_series", emptySet())
 
     fun novelTranslationLanguageFor(mangaId: Long) =
-        preferenceStore.getString("pref_novel_translation_language_$mangaId", "")
+        novelTranslationLanguageForKey(mangaId.toString())
+
+    /**
+     * Per-novel translation language. The key is the database id when the novel is persisted, or
+     * its relative URL for sources that provide an unbuilt entry (for example a JS plugin result
+     * that has not been added to the library yet).
+     */
+    fun novelTranslationLanguageForKey(key: String) =
+        preferenceStore.getString("pref_novel_translation_language_$key", "")
 
     // Text-to-speech for novels. The module flag mirrors whether the TTS controls are set up; the
     // rest is the playback configuration and the per-chapter reading position used to resume.

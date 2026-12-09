@@ -32,7 +32,11 @@ class GetEnabledMangaSources(
         ) { pinnedSourceIds, enabledLanguages, (disabledSources, lastUsedSource, excludedFromDataSaver), sources ->
             sources
                 .filter {
+                    // "all"/multi-language sources must stay visible regardless of the enabled
+                    // language list; otherwise every LNReader/Mangayomi plugin tagged "all"
+                    // disappears from Sources even though it is installed.
                     it.lang in enabledLanguages ||
+                        it.lang == "all" ||
                         it.id == LocalMangaSource.ID ||
                         it.id == LocalNovelSource.ID ||
                         DownloadedSourceIds.isDownloadedMangaSource(it.id)

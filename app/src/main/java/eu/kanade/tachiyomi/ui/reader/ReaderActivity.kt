@@ -385,13 +385,15 @@ class ReaderActivity : BaseActivity() {
             val translationAvailable by readerPreferences.novelTranslationAvailable().collectAsState()
             val ttsInstalled by readerPreferences.novelTtsModuleInstalled().collectAsState()
 
-            // Auto-translation is per series: enable it only for the novel the user configured.
-            val mangaId = state.manga?.id
-            LaunchedEffect(mangaId) {
-                if (mangaId != null) {
-                    val auto = mangaId.toString() in readerPreferences.novelAutoTranslateSeries().get()
+            // Auto-translation is per novel: enable it only for the series the user configured.
+            val seriesKey = state.manga?.let {
+                it.id?.toString() ?: it.url?.takeIf(String::isNotBlank)
+            }
+            LaunchedEffect(seriesKey) {
+                if (seriesKey != null) {
+                    val auto = seriesKey in readerPreferences.novelAutoTranslateSeries().get()
                     NovelTranslationRuntime.updateEnabled(auto)
-                    val seriesLanguage = readerPreferences.novelTranslationLanguageFor(mangaId).get()
+                    val seriesLanguage = readerPreferences.novelTranslationLanguageForKey(seriesKey).get()
                     if (seriesLanguage.isNotBlank()) {
                         translationLanguage = NovelTranslationLanguage.fromCode(seriesLanguage)
                         NovelTranslationRuntime.updateLanguage(translationLanguage)

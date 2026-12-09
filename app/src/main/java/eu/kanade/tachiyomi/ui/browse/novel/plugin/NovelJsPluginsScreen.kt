@@ -212,6 +212,7 @@ private fun PluginList(
                     working = plugin.descriptor.id in state.working,
                     enabled = isEnabled(plugin.descriptor.id),
                     update = hasUpdate(plugin.descriptor),
+                    error = state.catalog.sourceErrors[plugin.descriptor.id],
                     onUpdate = { onUpdate(plugin.descriptor) },
                     onUninstall = { onUninstall(plugin) },
                     onToggleEnabled = { onToggleEnabled(plugin, it) },
@@ -312,6 +313,7 @@ private fun InstalledPluginRow(
     working: Boolean,
     enabled: Boolean,
     update: Boolean,
+    error: Throwable?,
     onUpdate: () -> Unit,
     onUninstall: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
@@ -320,11 +322,24 @@ private fun InstalledPluginRow(
     BaseBrowseItem(
         icon = { PluginIcon(descriptor, plugin.repositoryUrl) },
         content = {
-            PluginContent(
-                descriptor = descriptor,
-                repositoryUrl = plugin.repositoryUrl,
-                modifier = Modifier.weight(1f),
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                PluginContent(
+                    descriptor = descriptor,
+                    repositoryUrl = plugin.repositoryUrl,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (error != null) {
+                    Text(
+                        text = stringResource(
+                            AYMR.strings.novel_js_plugin_load_failed,
+                            error.message?.lineSequence()?.firstOrNull()?.take(160)
+                                ?: error.javaClass.simpleName.orEmpty(),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
         },
         action = {
             if (working) {

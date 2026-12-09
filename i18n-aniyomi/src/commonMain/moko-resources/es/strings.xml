@@ -35,6 +35,7 @@
     <string name="pref_panel_opacity">Opacidad del panel</string>
     <string name="pref_enable_auto_skip_ani_skip">Activar el salto automático</string>
     <string name="pref_enable_netflix_style_aniskip">Activar el estilo Netflix</string>
+    <string name="pref_enable_skip_intro">Habilitar omitir introducción</string>
     <string name="pref_waiting_time_aniskip">Tiempo de espera del botón</string>
     <string name="pref_waiting_time_aniskip_5">5 segundos</string>
     <string name="pref_waiting_time_aniskip_6">6 segundos</string>
@@ -758,10 +759,10 @@
 
     <!-- Novel TTS -->
     <string name="novel_tts_title">Lectura TTS</string>
-    <string name="novel_tts_module_install">Instalar módulo TTS</string>
-    <string name="novel_tts_module_installed">Módulo TTS instalado</string>
-    <string name="novel_tts_module_uninstall">Desinstalar módulo TTS</string>
-    <string name="novel_tts_module_summary">Lee novelas en voz alta con el motor TTS del dispositivo. Compatible con HayaiTTS para voces neuronales sin conexión.</string>
+    <string name="novel_tts_module_install">Activar extensión TTS</string>
+    <string name="novel_tts_module_installed">Extensión TTS activada</string>
+    <string name="novel_tts_module_uninstall">Desactivar extensión TTS</string>
+    <string name="novel_tts_module_summary">La extensión TTS añade la lectura en voz alta y usa el motor TTS del dispositivo. HayaiTTS es una extensión de motor aparte y se selecciona automáticamente si está instalada.</string>
     <string name="novel_tts_enabled">Lectura en voz alta</string>
     <string name="novel_tts_play">Leer en voz alta</string>
     <string name="novel_tts_pause">Pausar lectura</string>
@@ -769,10 +770,12 @@
     <string name="novel_tts_settings">Configuración TTS</string>
     <string name="novel_tts_engine">Motor TTS</string>
     <string name="novel_tts_engine_system">Sistema</string>
+    <string name="novel_tts_hayaitts_auto">HayaiTTS está instalado y se usará automáticamente para una voz offline de mejor calidad.</string>
     <string name="novel_tts_engine_unavailable">No hay ningún motor TTS instalado</string>
     <string name="novel_tts_install_engine">Instalar un motor TTS</string>
     <string name="novel_tts_open_settings">Abrir ajustes de TTS</string>
-    <string name="novel_tts_install_hayaitts">Instalar HayaiTTS (sin conexión)</string>
+    <string name="novel_tts_install_hayaitts">Instalar extensión de motor HayaiTTS</string>
+    <string name="novel_tts_engine_extension_hint">Los motores TTS son apps/extensiones aparte; ExtYomi no los incluye.</string>
     <string name="novel_tts_language">Idioma de lectura</string>
     <string name="novel_tts_language_auto">Automático (idioma del texto)</string>
     <string name="novel_tts_speed">Velocidad</string>
@@ -812,7 +815,7 @@
     <string name="novel_repo_added">Repositorio añadido</string>
     <string name="novel_repo_detect_failed">No se pudo comprobar este repositorio</string>
     <string name="novel_repo_https_required">Los repositorios de plugins JavaScript deben usar HTTPS.</string>
-    <string name="novel_repo_add_message">Pega la URL del índice del repositorio. Se aceptan extensiones APK (index.min.json o index.pb), plugins JavaScript de LNReader (plugins.min.json) y repos de compatibilidad. Los repos de Mangayomi y Shosetsu Lua nativo se detectan, pero todavía no se ejecutan.</string>
+    <string name="novel_repo_add_message">Pega la URL del índice del repositorio. Se aceptan extensiones APK (index.min.json o index.pb), plugins JavaScript de LNReader (plugins.min.json) y extensiones JavaScript de Mangayomi (index.json o novel_index.json).</string>
     <string name="novel_js_plugins">Plugins JS</string>
     <string name="novel_js_plugins_installed">Instalados</string>
     <string name="novel_js_plugins_available">Disponibles</string>
@@ -828,5 +831,6 @@
     <string name="novel_js_plugin_enabled">Activado</string>
     <string name="novel_js_plugin_disabled">Desactivado</string>
     <string name="novel_js_plugin_error">No se pudieron cargar algunos repositorios</string>
+    <string name="novel_js_plugin_load_failed">No se pudo cargar este plugin: %1$s</string>
     <string name="novel_js_plugin_repo_error_detail">%1$s: %2$s</string>
 </resources>

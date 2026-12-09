@@ -8,12 +8,12 @@ import android.content.Context
 import eu.kanade.tachiyomi.novelplugin.InstalledNovelPlugin
 import eu.kanade.tachiyomi.novelplugin.NovelPluginDescriptor
 import eu.kanade.tachiyomi.novelplugin.NovelPluginException
+import eu.kanade.tachiyomi.novelplugin.NovelRuntimeSource
 import eu.kanade.tachiyomi.novelplugin.pluginFailure
 import eu.kanade.tachiyomi.novelplugin.pluginRequire
 import eu.kanade.tachiyomi.novelplugin.runtime.NovelPluginInstance
 import eu.kanade.tachiyomi.novelplugin.runtime.NovelPluginRuntime
 import eu.kanade.tachiyomi.source.CatalogueSource
-import eu.kanade.tachiyomi.source.NovelSource
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
@@ -53,7 +53,7 @@ class NovelPluginSource(
     context: Context,
     private val installedPlugin: InstalledNovelPlugin,
     private val jsCode: String,
-) : CatalogueSource, NovelSource, AutoCloseable {
+) : NovelRuntimeSource {
     private val plugin: NovelPluginDescriptor = installedPlugin.descriptor
     private val appContext = context.applicationContext
     private val json = Json {
@@ -62,8 +62,8 @@ class NovelPluginSource(
         explicitNulls = false
     }
 
-    val pluginId: String = plugin.id
-    val codeSha256: String = installedPlugin.codeSha256
+    override val pluginId: String = plugin.id
+    override val codeSha256: String = installedPlugin.codeSha256
     val version: String = plugin.version
     val iconUrl: String = plugin.resolvedIconUrl(installedPlugin.repositoryUrl).orEmpty()
     val siteUrl: String = plugin.site.trim().trimEnd('/').ifBlank { DEFAULT_SITE }
@@ -213,7 +213,7 @@ class NovelPluginSource(
         }
     }
 
-    fun isSamePlugin(other: InstalledNovelPlugin): Boolean =
+    override fun isSamePlugin(other: InstalledNovelPlugin): Boolean =
         installedPlugin.descriptor.version == other.descriptor.version &&
             installedPlugin.codeSha256 == other.codeSha256
 

@@ -72,12 +72,12 @@ internal fun ColumnScope.GeneralPage(screenModel: ReaderSettingsScreenModel) {
 
         // Per-series translation: enabling it here only affects the novel currently open.
         val manga by screenModel.mangaFlow.collectFlowAsState()
-        val seriesId = manga?.id
-        if (seriesId != null) {
+        val seriesKey = manga?.let { it.id?.toString() ?: it.url?.takeIf(String::isNotBlank) }
+        if (!seriesKey.isNullOrBlank()) {
             HeadingItem(AYMR.strings.novel_translate)
-            var autoTranslate by remember(seriesId) {
+            var autoTranslate by remember(seriesKey) {
                 mutableStateOf(
-                    seriesId.toString() in screenModel.preferences.novelAutoTranslateSeries().get(),
+                    seriesKey in screenModel.preferences.novelAutoTranslateSeries().get(),
                 )
             }
             CheckboxItem(
@@ -86,18 +86,18 @@ internal fun ColumnScope.GeneralPage(screenModel: ReaderSettingsScreenModel) {
                 onClick = {
                     autoTranslate = !autoTranslate
                     screenModel.preferences.novelAutoTranslateSeries().getAndSet { series ->
-                        if (autoTranslate) series + seriesId.toString() else series - seriesId.toString()
+                        if (autoTranslate) series + seriesKey else series - seriesKey
                     }
                     NovelTranslationRuntime.updateEnabled(autoTranslate)
                 },
             )
-            val seriesLanguage by screenModel.preferences.novelTranslationLanguageFor(seriesId)
+            val seriesLanguage by screenModel.preferences.novelTranslationLanguageForKey(seriesKey)
                 .collectAsState()
             SettingsChipRow(AYMR.strings.pref_novel_translation_language) {
                 FilterChip(
                     selected = seriesLanguage.isBlank(),
                     onClick = {
-                        screenModel.preferences.novelTranslationLanguageFor(seriesId).set("")
+                        screenModel.preferences.novelTranslationLanguageForKey(seriesKey).set("")
                         NovelTranslationRuntime.updateLanguage(NovelTranslationLanguage.default())
                     },
                     label = { Text(stringResource(MR.strings.automatic_background)) },
@@ -106,7 +106,8 @@ internal fun ColumnScope.GeneralPage(screenModel: ReaderSettingsScreenModel) {
                     FilterChip(
                         selected = seriesLanguage == language.code,
                         onClick = {
-                            screenModel.preferences.novelTranslationLanguageFor(seriesId).set(language.code)
+                            screenModel.preferences.novelTranslationLanguageForKey(seriesKey)
+                                .set(language.code)
                             NovelTranslationRuntime.updateLanguage(language)
                         },
                         label = { Text(language.label) },

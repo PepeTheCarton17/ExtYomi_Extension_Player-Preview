@@ -1,6 +1,9 @@
 # Novel TTS + external novel repos — progress ledger
 
-Branch: feature branches per release (currently `fix/preview-0.3.9`); Preview only, never stable/main.
+Branch: feature branches per release (currently `fix/preview-0.3.10`); Preview only, never stable/main.
+
+Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
+`versionCode` increases by one on every release.
 
 ## Scope
 - TTS module for novels: system TTS engine (HayaiTTS recommended for offline neural voices),
@@ -68,6 +71,27 @@ Branch: feature branches per release (currently `fix/preview-0.3.9`); Preview on
 - Pausing TTS clears auto-scroll/keep-screen at settle time and keeps the media notification so
   playback can resume from the notification.
 - Fetch logging redacts query strings.
+
+## 0.3.10 (Mangayomi real + TTS/AniSkip)
+- Mangayomi JavaScript runtime: `MangayomiPluginRuntime` provides `MProvider`, `Client` and
+  `Document` over the shared cheerio/fetch bindings; `MangayomiPluginSource` maps
+  popular/latest/search/details/chapters/text. `novel_index.json`/`index.json` repos are parsed
+  with `MangayomiRepositoryDocument`; LNReader and Mangayomi repos are stored separately and
+  labelled in Novel extension repos. Default/recommended repos were removed.
+- LNReader/Mangayomi sources tagged `all`/multi no longer disappear from Sources: the enabled
+  language filter keeps `lang == "all"`, so the language also appears in the filter sheet.
+- Installed JS plugins show a per-plugin load error instead of disappearing silently.
+- TTS: HayaiTTS is used automatically when installed (explicit System choice is preserved through
+  a sentinel), and speed/pitch/engine/voice/language changes re-apply to the current chunk while
+  playing. Language fallback and voice/locale matching stop the old Microsoft voice from sticking.
+  Per-utterance queue uses QUEUE_ADD between chunks to remove the click at paragraph boundaries.
+- Per-novel translation: the reader setting still uses the series key; when the novel has no DB
+  id yet it falls back to its URL, so the section is available for JS/Mangayomi results too.
+- AniSkip: waits up to 15 s for mpv to report duration (it used to query too early and get null),
+  runs network calls on IO, parses AniList idMal as JSON, accepts `mixed-ed`, and falls back to the
+  episode name for unknown episode numbers.
+- Restored the three legacy intro-skip switches in the player settings (Enable skip intro,
+  Enable auto skip, Enable Netflix style); they write the per-type opening/ending modes.
 
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción

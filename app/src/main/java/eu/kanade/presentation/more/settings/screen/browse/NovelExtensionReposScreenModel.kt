@@ -6,6 +6,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.novelplugin.NovelPluginManager
+import eu.kanade.tachiyomi.novelplugin.NovelPluginRepositoryKind
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
@@ -51,11 +52,19 @@ class NovelExtensionReposScreenModel(
             combine(
                 preferences.novelExtensionRepos().changes(),
                 preferences.novelJsPluginRepos().changes(),
-            ) { apkRepos, jsRepos -> apkRepos to jsRepos }
-                .collectLatest { (apkRepos, jsRepos) ->
+                preferences.novelMangayomiRepos().changes(),
+            ) { apkRepos, jsRepos, mangayomiRepos ->
+                Triple(apkRepos, jsRepos, mangayomiRepos)
+            }
+                .collectLatest { (apkRepos, jsRepos, mangayomiRepos) ->
                     val repos = buildList {
-                        apkRepos.sorted().forEach { add(it.toRepoShim(isJs = false)) }
-                        jsRepos.sorted().forEach { add(it.toRepoShim(isJs = true)) }
+                        apkRepos.sorted().forEach { add(it.toRepoShim(kind = null)) }
+                        jsRepos.sorted().forEach {
+                            add(it.toRepoShim(kind = NovelPluginRepositoryKind.LNREADER))
+                        }
+                        mangayomiRepos.sorted().forEach {
+                            add(it.toRepoShim(kind = NovelPluginRepositoryKind.MANGAYOMI))
+                        }
                     }
                     mutableState.update {
                         RepoScreenState.Success(repos = repos.toImmutableSet())
@@ -92,8 +101,16 @@ class NovelExtensionReposScreenModel(
 
             when (detected.kind) {
                 NovelRepoKind.APK -> addApkRepo(detected.resolvedUrl, input)
-                NovelRepoKind.LNREADER_JS -> addJsRepo(detected.resolvedUrl, input)
-                NovelRepoKind.MANGAYOMI -> _events.send(RepoEvent.UnsupportedMangayomi)
+                NovelRepoKind.LNREADER_JS -> addJsRepo(
+                    detected.resolvedUrl,
+                    input,
+                    NovelPluginRepositoryKind.LNREADER,
+                )
+                NovelRepoKind.MANGAYOMI -> addJsRepo(
+                    detected.resolvedUrl,
+                    input,
+                    NovelPluginRepositoryKind.MANGAYOMI,
+                )
                 NovelRepoKind.SHOSETSU_LUA -> _events.send(RepoEvent.UnsupportedShosetsuLua)
                 NovelRepoKind.UNKNOWN -> _events.send(RepoEvent.UnknownNovelFormat)
             }
@@ -120,12 +137,17 @@ class NovelExtensionReposScreenModel(
     private suspend fun addJsRepo(
         resolvedUrl: String,
         pastedUrl: String,
+        kind: NovelPluginRepositoryKind,
     ) {
-        if (resolvedUrl in preferences.novelJsPluginRepos().get()) {
+        val existing = when (kind) {
+            NovelPluginRepositoryKind.LNREADER -> preferences.novelJsPluginRepos().get()
+            NovelPluginRepositoryKind.MANGAYOMI -> preferences.novelMangayomiRepos().get()
+        }
+        if (resolvedUrl in existing) {
             _events.send(RepoEvent.RepoAlreadyExists)
             return
         }
-        runCatching { pluginManager.addRepository(resolvedUrl) }
+        runCatching { pluginManager.addRepository(resolvedUrl, kind) }
             .onFailure { error ->
                 logcat(LogPriority.WARN, error) { "Rejected JavaScript novel repo $resolvedUrl" }
                 _events.send(RepoEvent.NovelRepoDetectFailed)
@@ -173,6 +195,7 @@ class NovelExtensionReposScreenModel(
         screenModelScope.launchIO {
             preferences.novelExtensionRepos().getAndSet { it - baseUrl }
             preferences.novelJsPluginRepos().getAndSet { it - baseUrl }
+            preferences.novelMangayomiRepos().getAndSet { it - baseUrl }
             preferences.forgetRepoSourceUrl(baseUrl)
             runCatching { extensionManager.findAvailableExtensions() }
             refreshJsPlugins()
@@ -199,9 +222,13 @@ class NovelExtensionReposScreenModel(
         }
     }
 
-    private fun String.toRepoShim(isJs: Boolean) = ExtensionRepo(
+    private fun String.toRepoShim(kind: NovelPluginRepositoryKind?) = ExtensionRepo(
         baseUrl = this,
-        name = if (isJs) "JS · ${repoDisplayName(this)}" else repoDisplayName(this),
+        name = when (kind) {
+            NovelPluginRepositoryKind.LNREADER -> "LNReader JS · ${repoDisplayName(this)}"
+            NovelPluginRepositoryKind.MANGAYOMI -> "Mangayomi · ${repoDisplayName(this)}"
+            null -> repoDisplayName(this)
+        },
         shortName = null,
         website = this,
         signingKeyFingerprint = "",
