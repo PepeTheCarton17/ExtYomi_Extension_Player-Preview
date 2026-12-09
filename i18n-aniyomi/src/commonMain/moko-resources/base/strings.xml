@@ -110,6 +110,7 @@
     <string name="pref_enable_intro_skip">Enable intro skip</string>
     <string name="pref_enable_auto_skip_ani_skip">Enable auto skip</string>
     <string name="pref_enable_netflix_style_aniskip">Enable Netflix style</string>
+    <string name="pref_enable_skip_intro">Enable skip intro</string>
     <string name="pref_waiting_time_aniskip">Button timeout</string>
     <string name="pref_waiting_time_aniskip_5">5 seconds</string>
     <string name="pref_waiting_time_aniskip_6">6 seconds</string>
@@ -839,10 +840,10 @@
 
     <!-- Novel TTS -->
     <string name="novel_tts_title">Read aloud</string>
-    <string name="novel_tts_module_install">Install TTS module</string>
-    <string name="novel_tts_module_installed">TTS module installed</string>
-    <string name="novel_tts_module_uninstall">Uninstall TTS module</string>
-    <string name="novel_tts_module_summary">Read novels aloud with your device TTS engine. Works with HayaiTTS for offline neural voices.</string>
+    <string name="novel_tts_module_install">Enable TTS extension</string>
+    <string name="novel_tts_module_installed">TTS extension enabled</string>
+    <string name="novel_tts_module_uninstall">Disable TTS extension</string>
+    <string name="novel_tts_module_summary">The TTS extension adds read-aloud controls and uses your device TTS engine. HayaiTTS is a separate engine extension and is selected automatically when installed.</string>
     <string name="novel_tts_enabled">Read aloud</string>
     <string name="novel_tts_play">Read aloud</string>
     <string name="novel_tts_pause">Pause reading</string>
@@ -850,10 +851,12 @@
     <string name="novel_tts_settings">TTS settings</string>
     <string name="novel_tts_engine">TTS engine</string>
     <string name="novel_tts_engine_system">System</string>
+    <string name="novel_tts_hayaitts_auto">HayaiTTS is installed and will be used automatically for a better offline voice.</string>
     <string name="novel_tts_engine_unavailable">No TTS engine is installed</string>
     <string name="novel_tts_install_engine">Install a TTS engine</string>
     <string name="novel_tts_open_settings">Open TTS settings</string>
-    <string name="novel_tts_install_hayaitts">Install HayaiTTS (offline)</string>
+    <string name="novel_tts_install_hayaitts">Install HayaiTTS engine extension</string>
+    <string name="novel_tts_engine_extension_hint">TTS engines are separate apps/extensions; ExtYomi does not bundle them.</string>
     <string name="novel_tts_language">Reading language</string>
     <string name="novel_tts_language_auto">Automatic (text language)</string>
     <string name="novel_tts_speed">Speed</string>
@@ -893,7 +896,7 @@
     <string name="novel_repo_added">Repository added</string>
     <string name="novel_repo_detect_failed">Could not check this repository</string>
     <string name="novel_repo_https_required">JavaScript plugin repositories must use HTTPS.</string>
-    <string name="novel_repo_add_message">Paste the repository index URL. APK extensions (index.min.json or index.pb), LNReader JavaScript plugins (plugins.min.json) and compatibility repos are supported. Mangayomi and native Shosetsu Lua repos are detected but cannot run yet.</string>
+    <string name="novel_repo_add_message">Paste the repository index URL. APK extensions (index.min.json or index.pb), LNReader JavaScript plugins (plugins.min.json) and Mangayomi JavaScript extensions (index.json or novel_index.json) are supported.</string>
     <string name="novel_js_plugins">JS plugins</string>
     <string name="novel_js_plugins_installed">Installed</string>
     <string name="novel_js_plugins_available">Available</string>
@@ -909,5 +912,6 @@
     <string name="novel_js_plugin_enabled">Enabled</string>
     <string name="novel_js_plugin_disabled">Disabled</string>
     <string name="novel_js_plugin_error">Some repositories could not be loaded</string>
+    <string name="novel_js_plugin_load_failed">Could not load this plugin: %1$s</string>
     <string name="novel_js_plugin_repo_error_detail">%1$s: %2$s</string>
 </resources>

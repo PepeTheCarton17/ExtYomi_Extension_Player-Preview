@@ -87,11 +87,11 @@ import eu.kanade.tachiyomi.util.system.toast
 import `is`.xyz.mpv.MPVLib
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
@@ -156,6 +156,8 @@ class PlayerActivity : BaseActivity() {
     }
 
     companion object {
+        private const val ANISKIP_DURATION_TIMEOUT_MS = 15_000L
+
         fun newIntent(
             context: Context,
             animeId: Long?,
@@ -1220,19 +1222,26 @@ class PlayerActivity : BaseActivity() {
         setupDownloadSegments()
         setupTracks()
 
-        // aniSkip stuff
-        runBlocking {
-            if (
-                viewModel.introSkipEnabled &&
-                playerPreferences.aniSkipEnabled().get() &&
-                !(playerPreferences.disableAniSkipOnChapters().get() && viewModel.chapters.value.isNotEmpty())
-            ) {
-                viewModel.aniSkipResponse(player.duration)?.let {
+        // aniSkip stuff. mpv reports the duration a moment after FILE_LOADED, so querying here
+        // with a null/zero duration used to return no stamps and leave the skip button missing.
+        if (
+            viewModel.introSkipEnabled &&
+            playerPreferences.aniSkipEnabled().get() &&
+            !(playerPreferences.disableAniSkipOnChapters().get() && viewModel.chapters.value.isNotEmpty())
+        ) {
+            var duration = player.duration
+            val deadline = System.currentTimeMillis() + ANISKIP_DURATION_TIMEOUT_MS
+            while ((duration == null || duration <= 0) && System.currentTimeMillis() < deadline) {
+                delay(250)
+                duration = player.duration
+            }
+            if (duration != null && duration > 0) {
+                viewModel.aniSkipResponse(duration)?.let { stamps ->
                     viewModel.updateChapters(
                         ChapterUtils.mergeChapters(
                             currentChapters = viewModel.chapters.value,
-                            stamps = it,
-                            duration = player.duration,
+                            stamps = stamps,
+                            duration = duration,
                         ),
                     )
                     viewModel.setChapter(viewModel.pos.value)

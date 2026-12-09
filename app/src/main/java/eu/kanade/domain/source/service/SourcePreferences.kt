@@ -53,6 +53,9 @@ class SourcePreferences(
     // QuickJS novel plugin runtime instead of being installed as APKs.
     fun novelJsPluginRepos() = preferenceStore.getStringSet("novel_js_plugin_repos", emptySet())
 
+    // Mangayomi JS extension repositories (novel_index.json/index.json with sourceCodeUrl).
+    fun novelMangayomiRepos() = preferenceStore.getStringSet("novel_mangayomi_repos", emptySet())
+
     // JavaScript plugins the user deliberately turned off. Installed plugins stay on disk so
     // enabling one again is instant and does not need a re-download.
     fun disabledNovelJsPlugins() = preferenceStore.getStringSet("novel_js_plugins_disabled", emptySet())

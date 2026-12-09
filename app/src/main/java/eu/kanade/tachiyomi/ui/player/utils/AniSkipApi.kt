@@ -9,13 +9,19 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import uy.kohesive.injekt.injectLazy
+import java.util.concurrent.TimeUnit
 
 class AniSkipApi {
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .callTimeout(12, TimeUnit.SECONDS)
+        .build()
     private val json: Json by injectLazy()
 
     // credits: https://github.com/saikou-app/saikou/blob/main/app/src/main/java/ani/saikou/others/AniSkip.kt
@@ -24,19 +30,22 @@ class AniSkipApi {
             "https://api.aniskip.com/v2/skip-times/$malId/$episodeNumber?types[]=ed" +
                 "&types[]=mixed-ed&types[]=mixed-op&types[]=op&types[]=recap&episodeLength=$episodeLength"
         return try {
-            val a = client.newCall(GET(url)).execute().body.string()
-            val res = json.decodeFromString<AniSkipResponse>(a)
-            if (res.found) {
-                res.results?.map {
-                    TimeStamp(
-                        start = it.interval.startTime,
-                        end = it.interval.endTime,
-                        name = it.skipType.getString(),
-                        type = it.skipType.toChapterType(),
-                    )
+            client.newCall(GET(url)).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val body = response.body.string()
+                val res = json.decodeFromString<AniSkipResponse>(body)
+                if (res.found) {
+                    res.results?.map {
+                        TimeStamp(
+                            start = it.interval.startTime,
+                            end = it.interval.endTime,
+                            name = it.skipType.getString(),
+                            type = it.skipType.toChapterType(),
+                        )
+                    }
+                } else {
+                    null
                 }
-            } else {
-                null
             }
         } catch (_: Exception) {
             null
@@ -60,8 +69,20 @@ class AniSkipApi {
         } catch (_: Exception) {
             return 0
         }
-        return response.body.string().substringAfter("idMal\":").substringBefore("}")
-            .toLongOrNull() ?: 0
+        response.use {
+            if (!it.isSuccessful) return 0
+            val body = it.body.string()
+            return runCatching {
+                json.parseToJsonElement(body)
+                    .jsonObject["data"]
+                    ?.jsonObject
+                    ?.get("Media")
+                    ?.jsonObject
+                    ?.get("idMal")
+                    ?.jsonPrimitive
+                    ?.longOrNull
+            }.getOrNull() ?: 0
+        }
     }
 }
 
@@ -89,7 +110,10 @@ enum class SkipType {
     RECAP,
 
     @SerialName("mixed-op")
-    MIXED_OP, ;
+    MIXED_OP,
+
+    @SerialName("mixed-ed")
+    MIXED_ED, ;
 
     fun getString(): String {
         return when (this) {
@@ -97,6 +121,7 @@ enum class SkipType {
             ED -> "Ending"
             RECAP -> "Recap"
             MIXED_OP -> "Mixed-op"
+            MIXED_ED -> "Mixed ending"
         }
     }
 
@@ -106,6 +131,7 @@ enum class SkipType {
             ED -> ChapterType.Ending
             RECAP -> ChapterType.Recap
             MIXED_OP -> ChapterType.MixedOp
+            MIXED_ED -> ChapterType.Ending
         }
     }
 }

@@ -32,6 +32,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -206,6 +207,32 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
                 }
             }
             .launchIn(scope)
+        observeTtsSettings()
+    }
+
+    /**
+     * Applies TTS speed/pitch/engine/voice/language changes while read-aloud is running. Before
+     * this, the service only read them on start, so the user had to pause/change engine to hear a
+     * new language or voice.
+     */
+    private fun observeTtsSettings() {
+        val flows: List<Flow<*>> = listOf(
+            readerPreferences.novelTtsEngine().changes(),
+            readerPreferences.novelTtsSpeed().changes(),
+            readerPreferences.novelTtsPitch().changes(),
+            readerPreferences.novelTtsVoice().changes(),
+            readerPreferences.novelTtsLanguage().changes(),
+            readerPreferences.novelTtsBackgroundPlayback().changes(),
+        )
+        flows.forEach { flow ->
+            @Suppress("UNCHECKED_CAST")
+            (flow as Flow<Any?>)
+                .onEach {
+                    val controller = ttsController ?: return@onEach
+                    if (ttsSessionActive || controller.hasActivePlayback) configureTts(controller)
+                }
+                .launchIn(scope)
+        }
     }
 
     override fun getView(): View = recyclerView
@@ -535,7 +562,10 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
 
     private fun configureTts(controller: NovelTtsController) {
         controller.configure(
-            enginePackage = readerPreferences.novelTtsEngine().get(),
+            enginePackage = NovelTtsRuntime.preferredEngine(
+                activity,
+                readerPreferences.novelTtsEngine().get(),
+            ),
             speed = readerPreferences.novelTtsSpeed().get(),
             pitch = readerPreferences.novelTtsPitch().get(),
             voiceName = readerPreferences.novelTtsVoice().get(),

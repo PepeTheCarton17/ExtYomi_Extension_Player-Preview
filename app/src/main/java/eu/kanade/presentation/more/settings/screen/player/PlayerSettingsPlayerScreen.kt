@@ -355,6 +355,28 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
 
         val waitingTimeAniSkip = playerPreferences.waitingTimeIntroSkip()
 
+        // Legacy intro-skip switches (enable / auto / Netflix) restored above the per-type modes.
+        val skipIntroEnabled = playerPreferences.skipIntroEnabled()
+        val autoSkipEnabled = playerPreferences.autoSkipEnabled()
+        val netflixStyleEnabled = playerPreferences.netflixStyleSkipEnabled()
+        val setBothSkipModes: (ChapterSkipMode) -> Unit = { mode ->
+            openingSkipMode.set(mode)
+            endingSkipMode.set(mode)
+        }
+        LaunchedEffect(isIntroSkipEnabled, openingMode, endingMode) {
+            if (isIntroSkipEnabled) {
+                skipIntroEnabled.set(true)
+                autoSkipEnabled.set(
+                    openingMode == ChapterSkipMode.AutoSkip || endingMode == ChapterSkipMode.AutoSkip,
+                )
+                netflixStyleEnabled.set(
+                    openingMode == ChapterSkipMode.Countdown || endingMode == ChapterSkipMode.Countdown,
+                )
+            } else {
+                skipIntroEnabled.set(false)
+            }
+        }
+
         // AniSkip
         val enableAniSkip = playerPreferences.aniSkipEnabled()
         val disableAniSkipChapters = playerPreferences.disableAniSkipOnChapters()
@@ -363,6 +385,52 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.pref_category_intro_skip),
             preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = skipIntroEnabled,
+                    title = stringResource(AYMR.strings.pref_enable_skip_intro),
+                    onValueChanged = { enabled ->
+                        setBothSkipModes(
+                            if (!enabled) {
+                                ChapterSkipMode.Off
+                            } else {
+                                when {
+                                    netflixStyleEnabled.get() -> ChapterSkipMode.Countdown
+                                    autoSkipEnabled.get() -> ChapterSkipMode.AutoSkip
+                                    else -> ChapterSkipMode.Button
+                                }
+                            },
+                        )
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = autoSkipEnabled,
+                    title = stringResource(AYMR.strings.pref_enable_auto_skip_ani_skip),
+                    enabled = isIntroSkipEnabled,
+                    onValueChanged = { enabled ->
+                        if (enabled) {
+                            netflixStyleEnabled.set(false)
+                            setBothSkipModes(ChapterSkipMode.AutoSkip)
+                        } else if (!netflixStyleEnabled.get()) {
+                            setBothSkipModes(ChapterSkipMode.Button)
+                        }
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = netflixStyleEnabled,
+                    title = stringResource(AYMR.strings.pref_enable_netflix_style_aniskip),
+                    enabled = isIntroSkipEnabled,
+                    onValueChanged = { enabled ->
+                        if (enabled) {
+                            autoSkipEnabled.set(false)
+                            setBothSkipModes(ChapterSkipMode.Countdown)
+                        } else if (!autoSkipEnabled.get()) {
+                            setBothSkipModes(ChapterSkipMode.Button)
+                        }
+                        true
+                    },
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = openingSkipMode,
                     entries = ChapterSkipMode.OpeningModes.associateWith {

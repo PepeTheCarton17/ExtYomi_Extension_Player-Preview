@@ -17,12 +17,30 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 object NovelTtsRuntime {
 
     private const val HAYAI_TTS_URL = "https://github.com/HayaiApp/HayaiTTS/releases/latest"
+    private const val HAYAI_TTS_PACKAGE = "dev.ahmedmohamed.hayaitts"
+
+    /** Explicit "use the Android default engine" choice; blank means "prefer HayaiTTS". */
+    const val SYSTEM_ENGINE = "system"
     private const val TTS_SETTINGS_ACTION = "com.android.settings.TTS_SETTINGS"
     private const val TTS_SERVICE_ACTION = "android.intent.action.TTS_SERVICE"
 
     data class Engine(val packageName: String, val label: String)
 
     fun isInstalled(prefs: ReaderPreferences): Boolean = prefs.novelTtsModuleInstalled().get()
+
+    /**
+     * Engine used when the user has not picked one explicitly. HayaiTTS is preferred because the
+     * stock engine is often a low-quality network voice (Microsoft/Google), and the whole point of
+     * this module is offline neural speech.
+     */
+    fun preferredEngine(context: Context, configured: String): String {
+        if (configured == SYSTEM_ENGINE) return ""
+        if (configured.isNotBlank()) return configured
+        return installedEngines(context)
+            .firstOrNull { it.packageName == HAYAI_TTS_PACKAGE || it.label.contains("Hayai", ignoreCase = true) }
+            ?.packageName
+            .orEmpty()
+    }
 
     fun setInstalled(prefs: ReaderPreferences, installed: Boolean) {
         prefs.novelTtsModuleInstalled().set(installed)

@@ -83,6 +83,7 @@ internal fun ColumnScope.TtsSettingsPage(
     val speed by preferences.novelTtsSpeed().collectAsState()
     val pitch by preferences.novelTtsPitch().collectAsState()
     val engineState = rememberTtsEngineState()
+    val effectiveEngine = NovelTtsRuntime.preferredEngine(context, engine)
     var showVoiceDialog by remember { mutableStateOf(false) }
 
     HeadingItem(AYMR.strings.novel_tts_title)
@@ -138,10 +139,10 @@ internal fun ColumnScope.TtsSettingsPage(
 
     SettingsChipRow(AYMR.strings.novel_tts_engine) {
         FilterChip(
-            selected = engine.isBlank(),
+            selected = effectiveEngine.isBlank(),
             onClick = {
-                if (engine.isNotBlank()) {
-                    preferences.novelTtsEngine().set("")
+                if (engine != NovelTtsRuntime.SYSTEM_ENGINE) {
+                    preferences.novelTtsEngine().set(NovelTtsRuntime.SYSTEM_ENGINE)
                     onStop()
                 }
             },
@@ -149,7 +150,7 @@ internal fun ColumnScope.TtsSettingsPage(
         )
         engineState.engines.forEach { entry ->
             FilterChip(
-                selected = engine == entry.packageName,
+                selected = effectiveEngine == entry.packageName,
                 onClick = {
                     if (engine != entry.packageName) {
                         preferences.novelTtsEngine().set(entry.packageName)
@@ -160,6 +161,26 @@ internal fun ColumnScope.TtsSettingsPage(
             )
         }
     }
+    if (engine.isBlank() && effectiveEngine.isNotBlank()) {
+        Text(
+            text = stringResource(AYMR.strings.novel_tts_hayaitts_auto),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(
+                horizontal = SettingsItemsPaddings.Horizontal,
+                vertical = MaterialTheme.padding.small,
+            ),
+        )
+    }
+    Text(
+        text = stringResource(AYMR.strings.novel_tts_engine_extension_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(
+            horizontal = SettingsItemsPaddings.Horizontal,
+            vertical = MaterialTheme.padding.small,
+        ),
+    )
 
     val languageTags = remember { ttsLanguageTags() }
     val automaticLanguage = language.isBlank() || language == "auto"
@@ -269,7 +290,7 @@ internal fun ColumnScope.TtsSettingsPage(
 
     if (showVoiceDialog) {
         TtsVoiceDialog(
-            enginePackage = engine,
+            enginePackage = effectiveEngine,
             language = language,
             selectedVoice = voice,
             onSelectVoice = { preferences.novelTtsVoice().set(it) },

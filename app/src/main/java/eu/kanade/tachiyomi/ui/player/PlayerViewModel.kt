@@ -109,6 +109,7 @@ import eu.kanade.tachiyomi.util.system.toast
 import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.Utils
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -124,6 +125,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
@@ -210,6 +212,7 @@ class PlayerViewModel @JvmOverloads constructor(
 
     // Guards the watch counter so an episode is counted at most once per time it's opened.
     private var countedEpisodeId: Long? = null
+    private var aniSkipFetchedEpisodeId: Long? = null
 
     private val _currentAnime = MutableStateFlow<Anime?>(null)
     val currentAnime = _currentAnime.asStateFlow()
@@ -2457,31 +2460,54 @@ class PlayerViewModel @JvmOverloads constructor(
 
     /**
      * Returns the response of the AniSkipApi for this episode.
-     * just works if tracking is enabled.
+     *
+     * AniSkip is keyed by MAL id, so it needs a MAL/AniList track (or an AniList→MAL conversion).
+     * The network call is blocking, so it runs on IO instead of the player thread.
      */
     suspend fun aniSkipResponse(playerDuration: Int?): List<TimeStamp>? {
-        val animeId = currentAnime.value?.id ?: return null
-        val trackerManager = Injekt.get<TrackerManager>()
-        var malId: Long?
-        val episodeNumber = currentEpisode.value?.episode_number?.toInt() ?: return null
-        if (getTracks.await(animeId).isEmpty()) {
-            logcat { "AniSkip: No tracks found for anime $animeId" }
-            return null
-        }
+        val anime = currentAnime.value ?: return null
+        val episode = currentEpisode.value ?: return null
+        val episodeId = episode.id ?: return null
+        if (aniSkipFetchedEpisodeId == episodeId) return null
+        val duration = playerDuration?.takeIf { it > 0 } ?: return null
+        val episodeNumber = resolveEpisodeNumber(episode)?.takeIf { it > 0 } ?: return null
 
-        val duration = playerDuration ?: return null
-        getTracks.await(animeId).forEach { track ->
-            val tracker = trackerManager.get(track.trackerId)
-            malId = when (tracker) {
-                is MyAnimeList -> track.remoteId
-                is Anilist -> AniSkipApi().getMalIdFromAL(track.remoteId)
-                else -> null
+        return withContext(Dispatchers.IO) {
+            val tracks = getTracks.await(anime.id)
+            if (tracks.isEmpty()) {
+                logcat { "AniSkip: No tracks found for anime ${anime.id}" }
+                return@withContext null
             }
-            malId?.let {
-                return AniSkipApi().getResult(it.toInt(), episodeNumber, duration.toLong())
+            val trackerManager = Injekt.get<TrackerManager>()
+            var stamps: List<TimeStamp>? = null
+            for (track in tracks) {
+                val malId = when (val tracker = trackerManager.get(track.trackerId)) {
+                    is MyAnimeList -> track.remoteId
+                    is Anilist -> AniSkipApi().getMalIdFromAL(track.remoteId)
+                    else -> null
+                }
+                if (malId == null || malId <= 0) continue
+                stamps = AniSkipApi().getResult(malId.toInt(), episodeNumber, duration.toLong())
+                if (stamps != null) break
             }
+            if (stamps != null) aniSkipFetchedEpisodeId = episodeId
+            stamps
         }
-        return null
+    }
+
+    /** Episode numbers are sometimes -1 in extensions; fall back to the visible episode name. */
+    private fun resolveEpisodeNumber(
+        episode: eu.kanade.tachiyomi.data.database.models.anime.Episode,
+    ): Int? {
+        episode.episode_number.toInt().takeIf { it > 0 }?.let { return it }
+        val explicit = Regex(
+            """(?i)(?:episode|ep\.?|cap[ií]tulo|chapter|ch\.?)\s*(\d+(?:\.\d+)?)""",
+        ).find(episode.name)?.groupValues?.getOrNull(1)
+        val generic = explicit ?: Regex("""(\d+(?:\.\d+)?)\s*$""")
+            .find(episode.name)
+            ?.groupValues
+            ?.getOrNull(1)
+        return generic?.toDoubleOrNull()?.toInt()?.takeIf { it > 0 }
     }
 
     /** Whether openings or endings are handled at all; AniSkip is only queried when they are. */

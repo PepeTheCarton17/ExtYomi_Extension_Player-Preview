@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.novelplugin
 import android.content.Context
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.novelplugin.source.MangayomiPluginSource
 import eu.kanade.tachiyomi.novelplugin.source.NovelPluginSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -42,7 +43,7 @@ data class NovelPluginCatalog(
     val repositories: List<NovelPluginRepository> = emptyList(),
     val available: List<NovelPluginDescriptor> = emptyList(),
     val installed: List<InstalledNovelPlugin> = emptyList(),
-    val sources: List<NovelPluginSource> = emptyList(),
+    val sources: List<NovelRuntimeSource> = emptyList(),
     val availableOrigins: Map<String, String> = emptyMap(),
     val disabledIds: Set<String> = emptySet(),
     val repositoryErrors: Map<String, Throwable> = emptyMap(),
@@ -233,25 +234,46 @@ class NovelPluginManager(
         return NovelPluginVersions.compare(available.version, installed.descriptor.version) > 0
     }
 
-    suspend fun addRepository(url: String) {
+    suspend fun addRepository(url: String, kind: NovelPluginRepositoryKind = NovelPluginRepositoryKind.LNREADER) {
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 val clean = url.trim()
                 requirePublicHttpUrl(clean, "Repository URL", requireHttps = true)
-                sourcePreferences.novelJsPluginRepos().set(
-                    sourcePreferences.novelJsPluginRepos().get() + clean,
-                )
+                val preference = when (kind) {
+                    NovelPluginRepositoryKind.LNREADER -> sourcePreferences.novelJsPluginRepos()
+                    NovelPluginRepositoryKind.MANGAYOMI -> sourcePreferences.novelMangayomiRepos()
+                }
+                preference.set(preference.get() + clean)
                 publish(_catalog.value.copy(repositories = loadRepositories()))
             }
         }
     }
 
-    suspend fun removeRepository(url: String) {
+    suspend fun removeRepository(
+        url: String,
+        kind: NovelPluginRepositoryKind? = null,
+    ) {
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                sourcePreferences.novelJsPluginRepos().set(
-                    sourcePreferences.novelJsPluginRepos().get() - url.trim(),
-                )
+                val clean = url.trim()
+                when (kind) {
+                    NovelPluginRepositoryKind.LNREADER -> {
+                        val preference = sourcePreferences.novelJsPluginRepos()
+                        preference.set(preference.get() - clean)
+                    }
+                    NovelPluginRepositoryKind.MANGAYOMI -> {
+                        val preference = sourcePreferences.novelMangayomiRepos()
+                        preference.set(preference.get() - clean)
+                    }
+                    null -> {
+                        sourcePreferences.novelJsPluginRepos().set(
+                            sourcePreferences.novelJsPluginRepos().get() - clean,
+                        )
+                        sourcePreferences.novelMangayomiRepos().set(
+                            sourcePreferences.novelMangayomiRepos().get() - clean,
+                        )
+                    }
+                }
                 publish(_catalog.value.copy(repositories = loadRepositories()))
             }
         }
@@ -266,9 +288,9 @@ class NovelPluginManager(
 
     private fun publish(state: NovelPluginCatalog): NovelPluginCatalog {
         val disabled = sourcePreferences.disabledNovelJsPlugins().get()
-        val oldById = state.sources.associateBy(NovelPluginSource::pluginId)
+        val oldById = state.sources.associateBy(NovelRuntimeSource::pluginId)
         val sourceErrors = mutableMapOf<String, Throwable>()
-        val sources = ArrayList<NovelPluginSource>()
+        val sources = ArrayList<NovelRuntimeSource>()
 
         state.installed.forEach { installed ->
             val pluginId = installed.descriptor.id
@@ -279,7 +301,12 @@ class NovelPluginManager(
                 return@forEach
             }
             runCatching {
-                NovelPluginSource(appContext, installed, store.readCode(installed))
+                when (installed.descriptor.runtime) {
+                    NovelPluginRuntimeKind.LNREADER ->
+                        NovelPluginSource(appContext, installed, store.readCode(installed))
+                    NovelPluginRuntimeKind.MANGAYOMI ->
+                        MangayomiPluginSource(appContext, installed, store.readCode(installed))
+                }
             }.onSuccess { sources += it }
                 .onFailure {
                     sourceErrors[pluginId] = it
@@ -303,30 +330,27 @@ class NovelPluginManager(
     }
 
     private fun loadRepositories(): List<NovelPluginRepository> {
-        seedDefaultRepository()
-        return sourcePreferences.novelJsPluginRepos().get()
-            .mapNotNull { raw ->
+        val lnreader = sourcePreferences.novelJsPluginRepos().get().map {
+            NovelPluginRepositoryKind.LNREADER to it
+        }
+        val mangayomi = sourcePreferences.novelMangayomiRepos().get().map {
+            NovelPluginRepositoryKind.MANGAYOMI to it
+        }
+        return (lnreader + mangayomi)
+            .mapNotNull { (kind, raw) ->
                 val url = raw.trim()
                 if (url.isEmpty()) return@mapNotNull null
-                runCatching { requirePublicHttpUrl(url, "Repository URL") }
+                runCatching { requirePublicHttpUrl(url, "Repository URL", requireHttps = true) }
                     .onFailure {
                         logcat(LogPriority.WARN, it) { "Ignoring an invalid novel plugin repository" }
                     }
                     .map { url }
                     .getOrNull()
+                    ?.let { kind to it }
             }
-            .distinct()
-            .sortedBy { repositoryName(it).lowercase() }
-            .map { NovelPluginRepository(name = repositoryName(it), url = it) }
-    }
-
-    private fun seedDefaultRepository() {
-        val bootstrap = appContext.getSharedPreferences(BOOTSTRAP_PREFERENCES, Context.MODE_PRIVATE)
-        if (bootstrap.getBoolean(DEFAULT_REPOSITORY_SEEDED, false)) return
-        if (sourcePreferences.novelJsPluginRepos().get().isEmpty()) {
-            sourcePreferences.novelJsPluginRepos().set(setOf(DEFAULT_REPOSITORY_URL))
-        }
-        bootstrap.edit().putBoolean(DEFAULT_REPOSITORY_SEEDED, true).apply()
+            .distinctBy { it.second }
+            .sortedWith(compareBy({ it.first.ordinal }, { repositoryName(it.second).lowercase() }))
+            .map { (kind, url) -> NovelPluginRepository(name = repositoryName(url), url = url, kind = kind) }
     }
 
     private fun repositoryName(url: String): String {
@@ -341,16 +365,24 @@ class NovelPluginManager(
     private suspend fun fetchRepository(repository: NovelPluginRepository): List<NovelPluginDescriptor> {
         val host = repositoryName(repository.url)
         val bytes = download(repository.url, MAX_REPOSITORY_BYTES)
-        val document = NovelPluginRepositoryDocument.decode(json, bytes.toString(Charsets.UTF_8))
-        pluginRequire(document.plugins.size <= MAX_REPOSITORY_PLUGINS) {
+        val text = bytes.toString(Charsets.UTF_8)
+        val descriptors = when (repository.kind) {
+            NovelPluginRepositoryKind.LNREADER -> {
+                val document = NovelPluginRepositoryDocument.decode(json, text)
+                if (document.invalidEntries > 0) {
+                    logcat(LogPriority.WARN) {
+                        "Repository $host: skipped ${document.invalidEntries} malformed descriptor(s)"
+                    }
+                }
+                document.plugins
+            }
+            NovelPluginRepositoryKind.MANGAYOMI ->
+                MangayomiRepositoryDocument.decode(json, text, repository.url)
+        }
+        pluginRequire(descriptors.size <= MAX_REPOSITORY_PLUGINS) {
             "Repository $host publishes too many plugins"
         }
-        if (document.invalidEntries > 0) {
-            logcat(LogPriority.WARN) {
-                "Repository $host: skipped ${document.invalidEntries} malformed descriptor(s)"
-            }
-        }
-        val valid = document.plugins.mapNotNull { descriptor ->
+        val valid = descriptors.mapNotNull { descriptor ->
             runCatching { descriptor.validate(repository.url) }
                 .onFailure {
                     logcat(LogPriority.WARN, it) {
@@ -359,7 +391,7 @@ class NovelPluginManager(
                 }
                 .getOrNull()
         }
-        pluginRequire(document.plugins.isEmpty() || valid.isNotEmpty()) {
+        pluginRequire(descriptors.isEmpty() || valid.isNotEmpty()) {
             "Repository $host contains no usable plugins"
         }
         return valid
@@ -411,12 +443,7 @@ class NovelPluginManager(
         }
 
     companion object {
-        const val DEFAULT_REPOSITORY_URL =
-            "https://raw.githubusercontent.com/lnreader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json"
-
         private const val MAX_REPOSITORY_BYTES = 4L * 1024 * 1024
         private const val MAX_REPOSITORY_PLUGINS = 10_000
-        private const val BOOTSTRAP_PREFERENCES = "novel_js_plugin_bootstrap"
-        private const val DEFAULT_REPOSITORY_SEEDED = "default_repository_seeded"
     }
 }

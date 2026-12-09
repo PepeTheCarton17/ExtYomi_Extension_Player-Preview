@@ -1,16 +1,29 @@
 package eu.kanade.tachiyomi.novelplugin
 
+import eu.kanade.tachiyomi.source.CatalogueSource
+import eu.kanade.tachiyomi.source.NovelSource
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.security.MessageDigest
 
 /**
- * Descriptor published by an LNReader-compatible plugin repository.
+ * Descriptor published by a novel plugin repository.
  *
- * Only the fields the runtime understands are kept: no signing material is accepted for now.
+ * Only fields the runtime understands are kept: no signing material is accepted for now.
  * A plugin may be published as a plain JSON array or inside a `plugins`/`sources` envelope.
  */
+@Serializable
+enum class NovelPluginRuntimeKind {
+    LNREADER,
+    MANGAYOMI,
+}
+
+enum class NovelPluginRepositoryKind {
+    LNREADER,
+    MANGAYOMI,
+}
+
 @Serializable
 data class NovelPluginDescriptor(
     val id: String,
@@ -23,6 +36,9 @@ data class NovelPluginDescriptor(
     val customCSS: String? = null,
     val customJS: String? = null,
     val sha256: String? = null,
+    val runtime: NovelPluginRuntimeKind = NovelPluginRuntimeKind.LNREADER,
+    /** Extra descriptor fields a runtime needs (Mangayomi apiUrl/dateFormat/itemType...). */
+    val metadata: Map<String, String> = emptyMap(),
 ) {
     fun validate(repositoryUrl: String): NovelPluginDescriptor {
         requireValidPluginId(id)
@@ -199,10 +215,19 @@ data class InstalledNovelPlugin(
     val codeFile: String = "${descriptor.id}-$codeSha256.js",
 )
 
+/** A source created by one of the built-in novel runtimes (LNReader or Mangayomi). */
+interface NovelRuntimeSource : CatalogueSource, NovelSource, AutoCloseable {
+    val pluginId: String
+    val codeSha256: String
+
+    fun isSamePlugin(other: InstalledNovelPlugin): Boolean
+}
+
 /** Repository entry as exposed by the manager. Repositories are always enabled when present. */
 data class NovelPluginRepository(
     val name: String,
     val url: String,
+    val kind: NovelPluginRepositoryKind = NovelPluginRepositoryKind.LNREADER,
     val enabled: Boolean = true,
 )
 
