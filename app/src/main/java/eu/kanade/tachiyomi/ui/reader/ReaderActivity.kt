@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -172,7 +173,8 @@ class ReaderActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
 
         NovelTranslationRuntime.updateLanguage(translationLanguage)
-        NovelTranslationRuntime.updateEnabled(readerPreferences.novelAutoTranslate().get())
+        // Per-series auto-translation is applied once the manga loads; start disabled.
+        NovelTranslationRuntime.updateEnabled(false)
         translationActive = NovelTranslationRuntime.enabled
 
         binding = ReaderActivityBinding.inflate(layoutInflater)
@@ -372,6 +374,23 @@ class ReaderActivity : BaseActivity() {
             val state by viewModel.state.collectAsState()
             val autoScrollActive by viewModel.autoScrollActive.collectAsState()
             val translationAvailable by readerPreferences.novelTranslationAvailable().collectAsState()
+
+            // Auto-translation is per series: enable it only for the novel the user configured.
+            val mangaId = state.manga?.id
+            LaunchedEffect(mangaId) {
+                if (mangaId != null) {
+                    val auto = mangaId.toString() in readerPreferences.novelAutoTranslateSeries().get()
+                    NovelTranslationRuntime.updateEnabled(auto)
+                    val seriesLanguage = readerPreferences.novelTranslationLanguageFor(mangaId).get()
+                    if (seriesLanguage.isNotBlank()) {
+                        translationLanguage = NovelTranslationLanguage.fromCode(seriesLanguage)
+                        NovelTranslationRuntime.updateLanguage(translationLanguage)
+                    }
+                    if (auto) {
+                        (state.viewer as? TextViewer)?.reloadTranslation()
+                    }
+                }
+            }
             val settingsScreenModel = remember {
                 ReaderSettingsScreenModel(
                     readerState = viewModel.state,

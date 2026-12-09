@@ -63,6 +63,7 @@ import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -1623,9 +1624,12 @@ private fun FeedCarouselRow(
     onLoadMore: () -> Unit,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
 ) {
-    // Always reserve one extra slot for the end sentinel, even before the first page reports
-    // hasNextPage, so the count is never stale when the user reaches the last card.
-    val carouselState = rememberCarouselState { items.size + 1 }
+    // The pager inside CarouselState keeps the item-count lambda from its first composition, so a
+    // plain `{ items.size + 1 }` froze the count and stopped loading more. Reading a mutable state
+    // inside the lambda makes the count grow with the list.
+    val dynamicCount = remember { mutableIntStateOf(items.size + 1) }
+    SideEffect { dynamicCount.intValue = items.size + 1 }
+    val carouselState = rememberCarouselState { dynamicCount.intValue }
     // Small rows preload a second page immediately; the sentinel below handles the rest.
     LaunchedEffect(items.size, hasMore, isLoadingMore) {
         if (hasMore && !isLoadingMore && items.size < 12) {

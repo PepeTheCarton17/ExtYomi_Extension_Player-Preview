@@ -493,11 +493,6 @@ object SettingsReaderScreen : SearchableSettings {
                     title = stringResource(AYMR.strings.pref_novel_translation_available),
                     subtitle = stringResource(AYMR.strings.pref_novel_translation_available_summary),
                 ),
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = readerPreferences.novelAutoTranslate(),
-                    title = stringResource(AYMR.strings.pref_novel_auto_translate),
-                    subtitle = stringResource(AYMR.strings.pref_novel_auto_translate_summary),
-                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = readerPreferences.novelTranslationLanguage(),
                     entries = buildMap {
