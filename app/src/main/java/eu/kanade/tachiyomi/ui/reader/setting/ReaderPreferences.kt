@@ -113,6 +113,13 @@ class ReaderPreferences(
     fun novelTranslationAvailable() =
         preferenceStore.getBoolean("pref_novel_translation_available", true)
 
+    // Per-series auto-translation. The set holds the ids of novels that translate on open.
+    fun novelAutoTranslateSeries() =
+        preferenceStore.getStringSet("pref_novel_auto_translate_series", emptySet())
+
+    fun novelTranslationLanguageFor(mangaId: Long) =
+        preferenceStore.getString("pref_novel_translation_language_$mangaId", "")
+
     // Line height, as a percentage (e.g. 170 = line-height 1.7).
     fun novelLineHeight() = preferenceStore.getInt("pref_novel_line_height", 170)
 

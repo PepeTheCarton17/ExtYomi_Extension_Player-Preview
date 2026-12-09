@@ -6,11 +6,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
 import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationLanguage
 import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationRuntime
 import eu.kanade.tachiyomi.ui.reader.viewer.text.TextViewer
+import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.CheckboxItem
@@ -65,27 +68,49 @@ internal fun ColumnScope.GeneralPage(screenModel: ReaderSettingsScreenModel) {
     val viewer by screenModel.viewerFlow.collectFlowAsState()
     if (viewer is TextViewer) {
         NovelColorsSection(screenModel)
-        HeadingItem(AYMR.strings.novel_translate)
-        CheckboxItem(
-            label = stringResource(AYMR.strings.pref_novel_auto_translate),
-            pref = screenModel.preferences.novelAutoTranslate(),
-        )
-        val translationLanguage by screenModel.preferences.novelTranslationLanguage().collectAsState()
-        SettingsChipRow(AYMR.strings.pref_novel_translation_language) {
-            FilterChip(
-                selected = translationLanguage.isBlank(),
-                onClick = { screenModel.preferences.novelTranslationLanguage().set("") },
-                label = { Text(stringResource(MR.strings.automatic_background)) },
-            )
-            NovelTranslationLanguage.entries.forEach { language ->
-                FilterChip(
-                    selected = translationLanguage == language.code,
-                    onClick = {
-                        screenModel.preferences.novelTranslationLanguage().set(language.code)
-                        NovelTranslationRuntime.updateLanguage(language)
-                    },
-                    label = { Text(language.label) },
+
+        // Per-series translation: enabling it here only affects the novel currently open.
+        val manga by screenModel.mangaFlow.collectFlowAsState()
+        val seriesId = manga?.id
+        if (seriesId != null) {
+            HeadingItem(AYMR.strings.novel_translate)
+            var autoTranslate by remember(seriesId) {
+                mutableStateOf(
+                    seriesId.toString() in screenModel.preferences.novelAutoTranslateSeries().get(),
                 )
+            }
+            CheckboxItem(
+                label = stringResource(AYMR.strings.pref_novel_auto_translate),
+                checked = autoTranslate,
+                onClick = {
+                    autoTranslate = !autoTranslate
+                    screenModel.preferences.novelAutoTranslateSeries().getAndSet { series ->
+                        if (autoTranslate) series + seriesId.toString() else series - seriesId.toString()
+                    }
+                    NovelTranslationRuntime.updateEnabled(autoTranslate)
+                },
+            )
+            val seriesLanguage by screenModel.preferences.novelTranslationLanguageFor(seriesId)
+                .collectAsState()
+            SettingsChipRow(AYMR.strings.pref_novel_translation_language) {
+                FilterChip(
+                    selected = seriesLanguage.isBlank(),
+                    onClick = {
+                        screenModel.preferences.novelTranslationLanguageFor(seriesId).set("")
+                        NovelTranslationRuntime.updateLanguage(NovelTranslationLanguage.default())
+                    },
+                    label = { Text(stringResource(MR.strings.automatic_background)) },
+                )
+                NovelTranslationLanguage.entries.forEach { language ->
+                    FilterChip(
+                        selected = seriesLanguage == language.code,
+                        onClick = {
+                            screenModel.preferences.novelTranslationLanguageFor(seriesId).set(language.code)
+                            NovelTranslationRuntime.updateLanguage(language)
+                        },
+                        label = { Text(language.label) },
+                    )
+                }
             }
         }
     }
