@@ -1,0 +1,16 @@
+cheerio.bundle.js
+=================
+
+This bundle lets LNReader-compatible JavaScript novel plugins use cheerio inside
+the on-device QuickJS runtime. It was taken from the Hayai project
+(https://github.com/HayaiApp/hayai, Apache-2.0), which in turn bundles cheerio
+and its MIT-licensed dependencies (cheerio, htmlparser2, domhandler, domutils,
+css-select, parse5 and entities).
+
+cheerio: Copyright (c) 2011-2024 cheerio contributors, MIT.
+htmlparser2/domhandler/domutils/css-select: Copyright (c) Felix Böhm, MIT.
+parse5: Copyright (c) Ivan Nikulin, MIT.
+
+The novel plugin runtime and the TTS playback pieces in ExtYomi are adapted
+from Hayai (Apache-2.0) and LNReader (MIT). Their original copyright notices
+remain with their respective projects.

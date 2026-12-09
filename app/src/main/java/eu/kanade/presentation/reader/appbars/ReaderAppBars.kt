@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -145,6 +147,10 @@ fun ReaderAppBars(
     onClickSettings: () -> Unit,
     autoScrollActive: Boolean,
     onClickAutoScroll: () -> Unit,
+
+    onTts: (() -> Unit)? = null,
+    ttsInstalled: Boolean = false,
+    ttsActive: Boolean = false,
 ) {
     val isRtl = viewer is R2LPagerViewer
     val supportsAutoScroll = viewer is WebtoonViewer || viewer is TextViewer
@@ -203,6 +209,34 @@ fun ReaderAppBars(
                                         onClick = onToggleBookmarked,
                                     ),
                                 )
+                                if (viewer is TextViewer && onTts != null) {
+                                    if (ttsInstalled) {
+                                        add(
+                                            AppBar.Action(
+                                                title = stringResource(
+                                                    if (ttsActive) {
+                                                        AYMR.strings.novel_tts_pause
+                                                    } else {
+                                                        AYMR.strings.novel_tts_play
+                                                    },
+                                                ),
+                                                icon = if (ttsActive) {
+                                                    Icons.Outlined.Pause
+                                                } else {
+                                                    Icons.Outlined.PlayArrow
+                                                },
+                                                onClick = onTts,
+                                            ),
+                                        )
+                                    } else {
+                                        add(
+                                            AppBar.OverflowAction(
+                                                title = stringResource(AYMR.strings.novel_tts_module_install),
+                                                onClick = onTts,
+                                            ),
+                                        )
+                                    }
+                                }
                                 onOpenInWebView?.let {
                                     add(
                                         AppBar.OverflowAction(

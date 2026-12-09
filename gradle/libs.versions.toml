@@ -37,7 +37,7 @@ camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" 
 
 conscrypt-android = "org.conscrypt:conscrypt-android:2.5.3"
 
-quickjs-android = "app.cash.quickjs:quickjs-android:0.9.2"
+quickjs-kt = "io.github.dokar3:quickjs-kt:1.0.0-alpha13"
 
 mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkit-translate" }
 mlkit-language-id = { module = "com.google.mlkit:language-id", version.ref = "mlkit-language-id" }
@@ -120,7 +120,7 @@ moko = { id = "dev.icerock.mobile.multiplatform-resources", version.ref = "moko"
 
 [bundles]
 okhttp = ["okhttp-core", "okhttp-logging", "okhttp-brotli", "okhttp-dnsoverhttps", "okhttp-zstd"]
-js-engine = ["quickjs-android"]
+js-engine = ["quickjs-kt"]
 sqlite = ["sqlite-framework", "sqlite-ktx", "sqlite-android"]
 coil = ["coil-core", "coil-gif", "coil-compose", "coil-network-okhttp"]
 shizuku = ["shizuku-api", "shizuku-provider"]

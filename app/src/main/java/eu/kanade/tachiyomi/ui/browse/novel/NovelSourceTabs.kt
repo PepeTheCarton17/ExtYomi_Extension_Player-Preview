@@ -3,6 +3,9 @@ package eu.kanade.tachiyomi.ui.browse.novel
 import androidx.compose.runtime.Composable
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.more.settings.screen.browse.NovelExtensionReposScreen
 import eu.kanade.tachiyomi.ui.browse.manga.extension.MangaExtensionsScreenModel
@@ -11,8 +14,11 @@ import eu.kanade.tachiyomi.ui.browse.manga.migration.sources.MigrateMangaSourceS
 import eu.kanade.tachiyomi.ui.browse.manga.migration.sources.migrateMangaSourceTab
 import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesScreenModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.mangaSourcesTab
+import eu.kanade.tachiyomi.ui.browse.novel.plugin.NovelJsPluginsScreen
 import eu.kanade.tachiyomi.ui.reader.loader.NovelSourceCompat
+import kotlinx.collections.immutable.toImmutableList
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.presentation.core.i18n.stringResource
 
 /**
  * Browse tabs for novels. Novels are manga sources/extensions in the tsundoku / NovelSourcery format
@@ -30,7 +36,8 @@ fun Screen.novelSourcesTab(): TabContent {
 
 @Composable
 fun novelExtensionsTab(screenModel: MangaExtensionsScreenModel): TabContent {
-    return mangaExtensionsTab(
+    val navigator = LocalNavigator.currentOrThrow
+    val tab = mangaExtensionsTab(
         extensionsScreenModel = screenModel,
         titleRes = AYMR.strings.label_novel_extensions,
         reposScreen = NovelExtensionReposScreen(),
@@ -39,6 +46,14 @@ fun novelExtensionsTab(screenModel: MangaExtensionsScreenModel): TabContent {
         searchEnabled = true,
         // Scope the language filter to novel extensions.
         novelOnly = true,
+    )
+    return tab.copy(
+        actions = (
+            tab.actions + AppBar.OverflowAction(
+                title = stringResource(AYMR.strings.novel_js_plugins),
+                onClick = { navigator.push(NovelJsPluginsScreen()) },
+            )
+            ).toImmutableList(),
     )
 }
 

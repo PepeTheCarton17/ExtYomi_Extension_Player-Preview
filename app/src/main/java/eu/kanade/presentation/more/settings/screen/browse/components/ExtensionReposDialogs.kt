@@ -29,6 +29,7 @@ fun ExtensionRepoCreateDialog(
     onDismissRequest: () -> Unit,
     onCreate: (String) -> Unit,
     repoUrls: ImmutableSet<String>,
+    message: String? = null,
 ) {
     var name by remember { mutableStateOf("") }
 
@@ -58,7 +59,7 @@ fun ExtensionRepoCreateDialog(
         },
         text = {
             Column {
-                Text(text = stringResource(AYMR.strings.action_add_repo_message))
+                Text(text = message ?: stringResource(AYMR.strings.action_add_repo_message))
 
                 OutlinedTextField(
                     modifier = Modifier

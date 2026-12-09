@@ -19,9 +19,13 @@ import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationRuntime
+import eu.kanade.tachiyomi.ui.reader.tts.NovelTtsController
+import eu.kanade.tachiyomi.ui.reader.tts.NovelTtsLanguage
+import eu.kanade.tachiyomi.ui.reader.tts.NovelTtsRuntime
 import eu.kanade.tachiyomi.ui.reader.viewer.AutoScrollFrameClock
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.util.system.isNightMode
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -33,6 +37,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
@@ -40,6 +45,8 @@ import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.aniyomi.AYMR
 import uy.kohesive.injekt.injectLazy
+import java.util.Locale
+import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 /**
@@ -93,6 +100,69 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
     // true so it resumes when the drag settles; a tap (menu hidden) or the toggle clears it.
     private var autoScrollEnabled = false
 
+    // Novel text-to-speech. The controller is created on first use so merely opening a novel doesn't
+    // bind the playback service. While TTS is active the frame-based auto-scroll is stopped and the
+    // menu's auto-scroll button is repurposed into a TTS stop (see toggleAutoScroll).
+    private var ttsController: NovelTtsController? = null
+    private var ttsJob: Job? = null
+    private var ttsSessionActive = false
+    private var ttsSingleShot = false
+    private var ttsHandoffInProgress = false
+    private var ttsChapterKey = ""
+    private var ttsPageIndex = -1
+
+    private val tts: NovelTtsController
+        get() = ttsController ?: NovelTtsController(activity, ttsCallbacks).also { ttsController = it }
+
+    private val ttsCallbacks = object : NovelTtsController.Callbacks {
+        override fun onParagraphChanged(index: Int) {
+            if (ttsSingleShot) return
+            val webView = webViewAt(ttsPageIndex)
+            if (readerPreferences.novelTtsHighlight().get()) {
+                webView?.highlightTtsParagraph(index, scroll = true)
+            }
+            saveTtsProgress(ttsChapterKey, ttsPageIndex, index)
+        }
+
+        override fun onHighlightCleared() {
+            webViewAt(ttsPageIndex)?.clearTtsHighlight()
+        }
+
+        override fun onPlaybackChanged(playing: Boolean) {
+            activity.onNovelTtsPlaybackChanged(playing)
+            if (playing) return
+            // Called for pause, engine stop and chapter completion. Wait a beat and only clear the
+            // session if playback really ended (the service reconfigures itself on page/chapter
+            // changes, which briefly reports "not playing").
+            scope.launch {
+                delay(TTS_STATE_SETTLE_MS)
+                if (ttsController?.hasActivePlayback != true &&
+                    !ttsHandoffInProgress &&
+                    ttsJob?.isActive != true
+                ) {
+                    ttsSessionActive = false
+                    activity.viewModel.setAutoScrollActive(false)
+                }
+            }
+        }
+
+        override fun onChapterCompleted() = onTtsSectionCompleted()
+
+        override fun onError(message: String) {
+            ttsJob?.cancel()
+            ttsJob = null
+            ttsSessionActive = false
+            ttsSingleShot = false
+            ttsHandoffInProgress = false
+            webViewAt(ttsPageIndex)?.clearTtsHighlight()
+            activity.viewModel.setAutoScrollActive(false)
+            activity.onNovelTtsPlaybackChanged(false)
+            activity.toast(message)
+        }
+
+        override fun runOnUiThread(action: () -> Unit) = activity.runOnUiThread(action)
+    }
+
     init {
         snapHelper.attachToRecyclerView(recyclerView)
         recyclerView.addOnScrollListener(
@@ -142,6 +212,16 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
 
     override fun destroy() {
         super.destroy()
+        ttsJob?.cancel()
+        ttsJob = null
+        ttsHandoffInProgress = false
+        ttsController?.stop()
+        ttsController?.destroy()
+        ttsController = null
+        if (ttsSessionActive) activity.viewModel.setAutoScrollActive(false)
+        ttsSessionActive = false
+        ttsSingleShot = false
+        stopAutoScroll()
         scope.cancel()
     }
 
@@ -161,6 +241,12 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
     override fun setChapters(chapters: ViewerChapters) {
         applyReadingDirection()
         val newPages = chapters.currChapter.pages.orEmpty()
+        // A manual chapter change stops read-aloud; the automatic hand-off keeps it running until
+        // the new chapter's first section is ready (see onTtsSectionCompleted).
+        val newChapterKey = chapterKey(chapters.currChapter)
+        if (ttsSessionActive && !ttsHandoffInProgress && ttsChapterKey.isNotBlank() && newChapterKey != ttsChapterKey) {
+            stopTts()
+        }
         pages = newPages
         nextChapter = chapters.nextChapter
         adapter.setPages(newPages)
@@ -208,9 +294,349 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
      * carries on into the next chapter, and stops once the last chapter is fully scrolled.
      */
     fun toggleAutoScroll(): Boolean {
+        // While read-aloud is active, the auto-scroll control stops TTS instead of enabling the
+        // frame-based scroll; otherwise the two would fight for the viewport.
+        if (hasActiveTts) {
+            stopTts()
+            return false
+        }
         if (autoScrollEnabled) stopAutoScroll() else startAutoScroll()
         return autoScrollEnabled
     }
+
+    // region Novel TTS
+
+    val isTtsPlaying: Boolean get() = ttsController?.isPlaying == true
+
+    val hasActiveTts: Boolean get() = ttsSessionActive || ttsController?.hasActivePlayback == true
+
+    /**
+     * Plays/pauses read-aloud and returns whether it ends up playing. With no active queue it starts
+     * from the saved position when resume is enabled, otherwise from the visible paragraph.
+     */
+    fun toggleTts(): Boolean {
+        val controller = tts
+        if (controller.isPlaying) {
+            controller.pause()
+            return false
+        }
+        if (controller.hasActivePlayback) {
+            configureTts(controller)
+            ttsSessionActive = true
+            ttsSingleShot = false
+            controller.play()
+            activity.viewModel.setAutoScrollActive(true)
+            return true
+        }
+        return beginTts(useResume = true)
+    }
+
+    /** Starts read-aloud at the paragraph currently visible, ignoring any saved position. */
+    fun startTtsAtViewport() {
+        beginTts(useResume = false)
+    }
+
+    fun stopTts() {
+        val wasActive = ttsSessionActive || ttsController?.hasActivePlayback == true
+        ttsJob?.cancel()
+        ttsJob = null
+        ttsHandoffInProgress = false
+        ttsController?.stop()
+        webViewAt(ttsPageIndex)?.clearTtsHighlight()
+        ttsSessionActive = false
+        ttsSingleShot = false
+        ttsPageIndex = -1
+        ttsChapterKey = ""
+        activity.onNovelTtsPlaybackChanged(false)
+        if (wasActive) activity.viewModel.setAutoScrollActive(false)
+    }
+
+    private fun beginTts(useResume: Boolean): Boolean {
+        val webView = currentWebView() ?: return false
+        val position = layoutManager.getPosition(webView).takeIf { it >= 0 } ?: return false
+        val chapter = pages.getOrNull(position)?.chapter ?: return false
+        if (!NovelTtsRuntime.isEngineAvailable(activity)) {
+            activity.toast(AYMR.strings.novel_tts_unavailable)
+            return false
+        }
+        val chapterKey = chapterKey(chapter)
+        ttsJob?.cancel()
+        startTtsSession()
+        ttsJob = scope.launch {
+            val progress = if (useResume && readerPreferences.novelTtsResume().get()) {
+                readTtsProgress(chapterKey)
+            } else {
+                null
+            }
+            val targetPage = progress?.pageIndex?.coerceIn(0, pages.lastIndex) ?: position
+            val target = loadPageForTts(targetPage)
+            if (target == null) {
+                failTts(activity.stringResource(AYMR.strings.novel_tts_no_text))
+                return@launch
+            }
+            val targetChapter = pages.getOrNull(targetPage)?.chapter ?: chapter
+            val startParagraph = progress?.paragraphIndex ?: awaitViewportParagraph(target)
+            startTtsOn(target, targetPage, chapterKey(targetChapter), startParagraph)
+        }
+        return true
+    }
+
+    private fun startTtsFromSelectionAnchor(webView: TextWebView, paragraph: Int) {
+        if (!NovelTtsRuntime.isInstalled(readerPreferences)) {
+            activity.toast(AYMR.strings.novel_tts_module_install)
+            return
+        }
+        val position = layoutManager.getPosition(webView).takeIf { it >= 0 } ?: return
+        val chapter = pages.getOrNull(position)?.chapter ?: return
+        if (webView.ttsParagraphs.isEmpty()) {
+            activity.toast(AYMR.strings.novel_tts_no_text)
+            return
+        }
+        if (!NovelTtsRuntime.isEngineAvailable(activity)) {
+            activity.toast(AYMR.strings.novel_tts_unavailable)
+            return
+        }
+        ttsJob?.cancel()
+        ttsJob = null
+        startTtsSession()
+        startTtsOn(webView, position, chapterKey(chapter), paragraph)
+    }
+
+    /** "Read selection" plays only the selected text, without touching progress or highlight. */
+    private fun startTtsSelection(webView: TextWebView, text: String) {
+        if (!NovelTtsRuntime.isInstalled(readerPreferences)) {
+            activity.toast(AYMR.strings.novel_tts_module_install)
+            return
+        }
+        val selection = text.trim()
+        if (selection.isEmpty()) {
+            activity.toast(AYMR.strings.novel_tts_no_text)
+            return
+        }
+        val position = layoutManager.getPosition(webView).takeIf { it >= 0 } ?: return
+        val chapter = pages.getOrNull(position)?.chapter ?: return
+        if (!NovelTtsRuntime.isEngineAvailable(activity)) {
+            activity.toast(AYMR.strings.novel_tts_unavailable)
+            return
+        }
+        ttsJob?.cancel()
+        ttsJob = null
+        startTtsSession()
+        val controller = tts
+        configureTts(controller)
+        controller.setChapter(
+            chapterKey(chapter),
+            activity.viewModel.manga?.title.orEmpty(),
+            chapter.chapter.name,
+        )
+        controller.setParagraphs(listOf(selection), 0)
+        ttsPageIndex = position
+        ttsChapterKey = chapterKey(chapter)
+        ttsSingleShot = true
+        controller.play()
+    }
+
+    private fun startTtsSession() {
+        stopAutoScroll()
+        ttsController?.stop()
+        ttsSessionActive = true
+        ttsSingleShot = false
+        activity.viewModel.setAutoScrollActive(true)
+    }
+
+    private fun startTtsOn(
+        webView: TextWebView,
+        pageIndex: Int,
+        chapterKey: String,
+        startParagraph: Int,
+    ) {
+        val paragraphs = webView.ttsParagraphs
+        val chapter = pages.getOrNull(pageIndex)?.chapter
+        if (paragraphs.isEmpty() || chapter == null) {
+            failTts(activity.stringResource(AYMR.strings.novel_tts_no_text))
+            return
+        }
+        val controller = tts
+        configureTts(controller)
+        controller.setChapter(
+            chapterKey,
+            activity.viewModel.manga?.title.orEmpty(),
+            chapter.chapter.name,
+        )
+        val start = startParagraph.coerceIn(0, paragraphs.lastIndex)
+        controller.setParagraphs(paragraphs, start)
+        ttsPageIndex = pageIndex
+        ttsChapterKey = chapterKey
+        ttsSingleShot = false
+        ttsSessionActive = true
+        ttsHandoffInProgress = false
+        controller.play()
+        activity.viewModel.setAutoScrollActive(true)
+        if (readerPreferences.novelTtsHighlight().get()) {
+            webView.highlightTtsParagraph(start, scroll = true)
+        }
+        saveTtsProgress(chapterKey, pageIndex, start)
+    }
+
+    /**
+     * End of a section: continue with the next section of the same chapter, then (if enabled and
+     * available) load the next chapter and start at paragraph 0. Otherwise read-aloud stops.
+     */
+    private fun onTtsSectionCompleted() {
+        if (!ttsSessionActive) return
+        ttsJob?.cancel()
+        if (ttsSingleShot) {
+            stopTts()
+            return
+        }
+        ttsJob = scope.launch {
+            val page = ttsPageIndex
+            if (page >= 0 && page < pages.lastIndex) {
+                val next = page + 1
+                recyclerView.smoothScrollToPosition(next)
+                val target = awaitTtsPage(next)
+                val chapter = pages.getOrNull(next)?.chapter
+                if (target != null && chapter != null) {
+                    startTtsOn(target, next, chapterKey(chapter), 0)
+                } else {
+                    failTts(activity.stringResource(AYMR.strings.novel_tts_no_text))
+                }
+                return@launch
+            }
+            if (readerPreferences.novelTtsAutoNextChapter().get() && nextChapter != null) {
+                ttsHandoffInProgress = true
+                if (advanceToNextChapterAndWait()) {
+                    val target = awaitTtsPage(0)
+                    val chapter = pages.firstOrNull()?.chapter
+                    if (target != null && chapter != null) {
+                        startTtsOn(target, 0, chapterKey(chapter), 0)
+                    } else {
+                        failTts(activity.stringResource(AYMR.strings.novel_tts_no_text))
+                    }
+                } else {
+                    failTts(activity.stringResource(AYMR.strings.novel_tts_no_text))
+                }
+            } else {
+                stopTts()
+            }
+        }
+    }
+
+    private fun failTts(message: String) {
+        activity.toast(message)
+        ttsJob?.cancel()
+        ttsJob = null
+        ttsHandoffInProgress = false
+        ttsSessionActive = false
+        ttsSingleShot = false
+        activity.viewModel.setAutoScrollActive(false)
+        activity.onNovelTtsPlaybackChanged(false)
+    }
+
+    private fun configureTts(controller: NovelTtsController) {
+        controller.configure(
+            enginePackage = readerPreferences.novelTtsEngine().get(),
+            speed = readerPreferences.novelTtsSpeed().get(),
+            pitch = readerPreferences.novelTtsPitch().get(),
+            voiceName = readerPreferences.novelTtsVoice().get(),
+            languageTag = ttsLanguageTag(),
+            allowBackground = readerPreferences.novelTtsBackgroundPlayback().get(),
+        )
+    }
+
+    /**
+     * "auto" language order: active translation target (the text on screen is translated), then the
+     * source language, then the system locale. An explicit override always wins.
+     */
+    private fun ttsLanguageTag(): String {
+        val displayed = if (NovelTranslationRuntime.enabled) NovelTranslationRuntime.language.code else ""
+        return NovelTtsLanguage.resolve(
+            override = readerPreferences.novelTtsLanguage().get(),
+            displayed = displayed,
+            source = activity.viewModel.getMangaSource()?.lang.orEmpty(),
+            system = Locale.getDefault().toLanguageTag(),
+        )
+    }
+
+    private suspend fun loadPageForTts(position: Int): TextWebView? {
+        val current = currentWebView()
+        if (current != null &&
+            layoutManager.getPosition(current) == position &&
+            current.isContentLoaded
+        ) {
+            return current
+        }
+        recyclerView.scrollToPosition(position)
+        return awaitTtsPage(position)
+    }
+
+    private suspend fun awaitTtsPage(position: Int): TextWebView? =
+        withTimeoutOrNull(TTS_PAGE_TIMEOUT_MS) {
+            var result: TextWebView? = null
+            while (result == null && isActive) {
+                val view = currentWebView()
+                if (view != null &&
+                    layoutManager.getPosition(view) == position &&
+                    view.isContentLoaded
+                ) {
+                    result = view
+                } else {
+                    delay(TTS_PAGE_POLL_MS)
+                }
+            }
+            result
+        }
+
+    private suspend fun awaitViewportParagraph(webView: TextWebView): Int =
+        withTimeoutOrNull(TTS_VIEWPORT_TIMEOUT_MS) {
+            suspendCancellableCoroutine { continuation ->
+                webView.viewportTtsParagraph { index ->
+                    if (continuation.isActive) continuation.resume(index)
+                }
+            }
+        } ?: 0
+
+    private fun currentWebView(): TextWebView? = snapHelper.findSnapView(layoutManager) as? TextWebView
+
+    private fun webViewAt(position: Int): TextWebView? {
+        if (position < 0) return null
+        val snap = currentWebView()
+        if (snap != null && layoutManager.getPosition(snap) == position) return snap
+        for (index in 0 until recyclerView.childCount) {
+            val child = recyclerView.getChildAt(index)
+            if (child is TextWebView && layoutManager.getPosition(child) == position) return child
+        }
+        return null
+    }
+
+    private fun chapterKey(chapter: ReaderChapter): String {
+        // Prefer the source + chapter URL over the database row id: ids are reassigned when a
+        // backup is restored on another device, while URLs keep pointing at the same chapter.
+        val url = chapter.chapter.url
+        if (url.isNotBlank()) {
+            val source = activity.viewModel.manga?.source
+            return "$source:$url"
+        }
+        return chapter.chapter.id?.toString().orEmpty()
+    }
+
+    private fun saveTtsProgress(chapterKey: String, pageIndex: Int, paragraphIndex: Int) {
+        if (chapterKey.isBlank() || pageIndex < 0) return
+        readerPreferences.novelTtsProgress(chapterKey).set("$pageIndex:$paragraphIndex")
+    }
+
+    private fun readTtsProgress(chapterKey: String): TtsProgress? {
+        val parts = readerPreferences.novelTtsProgress(chapterKey).get().split(':')
+        if (parts.size != 2) return null
+        val page = parts[0].toIntOrNull() ?: return null
+        val paragraph = parts[1].toIntOrNull() ?: return null
+        if (page < 0 || paragraph < 0) return null
+        return TtsProgress(page, paragraph)
+    }
+
+    private data class TtsProgress(val pageIndex: Int, val paragraphIndex: Int)
+
+    // endregion
 
     private fun startAutoScroll() {
         autoScrollEnabled = true
@@ -424,6 +850,8 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
                 // Manual drag suspends auto-scroll; it resumes when the finger lifts.
                 onUserDragStart = { suspendAutoScroll() }
                 onUserDragEnd = { resumeAutoScroll() }
+                onTtsReadFromHere = { index -> startTtsFromSelectionAnchor(this, index) }
+                onTtsReadSelection = { text -> startTtsSelection(this, text) }
             }
             return TextPageHolder(webView)
         }
@@ -537,6 +965,13 @@ private const val CONTENT_DWELL_MS = 700L
 // How long auto-scroll waits for the next chapter to load before giving up, and how often it polls.
 private const val CHAPTER_LOAD_TIMEOUT_MS = 15_000L
 private const val CHAPTER_LOAD_POLL_MS = 50L
+
+// TTS: wait for a section to render, for the JS viewport probe, and for the service to settle after
+// reporting "not playing" before clearing the active session.
+private const val TTS_PAGE_TIMEOUT_MS = 15_000L
+private const val TTS_PAGE_POLL_MS = 50L
+private const val TTS_VIEWPORT_TIMEOUT_MS = 2_000L
+private const val TTS_STATE_SETTLE_MS = 250L
 
 // Reader-theme colors for the novel viewer (gray matches ReaderActivity; beige is a warm sepia).
 private val READER_GRAY_BG = Color.rgb(0x20, 0x21, 0x25)

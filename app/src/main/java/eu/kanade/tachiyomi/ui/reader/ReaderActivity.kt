@@ -55,6 +55,7 @@ import eu.kanade.presentation.reader.ReaderContentOverlay
 import eu.kanade.presentation.reader.ReaderPageActionsDialog
 import eu.kanade.presentation.reader.ReadingModeSelectDialog
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
+import eu.kanade.presentation.reader.settings.NovelTtsInstallDialog
 import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.core.common.Constants
@@ -78,6 +79,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationLanguage
 import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationRuntime
+import eu.kanade.tachiyomi.ui.reader.tts.NovelTtsRuntime
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.reader.viewer.text.TextViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
@@ -153,6 +155,12 @@ class ReaderActivity : BaseActivity() {
     private var translationLanguage by mutableStateOf(
         NovelTranslationLanguage.fromCode(readerPreferences.novelTranslationLanguage().get()),
     )
+
+    /** Last known TTS playback state, used by the reader top bar without restarting the reader. */
+    private var ttsPlaying by mutableStateOf(false)
+
+    /** Whether the TTS install prompt is open. */
+    private var ttsInstallDialogVisible by mutableStateOf(false)
 
     /**
      * Called when the activity is created. Initializes the presenter and configuration.
@@ -374,6 +382,7 @@ class ReaderActivity : BaseActivity() {
             val state by viewModel.state.collectAsState()
             val autoScrollActive by viewModel.autoScrollActive.collectAsState()
             val translationAvailable by readerPreferences.novelTranslationAvailable().collectAsState()
+            val ttsInstalled by readerPreferences.novelTtsModuleInstalled().collectAsState()
 
             // Auto-translation is per series: enable it only for the novel the user configured.
             val mangaId = state.manga?.id
@@ -482,7 +491,17 @@ class ReaderActivity : BaseActivity() {
                         else -> {}
                     }
                 },
+                onTts = ::onTtsAction.takeIf { state.viewer is TextViewer },
+                ttsInstalled = ttsInstalled,
+                ttsActive = ttsPlaying,
             )
+
+            if (ttsInstallDialogVisible) {
+                NovelTtsInstallDialog(
+                    preferences = readerPreferences,
+                    onDismissRequest = { ttsInstallDialogVisible = false },
+                )
+            }
 
             if (flashOnPageChange) {
                 DisplayRefreshHost(
@@ -513,6 +532,8 @@ class ReaderActivity : BaseActivity() {
                         onShowMenus = { setMenuVisibility(true) },
                         onHideMenus = { setMenuVisibility(false) },
                         screenModel = settingsScreenModel,
+                        onTtsReadFromViewport = ::readNovelTtsFromViewport,
+                        onTtsStop = ::stopNovelTts,
                     )
                 }
                 is ReaderViewModel.Dialog.ReadingModeSelect -> {
@@ -720,6 +741,37 @@ class ReaderActivity : BaseActivity() {
         if (NovelTranslationRuntime.enabled) {
             (viewModel.state.value.viewer as? TextViewer)?.reloadTranslation()
         }
+    }
+
+    /**
+     * Top-bar TTS action: opens the install prompt when the module is missing, otherwise toggles
+     * playback of the current novel.
+     */
+    private fun onTtsAction() {
+        if (!NovelTtsRuntime.isInstalled(readerPreferences)) {
+            ttsInstallDialogVisible = true
+            return
+        }
+        val viewer = viewModel.state.value.viewer as? TextViewer ?: return
+        viewer.toggleTts()
+        ttsPlaying = viewer.isTtsPlaying
+    }
+
+    private fun readNovelTtsFromViewport() {
+        val viewer = viewModel.state.value.viewer as? TextViewer ?: return
+        viewer.startTtsAtViewport()
+        ttsPlaying = viewer.isTtsPlaying
+    }
+
+    private fun stopNovelTts() {
+        val viewer = viewModel.state.value.viewer as? TextViewer ?: return
+        viewer.stopTts()
+        ttsPlaying = false
+    }
+
+    /** Receives the real playback state from [TextViewer] so the top-bar icon never goes stale. */
+    fun onNovelTtsPlaybackChanged(playing: Boolean) {
+        ttsPlaying = playing
     }
 
     /**

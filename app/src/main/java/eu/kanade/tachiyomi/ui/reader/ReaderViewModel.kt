@@ -676,7 +676,9 @@ class ReaderViewModel @JvmOverloads constructor(
         return state.value.currentChapter
     }
 
-    fun getSource() = manga?.source?.let { sourceManager.getOrStub(it) } as? HttpSource
+    fun getMangaSource() = manga?.source?.let { sourceManager.getOrStub(it) }
+
+    fun getSource() = getMangaSource() as? HttpSource
 
     fun getChapterUrl(): String? {
         val sChapter = getCurrentChapter()?.chapter ?: return null

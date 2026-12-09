@@ -120,6 +120,36 @@ class ReaderPreferences(
     fun novelTranslationLanguageFor(mangaId: Long) =
         preferenceStore.getString("pref_novel_translation_language_$mangaId", "")
 
+    // Text-to-speech for novels. The module flag mirrors whether the TTS controls are set up; the
+    // rest is the playback configuration and the per-chapter reading position used to resume.
+    fun novelTtsModuleInstalled() = preferenceStore.getBoolean("pref_novel_tts_module_installed", false)
+
+    fun novelTtsEnabled() = preferenceStore.getBoolean("pref_novel_tts_enabled", false)
+
+    fun novelTtsEngine() = preferenceStore.getString("pref_novel_tts_engine", "")
+
+    fun novelTtsVoice() = preferenceStore.getString("pref_novel_tts_voice", "")
+
+    fun novelTtsLanguage() = preferenceStore.getString("pref_novel_tts_language", "auto")
+
+    fun novelTtsSpeed() = preferenceStore.getFloat("pref_novel_tts_speed", 1.0f)
+
+    fun novelTtsPitch() = preferenceStore.getFloat("pref_novel_tts_pitch", 1.0f)
+
+    fun novelTtsAutoNextChapter() = preferenceStore.getBoolean("pref_novel_tts_auto_next_chapter", true)
+
+    fun novelTtsHighlight() = preferenceStore.getBoolean("pref_novel_tts_highlight", true)
+
+    fun novelTtsResume() = preferenceStore.getBoolean("pref_novel_tts_resume", true)
+
+    fun novelTtsBackgroundPlayback() = preferenceStore.getBoolean("pref_novel_tts_background", false)
+
+    /**
+     * Last spoken position in a chapter, encoded as `"pageIndex:paragraphIndex"`. Empty when the
+     * chapter has never been read aloud. Stored in the preference store so it is backed up with it.
+     */
+    fun novelTtsProgress(chapterKey: String) = preferenceStore.getString("pref_novel_tts_progress_$chapterKey", "")
+
     // Line height, as a percentage (e.g. 170 = line-height 1.7).
     fun novelLineHeight() = preferenceStore.getInt("pref_novel_line_height", 170)
 

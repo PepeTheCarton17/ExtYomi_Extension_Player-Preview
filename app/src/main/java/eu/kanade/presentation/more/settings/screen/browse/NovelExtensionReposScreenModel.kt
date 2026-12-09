@@ -4,9 +4,12 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
+import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.novelplugin.NovelPluginManager
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import logcat.LogPriority
@@ -20,16 +23,24 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 /**
- * Manages the novel extension repos, stored as a simple set of base URLs in
- * [SourcePreferences.novelExtensionRepos]. Novel extensions are manga extensions in the tsundoku /
- * NovelSourcery format, so they install through the manga extension system: [MangaExtensionApi]
- * fetches these repos too, and refreshing here re-fetches the available extensions.
+ * Manages novel extension repos of every supported format:
+ *
+ * - **APK extensions** (tsundoku / NovelSourcery / IReader + Shosetsu compatibility) are stored in
+ *   [SourcePreferences.novelExtensionRepos] and installed through the manga extension pipeline.
+ * - **LNReader JavaScript plugins** are stored separately in
+ *   [SourcePreferences.novelJsPluginRepos] and executed by [NovelPluginManager].
+ *
+ * Repo formats that need a runtime this app does not ship yet (Mangayomi Dart/Flutter, native
+ * Shosetsu Lua) are detected and rejected with a concrete explanation instead of being added as a
+ * dead entry.
  */
 class NovelExtensionReposScreenModel(
     private val preferences: SourcePreferences = Injekt.get(),
     private val extensionManager: MangaExtensionManager = Injekt.get(),
     private val repoService: ExtensionRepoService = Injekt.get(),
     private val mangaRepoRepository: MangaExtensionRepoRepository = Injekt.get(),
+    private val pluginManager: NovelPluginManager = Injekt.get(),
+    private val networkHelper: NetworkHelper = Injekt.get(),
 ) : StateScreenModel<RepoScreenState>(RepoScreenState.Loading) {
 
     private val _events: Channel<RepoEvent> = Channel(Int.MAX_VALUE)
@@ -37,37 +48,80 @@ class NovelExtensionReposScreenModel(
 
     init {
         screenModelScope.launchIO {
-            preferences.novelExtensionRepos().changes().collectLatest { repos ->
-                mutableState.update {
-                    RepoScreenState.Success(
-                        repos = repos.sorted().map { it.toRepoShim() }.toImmutableSet(),
-                    )
+            combine(
+                preferences.novelExtensionRepos().changes(),
+                preferences.novelJsPluginRepos().changes(),
+            ) { apkRepos, jsRepos -> apkRepos to jsRepos }
+                .collectLatest { (apkRepos, jsRepos) ->
+                    val repos = buildList {
+                        apkRepos.sorted().forEach { add(it.toRepoShim(isJs = false)) }
+                        jsRepos.sorted().forEach { add(it.toRepoShim(isJs = true)) }
+                    }
+                    mutableState.update {
+                        RepoScreenState.Success(repos = repos.toImmutableSet())
+                    }
                 }
-            }
         }
     }
 
     fun createRepo(baseUrl: String) {
-        val url = repoBaseUrl(baseUrl)
+        val input = baseUrl.trim()
         screenModelScope.launchIO {
-            if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            if (!input.startsWith("http://") && !input.startsWith("https://")) {
                 _events.send(RepoEvent.InvalidUrl)
                 return@launchIO
             }
-            if (url.isIncompatibleNovelRepo()) {
-                _events.send(RepoEvent.IncompatibleFormat)
+
+            val detected = runCatching {
+                NovelRepoFormatDetector.detect(networkHelper.client, input)
+            }.getOrElse { error ->
+                logcat(LogPriority.WARN, error) { "Failed to detect novel repo format for $input" }
+                _events.send(RepoEvent.NovelRepoDetectFailed)
                 return@launchIO
             }
-            if (url in preferences.novelExtensionRepos().get()) {
-                _events.send(RepoEvent.RepoAlreadyExists)
-                return@launchIO
+
+            when (detected.kind) {
+                NovelRepoKind.APK -> addApkRepo(detected.resolvedUrl, input)
+                NovelRepoKind.LNREADER_JS -> addJsRepo(detected.resolvedUrl, input)
+                NovelRepoKind.MANGAYOMI -> _events.send(RepoEvent.UnsupportedMangayomi)
+                NovelRepoKind.SHOSETSU_LUA -> _events.send(RepoEvent.UnsupportedShosetsuLua)
+                NovelRepoKind.UNKNOWN -> _events.send(RepoEvent.UnknownNovelFormat)
             }
-            preferences.novelExtensionRepos().getAndSet { it + url }
-            preferences.rememberRepoSourceUrl(url, baseUrl.trim())
-            // Trust is decided against the manga repo table, so register the real fingerprint here.
-            registerTrustFingerprint(url)
-            runCatching { extensionManager.findAvailableExtensions() }
         }
+    }
+
+    private suspend fun addApkRepo(
+        resolvedUrl: String,
+        pastedUrl: String,
+    ) {
+        val url = repoBaseUrl(resolvedUrl)
+        if (url in preferences.novelExtensionRepos().get()) {
+            _events.send(RepoEvent.RepoAlreadyExists)
+            return
+        }
+        preferences.novelExtensionRepos().getAndSet { it + url }
+        preferences.rememberRepoSourceUrl(url, pastedUrl)
+        // Trust is decided against the manga repo table, so register the real fingerprint here.
+        registerTrustFingerprint(url)
+        runCatching { extensionManager.findAvailableExtensions() }
+    }
+
+    private suspend fun addJsRepo(
+        resolvedUrl: String,
+        pastedUrl: String,
+    ) {
+        if (resolvedUrl in preferences.novelJsPluginRepos().get()) {
+            _events.send(RepoEvent.RepoAlreadyExists)
+            return
+        }
+        runCatching { pluginManager.addRepository(resolvedUrl) }
+            .onFailure { error ->
+                logcat(LogPriority.WARN, error) { "Rejected JavaScript novel repo $resolvedUrl" }
+                _events.send(RepoEvent.NovelRepoDetectFailed)
+                return
+            }
+        preferences.rememberRepoSourceUrl(resolvedUrl, pastedUrl)
+        refreshJsPlugins()
     }
 
     fun refreshRepos() {
@@ -75,7 +129,15 @@ class NovelExtensionReposScreenModel(
             // Backfill repos added by older versions, which were stored without a fingerprint.
             preferences.novelExtensionRepos().get().forEach { registerTrustFingerprint(it) }
             runCatching { extensionManager.findAvailableExtensions() }
+            refreshJsPlugins()
         }
+    }
+
+    private suspend fun refreshJsPlugins() {
+        runCatching { pluginManager.refresh() }
+            .onFailure { error ->
+                logcat(LogPriority.WARN, error) { "Failed to refresh JavaScript novel plugins" }
+            }
     }
 
     /**
@@ -98,8 +160,10 @@ class NovelExtensionReposScreenModel(
     fun deleteRepo(baseUrl: String) {
         screenModelScope.launchIO {
             preferences.novelExtensionRepos().getAndSet { it - baseUrl }
+            preferences.novelJsPluginRepos().getAndSet { it - baseUrl }
             preferences.forgetRepoSourceUrl(baseUrl)
             runCatching { extensionManager.findAvailableExtensions() }
+            refreshJsPlugins()
         }
     }
 
@@ -123,23 +187,9 @@ class NovelExtensionReposScreenModel(
         }
     }
 
-    /**
-     * Detects the popular Mangayomi / LNReader novel repos users keep trying to add. Those are
-     * JavaScript/Dart plugin repos for a different app and can never work here (this app runs
-     * compiled Kotlin extensions), so we reject them upfront with a clear message instead of adding
-     * an empty repo. tsundoku / NovelSourcery repos (index.min.json / index.pb) are unaffected.
-     */
-    private fun String.isIncompatibleNovelRepo(): Boolean {
-        val u = lowercase()
-        return "mangayomi-extensions" in u ||
-            "lnreader" in u ||
-            "novel_index.json" in u ||
-            "plugins.min.json" in u
-    }
-
-    private fun String.toRepoShim() = ExtensionRepo(
+    private fun String.toRepoShim(isJs: Boolean) = ExtensionRepo(
         baseUrl = this,
-        name = repoDisplayName(this),
+        name = if (isJs) "JS · ${repoDisplayName(this)}" else repoDisplayName(this),
         shortName = null,
         website = this,
         signingKeyFingerprint = "",

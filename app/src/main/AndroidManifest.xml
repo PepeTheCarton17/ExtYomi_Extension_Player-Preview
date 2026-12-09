@@ -35,6 +35,14 @@
         tools:ignore="ProtectedPermissions" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <!-- Android 11+ package visibility for installed TTS engines (novel read-aloud). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <application
         android:name=".App"
@@ -422,6 +430,11 @@
         <service
             android:name=".data.torrent.service.TorrentServerService"
             android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".ui.reader.tts.NovelTtsPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <provider
             android:name=".util.standalone.sync.StandaloneDataProvider"
