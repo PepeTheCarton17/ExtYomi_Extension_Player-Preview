@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import kotlinx.coroutines.CancellationException
 
 /**
  * Loader for online novel chapters. The [source] is a manga source that also implements the
@@ -32,7 +33,13 @@ internal class NovelHttpPageLoader(
         // The tsundoku / NovelSourcery contract instead short-circuits getPageList to a single stub
         // page (or may fail outright when the chapter redirects), so fall back to one page whose url
         // is the chapter when the source doesn't provide a usable list.
-        val sourcePages = runCatching { source.getPageList(chapter.chapter) }.getOrNull()
+        val sourcePages = try {
+            source.getPageList(chapter.chapter)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
         if (!sourcePages.isNullOrEmpty()) {
             return sourcePages.mapIndexed { index, page ->
                 ReaderPage(index, page.url, page.imageUrl).apply {

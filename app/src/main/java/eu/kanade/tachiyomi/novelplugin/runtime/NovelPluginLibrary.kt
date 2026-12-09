@@ -13,6 +13,7 @@ import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.asyncFunction
 import com.dokar.quickjs.binding.function
 import eu.kanade.tachiyomi.network.NetworkHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
@@ -67,6 +68,36 @@ internal class NovelPluginLibrary(
 
     // In-memory cache backed by SharedPreferences
     private val storage = ConcurrentHashMap<String, String>()
+
+    private val siteHost: String? = siteUrl
+        ?.trim()
+        ?.toHttpUrlOrNull()
+        ?.host
+        ?.lowercase()
+
+    /** Cookies are bridged only for the plugin's own site, never for arbitrary fetch targets. */
+    private fun isPluginSite(host: String): Boolean {
+        val base = siteHost ?: return false
+        val candidate = host.lowercase()
+        return candidate == base || candidate.endsWith(".$base")
+    }
+
+    /** Blocks loopback, link-local and private ranges so a plugin cannot probe the local network. */
+    private fun isBlockedHost(host: String): Boolean {
+        val normalized = host.lowercase().trim('[', ']')
+        if (normalized == "localhost" || normalized.endsWith(".localhost")) return true
+        if (normalized == "::1" || normalized == "0:0:0:0:0:0:0:1") return true
+        val parts = normalized.split('.')
+        if (parts.size != 4) return false
+        val octets = parts.map { it.toIntOrNull() ?: return false }
+        if (octets.any { it !in 0..255 }) return false
+        return octets[0] == 0 ||
+            octets[0] == 10 ||
+            octets[0] == 127 ||
+            (octets[0] == 169 && octets[1] == 254) ||
+            (octets[0] == 172 && octets[1] in 16..31) ||
+            (octets[0] == 192 && octets[1] == 168)
+    }
 
     // Element cache for cheerio bridge
     private val elementCache = ConcurrentHashMap<Int, Any>()
@@ -266,13 +297,27 @@ internal class NovelPluginLibrary(
     ): FetchResponse =
         withContext(Dispatchers.IO) {
             val normalizedUrl = resolveFetchUrl(url)
+            val target = normalizedUrl.toHttpUrlOrNull()
+            if (target == null || isBlockedHost(target.host)) {
+                return@withContext FetchResponse(
+                    ok = false,
+                    status = 0,
+                    statusText = "Blocked",
+                    url = normalizedUrl,
+                    text = "",
+                    headers = emptyMap(),
+                    error = "Host is not allowed",
+                )
+            }
 
             try {
                 val method = (init?.get("method") as? String)?.uppercase() ?: "GET"
                 val headersMap = extractHeaders(init).toMutableMap()
 
-                // Bridge cookies solved in WebView challenges into JS plugin fetch requests.
-                if (headersMap.keys.none { it.equals("cookie", ignoreCase = true) }) {
+                // Bridge cookies solved in WebView challenges into JS plugin fetch requests, but
+                // only towards the plugin's own site: a third-party plugin must not be able to
+                // read sessions from other domains the WebView has visited.
+                if (headersMap.keys.none { it.equals("cookie", ignoreCase = true) } && isPluginSite(target.host)) {
                     try {
                         val webViewCookies = CookieManager.getInstance().getCookie(normalizedUrl)
                         if (!webViewCookies.isNullOrBlank()) {
@@ -383,13 +428,15 @@ internal class NovelPluginLibrary(
                             String(responseBytes, StandardCharsets.UTF_8)
                         }
 
-                    // Keep WebView cookie store in sync with OkHttp responses.
+                    // Keep WebView cookie store in sync with OkHttp responses, only for this site.
                     try {
-                        val cookieManager = CookieManager.getInstance()
-                        resp.headers.values("Set-Cookie").forEach { setCookie ->
-                            cookieManager.setCookie(resp.request.url.toString(), setCookie)
+                        if (isPluginSite(resp.request.url.host)) {
+                            val cookieManager = CookieManager.getInstance()
+                            resp.headers.values("Set-Cookie").forEach { setCookie ->
+                                cookieManager.setCookie(resp.request.url.toString(), setCookie)
+                            }
+                            cookieManager.flush()
                         }
-                        cookieManager.flush()
                     } catch (_: Exception) {
                         // Non-fatal: plugin fetch should still proceed if cookie sync fails.
                     }
@@ -412,6 +459,8 @@ internal class NovelPluginLibrary(
                         headers = responseHeaders,
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "[$pluginId] Fetch error" }
                 FetchResponse(

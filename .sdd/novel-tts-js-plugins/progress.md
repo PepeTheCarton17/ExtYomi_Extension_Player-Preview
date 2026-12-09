@@ -50,6 +50,12 @@ Branch: `fix/preview-0.3.7` (Preview only; never stable/main).
   collapsing into one paragraph. Leaf blocks now split correctly (tests cover this).
 
 ## Pending
+- Hardening pendiente de la auditoría (no bloquea 0.3.8): exigir HTTPS para repos/código JS, validar
+  IP resuelta y redirects (hoy se bloquean loopback/LAN literales), límite de memoria/stack en
+  QuickJS, estados de refresco/error en el catálogo JS, descargas masivas desde la biblioteca para
+  fuentes no HTTP y "abrir sitio del plugin" en WebView para Cloudflare/login.
+- Ya corregido de la auditoría: borrado de plugins por nombre exacto (no prefijo), orden/numeración
+  de capítulos, cookies confinadas al host del plugin y cancelación de corrutinas re-lanzada.
 - Audit security/UX of the new screens and TTS foreground service (manifest review: TTS service is
   `exported=false` + `mediaPlayback`; still needs a live pass).
 - Device check: install TTS module, add LNReader repo, install one plugin, open a chapter; retest

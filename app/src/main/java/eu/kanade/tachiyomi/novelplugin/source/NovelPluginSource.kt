@@ -158,8 +158,9 @@ class NovelPluginSource(
                         runCatching {
                             parsePageChapters(executePluginMethod("plugin.parsePage('$path', $page)"))
                         }.onSuccess { chapters += it }
-                            .onFailure {
-                                logcat(LogPriority.WARN, it) {
+                            .onFailure { error ->
+                                if (error is CancellationException) throw error
+                                logcat(LogPriority.WARN, error) {
                                     "NovelPluginSource[$pluginId]: chapter page $page failed"
                                 }
                             }
@@ -167,14 +168,17 @@ class NovelPluginSource(
                 }
             }
 
-            val total = chapters.size
+            // LNReader plugins usually return newest-first, but some sites return oldest-first.
+            // Correct the order before assigning synthetic numbers, otherwise the numbers end up
+            // inverted (newest = 1) and any consumer that sorts by number breaks.
+            val numbered = chapters.mapNotNull { it.chapter_number.takeIf { number -> number >= 0f } }
+            val alreadyOldestFirst = numbered.size >= 2 && numbered.first() < numbered.last()
+            if (!alreadyOldestFirst) chapters.reverse()
             chapters.forEachIndexed { index, chapter ->
                 if (chapter.chapter_number < 0f) {
-                    chapter.chapter_number = (total - index).toFloat()
+                    chapter.chapter_number = (index + 1).toFloat()
                 }
             }
-            // LNReader plugins return newest-first; Mihon expects oldest-first.
-            chapters.reverse()
             chapters
         } catch (error: CancellationException) {
             throw error

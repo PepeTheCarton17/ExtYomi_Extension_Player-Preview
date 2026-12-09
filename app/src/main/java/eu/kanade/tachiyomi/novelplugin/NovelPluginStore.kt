@@ -86,6 +86,13 @@ internal class NovelPluginStore(
         )
         pluginRequire(isSafeCodeFile(installed)) { "Unsafe plugin code path" }
 
+        // The previous file of THIS plugin, so updates do not accumulate old versions. Never scan
+        // by id prefix: ids such as `mtlnovel` and `mtlnovel-fr` would delete each other's code.
+        val previous = readInstalledMetadata(descriptor.id)
+            ?.takeIf { it.descriptor.id == descriptor.id }
+            ?.takeIf(::isSafeCodeFile)
+            ?.takeIf { it.codeFile != installed.codeFile }
+
         val codeFile = File(root, installed.codeFile)
         val codeAlreadyValid = codeFile.isFile &&
             codeFile.length() == code.size.toLong() &&
@@ -104,22 +111,29 @@ internal class NovelPluginStore(
             throw error
         }
 
-        root.listFiles { file ->
-            file.isFile &&
-                file.extension == "js" &&
-                file.name.startsWith("${descriptor.id}-") &&
-                file.name != installed.codeFile
-        }.orEmpty().forEach { it.delete() }
+        // Only after the new metadata is committed, drop the superseded file.
+        previous?.let { old -> File(root, old.codeFile).takeIf(File::isFile)?.delete() }
 
         return installed
     }
 
     fun uninstall(pluginId: String) {
         requireValidPluginId(pluginId)
-        root.listFiles { file ->
-            file.isFile && file.extension == "js" && file.name.startsWith("$pluginId-")
-        }.orEmpty().forEach { it.delete() }
+        // Resolve the exact file from metadata instead of matching by name prefix.
+        readInstalledMetadata(pluginId)
+            ?.takeIf { it.descriptor.id == pluginId }
+            ?.takeIf(::isSafeCodeFile)
+            ?.let { plugin -> File(root, plugin.codeFile).takeIf(File::isFile)?.delete() }
         File(root, "$pluginId.json").takeIf(File::exists)?.delete()
+    }
+
+    /** Raw metadata read used for cleanup; it does not require the code file to exist. */
+    private fun readInstalledMetadata(pluginId: String): InstalledNovelPlugin? {
+        val metadata = File(root, "$pluginId.json")
+        if (!metadata.isFile || metadata.length() !in 1L..MAX_METADATA_BYTES) return null
+        return runCatching {
+            json.decodeFromString<InstalledNovelPlugin>(metadata.readText())
+        }.getOrNull()
     }
 
     private fun isSafeCodeFile(plugin: InstalledNovelPlugin): Boolean {
