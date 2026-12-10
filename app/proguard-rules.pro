@@ -18,7 +18,11 @@
 -keep,allowoptimization class org.jsoup.** { public protected *; }
 -keep,allowoptimization class rx.** { public protected *; }
 -keep,allowoptimization class com.dokar.quickjs.** { public protected *; }
--keep,allowoptimization class org.luaj.** { public protected *; }
+# LuaJ instantiates package-private helper classes reflectively (Bit32Lib$Bit32LibV),
+# so keep every member, not only public/protected ones.
+-keep class org.luaj.** { *; }
+-dontwarn javax.script.**
+-dontwarn org.apache.bcel.**
 -keepclassmembers class eu.kanade.tachiyomi.novelplugin.runtime.ShosetsuPluginRuntime$* { public *; }
 -keep,allowoptimization class uy.kohesive.injekt.** { public protected *; }
 -keep,allowoptimization class is.xyz.mpv.** { public protected *; }

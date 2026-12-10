@@ -67,7 +67,24 @@ internal object NovelRepoFormatDetector {
         candidates += "$base/repo/index.min.json"
         candidates += "$base/plugins.min.json"
         candidates += "$base/.dist/plugins.min.json"
+        githubRawBase(withoutFragment)?.let { raw ->
+            for (branch in listOf("main", "master")) {
+                candidates += "$raw/$branch/index.min.json"
+                candidates += "$raw/$branch/index.json"
+                candidates += "$raw/$branch/novel_index.json"
+                candidates += "$raw/$branch/js/js-index.min.json"
+                candidates += "$raw/$branch/plugins.min.json"
+            }
+        }
         return candidates.toList()
+    }
+
+    private fun githubRawBase(url: String): String? {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return null
+        if (uri.host?.lowercase() !in setOf("github.com", "www.github.com")) return null
+        val parts = uri.path.orEmpty().split('/').filter(String::isNotBlank)
+        if (parts.size < 2) return null
+        return "https://raw.githubusercontent.com/${parts[0]}/${parts[1]}"
     }
 
     suspend fun detect(

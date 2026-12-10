@@ -26,6 +26,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import logcat.LogPriority
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -33,6 +35,11 @@ import okhttp3.Request
 import tachiyomi.core.common.util.system.logcat
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.coroutineContext
+
+private data class FetchedRepository(
+    val descriptors: List<NovelPluginDescriptor>,
+    val kind: NovelPluginRepositoryKind,
+)
 
 /**
  * State exposed to the settings UI and to the source manager.
@@ -129,7 +136,7 @@ class NovelPluginManager(
                     result.exceptionOrNull()?.let { repository.url to it }
                 }.toMap()
                 val candidates = results.flatMap { (repository, result) ->
-                    result.getOrDefault(emptyList()).map { it to repository.url }
+                    result.getOrNull()?.descriptors.orEmpty().map { it to repository.url }
                 }
                 val availablePairs = candidates
                     .groupBy { it.first.id }
@@ -149,7 +156,7 @@ class NovelPluginManager(
                     )
                 publish(
                     _catalog.value.copy(
-                        repositories = repositories,
+                        repositories = loadRepositories(),
                         available = available,
                         availableOrigins = availableOrigins,
                         repositoryErrors = repositoryErrors,
@@ -395,11 +402,17 @@ class NovelPluginManager(
         }
     }
 
-    private suspend fun fetchRepository(repository: NovelPluginRepository): List<NovelPluginDescriptor> {
+    private suspend fun fetchRepository(repository: NovelPluginRepository): FetchedRepository {
         val host = repositoryName(repository.url)
         val bytes = download(repository.url, MAX_REPOSITORY_BYTES)
         val text = bytes.toString(Charsets.UTF_8)
-        val descriptors = when (repository.kind) {
+        // Trust the document shape over the persisted label: older versions could store a
+        // Shosetsu repo in the Mangayomi bucket, which left it with no visible extensions.
+        val kind = detectRepositoryKind(text) ?: repository.kind
+        if (kind != repository.kind) {
+            migrateRepositoryKind(repository, kind)
+        }
+        val descriptors = when (kind) {
             NovelPluginRepositoryKind.LNREADER -> {
                 val document = NovelPluginRepositoryDocument.decode(json, text)
                 if (document.invalidEntries > 0) {
@@ -431,7 +444,52 @@ class NovelPluginManager(
         pluginRequire(descriptors.isEmpty() || valid.isNotEmpty()) {
             "Repository $host contains no usable plugins"
         }
-        return valid
+        return FetchedRepository(valid, kind)
+    }
+
+    /** Repairs repositories stored under the wrong runtime by an older release. */
+    private fun migrateRepositoryKind(repository: NovelPluginRepository, kind: NovelPluginRepositoryKind) {
+        val old = repositoryPreference(repository.kind) ?: return
+        val new = repositoryPreference(kind) ?: return
+        old.set(old.get() - repository.url)
+        new.set(new.get() + repository.url)
+        logcat(LogPriority.INFO) {
+            "Novel repository ${repository.url} moved from ${repository.kind} to $kind"
+        }
+    }
+
+    private fun repositoryPreference(kind: NovelPluginRepositoryKind) = when (kind) {
+        NovelPluginRepositoryKind.LNREADER -> sourcePreferences.novelJsPluginRepos()
+        NovelPluginRepositoryKind.MANGAYOMI -> sourcePreferences.novelMangayomiRepos()
+        NovelPluginRepositoryKind.IREADER -> sourcePreferences.novelIReaderRepos()
+        NovelPluginRepositoryKind.SHOSETSU -> sourcePreferences.novelShosetsuRepos()
+    }
+
+    private fun detectRepositoryKind(text: String): NovelPluginRepositoryKind? {
+        val root = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: return null
+        val objectRoot = root as? JsonObject
+        if (objectRoot?.get("scripts") is JsonArray) {
+            return NovelPluginRepositoryKind.SHOSETSU
+        }
+        val entries = when (root) {
+            is JsonArray -> root
+            is JsonObject ->
+                (root["plugins"] as? JsonArray)
+                    ?: (root["sources"] as? JsonArray)
+                    ?: return null
+            else -> return null
+        }
+        val first = entries.firstOrNull() as? JsonObject ?: return null
+        val keys = first.keys
+        return when {
+            keys.contains("pkg") && keys.contains("initFunction") -> NovelPluginRepositoryKind.IREADER
+            keys.contains("sourceCodeUrl") ||
+                keys.contains("sourceCodeLanguage") ||
+                keys.contains("itemType") -> NovelPluginRepositoryKind.MANGAYOMI
+            keys.contains("fileName") -> NovelPluginRepositoryKind.SHOSETSU
+            keys.contains("id") && keys.contains("url") -> NovelPluginRepositoryKind.LNREADER
+            else -> null
+        }
     }
 
     private suspend fun download(url: String, maxBytes: Long): ByteArray = withContext(Dispatchers.IO) {

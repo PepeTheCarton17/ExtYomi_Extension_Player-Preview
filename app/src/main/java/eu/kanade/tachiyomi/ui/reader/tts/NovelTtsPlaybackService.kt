@@ -72,7 +72,9 @@ class NovelTtsPlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        createEngine(enginePackage)
+        // Do not bind the system engine here: the reader configures the real engine right after
+        // binding. Creating the default first caused a spurious "language unavailable" error on WSA
+        // (Microsoft engine without an English voice) before HayaiTTS was selected.
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -179,7 +181,7 @@ class NovelTtsPlaybackService : Service() {
         this.voiceName = voiceName
         this.languageTag = languageTag
         this.allowBackground = allowBackground
-        if (engineChanged) {
+        if (engineChanged || engine == null) {
             // Recreating the engine means losing the current utterance; remember whether the user
             // was listening so playback resumes once the new engine reports ready.
             val resume = isPlaying
@@ -357,7 +359,7 @@ class NovelTtsPlaybackService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
-    private fun applyConfiguration() {
+    private fun applyConfiguration(retry: Int = 0) {
         val tts = engine ?: return
         configurationError = null
         tts.setSpeechRate(speed)
@@ -392,8 +394,26 @@ class NovelTtsPlaybackService : Service() {
                 runCatching { tts.voice = afterLanguageChange }
                 return
             }
+            // Some engines (notably WSA's Microsoft engine) answer LANG_MISSING_DATA even for the
+            // locale of a voice they actually ship. Use that voice instead of failing playback.
+            val fallbackVoice = voicesNow().firstOrNull()
+            if (fallbackVoice != null) {
+                runCatching { tts.voice = fallbackVoice }
+                return
+            }
             val fallback = Locale.getDefault()
             if (tts.setLanguage(fallback) < TextToSpeech.LANG_AVAILABLE) {
+                if (retry < MAX_VOICE_RETRIES) {
+                    mainHandler.postDelayed(
+                        {
+                            if (!destroyed && initialized && engine === tts) {
+                                applyConfiguration(retry + 1)
+                            }
+                        },
+                        VOICE_RETRY_DELAY_MS,
+                    )
+                    return
+                }
                 configurationError = stringResource(
                     AYMR.strings.novel_tts_language_unavailable,
                     requestedLocale.displayName,
@@ -508,5 +528,7 @@ class NovelTtsPlaybackService : Service() {
         const val ACTION_PREVIOUS = "eu.kanade.tachiyomi.novel.tts.PREVIOUS"
         const val ACTION_NEXT = "eu.kanade.tachiyomi.novel.tts.NEXT"
         const val ACTION_STOP = "eu.kanade.tachiyomi.novel.tts.STOP"
+        const val MAX_VOICE_RETRIES = 6
+        const val VOICE_RETRY_DELAY_MS = 300L
     }
 }
