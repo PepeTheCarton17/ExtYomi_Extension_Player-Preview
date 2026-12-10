@@ -91,6 +91,9 @@ internal fun ColumnScope.TtsSettingsPage(
     val hayaiInstalled = remember(engineState.engines) {
         NovelTtsRuntime.isHayaiTtsInstalled(context)
     }
+    val voxSherpaInstalled = remember(engineState.engines) {
+        NovelTtsRuntime.isVoxSherpaInstalled(context)
+    }
     val scope = rememberCoroutineScope()
     var installingHayai by remember { mutableStateOf(false) }
     val installHayai: () -> Unit = {
@@ -230,6 +233,25 @@ internal fun ColumnScope.TtsSettingsPage(
                     ),
                 )
             }
+        }
+        TextButton(
+            onClick = {
+                if (voxSherpaInstalled) {
+                    NovelTtsRuntime.openVoxSherpaModels(context)
+                } else {
+                    NovelTtsRuntime.openVoxSherpa(context)
+                }
+            },
+        ) {
+            Text(
+                text = stringResource(
+                    if (voxSherpaInstalled) {
+                        AYMR.strings.novel_tts_voxsherpa_models
+                    } else {
+                        AYMR.strings.novel_tts_install_voxsherpa
+                    },
+                ),
+            )
         }
     }
 

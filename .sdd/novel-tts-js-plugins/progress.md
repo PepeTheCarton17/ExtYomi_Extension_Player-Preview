@@ -152,6 +152,9 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
 - Un capítulo vacío muestra el error real en el lector en vez de `(empty)`.
 - Los archivos generados usan `extyomi_*` (`extyomi_crash_logs.txt`, `extyomi_update_errors.txt`,
   `extyomi_restore_error.txt`, `extyomi_library.csv`).
+- **VoxSherpa**: botón para instalar desde Play Store y abrir su gestor de modelos; ExtYomi lo
+  detecta como motor TTS estándar. Los pesos se descargan dentro de VoxSherpa (almacenamiento
+  privado), no se empaquetan en ExtYomi.
 
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción

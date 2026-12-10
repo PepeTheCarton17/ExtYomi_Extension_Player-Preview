@@ -36,6 +36,10 @@ object NovelTtsRuntime {
     private const val HAYAI_TTS_PACKAGE = "dev.ahmedmohamed.hayaitts"
     private const val HAYAI_TTS_LATEST_API = "https://api.github.com/repos/HayaiApp/HayaiTTS/releases/latest"
     private const val HAYAI_TTS_MANAGE_VOICES = "dev.ahmedmohamed.hayaitts.MANAGE_VOICES"
+    private const val VOXSHERPA_PACKAGE = "com.CodeBySonu.VoxSherpa"
+    private const val VOXSHERPA_PLAY_STORE =
+        "https://play.google.com/store/apps/details?id=com.CodeBySonu.VoxSherpa"
+    private const val VOXSHERPA_INSTALL_DATA = "android.speech.tts.engine.INSTALL_TTS_DATA"
     private const val APK_MIME = "application/vnd.android.package-archive"
     private const val MAX_HAYAI_APK_BYTES = 300L * 1024 * 1024
 
@@ -79,6 +83,36 @@ object NovelTtsRuntime {
     /** True when the HayaiTTS engine extension is installed. */
     fun isHayaiTtsInstalled(context: Context): Boolean = installedEngines(context).any {
         it.packageName == HAYAI_TTS_PACKAGE || it.label.contains("Hayai", ignoreCase = true)
+    }
+
+    /** True when VoxSherpa TTS is installed and exposed as a TTS engine. */
+    fun isVoxSherpaInstalled(context: Context): Boolean = installedEngines(context).any {
+        it.packageName == VOXSHERPA_PACKAGE || it.label.contains("VoxSherpa", ignoreCase = true)
+    }
+
+    /** Opens VoxSherpa's Play Store page (or its web page if the store is unavailable). */
+    fun openVoxSherpa(context: Context) {
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$VOXSHERPA_PACKAGE"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val web = Intent(Intent.ACTION_VIEW, Uri.parse(VOXSHERPA_PLAY_STORE))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(market) }.isFailure) {
+            runCatching { context.startActivity(web) }
+        }
+    }
+
+    /**
+     * Opens VoxSherpa's exported model manager. VoxSherpa downloads the actual model weights
+     * itself (they live in its private storage); ExtYomi only launches the screen and then uses
+     * the installed voices through the standard TTS API.
+     */
+    fun openVoxSherpaModels(context: Context) {
+        val intent = Intent(VOXSHERPA_INSTALL_DATA)
+            .setPackage(VOXSHERPA_PACKAGE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(intent) }.isFailure) {
+            openVoxSherpa(context)
+        }
     }
 
     /** Installed TTS engines, one entry per package, ordered by their visible label. */
