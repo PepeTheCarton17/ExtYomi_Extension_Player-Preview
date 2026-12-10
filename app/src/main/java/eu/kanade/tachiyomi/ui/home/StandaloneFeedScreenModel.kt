@@ -103,8 +103,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     private val cacheFile get() = java.io.File(
         Injekt.get<android.app.Application>().cacheDir,
-        // v2: older files could persist a wrong localId after a loose title match.
-        "new_home_feed_cache_v2.json",
+        // v3: the feed also caches the AniList native title and banner artwork.
+        "new_home_feed_cache_v3.json",
     )
 
     // In the generator (no standalone config) the feed is global: show both anime and manga.

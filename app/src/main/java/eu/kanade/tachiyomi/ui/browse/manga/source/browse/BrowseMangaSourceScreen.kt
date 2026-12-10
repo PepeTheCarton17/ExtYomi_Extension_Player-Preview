@@ -90,6 +90,7 @@ import tachiyomi.source.local.entries.novel.LocalNovelSource
 data class BrowseMangaSourceScreen(
     val sourceId: Long,
     private val listingQuery: String?,
+    private val initialGenre: String? = null,
 ) : Screen(), AssistContentScreen {
 
     private var assistUrl: String? = null
@@ -105,8 +106,11 @@ data class BrowseMangaSourceScreen(
 
         // Key by source: Voyager otherwise reuses one model for every source screen, which lets a
         // novel source inherit stale manga browsing state.
-        val screenModel = rememberScreenModel("browse-manga-source-$sourceId") {
+        val screenModel = rememberScreenModel("browse-manga-source-$sourceId-${initialGenre.orEmpty()}") {
             BrowseMangaSourceScreenModel(sourceId, listingQuery)
+        }
+        LaunchedEffect(initialGenre) {
+            if (!initialGenre.isNullOrBlank()) searchGenre(initialGenre)
         }
         val state by screenModel.state.collectAsState()
 

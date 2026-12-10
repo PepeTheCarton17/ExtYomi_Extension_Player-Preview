@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -44,10 +46,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import eu.kanade.domain.ui.model.HomeFeedStyle
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.ContinueItem
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.FeedItem
@@ -94,6 +99,7 @@ internal fun NekoyomiHomeFeedScreen(
     onLoadMoreSection: (String) -> Unit,
     onLoadMoreContinue: () -> Unit,
     onBrowse: () -> Unit,
+    onOpenGenre: (String) -> Unit,
     libraryKeys: Set<String>,
     navBarPadding: PaddingValues,
     isExplore: Boolean,
@@ -321,6 +327,20 @@ internal fun NekoyomiHomeFeedScreen(
                             }
                         }
 
+                        if (state.activeCategories.isNotEmpty()) {
+                            item(key = "genres") {
+                                NekoyomiGenreGrid(
+                                    genres = state.activeCategories,
+                                    covers = visible.feedRows.mapNotNull { (row, items) ->
+                                        row.category?.let { category ->
+                                            category to items.firstOrNull()?.coverUrl
+                                        }
+                                    }.toMap(),
+                                    onOpenGenre = onOpenGenre,
+                                )
+                            }
+                        }
+
                         if (state.showRecommended && visible.recommended.isNotEmpty()) {
                             item(key = "recommended") {
                                 GlobalFeedRow(
@@ -370,6 +390,103 @@ internal fun NekoyomiHomeFeedScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NekoyomiGenreGrid(
+    genres: List<String>,
+    covers: Map<String, String?>,
+    onOpenGenre: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(MR.strings.home_feed_explore_genres),
+            modifier = Modifier.padding(horizontal = 16.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            val columns = when {
+                maxWidth >= 840.dp -> 4
+                maxWidth >= 600.dp -> 3
+                else -> 2
+            }
+            val rows = if (columns == 4) 4 else 3
+            val tiles = genres.distinct().take(columns * rows)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tiles.chunked(columns).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { genre ->
+                            NekoyomiGenreTile(
+                                genre = genre,
+                                coverUrl = covers[genre],
+                                onClick = { onOpenGenre(genre) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(columns - row.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NekoyomiGenreTile(
+    genre: String,
+    coverUrl: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .height(92.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+    ) {
+        if (coverUrl.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+        } else {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.scrim.copy(alpha = 0.85f),
+                        ),
+                    ),
+                ),
+        )
+        Text(
+            text = genre,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(10.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 2,
+        )
     }
 }
 

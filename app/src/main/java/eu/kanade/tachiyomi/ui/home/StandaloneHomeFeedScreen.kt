@@ -159,6 +159,12 @@ internal enum class FeedFormat {
 internal fun FeedFormat.usesAnimeSearch(): Boolean =
     this == FeedFormat.ANIME || this == FeedFormat.MOVIE || this == FeedFormat.SERIES
 
+internal fun FeedFormat.toNekoyomiSearchType(): NekoyomiSearchType = when (this) {
+    FeedFormat.ANIME, FeedFormat.MOVIE, FeedFormat.SERIES -> NekoyomiSearchType.ANIME
+    FeedFormat.MANGA -> NekoyomiSearchType.MANGA
+    FeedFormat.ALL, FeedFormat.POPULAR, FeedFormat.RECENT -> NekoyomiSearchType.ANIME
+}
+
 internal fun StandaloneFeedScreenModel.FeedItem.matches(format: FeedFormat): Boolean = when (format) {
     FeedFormat.ALL -> true
     FeedFormat.ANIME -> isAnime
@@ -411,7 +417,11 @@ fun StandaloneHomeFeedScreen(
         }
 
     val onSearch: () -> Unit = {
-        if (selectedFormat.usesAnimeSearch()) {
+        if (homeFeedStyle == HomeFeedStyle.NEKOYOMI) {
+            navigator.push(
+                NekoyomiSearchScreen(initialType = selectedFormat.toNekoyomiSearchType()),
+            )
+        } else if (selectedFormat.usesAnimeSearch()) {
             navigator.push(GlobalAnimeSearchScreen("", extensionFilter))
         } else {
             navigator.push(GlobalMangaSearchScreen(searchQuery = ""))
@@ -458,6 +468,7 @@ fun StandaloneHomeFeedScreen(
             onLoadMoreSection = screenModel::loadMoreSection,
             onLoadMoreContinue = screenModel::loadMoreContinue,
             onBrowse = { navigator.push(BrowseTab) },
+            onOpenGenre = { genre -> navigator.push(NekoyomiGenreScreen(genre)) },
             libraryKeys = state.libraryKeys,
             navBarPadding = LocalNavigationBarPadding.current,
             isExplore = isExplore,
