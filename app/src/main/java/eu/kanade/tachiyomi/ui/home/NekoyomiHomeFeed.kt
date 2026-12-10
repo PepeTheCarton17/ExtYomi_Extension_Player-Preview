@@ -1,0 +1,598 @@
+package eu.kanade.tachiyomi.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import eu.kanade.domain.ui.model.HomeFeedStyle
+import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.ContinueItem
+import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.FeedItem
+import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.FeedRow
+import kotlinx.collections.immutable.persistentListOf
+import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.presentation.core.components.material.PullRefresh
+import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.screens.EmptyScreenAction
+import tachiyomi.presentation.core.screens.LoadingScreen
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+
+private data class NekoyomiVisibleFeed(
+    val trending: List<FeedItem>,
+    val recommended: List<FeedItem>,
+    val popular: List<FeedItem>,
+    val recent: List<FeedItem>,
+    val continueList: List<ContinueItem>,
+    val feedRows: List<Pair<FeedRow, List<FeedItem>>>,
+)
+
+/**
+ * Nekoyomi presentation of the existing Home feed. It owns no data: it receives the same state and
+ * actions as the classic layout, so settings, previews and pagination stay in one place.
+ */
+@Composable
+internal fun NekoyomiHomeFeedScreen(
+    state: StandaloneFeedScreenModel.State,
+    selectedFormat: FeedFormat,
+    onFormatSelected: (FeedFormat) -> Unit,
+    onItemClick: (FeedItem) -> Unit,
+    onContinueClick: (ContinueItem) -> Unit,
+    onHeroLongClick: (FeedItem, Long?, StandaloneFeedScreenModel.HeroPreview?) -> Unit,
+    onSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
+    heroPreviewAllowed: Boolean,
+    resumeTick: Int,
+    heroResumeState: HeroResumeState,
+    onRequestPreview: (FeedItem) -> Unit,
+    onStopPreview: () -> Unit,
+    onRefresh: () -> Unit,
+    onLoadMoreSection: (String) -> Unit,
+    onLoadMoreContinue: () -> Unit,
+    onBrowse: () -> Unit,
+    libraryKeys: Set<String>,
+    navBarPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    val visible = remember(
+        state.trending,
+        state.recommended,
+        state.popular,
+        state.recent,
+        state.continueList,
+        state.feedRows,
+        selectedFormat,
+        state.sortMode,
+        state.continueVisibleCount,
+    ) {
+        val comparator = homeFeedComparator(state.sortMode)
+        fun List<FeedItem>.filtered() = filter { it.matches(selectedFormat) }.sortedWith(comparator)
+
+        NekoyomiVisibleFeed(
+            trending = state.trending.filtered(),
+            recommended = state.recommended.filtered(),
+            popular = state.popular.filtered(),
+            recent = state.recent.filtered(),
+            continueList = state.continueList
+                .filter { it.matches(selectedFormat) }
+                .sortedByDescending { it.seenAt }
+                .take(state.continueVisibleCount),
+            feedRows = state.feedRows.mapNotNull { row ->
+                val items = row.items.filter { it.matches(selectedFormat) }
+                if (items.isEmpty()) null else row to items
+            },
+        )
+    }
+
+    val hasContent = when (selectedFormat) {
+        FeedFormat.RECENT -> visible.recent.isNotEmpty()
+        FeedFormat.POPULAR -> visible.popular.isNotEmpty()
+        else -> visible.trending.isNotEmpty() ||
+            visible.recommended.isNotEmpty() ||
+            visible.popular.isNotEmpty() ||
+            visible.recent.isNotEmpty() ||
+            visible.continueList.isNotEmpty() ||
+            visible.feedRows.isNotEmpty()
+    }
+
+    if (state.isLoading) {
+        LoadingScreen(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(navBarPadding),
+        )
+        return
+    }
+
+    if (!hasContent) {
+        EmptyScreen(
+            stringRes = MR.strings.home_feed_no_content,
+            modifier = modifier
+                .fillMaxSize()
+                .padding(navBarPadding),
+            actions = persistentListOf(
+                EmptyScreenAction(
+                    stringRes = MR.strings.browse,
+                    icon = Icons.Outlined.Explore,
+                    onClick = onBrowse,
+                ),
+            ),
+        )
+        return
+    }
+
+    val listState = rememberLazyListState()
+    var gridSections by remember { mutableStateOf(emptySet<String>()) }
+
+    fun toggleGrid(sectionKey: String) {
+        gridSections = if (sectionKey in gridSections) {
+            gridSections - sectionKey
+        } else {
+            gridSections + sectionKey
+        }
+    }
+
+    val topBarOverHero = selectedFormat != FeedFormat.POPULAR &&
+        selectedFormat != FeedFormat.RECENT &&
+        state.showFeatured &&
+        visible.trending.isNotEmpty()
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets.navigationBars,
+    ) { padding ->
+        val localNavPadding = navBarPadding.calculateBottomPadding()
+        val scaffoldBottom = padding.calculateBottomPadding()
+        val extraBottom = (localNavPadding - scaffoldBottom).coerceAtLeast(0.dp)
+        val bottomPadding = scaffoldBottom + extraBottom + 24.dp
+
+        PullRefresh(
+            refreshing = state.isRefreshing,
+            enabled = true,
+            onRefresh = onRefresh,
+            indicatorPadding = padding,
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                item(key = "top") {
+                    if (topBarOverHero) {
+                        Box(Modifier.fillMaxWidth()) {
+                            HeroCarousel(
+                                items = visible.trending.take(6),
+                                autoScroll = state.autoScrollHero,
+                                rotationSeconds = state.heroPreviewRotationSeconds,
+                                preview = state.heroPreview,
+                                previewAllowed = heroPreviewAllowed,
+                                previewSound = state.heroPreviewSound,
+                                requestTick = resumeTick,
+                                listScrolling = listState.isScrollInProgress,
+                                onClick = onItemClick,
+                                onLongClick = onHeroLongClick,
+                                onRequestPreview = onRequestPreview,
+                                onStopPreview = onStopPreview,
+                                resumeState = heroResumeState,
+                                presentation = HomeFeedStyle.NEKOYOMI,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            NekoyomiTopBar(
+                                onSearch = onSearch,
+                                onOpenSettings = onOpenSettings,
+                                overlay = true,
+                                modifier = Modifier.align(Alignment.TopCenter),
+                            )
+                        }
+                    } else {
+                        NekoyomiTopBar(
+                            onSearch = onSearch,
+                            onOpenSettings = onOpenSettings,
+                            overlay = false,
+                        )
+                    }
+                }
+
+                item(key = "tabs") {
+                    NekoyomiFormatTabs(
+                        selected = selectedFormat,
+                        onSelect = onFormatSelected,
+                    )
+                }
+
+                when (selectedFormat) {
+                    FeedFormat.RECENT -> item(key = "recent") {
+                        GlobalFeedRow(
+                            loadMoreKey = StandaloneFeedScreenModel.SECTION_RECENT,
+                            title = stringResource(MR.strings.standalone_feed_recent),
+                            items = visible.recent,
+                            itemsPerSection = state.itemsPerSection,
+                            hasNextPage = state.sectionPages[
+                                StandaloneFeedScreenModel.SECTION_RECENT,
+                            ]?.hasNextPage == true,
+                            isLoadingMore = state.sectionPages[
+                                StandaloneFeedScreenModel.SECTION_RECENT,
+                            ]?.isLoadingMore == true,
+                            sectionKey = StandaloneFeedScreenModel.SECTION_RECENT,
+                            gridMode = StandaloneFeedScreenModel.SECTION_RECENT in gridSections,
+                            onToggleView = {
+                                toggleGrid(StandaloneFeedScreenModel.SECTION_RECENT)
+                            },
+                            libraryKeys = libraryKeys,
+                            onClick = onItemClick,
+                            onLoadMore = {
+                                onLoadMoreSection(StandaloneFeedScreenModel.SECTION_RECENT)
+                            },
+                        )
+                    }
+                    FeedFormat.POPULAR -> item(key = "popular") {
+                        NekoyomiPopularSection(
+                            items = visible.popular,
+                            hasNextPage = state.sectionPages[
+                                StandaloneFeedScreenModel.SECTION_POPULAR,
+                            ]?.hasNextPage == true,
+                            isLoadingMore = state.sectionPages[
+                                StandaloneFeedScreenModel.SECTION_POPULAR,
+                            ]?.isLoadingMore == true,
+                            libraryKeys = libraryKeys,
+                            onClick = onItemClick,
+                            onLoadMore = {
+                                onLoadMoreSection(StandaloneFeedScreenModel.SECTION_POPULAR)
+                            },
+                        )
+                    }
+                    else -> {
+                        if (state.showContinue && visible.continueList.isNotEmpty()) {
+                            item(key = "continue") {
+                                NekoyomiContinueSection(
+                                    items = visible.continueList,
+                                    hasMore = state.continueList.count { it.matches(selectedFormat) } >
+                                        visible.continueList.size,
+                                    onClick = onContinueClick,
+                                    onLoadMore = onLoadMoreContinue,
+                                )
+                            }
+                        }
+
+                        if (state.showPopular && visible.popular.isNotEmpty()) {
+                            item(key = "popular") {
+                                NekoyomiPopularSection(
+                                    items = visible.popular,
+                                    hasNextPage = state.sectionPages[
+                                        StandaloneFeedScreenModel.SECTION_POPULAR,
+                                    ]?.hasNextPage == true,
+                                    isLoadingMore = state.sectionPages[
+                                        StandaloneFeedScreenModel.SECTION_POPULAR,
+                                    ]?.isLoadingMore == true,
+                                    libraryKeys = libraryKeys,
+                                    onClick = onItemClick,
+                                    onLoadMore = {
+                                        onLoadMoreSection(StandaloneFeedScreenModel.SECTION_POPULAR)
+                                    },
+                                )
+                            }
+                        }
+
+                        if (state.showRecommended && visible.recommended.isNotEmpty()) {
+                            item(key = "recommended") {
+                                GlobalFeedRow(
+                                    loadMoreKey = StandaloneFeedScreenModel.SECTION_RECOMMENDED,
+                                    title = stringResource(MR.strings.standalone_feed_recommended),
+                                    items = visible.recommended,
+                                    itemsPerSection = state.itemsPerSection,
+                                    hasNextPage = state.sectionPages[
+                                        StandaloneFeedScreenModel.SECTION_RECOMMENDED,
+                                    ]?.hasNextPage == true,
+                                    isLoadingMore = state.sectionPages[
+                                        StandaloneFeedScreenModel.SECTION_RECOMMENDED,
+                                    ]?.isLoadingMore == true,
+                                    sectionKey = StandaloneFeedScreenModel.SECTION_RECOMMENDED,
+                                    gridMode = StandaloneFeedScreenModel.SECTION_RECOMMENDED in gridSections,
+                                    onToggleView = {
+                                        toggleGrid(StandaloneFeedScreenModel.SECTION_RECOMMENDED)
+                                    },
+                                    libraryKeys = libraryKeys,
+                                    onClick = onItemClick,
+                                    onLoadMore = {
+                                        onLoadMoreSection(StandaloneFeedScreenModel.SECTION_RECOMMENDED)
+                                    },
+                                )
+                            }
+                        }
+
+                        visible.feedRows.forEach { (row, items) ->
+                            item(key = row.key) {
+                                GlobalFeedRow(
+                                    loadMoreKey = row.key,
+                                    title = feedRowTitle(row),
+                                    items = items,
+                                    itemsPerSection = state.itemsPerSection,
+                                    hasNextPage = state.sectionPages[row.key]?.hasNextPage == true,
+                                    isLoadingMore = state.sectionPages[row.key]?.isLoadingMore == true,
+                                    sectionKey = row.key,
+                                    gridMode = row.key in gridSections,
+                                    onToggleView = { toggleGrid(row.key) },
+                                    libraryKeys = libraryKeys,
+                                    onClick = onItemClick,
+                                    onLoadMore = { onLoadMoreSection(row.key) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NekoyomiTopBar(
+    onSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
+    overlay: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val titleColor = if (overlay) Color.White else MaterialTheme.colorScheme.onSurface
+    val iconTint = if (overlay) Color.White else MaterialTheme.colorScheme.onSurface
+    val background = if (overlay) {
+        Brush.verticalGradient(
+            listOf(
+                MaterialTheme.colorScheme.scrim.copy(alpha = 0.62f),
+                Color.Transparent,
+            ),
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                MaterialTheme.colorScheme.surface,
+                MaterialTheme.colorScheme.surface,
+            ),
+        )
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(background)
+            .statusBarsPadding()
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(MR.strings.standalone_feed_title),
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 8.dp),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = titleColor,
+        )
+        IconButton(onClick = onSearch) {
+            Icon(
+                imageVector = Icons.Filled.Search,
+                contentDescription = stringResource(MR.strings.action_search),
+                tint = iconTint,
+            )
+        }
+        IconButton(onClick = onOpenSettings) {
+            Icon(
+                imageVector = Icons.Filled.Tune,
+                contentDescription = stringResource(MR.strings.standalone_feed_settings),
+                tint = iconTint,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NekoyomiFormatTabs(
+    selected: FeedFormat,
+    onSelect: (FeedFormat) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            FeedFormat.entries.forEach { format ->
+                val active = format == selected
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clickable { onSelect(format) },
+                ) {
+                    Text(
+                        text = formatLabel(format),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(if (active) 26.dp else 0.dp)
+                            .height(2.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    )
+                }
+            }
+        }
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+        )
+    }
+}
+
+@Composable
+private fun formatLabel(format: FeedFormat): String = when (format) {
+    FeedFormat.ALL -> stringResource(MR.strings.standalone_feed_all)
+    FeedFormat.ANIME -> stringResource(AYMR.strings.label_anime)
+    FeedFormat.MANGA -> stringResource(AYMR.strings.label_manga)
+    FeedFormat.MOVIE -> stringResource(MR.strings.standalone_feed_movies)
+    FeedFormat.SERIES -> stringResource(MR.strings.standalone_feed_series)
+    FeedFormat.POPULAR -> stringResource(MR.strings.standalone_feed_popular)
+    FeedFormat.RECENT -> stringResource(MR.strings.standalone_feed_recent)
+}
+
+@Composable
+private fun NekoyomiContinueSection(
+    items: List<ContinueItem>,
+    hasMore: Boolean,
+    onClick: (ContinueItem) -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(MR.strings.standalone_feed_continue),
+            modifier = Modifier.padding(horizontal = 16.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(items = items, key = { it.feedKey() }) { item ->
+                ContinueCard(item, onClick = { onClick(item) })
+            }
+            if (hasMore) {
+                item(key = "continue-more") {
+                    LaunchedEffect(items.size, hasMore) {
+                        if (hasMore) onLoadMore()
+                    }
+                    Spacer(Modifier.width(1.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NekoyomiPopularSection(
+    items: List<FeedItem>,
+    hasNextPage: Boolean,
+    isLoadingMore: Boolean,
+    libraryKeys: Set<String>,
+    onClick: (FeedItem) -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    var gridMode by remember { mutableStateOf(false) }
+
+    SectionTitle(
+        title = stringResource(MR.strings.standalone_feed_popular),
+        gridMode = gridMode,
+        onToggle = { gridMode = !gridMode },
+        onToggleFullScreen = null,
+        showToggle = true,
+    )
+
+    if (gridMode) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(120.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(420.dp)
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            gridItemsIndexed(
+                items = items,
+                key = { _, item -> "${item.isAnime}-${item.localId ?: item.id}" },
+            ) { index, item ->
+                FeedCard(
+                    item = item,
+                    isInLibrary = item.isInLibrary(libraryKeys),
+                    rank = index + 1,
+                    onClick = { onClick(item) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (hasNextPage || isLoadingMore) {
+                item(key = "popular-more-grid") {
+                    LaunchedEffect(items.size, hasNextPage, isLoadingMore) {
+                        if (!isLoadingMore && hasNextPage) onLoadMore()
+                    }
+                    Spacer(Modifier.height(1.dp))
+                }
+            }
+        }
+    } else {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            itemsIndexed(
+                items = items,
+                key = { _, item -> "${item.isAnime}-${item.localId ?: item.id}" },
+            ) { index, item ->
+                FeedCard(
+                    item = item,
+                    isInLibrary = item.isInLibrary(libraryKeys),
+                    rank = index + 1,
+                    onClick = { onClick(item) },
+                    modifier = Modifier.width(128.dp),
+                )
+            }
+            if (hasNextPage || isLoadingMore) {
+                item(key = "popular-more-row") {
+                    LaunchedEffect(items.size, hasNextPage, isLoadingMore) {
+                        if (!isLoadingMore && hasNextPage) onLoadMore()
+                    }
+                    Spacer(Modifier.width(1.dp))
+                }
+            }
+        }
+    }
+}

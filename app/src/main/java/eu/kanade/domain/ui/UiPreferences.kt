@@ -4,6 +4,7 @@ import eu.kanade.domain.ui.model.AppIcon
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.ExploreSwipeMode
 import eu.kanade.domain.ui.model.HomeFeedSort
+import eu.kanade.domain.ui.model.HomeFeedStyle
 import eu.kanade.domain.ui.model.HomeTabsMode
 import eu.kanade.domain.ui.model.NavBarLabelMode
 import eu.kanade.domain.ui.model.NavTab
@@ -52,6 +53,9 @@ class UiPreferences(
     fun newHomeItemsPerSection() = preferenceStore.getInt("pref_new_home_items_per_section", 6)
     fun newHomeCacheJson() = preferenceStore.getString("pref_new_home_cache_json", "")
     fun newHomeCacheTime() = preferenceStore.getLong("pref_new_home_cache_time", 0L)
+
+    /** The Home feed can keep its classic layout or use the Nekoyomi editorial presentation. */
+    fun homeFeedStyle() = preferenceStore.getEnum("pref_home_feed_style", HomeFeedStyle.CLASSIC)
 
     // New Home (host): independent source blocks for anime / manga / novel. Only the enabled ids
     // take part in the feed, and the CSV order decides which extension is tried first. These are

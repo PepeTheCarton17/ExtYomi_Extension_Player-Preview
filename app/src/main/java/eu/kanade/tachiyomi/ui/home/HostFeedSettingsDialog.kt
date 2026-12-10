@@ -39,6 +39,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.HomeFeedSort
+import eu.kanade.domain.ui.model.HomeFeedStyle
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.i18n.MR
@@ -77,6 +78,7 @@ internal fun HostFeedSettingsDialog(
     val uiPreferences = remember { Injekt.get<UiPreferences>() }
     var selectedTab by remember { mutableStateOf(0) }
     val carouselRows by uiPreferences.feedCarouselRows().collectAsState()
+    val homeFeedStyle by uiPreferences.homeFeedStyle().collectAsState()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -106,6 +108,19 @@ internal fun HostFeedSettingsDialog(
                             .padding(top = 8.dp)
                             .verticalScroll(rememberScrollState()),
                     ) {
+                        HostSwitchRow(
+                            label = stringResource(MR.strings.home_feed_style_nekoyomi),
+                            checked = homeFeedStyle == HomeFeedStyle.NEKOYOMI,
+                            onCheckedChange = {
+                                uiPreferences.homeFeedStyle().set(
+                                    if (homeFeedStyle == HomeFeedStyle.NEKOYOMI) {
+                                        HomeFeedStyle.CLASSIC
+                                    } else {
+                                        HomeFeedStyle.NEKOYOMI
+                                    },
+                                )
+                            },
+                        )
                         HostSwitchRow(
                             label = stringResource(MR.strings.standalone_feed_show_featured),
                             checked = state.showFeatured,

@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.utils
 
 import eu.kanade.tachiyomi.animesource.model.ChapterType
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -68,5 +69,47 @@ class ChapterSkipPlannerTest {
             if (action is ChapterSkipPlanner.Action.SkipTo) break
         }
         assertTrue(action is ChapterSkipPlanner.Action.SkipTo)
+    }
+
+    @Test
+    fun `a typed opening wins over an untyped shim at the same start`() {
+        val planner = ChapterSkipPlanner()
+        val shim = ChapterSkipPlanner.Chapter(0f, ChapterType.Other, "")
+        val openingEnd = ChapterSkipPlanner.Chapter(90f, ChapterType.Other, "")
+        val withShim = listOf(shim, opening, openingEnd, ending)
+
+        val action = planner.onPosition(
+            1L,
+            10f,
+            1_440f,
+            withShim,
+            settings(openingMode = ChapterSkipMode.Button),
+        )
+
+        val button = action as? ChapterSkipPlanner.Action.ShowSkipButton
+        assertEquals(ChapterType.Opening, button?.chapter?.type)
+    }
+
+    @Test
+    fun `the skip button still skips an opening after its chapter list changes`() {
+        val planner = ChapterSkipPlanner()
+        val openingEnd = ChapterSkipPlanner.Chapter(90f, ChapterType.Other, "")
+        val shim = ChapterSkipPlanner.Chapter(0f, ChapterType.Other, "")
+        planner.onPosition(
+            1L,
+            10f,
+            1_440f,
+            listOf(opening, openingEnd, ending),
+            settings(openingMode = ChapterSkipMode.Button),
+        )
+
+        val action = planner.onButtonPressed(
+            10f,
+            1_440f,
+            listOf(shim, openingEnd, ending),
+        )
+
+        val skip = action as? ChapterSkipPlanner.Action.SkipTo
+        assertEquals(90f, skip?.position)
     }
 }
