@@ -11,6 +11,7 @@ import androidx.core.view.children
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
+import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.loader.TextPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
@@ -937,11 +938,13 @@ private class TextPageHolder(
         // empty fetch isn't counted as read.
         webView.load("<p style=\"opacity:0.5\">…</p>", style, trackReading = false, isFinalContent = false)
         job = scope.launch {
+            var errorMessage: String? = null
             val html = try {
                 withIOContext { loader.getPageText(page) }
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
                 logcat(LogPriority.ERROR, e) { "TextViewer: failed to load page text" }
+                errorMessage = with(webView.context) { e.formattedMessage }
                 ""
             }
             val hasText = html.isNotBlank()
@@ -967,7 +970,10 @@ private class TextPageHolder(
                 html
             }
             webView.load(
-                shown.ifBlank { "<p style=\"opacity:0.5\">(empty)</p>" },
+                shown.ifBlank {
+                    val message = errorMessage ?: "(empty)"
+                    "<p style=\"opacity:0.5\">${android.text.TextUtils.htmlEncode(message)}</p>"
+                },
                 style,
                 trackReading = shown.isNotBlank(),
             )

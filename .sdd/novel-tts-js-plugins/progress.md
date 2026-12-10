@@ -145,6 +145,14 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   al cambiar motor o idioma se borra la voz anterior; si no hay voz del idioma, se usa una voz
   instalada antes de mostrar el error, y se reintenta mientras el motor publica sus voces.
 
+## 0.3.15 (Cloudflare y nombres)
+- Los errores de Cloudflare en plugins Lua/JS se muestran como “El sitio pide una verificación de
+  Cloudflare. Abre el WebView…”, en vez de `LuaError: ... Fallo al evitar Cloudflare`.
+- Los errores `LuaError`/`NovelPluginException` se muestran sin el prefijo técnico.
+- Un capítulo vacío muestra el error real en el lector en vez de `(empty)`.
+- Los archivos generados usan `extyomi_*` (`extyomi_crash_logs.txt`, `extyomi_update_errors.txt`,
+  `extyomi_restore_error.txt`, `extyomi_library.csv`).
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

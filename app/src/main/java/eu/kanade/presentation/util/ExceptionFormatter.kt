@@ -16,6 +16,9 @@ import java.net.UnknownHostException
 context(Context)
 val Throwable.formattedMessage: String
     get() {
+        if (isCloudflareChallenge()) {
+            return stringResource(AYMR.strings.novel_plugin_cloudflare)
+        }
         when (this) {
             is DisabledTorrServerException -> return stringResource(AYMR.strings.torrserver_disabled)
             is HttpException -> return stringResource(MR.strings.exception_http, code)
@@ -33,8 +36,32 @@ val Throwable.formattedMessage: String
                 MR.strings.loader_not_implemented_error,
             )
         }
+        val raw = message.orEmpty().removePrefix("LuaError: ").trim()
         return when (val className = this::class.simpleName) {
-            "Exception", "IOException" -> message ?: className
-            else -> "$className: $message"
+            "Exception", "IOException", "LuaError", "NovelPluginException" ->
+                raw.ifBlank { className.orEmpty() }
+            else -> if (raw.isBlank()) className.orEmpty() else "$className: $raw"
         }
     }
+
+/** Cloudflare challenges surface as LuaError/IOException around the interceptor's message. */
+context(Context)
+private fun Throwable.isCloudflareChallenge(): Boolean {
+    val interceptorMessage = stringResource(MR.strings.information_cloudflare_bypass_failure)
+    var current: Throwable? = this
+    var depth = 0
+    while (current != null && depth < 8) {
+        val text = current.message.orEmpty()
+        if (text.contains("cloudflare", ignoreCase = true) ||
+            text.contains("just a moment", ignoreCase = true) ||
+            text.contains("cf_chl", ignoreCase = true) ||
+            text.contains("challenge-platform", ignoreCase = true) ||
+            text.contains(interceptorMessage, ignoreCase = true)
+        ) {
+            return true
+        }
+        current = current.cause
+        depth++
+    }
+    return false
+}

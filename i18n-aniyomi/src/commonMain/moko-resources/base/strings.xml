@@ -877,6 +877,7 @@
     <string name="novel_tts_passage_error">Could not play this passage</string>
     <string name="novel_tts_engine_error">TTS engine error (%1$d)</string>
     <string name="novel_tts_language_unavailable">No voice is installed for %1$s. Open HayaiTTS → Voices or the system TTS settings and download one.</string>
+    <string name="novel_plugin_cloudflare">The site requires a Cloudflare check. Open the WebView, complete the verification, then retry.</string>
     <string name="novel_tts_installed_toast">TTS module enabled</string>
     <string name="novel_tts_removed_toast">TTS module disabled</string>
     <string name="novel_tts_read_viewport">Read from the visible text</string>
