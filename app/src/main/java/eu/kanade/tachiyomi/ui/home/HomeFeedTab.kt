@@ -16,7 +16,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 /** Global Animetail-style Home feed for the generator app. */
 data object HomeFeedTab : Tab {
 
-    private val feedSettingsRequested = mutableStateOf(false)
+    internal val feedSettingsRequested = mutableStateOf(false)
 
     override val options: TabOptions
         @Composable
@@ -35,12 +35,22 @@ data object HomeFeedTab : Tab {
 
     @Composable
     override fun Content() {
-        val screenModel = rememberScreenModel("home-feed") { StandaloneFeedScreenModel() }
-        StandaloneHomeFeedScreen(
-            screen = this,
-            screenModel = screenModel,
-            requestSettings = feedSettingsRequested.value,
-            onSettingsHandled = { feedSettingsRequested.value = false },
-        )
+        HomeFeedTabContent(isExplore = false)
     }
+}
+
+/**
+ * The same feed can be the Home tab or the first Explore tab. Explore already has its own
+ * "Inicio" tab label, so the sheet must not repeat it there.
+ */
+@Composable
+fun HomeFeedTabContent(isExplore: Boolean) {
+    val screenModel = HomeFeedTab.rememberScreenModel("home-feed") { StandaloneFeedScreenModel() }
+    StandaloneHomeFeedScreen(
+        screen = HomeFeedTab,
+        screenModel = screenModel,
+        requestSettings = HomeFeedTab.feedSettingsRequested.value,
+        onSettingsHandled = { HomeFeedTab.feedSettingsRequested.value = false },
+        isExplore = isExplore,
+    )
 }

@@ -78,6 +78,7 @@
     <string name="standalone_feed_settings">Feed settings</string>
     <string name="home_feed_style_nekoyomi">Improved Home</string>
     <string name="home_feed_watch_now">Watch now</string>
+    <string name="home_feed_episodes_short">%1$d eps</string>
     <string name="standalone_feed_only_available">Only titles in this source</string>
     <string name="standalone_feed_auto_scroll">Auto-scroll featured</string>
     <string name="home_hero_preview_enabled">Featured preview</string>

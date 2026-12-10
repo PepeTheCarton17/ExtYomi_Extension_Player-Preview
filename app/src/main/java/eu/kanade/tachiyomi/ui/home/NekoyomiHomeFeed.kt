@@ -96,6 +96,7 @@ internal fun NekoyomiHomeFeedScreen(
     onBrowse: () -> Unit,
     libraryKeys: Set<String>,
     navBarPadding: PaddingValues,
+    isExplore: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val visible = remember(
@@ -226,6 +227,7 @@ internal fun NekoyomiHomeFeedScreen(
                                 onSearch = onSearch,
                                 onOpenSettings = onOpenSettings,
                                 overlay = true,
+                                showTitle = !isExplore,
                                 modifier = Modifier.align(Alignment.TopCenter),
                             )
                         }
@@ -234,6 +236,7 @@ internal fun NekoyomiHomeFeedScreen(
                             onSearch = onSearch,
                             onOpenSettings = onOpenSettings,
                             overlay = false,
+                            showTitle = !isExplore,
                         )
                     }
                 }
@@ -375,6 +378,7 @@ private fun NekoyomiTopBar(
     onSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     overlay: Boolean,
+    showTitle: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val titleColor = if (overlay) Color.White else MaterialTheme.colorScheme.onSurface
@@ -403,15 +407,19 @@ private fun NekoyomiTopBar(
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = stringResource(MR.strings.standalone_feed_title),
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 8.dp),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = titleColor,
-        )
+        if (showTitle) {
+            Text(
+                text = stringResource(MR.strings.standalone_feed_title),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 8.dp),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = titleColor,
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
         IconButton(onClick = onSearch) {
             Icon(
                 imageVector = Icons.Filled.Search,

@@ -310,6 +310,7 @@
     <string name="standalone_feed_settings">Ajustes del feed</string>
     <string name="home_feed_style_nekoyomi">Inicio mejorado</string>
     <string name="home_feed_watch_now">Ver ahora</string>
+    <string name="home_feed_episodes_short">%1$d eps</string>
     <string name="standalone_feed_only_available">Solo títulos de esta fuente</string>
     <string name="standalone_feed_auto_scroll">Desplazamiento automático de destacados</string>
     <string name="home_hero_preview_enabled">Vista previa de destacados</string>

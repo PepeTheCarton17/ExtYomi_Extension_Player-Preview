@@ -375,6 +375,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 id = o.optLong("id"),
                 localId = o.optLong("localId").takeIf { it > 0L },
                 title = o.optString("title"),
+                nativeTitle = o.optString("nativeTitle").ifBlank { null },
+                bannerUrl = o.optString("bannerUrl").ifBlank { null },
                 coverUrl = o.optString("coverUrl"),
                 isAnime = o.optBoolean("isAnime"),
                 rating = o.optString("rating"),
@@ -491,6 +493,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 put("id", o.id)
                 put("localId", o.localId ?: 0L)
                 put("title", o.title)
+                put("nativeTitle", o.nativeTitle ?: "")
+                put("bannerUrl", o.bannerUrl ?: "")
                 put("coverUrl", o.coverUrl)
                 put("isAnime", o.isAnime)
                 put("rating", o.rating)
@@ -647,6 +651,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private fun toGlobalFeedItem(media: HomeFeedMedia) = FeedItem(
         id = media.id,
         title = media.title,
+        nativeTitle = media.nativeTitle,
+        bannerUrl = media.bannerUrl,
         coverUrl = media.coverUrl,
         isAnime = media.isAnime,
         rating = media.rating,
@@ -2413,6 +2419,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     data class FeedItem(
         val id: Long,
         val title: String,
+        val nativeTitle: String? = null,
+        val bannerUrl: String? = null,
         val coverUrl: String?,
         val isAnime: Boolean,
         val rating: String,

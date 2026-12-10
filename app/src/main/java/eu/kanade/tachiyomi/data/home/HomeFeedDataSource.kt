@@ -42,7 +42,8 @@ class HomeFeedDataSource(
                 Page(page: ${"$"}page, perPage: 20) {
                     media(type: ${"$"}type, sort: $sort, isAdult: false$genreFilter) {
                         id
-                        title { userPreferred romaji english }
+                        title { userPreferred romaji english native }
+                        bannerImage
                         coverImage { large extraLarge }
                         averageScore
                         description(asHtml: false)
@@ -86,6 +87,8 @@ class HomeFeedDataSource(
                     HomeFeedMedia(
                         id = media.id,
                         title = title,
+                        nativeTitle = media.title.native?.takeIf { it.isNotBlank() },
+                        bannerUrl = media.bannerImage?.takeIf { it.isNotBlank() },
                         coverUrl = listOfNotNull(media.coverImage.extraLarge, media.coverImage.large)
                             .firstOrNull { it.isNotBlank() },
                         isAnime = anime,
@@ -120,6 +123,8 @@ class HomeFeedDataSource(
 data class HomeFeedMedia(
     val id: Long,
     val title: String,
+    val nativeTitle: String? = null,
+    val bannerUrl: String? = null,
     val coverUrl: String?,
     val isAnime: Boolean,
     val rating: String,
@@ -143,6 +148,7 @@ private data class AniListFeedPage(val media: List<AniListFeedMedia>)
 private data class AniListFeedMedia(
     val id: Long,
     val title: AniListFeedTitle,
+    val bannerImage: String? = null,
     val coverImage: AniListFeedCover,
     val averageScore: Int? = null,
     val description: String? = null,
@@ -161,6 +167,7 @@ private data class AniListFeedTitle(
     val userPreferred: String? = null,
     val romaji: String? = null,
     val english: String? = null,
+    val native: String? = null,
 )
 
 @Serializable
