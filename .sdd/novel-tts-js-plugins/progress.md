@@ -133,6 +133,18 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
 - Carpetas: todos los creadores usan `ensureDirectory`, se eliminan duplicados numerados vacíos y
   se reutiliza la carpeta real cuando el proveedor SAF responde `name (1)`.
 
+## 0.3.14 (Shosetsu release + WebView/TTS)
+- **LuaJ/R8**: se conservan todos los miembros de `org.luaj.**`; el release ya no falla con
+  `Bit32Lib$Bit32LibV has no zero argument constructor` al abrir un plugin Shosetsu.
+- **Repos Shosetsu mal guardados**: el formato se detecta por el contenido (`scripts`/`libraries`),
+  no solo por la etiqueta persistida; un repo guardado como Mangayomi se migra y lista sus plugins.
+  Un enlace de GitHub se prueba también contra `raw.githubusercontent.com` (`main`/`master`).
+- **WebView**: se eliminó el interceptor OkHttp que duplicaba redirects, perdía POST/DNS y rompía
+  la navegación normal; `shouldOverrideUrlLoading` ya no carga dos veces cada URL.
+- **TTS WSA/Hayai**: el servicio ya no crea el motor del sistema antes de recibir el configurado;
+  al cambiar motor o idioma se borra la voz anterior; si no hay voz del idioma, se usa una voz
+  instalada antes de mostrar el error, y se reintenta mientras el motor publica sus voces.
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

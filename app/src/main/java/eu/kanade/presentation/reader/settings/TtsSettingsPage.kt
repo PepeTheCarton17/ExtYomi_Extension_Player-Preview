@@ -172,6 +172,9 @@ internal fun ColumnScope.TtsSettingsPage(
             onClick = {
                 if (engine != NovelTtsRuntime.SYSTEM_ENGINE) {
                     preferences.novelTtsEngine().set(NovelTtsRuntime.SYSTEM_ENGINE)
+                    // A voice belongs to one engine. Keeping a Hayai voice here made the next
+                    // engine look like it had no language/voice at all.
+                    preferences.novelTtsVoice().set("")
                     onStop()
                 }
             },
@@ -183,6 +186,7 @@ internal fun ColumnScope.TtsSettingsPage(
                 onClick = {
                     if (engine != entry.packageName) {
                         preferences.novelTtsEngine().set(entry.packageName)
+                        preferences.novelTtsVoice().set("")
                         onStop()
                     }
                 },
@@ -237,14 +241,21 @@ internal fun ColumnScope.TtsSettingsPage(
     SettingsChipRow(AYMR.strings.novel_tts_language) {
         FilterChip(
             selected = automaticLanguage,
-            onClick = { preferences.novelTtsLanguage().set("auto") },
+            onClick = {
+                preferences.novelTtsLanguage().set("auto")
+                preferences.novelTtsVoice().set("")
+            },
             label = { Text(text = stringResource(AYMR.strings.novel_tts_language_auto)) },
         )
         languageTags.forEach { tag ->
             val locale = remember(tag) { Locale.forLanguageTag(tag) }
             FilterChip(
                 selected = selectedLanguage == locale.language,
-                onClick = { preferences.novelTtsLanguage().set(tag) },
+                onClick = {
+                    preferences.novelTtsLanguage().set(tag)
+                    // A voice for the previous language is not valid for this one.
+                    preferences.novelTtsVoice().set("")
+                },
                 label = { Text(text = locale.getDisplayLanguage()) },
             )
         }
