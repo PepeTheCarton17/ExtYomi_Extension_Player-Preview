@@ -342,7 +342,6 @@
     <string name="home_feed_row_source">%1$s</string>
     <string name="home_feed_row_source_lang">%1$s (%2$s)</string>
     <string name="home_feed_row_format">%1$s de %2$s para ti</string>
-    <string name="home_feed_from_all">de todo lo disponible</string>
     <string name="home_feed_kind_anime">Animes</string>
     <string name="home_feed_kind_manga">Mangas</string>
     <string name="home_feed_kind_novel">Novelas</string>

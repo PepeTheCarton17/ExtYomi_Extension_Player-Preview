@@ -171,6 +171,10 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
 - Almacenamiento: ya no se reintenta borrar en cada acceso una carpeta SAF fantasma
   (`downloads (1)`); la limpieza ocurre al iniciar y al crear un duplicado vacío.
 
+## 0.3.17 (texto de filas de extensión)
+- Las filas por extensión del feed muestran solo el nombre de la extensión: se eliminó el subtítulo
+  “de todo lo disponible”. Las filas de categoría y de formato no cambian.
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

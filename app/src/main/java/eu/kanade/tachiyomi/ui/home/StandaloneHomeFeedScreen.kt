@@ -805,8 +805,8 @@ fun StandaloneHomeFeedScreen(
                             }
                         }
 
-                        // Generated rows: genres, then per-extension "de todo lo disponible",
-                        // then películas/series. They respect the category filter and source priority.
+                        // Generated rows: genres, then per-extension rows (titled with the extension
+                        // name), then películas/series. They respect the category filter and source priority.
                         state.feedRows.forEach { row ->
                             val rowItems = row.items.filter { it.matches(selectedFormat) }
                             if (rowItems.isEmpty()) return@forEach
@@ -814,9 +814,6 @@ fun StandaloneHomeFeedScreen(
                                 GlobalFeedRow(
                                     loadMoreKey = row.key,
                                     title = feedRowTitle(row),
-                                    subtitle = row.sourceName?.let {
-                                        stringResource(MR.strings.home_feed_from_all)
-                                    },
                                     items = rowItems,
                                     itemsPerSection = state.itemsPerSection,
                                     hasNextPage = state.sectionPages[row.key]?.hasNextPage == true,
