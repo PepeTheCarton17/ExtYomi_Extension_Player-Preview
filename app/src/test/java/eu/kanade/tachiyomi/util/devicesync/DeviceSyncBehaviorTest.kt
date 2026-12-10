@@ -7,6 +7,7 @@ import io.mockk.mockkClass
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
@@ -51,6 +52,9 @@ class DeviceSyncBehaviorTest {
      */
     @BeforeEach
     fun registerRelaxedRepositories() {
+        // A previous case can leave a loop inside a network wait; wait once more before replacing
+        // the dependencies so a late finish cannot land in this test.
+        runBlocking { withTimeoutOrNull(5_000L) { DeviceSyncEngine.stopAndJoin() } }
         Injekt = object : InjektScope(DefaultRegistrar()) {
             @Suppress("UNCHECKED_CAST")
             override fun <R : Any> getInstance(forType: Type): R = mockkClass(
@@ -88,6 +92,12 @@ class DeviceSyncBehaviorTest {
         setField("sessionCooldown", ConcurrentHashMap<String, Long>())
         setField("legacyPeers", ConcurrentHashMap.newKeySet<String>())
         setField("lastProgressAt", System.currentTimeMillis())
+        // A loop that survived the capped join can still own an old mutex. Give each test fresh
+        // locks; otherwise the next handleMessage waits for a job that was already cancelled.
+        setField("outboundMutex", Mutex())
+        setField("localMutex", Mutex())
+        setField("inboxMutex", Mutex())
+        setField("pollMutex", Mutex())
         resetState()
         Injekt = originalInjekt
     }

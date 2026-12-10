@@ -143,10 +143,10 @@ object DeviceSyncEngine {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Sending, local scanning and applying are independent pumps: inbound still wins, but outbound never waits for it. */
-    private val outboundMutex = Mutex()
-    private val localMutex = Mutex()
-    private val inboxMutex = Mutex()
-    private val pollMutex = Mutex()
+    private var outboundMutex = Mutex()
+    private var localMutex = Mutex()
+    private var inboxMutex = Mutex()
+    private var pollMutex = Mutex()
     private val _state = MutableStateFlow(DeviceSyncUiState())
     val state = _state.asStateFlow()
 
