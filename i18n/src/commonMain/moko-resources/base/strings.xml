@@ -107,8 +107,8 @@
     <string name="home_feed_sort_episodes">Number of episodes</string>
     <string name="home_feed_sort_airing">Airing date</string>
     <string name="home_feed_row_category">%1$s of %2$s for you</string>
-    <string name="home_feed_row_source">Everything from %1$s</string>
-    <string name="home_feed_row_source_lang">Everything from %1$s (%2$s)</string>
+    <string name="home_feed_row_source">%1$s</string>
+    <string name="home_feed_row_source_lang">%1$s (%2$s)</string>
     <string name="home_feed_row_format">%1$s of %2$s for you</string>
     <string name="home_feed_from_all">from everything available</string>
     <string name="home_feed_kind_anime">Anime</string>

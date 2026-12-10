@@ -339,8 +339,8 @@
     <string name="home_feed_sort_episodes">Cantidad de episodios</string>
     <string name="home_feed_sort_airing">Fecha de retransmisión</string>
     <string name="home_feed_row_category">%1$s de %2$s para ti</string>
-    <string name="home_feed_row_source">Todo de %1$s</string>
-    <string name="home_feed_row_source_lang">Todo de %1$s (%2$s)</string>
+    <string name="home_feed_row_source">%1$s</string>
+    <string name="home_feed_row_source_lang">%1$s (%2$s)</string>
     <string name="home_feed_row_format">%1$s de %2$s para ti</string>
     <string name="home_feed_from_all">de todo lo disponible</string>
     <string name="home_feed_kind_anime">Animes</string>

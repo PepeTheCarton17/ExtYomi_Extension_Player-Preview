@@ -162,6 +162,11 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
 - El botón manual “Traducir capítulo” vuelve al menú de desbordamiento del lector, sin ocupar la
   barra superior en móvil.
 - TTS: orden Idioma → Voz → Velocidad/Tono.
+- Feed: cada categoría se genera por tipo (anime/manga/novela) con las categorías que esa fuente
+  soporta; las filas por extensión conservan su contenido pero ya no muestran “de todo lo
+  disponible”, solo el nombre de la extensión.
+- Hero: empieza a resolver el preview al aparecer el hero (sin esperar todo el refresh), adjunta
+  libmpv antes de tener la URL y compite los 3 primeros hosters con timeout escalonado.
 
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
