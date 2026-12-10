@@ -796,6 +796,9 @@
     <string name="novel_tts_passage_error">No se pudo reproducir este pasaje</string>
     <string name="novel_tts_engine_error">Error del motor TTS (%1$d)</string>
     <string name="novel_tts_language_unavailable">No hay ninguna voz instalada para %1$s. Abre HayaiTTS → Voces o los ajustes TTS del sistema y descarga una voz.</string>
+    <string name="novel_plugin_cloudflare">El sitio pide una verificación de Cloudflare. Abre el WebView, complétala y vuelve a intentar.</string>
+    <string name="novel_tts_install_voxsherpa">Instalar VoxSherpa TTS (Play Store)</string>
+    <string name="novel_tts_voxsherpa_models">Gestionar modelos de VoxSherpa</string>
     <string name="novel_tts_installed_toast">Módulo TTS activado</string>
     <string name="novel_tts_removed_toast">Módulo TTS desactivado</string>
     <string name="novel_tts_read_viewport">Leer desde el texto visible</string>
