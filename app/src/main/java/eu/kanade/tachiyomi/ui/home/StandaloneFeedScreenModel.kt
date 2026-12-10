@@ -1217,12 +1217,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             "Hero preview: ${item.title} -> ${anime.title} ep ${episode.episodeNumber}"
         }
 
-        // Home source priority already ordered the hosters; disabled servers are lazy and skipped so
-        // the preview never waits on one the user turned off. Race the first candidates instead of
-        // waiting 12 s on a dead one before trying the next.
+        // Home source priority already ordered the hosters. Include lazy hosters as a last resort:
+        // some extensions mark every server lazy, and the manual player can still load them when
+        // the user taps one. Without this the hero stayed on the cover forever.
         val allHosters = EpisodeLoader.getHosters(episode, anime, source)
         val candidates = allHosters.withIndex()
-            .filterNot { it.value.lazy }
+            .sortedBy { it.value.lazy }
             .take(MAX_PREVIEW_HOSTERS)
         if (candidates.isEmpty()) return null
         return coroutineScope {
@@ -1256,6 +1256,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             }
             val result = winner.await()
             jobs.forEach { it.cancel() }
+            if (result == null) {
+                logcat(LogPriority.WARN) {
+                    "Hero preview: no playable hoster for ${episode.name} " +
+                        "(${candidates.size} candidates, ${candidates.count { it.value.lazy }} lazy)"
+                }
+            }
             result
         }
     }
@@ -2277,7 +2283,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         const val MIN_HERO_ROTATION_SECONDS = 30
         const val MAX_HERO_ROTATION_SECONDS = 120
         val HERO_ROTATION_STEPS = listOf(30, 60, 120)
-        const val MAX_PREVIEW_HOSTERS = 3
+        const val MAX_PREVIEW_HOSTERS = 6
         const val MAX_PREVIEW_VIDEOS = 3
         private const val MAX_CATEGORY_ROWS_PER_KIND = 8
         const val PREVIEW_EPISODE_TIMEOUT = 15_000L
