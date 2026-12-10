@@ -752,6 +752,7 @@
     <string name="novel_translate_failed">No se pudo traducir</string>
     <string name="novel_translate_model_download">El modelo del idioma se descargará una vez</string>
     <string name="pref_novel_auto_translate">Traducir al abrir</string>
+    <string name="pref_novel_auto_translate_series">Solo esta serie</string>
     <string name="pref_novel_auto_translate_summary">Empieza a traducir en cuanto abres una novela</string>
     <string name="pref_novel_translation_available">Mostrar opción de traducir</string>
     <string name="pref_novel_translation_available_summary">Añade el botón de traducir al lector de novelas</string>

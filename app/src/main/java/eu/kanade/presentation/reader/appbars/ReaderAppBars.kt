@@ -7,31 +7,19 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -40,7 +28,6 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.reader.components.ChapterNavigator
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
-import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationLanguage
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.R2LPagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.text.TextViewer
@@ -52,63 +39,6 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
 private val animationSpec = tween<IntOffset>(200)
-
-/**
- * "Traducir capítulo" / "Ver original" with a language picker, drawn next to the title. It replaces
- * the old full-screen translation layer, which covered the chapter name and the exit button.
- */
-@Composable
-private fun NovelTranslationAction(
-    active: Boolean,
-    language: NovelTranslationLanguage?,
-    onToggle: () -> Unit,
-    onSelectLanguage: ((NovelTranslationLanguage) -> Unit)?,
-) {
-    var menuVisible by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onToggle) {
-            Text(
-                text = stringResource(
-                    if (active) AYMR.strings.novel_translate_off else AYMR.strings.novel_translate_title,
-                ),
-                maxLines = 1,
-            )
-        }
-        if (onSelectLanguage != null) {
-            Box {
-                IconButton(onClick = { menuVisible = true }) {
-                    Icon(
-                        imageVector = Icons.Outlined.ArrowDropDown,
-                        contentDescription = stringResource(AYMR.strings.novel_translate_target),
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuVisible,
-                    onDismissRequest = { menuVisible = false },
-                ) {
-                    NovelTranslationLanguage.entries.forEach { entry ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = entry.label,
-                                    color = if (entry == language) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                )
-                            },
-                            onClick = {
-                                menuVisible = false
-                                onSelectLanguage(entry)
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun ReaderAppBars(
@@ -126,8 +56,6 @@ fun ReaderAppBars(
     onShare: (() -> Unit)?,
     onTranslate: (() -> Unit)?,
     translationActive: Boolean = false,
-    translationLanguage: NovelTranslationLanguage? = null,
-    onSelectTranslationLanguage: ((NovelTranslationLanguage) -> Unit)? = null,
 
     viewer: Viewer?,
     onNextChapter: () -> Unit,
@@ -181,14 +109,6 @@ fun ReaderAppBars(
                 subtitle = chapterTitle,
                 navigateUp = navigateUp,
                 actions = {
-                    if (viewer is TextViewer && onTranslate != null) {
-                        NovelTranslationAction(
-                            active = translationActive,
-                            language = translationLanguage,
-                            onToggle = onTranslate,
-                            onSelectLanguage = onSelectTranslationLanguage,
-                        )
-                    }
                     AppBarActions(
                         actions = persistentListOf<AppBar.AppBarAction>().builder()
                             .apply {
@@ -236,6 +156,20 @@ fun ReaderAppBars(
                                             ),
                                         )
                                     }
+                                }
+                                if (viewer is TextViewer && onTranslate != null) {
+                                    add(
+                                        AppBar.OverflowAction(
+                                            title = stringResource(
+                                                if (translationActive) {
+                                                    AYMR.strings.novel_translate_off
+                                                } else {
+                                                    AYMR.strings.novel_translate_title
+                                                },
+                                            ),
+                                            onClick = onTranslate,
+                                        ),
+                                    )
                                 }
                                 onOpenInWebView?.let {
                                     add(

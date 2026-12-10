@@ -75,20 +75,38 @@ internal fun ColumnScope.GeneralPage(screenModel: ReaderSettingsScreenModel) {
         val seriesKey = manga?.let { it.id?.toString() ?: it.url?.takeIf(String::isNotBlank) }
         if (!seriesKey.isNullOrBlank()) {
             HeadingItem(AYMR.strings.novel_translate)
-            var autoTranslate by remember(seriesKey) {
-                mutableStateOf(
-                    seriesKey in screenModel.preferences.novelAutoTranslateSeries().get(),
-                )
+            val globalAuto by screenModel.preferences.novelAutoTranslate().collectAsState()
+            var seriesAuto by remember(seriesKey) {
+                mutableStateOf(screenModel.preferences.isAutoTranslateEnabled(seriesKey))
             }
             CheckboxItem(
                 label = stringResource(AYMR.strings.pref_novel_auto_translate),
-                checked = autoTranslate,
+                checked = globalAuto,
                 onClick = {
-                    autoTranslate = !autoTranslate
+                    screenModel.preferences.novelAutoTranslate().set(!globalAuto)
+                    seriesAuto = screenModel.preferences.isAutoTranslateEnabled(seriesKey)
+                    NovelTranslationRuntime.updateEnabled(
+                        screenModel.preferences.isAutoTranslateEnabled(seriesKey),
+                    )
+                    (viewer as? TextViewer)?.reloadTranslation()
+                },
+            )
+            CheckboxItem(
+                label = stringResource(AYMR.strings.pref_novel_auto_translate_series),
+                checked = seriesAuto,
+                onClick = {
+                    val enabled = !seriesAuto
+                    seriesAuto = enabled
                     screenModel.preferences.novelAutoTranslateSeries().getAndSet { series ->
-                        if (autoTranslate) series + seriesKey else series - seriesKey
+                        if (enabled) series + seriesKey else series - seriesKey
                     }
-                    NovelTranslationRuntime.updateEnabled(autoTranslate)
+                    screenModel.preferences.novelAutoTranslateDisabledSeries().getAndSet { series ->
+                        if (enabled) series - seriesKey else series + seriesKey
+                    }
+                    NovelTranslationRuntime.updateEnabled(
+                        screenModel.preferences.isAutoTranslateEnabled(seriesKey),
+                    )
+                    (viewer as? TextViewer)?.reloadTranslation()
                 },
             )
             val seriesLanguage by screenModel.preferences.novelTranslationLanguageForKey(seriesKey)
@@ -99,6 +117,9 @@ internal fun ColumnScope.GeneralPage(screenModel: ReaderSettingsScreenModel) {
                     onClick = {
                         screenModel.preferences.novelTranslationLanguageForKey(seriesKey).set("")
                         NovelTranslationRuntime.updateLanguage(NovelTranslationLanguage.default())
+                        if (screenModel.preferences.isAutoTranslateEnabled(seriesKey)) {
+                            (viewer as? TextViewer)?.reloadTranslation()
+                        }
                     },
                     label = { Text(stringResource(MR.strings.automatic_background)) },
                 )
@@ -109,6 +130,9 @@ internal fun ColumnScope.GeneralPage(screenModel: ReaderSettingsScreenModel) {
                             screenModel.preferences.novelTranslationLanguageForKey(seriesKey)
                                 .set(language.code)
                             NovelTranslationRuntime.updateLanguage(language)
+                            if (screenModel.preferences.isAutoTranslateEnabled(seriesKey)) {
+                                (viewer as? TextViewer)?.reloadTranslation()
+                            }
                         },
                         label = { Text(language.label) },
                     )

@@ -156,6 +156,13 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   detecta como motor TTS estándar. Los pesos se descargan dentro de VoxSherpa (almacenamiento
   privado), no se empaquetan en ExtYomi.
 
+## 0.3.16 (traducción global y orden TTS)
+- Traducción automática global en la configuración del visor, activa por defecto. La serie puede
+  sobrescribirla (encendida/apagada) y el idioma sigue siendo por novela.
+- El botón manual “Traducir capítulo” vuelve al menú de desbordamiento del lector, sin ocupar la
+  barra superior en móvil.
+- TTS: orden Idioma → Voz → Velocidad/Tono.
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

@@ -833,6 +833,7 @@
     <string name="novel_translate_failed">Translation failed</string>
     <string name="novel_translate_model_download">The language model will be downloaded once</string>
     <string name="pref_novel_auto_translate">Translate on open</string>
+    <string name="pref_novel_auto_translate_series">Only this series</string>
     <string name="pref_novel_auto_translate_summary">Starts translating as soon as a novel is opened</string>
     <string name="pref_novel_translation_available">Show translate action</string>
     <string name="pref_novel_translation_available_summary">Adds the translate button to the novel reader</string>
