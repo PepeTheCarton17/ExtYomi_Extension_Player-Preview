@@ -55,6 +55,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import eu.kanade.domain.ui.StandaloneScope
+import eu.kanade.presentation.browse.InLibraryBadge
 import eu.kanade.presentation.browse.anime.BrowseAnimeSourceContent
 import eu.kanade.presentation.browse.manga.BrowseSourceContent
 import eu.kanade.presentation.components.AppBar
@@ -291,6 +292,7 @@ fun StandaloneLocalHomeFeedScreen(
                     onToggleView = { toggleSectionView(feedSection.key) },
                     onToggleFullScreen = { toggleFullScreenSection(feedSection.key) },
                     feedModel = screenModel,
+                    libraryKeys = state.libraryKeys,
                     onClick = ::onFeedItemClick,
                     onLoadMore = { screenModel.loadMoreSection(feedSection.key) },
                 )
@@ -739,6 +741,7 @@ private fun LocalFeedSectionContent(
     onToggleView: () -> Unit,
     onToggleFullScreen: (() -> Unit)? = null,
     feedModel: StandaloneFeedScreenModel,
+    libraryKeys: Set<String>,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
     onLoadMore: () -> Unit,
 ) {
@@ -773,6 +776,7 @@ private fun LocalFeedSectionContent(
             showLoadMore = canLoadMore,
             isLoadingMore = section.isLoadingMore && !hasCachedMore,
             loadMoreKey = "${section.key}-$visibleCount-${unique.size}-${section.hasNextPage}",
+            libraryKeys = libraryKeys,
             onLoadMore = {
                 if (hasCachedMore) {
                     visibleCount = (visibleCount + pageSize).coerceAtMost(unique.size)
@@ -791,6 +795,7 @@ private fun LocalFeedRow(
     showLoadMore: Boolean = false,
     isLoadingMore: Boolean = false,
     loadMoreKey: String = "load-more",
+    libraryKeys: Set<String>,
     onLoadMore: () -> Unit = {},
 ) {
     LazyRow(
@@ -798,7 +803,12 @@ private fun LocalFeedRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items = items, key = { "${it.isAnime}-${it.localId ?: it.id}" }) { entry ->
-            LocalFeedCard(entry, Modifier.width(120.dp)) { onClick(entry) }
+            LocalFeedCard(
+                item = entry,
+                isInLibrary = entry.isInLibrary(libraryKeys),
+                modifier = Modifier.width(120.dp),
+                onClick = { onClick(entry) },
+            )
         }
         if (showLoadMore) {
             item(key = loadMoreKey) {
@@ -823,6 +833,7 @@ private fun LocalFeedRow(
 @Composable
 private fun LocalFeedCard(
     item: StandaloneFeedScreenModel.FeedItem,
+    isInLibrary: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -831,15 +842,26 @@ private fun LocalFeedCard(
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
     ) {
-        AsyncImage(
-            model = item.coverUrl,
-            contentDescription = item.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(170.dp)
-                .clip(RoundedCornerShape(8.dp)),
-        )
+        Box {
+            AsyncImage(
+                model = item.coverUrl,
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(170.dp)
+                    .clip(RoundedCornerShape(8.dp)),
+            )
+            if (isInLibrary) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(4.dp),
+                ) {
+                    InLibraryBadge(enabled = true)
+                }
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             text = item.title,
