@@ -42,6 +42,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -57,6 +59,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.anime.interactor.GetAnime
 import tachiyomi.domain.entries.anime.interactor.GetLibraryAnime
 import tachiyomi.domain.entries.anime.interactor.NetworkToLocalAnime
+import tachiyomi.domain.entries.manga.interactor.GetLibraryManga
 import tachiyomi.domain.entries.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.history.anime.interactor.GetAnimeHistory
 import tachiyomi.domain.history.manga.interactor.GetMangaHistory
@@ -88,6 +91,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private val getEpisode: GetEpisode = Injekt.get()
     private val getAnime: GetAnime = Injekt.get()
     private val getLibraryAnime: GetLibraryAnime = Injekt.get()
+    private val getLibraryManga: GetLibraryManga = Injekt.get()
     private val syncEpisodesWithSource: SyncEpisodesWithSource = Injekt.get()
     private val animeSourceManager: AnimeSourceManager = Injekt.get()
     private val mangaSourceManager: MangaSourceManager = Injekt.get()
@@ -152,6 +156,18 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 heroPreviewSound = uiPreferences.homeHeroPreviewSound().get(),
                 autoScrollHero = uiPreferences.homeHeroAutoScroll().get(),
             )
+        }
+        screenModelScope.launchIO {
+            combine(getLibraryAnime.subscribe(), getLibraryManga.subscribe()) { anime, manga ->
+                buildSet {
+                    anime.forEach { add("anime:${it.id}") }
+                    manga.forEach { add("manga:${it.id}") }
+                }
+            }.collect { keys ->
+                mutableState.update { state ->
+                    if (state.libraryKeys == keys) state else state.copy(libraryKeys = keys)
+                }
+            }
         }
         refresh()
     }
@@ -423,6 +439,27 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     .map { row -> row.copy(items = filterItems(row.kind, row.items)) }
                     .filter { it.items.isNotEmpty() }
             }
+            val categorySections = arr("categorySections").let { a ->
+                List(a.length()) { i ->
+                    val o = a.getJSONObject(i)
+                    FeedCategory(
+                        name = o.optString("name"),
+                        items = o.optJSONArray("items")?.let { ia ->
+                            List(ia.length()) { j -> item(ia.getJSONObject(j)) }
+                        } ?: emptyList(),
+                        hasNextPage = o.optBoolean("hasNextPage", false),
+                    )
+                }
+            }.filter { it.items.isNotEmpty() }
+            val sectionPages = obj.optJSONObject("sectionPages")?.let { pages ->
+                pages.keys().asSequence().associateWith { key ->
+                    val page = pages.optJSONObject(key)
+                    FeedPagination(
+                        page = page?.optInt("page", 1) ?: 1,
+                        hasNextPage = page?.optBoolean("hasNextPage", false) ?: false,
+                    )
+                }
+            } ?: emptyMap()
             mutableState.value.copy(
                 isLoading = false,
                 isRefreshing = false,
@@ -430,6 +467,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 trending = filterItems(null, list("trending")),
                 recommended = filterItems(null, list("recommended")),
                 popular = filterItems(null, list("popular")),
+                allEntries = filterItems(null, list("allEntries")),
+                categorySections = categorySections
+                    .map { category -> category.copy(items = filterItems(null, category.items)) }
+                    .filter { it.items.isNotEmpty() },
+                sectionPages = sectionPages,
                 feedRows = rows,
                 continueList = mutableState.value.continueList,
             )
@@ -466,6 +508,35 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 put("trending", arr(state.trending))
                 put("recommended", arr(state.recommended))
                 put("popular", arr(state.popular))
+                put("allEntries", arr(state.allEntries))
+                put(
+                    "categorySections",
+                    org.json.JSONArray().also { a ->
+                        state.categorySections.take(20).forEach { category ->
+                            a.put(
+                                org.json.JSONObject().apply {
+                                    put("name", category.name)
+                                    put("hasNextPage", category.hasNextPage)
+                                    put("items", arr(category.items))
+                                },
+                            )
+                        }
+                    },
+                )
+                put(
+                    "sectionPages",
+                    org.json.JSONObject().also { pages ->
+                        state.sectionPages.entries.take(40).forEach { (key, page) ->
+                            pages.put(
+                                key,
+                                org.json.JSONObject().apply {
+                                    put("page", page.page)
+                                    put("hasNextPage", page.hasNextPage)
+                                },
+                            )
+                        }
+                    },
+                )
                 put(
                     "feedRows",
                     org.json.JSONArray().also { a ->
@@ -856,9 +927,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 recommended = recommended,
                 popular = popular,
                 sectionPages = state.sectionPages + mapOf(
-                    SECTION_TRENDING to FeedPagination(1, trending.isNotEmpty()),
-                    SECTION_RECOMMENDED to FeedPagination(1, recommended.isNotEmpty()),
-                    SECTION_POPULAR to FeedPagination(1, popular.isNotEmpty()),
+                    SECTION_TRENDING to FeedPagination(1, trendingMedia.isNotEmpty()),
+                    SECTION_RECOMMENDED to FeedPagination(1, recommendedMedia.isNotEmpty()),
+                    SECTION_POPULAR to FeedPagination(1, popularMedia.isNotEmpty()),
                 ),
             )
         }
@@ -877,7 +948,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             state.copy(
                 feedRows = replaced + added,
                 sectionPages = state.sectionPages +
-                    rows.associate { it.key to FeedPagination(1, it.hasNextPage) },
+                    rows.associate { it.key to FeedPagination(1, it.items.isNotEmpty() || it.hasNextPage) },
             )
         }
     }
@@ -1622,10 +1693,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                         val media = safeFeed(true, sort, currentHostGenre, nextPage) +
                             safeFeed(false, sort, currentHostGenre, nextPage)
                         val items = validateSuggestions(media, hostSources())
+                        val hasNext = media.isNotEmpty() && nextPage < MAX_SUGGESTION_PAGES
                         mutableState.update { state ->
                             val updated = state.copy(
                                 sectionPages = state.sectionPages + (
-                                    key to FeedPagination(nextPage, items.isNotEmpty(), false)
+                                    key to FeedPagination(nextPage, hasNext, false)
                                     ),
                             )
                             when (key) {
@@ -1657,9 +1729,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                                         other.items.any { it.rowKey == item.rowKey }
                                 }
                             }
+                            // Stop on repeat pages, continue while new cards arrive even if the
+                            // extension under-reports hasNextPage on a full page.
+                            val hasNext = fresh.isNotEmpty()
                             state.copy(
                                 sectionPages = state.sectionPages + (
-                                    key to FeedPagination(nextPage, result.second, false)
+                                    key to FeedPagination(nextPage, hasNext, false)
                                     ),
                                 feedRows = state.feedRows.map { current ->
                                     if (current.key == key) {
@@ -1670,7 +1745,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                                             } else {
                                                 items
                                             },
-                                            hasNextPage = result.second,
+                                            hasNextPage = hasNext,
                                         )
                                     } else {
                                         current
@@ -1723,12 +1798,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     // Standalone: the catalogue of the bundled extension is the source of truth.
     // ---------------------------------------------------------------------------
 
-    private suspend fun refreshFromSource(continueList: List<ContinueItem>) {
+    private suspend fun refreshFromSource(continueList: List<ContinueItem>) = coroutineScope {
         val animeScope = StandaloneScope.appliesTo(StandaloneScope.KIND_ANIME)
-
-        // "Todo" and "Populares" start from the catalogue's popular page and paginate from there.
-        val popularResult = if (animeScope) popularAnimePage(1) else popularMangaPage(1)
-        val allEntries = popularResult.first
 
         val (trendingName, allCategoryNames) = if (animeScope) {
             val source = animeSourceManager.get(sourceId) as? AnimeCatalogueSource
@@ -1741,64 +1812,137 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }
         currentTrendingName = trendingName
         // Trending and recents are their own sections, not duplicated as genre categories.
-        val categoryNames = allCategoryNames.filterNot { name ->
-            name.equals(trendingName, ignoreCase = true) || isRecentName(name)
-        }
+        // Keep the same first-page budget as the host feed: a source can expose dozens of genres
+        // and fetching every one sequentially is what made the standalone Home feel slow.
+        val categoryNames = allCategoryNames
+            .filterNot { name -> name.equals(trendingName, ignoreCase = true) || isRecentName(name) }
+            .take(MAX_CATEGORY_ROWS_PER_KIND)
 
         suspend fun fetchFilter(name: String): Pair<List<FeedItem>, Boolean> =
             if (animeScope) searchAnimeWith(name) else searchMangaWith(name)
 
-        val trendingResult = trendingName?.let { fetchFilter(it) } ?: (emptyList<FeedItem>() to false)
-        // "Recientes" uses the same latest listing as the normal catalogue.
-        val recentResult = if (animeScope) latestAnimePage(1) else latestMangaPage(1)
-        val categories = buildList {
-            categoryNames.forEach { name ->
-                val result = fetchFilter(name)
-                if (result.first.isNotEmpty()) add(FeedCategory(name, result.first, result.second))
-            }
-        }
+        suspend fun fetchPopular(page: Int): Pair<List<FeedItem>, Boolean> =
+            if (animeScope) popularAnimePage(page) else popularMangaPage(page)
+
+        suspend fun fetchRecent(page: Int): Pair<List<FeedItem>, Boolean> =
+            if (animeScope) latestAnimePage(page) else latestMangaPage(page)
 
         // External APIs only suggest titles. A suggestion becomes a card only after its title was
         // found, with an exact normalised match, in the bundled extension. Only ask for titles of
         // the kind this standalone actually bundles (novels use the manga source).
-        suspend fun suggestions(sort: String): List<HomeFeedMedia> {
-            val animeHits = if (animeScope) safeFeed(true, sort) else emptyList()
-            val mangaHits = if (animeScope) emptyList() else safeFeed(false, sort)
+        suspend fun suggestions(sort: String, page: Int = 1): List<HomeFeedMedia> {
+            val animeHits = if (animeScope) safeFeed(true, sort, page = page) else emptyList()
+            val mangaHits = if (animeScope) emptyList() else safeFeed(false, sort, page = page)
             return animeHits + mangaHits
         }
-        val matchedTrending = matchSuggestions(suggestions("TRENDING_DESC"))
-        val matchedRecommended = matchSuggestions(suggestions("SCORE_DESC"))
-        val matchedPopular = matchSuggestions(suggestions("POPULARITY_DESC"))
 
-        val finalTrending = if (trendingResult.first.isNotEmpty()) trendingResult.first else matchedTrending
-        val sectionPages = buildMap {
+        // The three source-backed sections run at the same time; the previous sequential order
+        // made the first screen wait for every request even before it could show a card.
+        val popularDeferred = async { fetchPopular(1) }
+        val recentDeferred = async { fetchRecent(1) }
+        val trendingDeferred = trendingName?.let { name -> async { fetchFilter(name) } }
+        val popularResult = popularDeferred.await()
+        val recentResult = recentDeferred.await()
+        val trendingResult = trendingDeferred?.await() ?: (emptyList<FeedItem>() to false)
+        val allEntries = popularResult.first
+
+        // Start the AniList suggestions now, while the (usually slow) category pages run.
+        val recommendedMediaDeferred = async { suggestions("SCORE_DESC") }
+        val popularMediaDeferred = async {
+            if (popularResult.first.isEmpty()) suggestions("POPULARITY_DESC") else emptyList()
+        }
+        val trendingMediaDeferred = async {
+            if (trendingResult.first.isEmpty()) suggestions("TRENDING_DESC") else emptyList()
+        }
+
+        val initialPages = buildMap {
+            put(SECTION_ALL, FeedPagination(1, popularResult.first.isNotEmpty() || popularResult.second))
+            put(SECTION_POPULAR, FeedPagination(1, popularResult.first.isNotEmpty() || popularResult.second))
+            put(SECTION_RECENT, FeedPagination(1, recentResult.first.isNotEmpty() || recentResult.second))
             if (trendingResult.first.isNotEmpty()) {
-                put(SECTION_TRENDING, FeedPagination(1, trendingResult.second))
+                put(SECTION_TRENDING, FeedPagination(1, trendingResult.first.isNotEmpty() || trendingResult.second))
             }
-            if (recentResult.first.isNotEmpty()) {
-                put(SECTION_RECENT, FeedPagination(1, recentResult.second))
-            }
-            if (popularResult.first.isNotEmpty()) {
-                put(SECTION_POPULAR, FeedPagination(1, popularResult.second))
-            }
-            put(SECTION_ALL, FeedPagination(1, popularResult.second))
-            categories.forEach { put(categoryKey(it.name), FeedPagination(1, it.hasNextPage)) }
         }
         mutableState.update {
             it.copy(
                 isLoading = false,
-                isRefreshing = false,
+                isRefreshing = true,
                 allEntries = allEntries,
-                popular = popularResult.first.ifEmpty {
-                    matchedPopular.ifEmpty { allEntries.take(POPULAR_FALLBACK_COUNT) }
-                },
+                popular = popularResult.first,
+                recent = recentResult.first,
+                trending = trendingResult.first,
+                hasTrending = trendingName != null && trendingResult.first.isNotEmpty(),
+                sectionPages = it.sectionPages + initialPages,
+                continueList = continueList,
+            )
+        }
+        yield()
+
+        // Categories are appended one by one so the Home fills progressively instead of waiting
+        // for every genre before showing anything.
+        val categories = mutableListOf<FeedCategory>()
+        categoryNames.forEach { name ->
+            val result = fetchFilter(name)
+            if (result.first.isNotEmpty()) {
+                // Allow one more page even when a source under-reports hasNextPage on a full page;
+                // the pagination stops as soon as a page brings no new cards.
+                val hasNext = result.first.isNotEmpty() || result.second
+                categories += FeedCategory(name, result.first, hasNext)
+                mutableState.update { state ->
+                    state.copy(
+                        categorySections = categories.toList(),
+                        sectionPages = state.sectionPages + (
+                            categoryKey(name) to FeedPagination(1, hasNext)
+                            ),
+                    )
+                }
+                yield()
+            }
+        }
+
+        val finalTrending = if (trendingResult.first.isNotEmpty()) {
+            trendingResult.first
+        } else {
+            matchSuggestions(trendingMediaDeferred.await())
+        }
+        val matchedRecommended = matchSuggestions(recommendedMediaDeferred.await())
+        val matchedPopular = matchSuggestions(popularMediaDeferred.await())
+        val popular = popularResult.first.ifEmpty {
+            matchedPopular.ifEmpty { allEntries.take(POPULAR_FALLBACK_COUNT) }
+        }
+
+        val finalPages = buildMap {
+            put(SECTION_ALL, FeedPagination(1, popularResult.first.isNotEmpty() || popularResult.second))
+            put(
+                SECTION_POPULAR,
+                FeedPagination(
+                    1,
+                    popularResult.first.isNotEmpty() || popularResult.second || matchedPopular.isNotEmpty(),
+                ),
+            )
+            put(SECTION_RECENT, FeedPagination(1, recentResult.first.isNotEmpty() || recentResult.second))
+            if (trendingResult.first.isNotEmpty()) {
+                put(SECTION_TRENDING, FeedPagination(1, trendingResult.first.isNotEmpty() || trendingResult.second))
+            }
+            if (matchedRecommended.isNotEmpty()) {
+                // The recommended row is AniList-backed and paginates through loadMoreSection.
+                put(SECTION_RECOMMENDED, FeedPagination(1, true))
+            }
+            categories.forEach {
+                put(categoryKey(it.name), FeedPagination(1, it.items.isNotEmpty() || it.hasNextPage))
+            }
+        }
+        mutableState.update {
+            it.copy(
+                isLoading = false,
+                allEntries = allEntries,
+                popular = popular,
                 recommended = matchedRecommended,
                 trending = finalTrending,
-                recent = recentResult.first,
                 // Trending is a real section only when the extension exposes a trending filter.
                 hasTrending = trendingName != null && finalTrending.isNotEmpty(),
                 categorySections = categories,
-                sectionPages = sectionPages,
+                sectionPages = it.sectionPages + finalPages,
                 continueList = continueList,
             )
         }
@@ -1979,14 +2123,29 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                         )
                     }
                 }
-                key == SECTION_TRENDING -> {
-                    val name = currentTrendingName
-                    if (name == null) {
-                        emptyList<FeedItem>() to false
-                    } else if (isAnimeScope) {
-                        searchAnimeWith(name, pagination.page + 1)
+                key == SECTION_RECOMMENDED -> {
+                    val page = pagination.page + 1
+                    val media = if (isAnimeScope) {
+                        safeFeed(true, "SCORE_DESC", page = page)
                     } else {
-                        searchMangaWith(name, pagination.page + 1)
+                        safeFeed(false, "SCORE_DESC", page = page)
+                    }
+                    matchSuggestions(media) to (media.isNotEmpty() && page < MAX_SUGGESTION_PAGES)
+                }
+                key == SECTION_TRENDING -> {
+                    val page = pagination.page + 1
+                    val name = currentTrendingName
+                    when {
+                        name != null && isAnimeScope -> searchAnimeWith(name, page)
+                        name != null -> searchMangaWith(name, page)
+                        else -> {
+                            val media = if (isAnimeScope) {
+                                safeFeed(true, "TRENDING_DESC", page = page)
+                            } else {
+                                safeFeed(false, "TRENDING_DESC", page = page)
+                            }
+                            matchSuggestions(media) to (media.isNotEmpty() && page < MAX_SUGGESTION_PAGES)
+                        }
                     }
                 }
                 key == SECTION_RECENT -> if (isAnimeScope) {
@@ -2008,9 +2167,27 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             }
             val (items, hasNext) = result
             mutableState.update { state ->
+                val existing = when {
+                    key == SECTION_FILTERED -> state.filteredEntries.orEmpty()
+                    key.startsWith(CATEGORY_PREFIX) ->
+                        state.categorySections
+                            .firstOrNull { categoryKey(it.name) == key }?.items.orEmpty()
+                    key == SECTION_TRENDING -> state.trending
+                    key == SECTION_RECENT -> state.recent
+                    key == SECTION_POPULAR -> state.popular
+                    key == SECTION_ALL -> state.allEntries
+                    key == SECTION_RECOMMENDED -> state.recommended
+                    else -> emptyList()
+                }
+                val fresh = items.filterNot { item -> existing.any { it.rowKey == item.rowKey } }
+                // Keep paginating while cards actually change. AniList rows retry empty pages up
+                // to their page cap because a page can contain titles this source doesn't have.
+                val keepRetrying = key == SECTION_RECOMMENDED ||
+                    (key == SECTION_TRENDING && currentTrendingName == null)
+                val keepPaging = fresh.isNotEmpty() || (keepRetrying && hasNext)
                 val updated = state.copy(
                     sectionPages = state.sectionPages + (
-                        key to FeedPagination(pagination.page + 1, hasNext, false)
+                        key to FeedPagination(pagination.page + 1, keepPaging, false)
                         ),
                 )
                 when {
@@ -2140,6 +2317,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val searchQuery: String = "",
         /** Source filter auto-selected from the search text, when there was a name match. */
         val activeFilterName: String? = null,
+        /** Library members as `anime:<id>` / `manga:<id>`, used to badge feed cards. */
+        val libraryKeys: Set<String> = emptySet(),
         val categorySections: List<FeedCategory> = emptyList(),
         /** Page/loading state of each load-more section, keyed by section id. */
         val sectionPages: Map<String, FeedPagination> = emptyMap(),
@@ -2280,6 +2459,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         const val MAX_ITEMS_PER_SECTION = 20
         const val MAX_RECENT_SOURCES = 3
         const val RECENT_PER_SOURCE = 8
+        private const val MAX_SUGGESTION_PAGES = 10
         const val MIN_HERO_ROTATION_SECONDS = 30
         const val MAX_HERO_ROTATION_SECONDS = 120
         val HERO_ROTATION_STEPS = listOf(30, 60, 120)

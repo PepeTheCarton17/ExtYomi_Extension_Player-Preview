@@ -175,6 +175,18 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
 - Las filas por extensión del feed muestran solo el nombre de la extensión: se eliminó el subtítulo
   “de todo lo disponible”. Las filas de categoría y de formato no cambian.
 
+## 0.3.18 (hero táctil, biblioteca y tiras)
+- Hero: capa Compose sobre el surface de libmpv para pausar/reanudar desde el lado derecho y
+  mantener el long-press; el surface nativo ya no se queda los toques.
+- Feed: las tarjetas marcan con el mismo bookmark de Browse las series que ya están en biblioteca,
+  tanto en el feed global como en los standalone.
+- Tiras horizontales: reintentan la página siguiente cuando una carga añade cero/una tarjeta y
+  siguen paginando mientras lleguen cartas nuevas, aunque la fuente informe mal `hasNextPage`.
+  Recomendados de standalone ahora también pagina.
+- Standalone: las secciones base cargan en paralelo, las categorías aparecen progresivamente, se
+  limitan a 8 filas y la caché guarda categorías, “Todo” y la paginación. El inicio deja de esperar
+  a decenas de géneros.
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

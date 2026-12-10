@@ -104,6 +104,7 @@ import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.ContentFormat
 import eu.kanade.domain.ui.model.HomeFeedSort
+import eu.kanade.presentation.browse.InLibraryBadge
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
@@ -576,6 +577,7 @@ fun StandaloneHomeFeedScreen(
                         onToggleView = { toggleSectionView(key) },
                         onToggleFullScreen = { toggleFullScreenSection(key) },
                         onLoadMore = { screenModel.loadMoreSection(key) },
+                        libraryKeys = state.libraryKeys,
                         onClick = onFeedItemClick,
                     )
                 }
@@ -657,6 +659,7 @@ fun StandaloneHomeFeedScreen(
                                 toggleFullScreenSection(StandaloneFeedScreenModel.SECTION_RECENT)
                             },
                             onLoadMore = { screenModel.loadMoreSection(StandaloneFeedScreenModel.SECTION_RECENT) },
+                            libraryKeys = state.libraryKeys,
                             onClick = onFeedItemClick,
                         )
                     }
@@ -679,6 +682,7 @@ fun StandaloneHomeFeedScreen(
                                 toggleFullScreenSection(StandaloneFeedScreenModel.SECTION_POPULAR)
                             },
                             onLoadMore = { screenModel.loadMoreSection(StandaloneFeedScreenModel.SECTION_POPULAR) },
+                            libraryKeys = state.libraryKeys,
                             onClick = onFeedItemClick,
                         )
                     }
@@ -770,6 +774,7 @@ fun StandaloneHomeFeedScreen(
                                             StandaloneFeedScreenModel.SECTION_RECOMMENDED,
                                         )
                                     },
+                                    libraryKeys = state.libraryKeys,
                                 )
                             }
                         }
@@ -801,6 +806,7 @@ fun StandaloneHomeFeedScreen(
                                             StandaloneFeedScreenModel.SECTION_POPULAR,
                                         )
                                     },
+                                    libraryKeys = state.libraryKeys,
                                 )
                             }
                         }
@@ -825,6 +831,7 @@ fun StandaloneHomeFeedScreen(
                                     onToggleFullScreen = { toggleFullScreenSection(row.key) },
                                     onClick = onFeedItemClick,
                                     onLoadMore = { screenModel.loadMoreSection(row.key) },
+                                    libraryKeys = state.libraryKeys,
                                 )
                             }
                         }
@@ -923,6 +930,7 @@ private fun FeedSection(
     onToggleView: () -> Unit = {},
     onToggleFullScreen: (() -> Unit)? = null,
     onLoadMore: () -> Unit = {},
+    libraryKeys: Set<String>,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
 ) {
     if (!enabled || feedItems.isEmpty()) return
@@ -941,6 +949,7 @@ private fun FeedSection(
             isLoadingMore = isLoadingMore,
             fullScreen = fullScreen,
             onLoadMore = onLoadMore,
+            libraryKeys = libraryKeys,
             onClick = onClick,
         )
     } else {
@@ -952,6 +961,7 @@ private fun FeedSection(
                 hasMore = hasNextPage,
                 isLoadingMore = isLoadingMore,
                 onLoadMore = onLoadMore,
+                libraryKeys = libraryKeys,
                 onClick = onClick,
             )
         } else {
@@ -961,7 +971,11 @@ private fun FeedSection(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(items = feedItems, key = { "${it.isAnime}-${it.id}" }) { item ->
-                    FeedCard(item, onClick = { onClick(item) })
+                    FeedCard(
+                        item = item,
+                        isInLibrary = item.isInLibrary(libraryKeys),
+                        onClick = { onClick(item) },
+                    )
                 }
             }
         }
@@ -976,6 +990,7 @@ private fun HostFeedGrid(
     isLoadingMore: Boolean = false,
     fullScreen: Boolean = false,
     onLoadMore: () -> Unit = {},
+    libraryKeys: Set<String>,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
 ) {
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -1004,7 +1019,11 @@ private fun HostFeedGrid(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(items = items, key = { "${it.isAnime}-${it.localId ?: it.id}" }) { item ->
-                FeedCard(item, onClick = { onClick(item) })
+                FeedCard(
+                    item = item,
+                    isInLibrary = item.isInLibrary(libraryKeys),
+                    onClick = { onClick(item) },
+                )
             }
             if (isLoadingMore || hasNextPage) {
                 item(key = "feed-grid-load-more-${items.size}") {
@@ -1042,6 +1061,7 @@ private fun GlobalFeedRow(
     fullScreen: Boolean = false,
     onToggleView: () -> Unit = {},
     onToggleFullScreen: (() -> Unit)? = null,
+    libraryKeys: Set<String>,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
     onLoadMore: () -> Unit,
 ) {
@@ -1085,6 +1105,7 @@ private fun GlobalFeedRow(
                     onLoadMore()
                 }
             },
+            libraryKeys = libraryKeys,
             onClick = onClick,
         )
         return
@@ -1120,6 +1141,7 @@ private fun GlobalFeedRow(
             hasMore = hasNextPage,
             isLoadingMore = isLoadingMore,
             onLoadMore = onLoadMore,
+            libraryKeys = libraryKeys,
             onClick = onClick,
         )
         return
@@ -1131,7 +1153,11 @@ private fun GlobalFeedRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items = visible, key = { "${it.isAnime}-${it.localId ?: it.id}" }) { item ->
-            FeedCard(item, onClick = { onClick(item) })
+            FeedCard(
+                item = item,
+                isInLibrary = item.isInLibrary(libraryKeys),
+                onClick = { onClick(item) },
+            )
         }
         if (hasCachedMore || hasNextPage) {
             // Invisible end sentinel: reaching it reveals cached cards or fetches the next page.
@@ -1141,6 +1167,9 @@ private fun GlobalFeedRow(
         }
     }
 }
+
+internal fun StandaloneFeedScreenModel.FeedItem.isInLibrary(keys: Set<String>): Boolean =
+    localId?.let { id -> (if (isAnime) "anime:" else "manga:") + id in keys } == true
 
 @Composable
 private fun feedRowTitle(row: StandaloneFeedScreenModel.FeedRow): String {
@@ -1337,6 +1366,16 @@ private fun HeroCarousel(
                 animationSpec = tween(400),
                 label = "hero-cover-alpha",
             )
+            val handOffToPlayer: () -> Unit = {
+                val position = controller.currentPositionMs()
+                val handedPreview = preview?.takeIf { it.key == itemKey }
+                // Do not destroy libmpv here: the surface leaves the composition and its
+                // DisposableEffect releases it once the view is detached.
+                loadedKey = null
+                paused = false
+                onStopPreview()
+                onLongClick(item, position, handedPreview)
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1358,17 +1397,7 @@ private fun HeroCarousel(
                                     else -> onClick(item)
                                 }
                             },
-                            onLongPress = {
-                                val position = controller.currentPositionMs()
-                                val handedPreview = preview?.takeIf { it.key == itemKey }
-                                // Do not destroy libmpv here: the surface leaves the composition
-                                // and its DisposableEffect releases it once the view is detached,
-                                // which avoids tearing the native instance down while attached.
-                                loadedKey = null
-                                paused = false
-                                onStopPreview()
-                                onLongClick(item, position, handedPreview)
-                            },
+                            onLongPress = { handOffToPlayer() },
                         )
                     },
             ) {
@@ -1390,6 +1419,32 @@ private fun HeroCarousel(
                                 .align(Alignment.CenterEnd)
                                 .fillMaxWidth(WIDE_MEDIA_WIDTH)
                                 .fillMaxHeight(),
+                        )
+                        // SurfaceView can swallow taps; this Compose layer above it keeps the
+                        // player side usable (pause/resume and long-press hand-off).
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxWidth(WIDE_MEDIA_WIDTH)
+                                .fillMaxHeight()
+                                .pointerInput(itemKey, videoVisible, loadedKey, paused) {
+                                    detectTapGestures(
+                                        onTap = {
+                                            when {
+                                                videoVisible -> {
+                                                    controller.pause()
+                                                    paused = true
+                                                }
+                                                loadedKey == itemKey -> {
+                                                    controller.resume()
+                                                    paused = false
+                                                }
+                                                else -> onClick(item)
+                                            }
+                                        },
+                                        onLongPress = { handOffToPlayer() },
+                                    )
+                                },
                         )
                     }
                     AsyncImage(
@@ -1470,6 +1525,31 @@ private fun HeroCarousel(
                                 }
                             },
                             modifier = Modifier.fillMaxSize(),
+                        )
+                        // The native surface consumes taps; keep the player area tappable.
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .fillMaxHeight(0.72f)
+                                .pointerInput(itemKey, videoVisible, loadedKey, paused) {
+                                    detectTapGestures(
+                                        onTap = {
+                                            when {
+                                                videoVisible -> {
+                                                    controller.pause()
+                                                    paused = true
+                                                }
+                                                loadedKey == itemKey -> {
+                                                    controller.resume()
+                                                    paused = false
+                                                }
+                                                else -> onClick(item)
+                                            }
+                                        },
+                                        onLongPress = { handOffToPlayer() },
+                                    )
+                                },
                         )
                     }
                     AsyncImage(
@@ -1607,7 +1687,12 @@ private fun HeroPreviewSurface(
     val context = LocalContext.current
     key(contentKey) {
         val view = remember {
-            LayoutInflater.from(context).inflate(R.layout.hero_preview_player, null) as AniyomiMPVView
+            (LayoutInflater.from(context).inflate(R.layout.hero_preview_player, null) as AniyomiMPVView)
+                .apply {
+                    // The hero handles gestures in Compose; the native surface must not swallow them.
+                    isClickable = false
+                    isFocusable = false
+                }
         }
         // Capture the resume position once per preview so the per-second updates don't reload it.
         val startAt = remember(preview?.key) { resumeSeconds }
@@ -1647,6 +1732,7 @@ private fun FeedCarouselRow(
     hasMore: Boolean,
     isLoadingMore: Boolean,
     onLoadMore: () -> Unit,
+    libraryKeys: Set<String>,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
 ) {
     // The pager inside CarouselState keeps the item-count lambda from its first composition, so a
@@ -1682,14 +1768,17 @@ private fun FeedCarouselRow(
             ) {
                 if (hasMore) {
                     CircularProgressIndicator()
-                    LaunchedEffect(items.size) {
-                        if (!isLoadingMore) onLoadMore()
+                    // Re-evaluate after every attempt: a page can add zero or one card, and the
+                    // carousel must be able to ask for the next one without switching views.
+                    LaunchedEffect(items.size, isLoadingMore, hasMore) {
+                        if (hasMore && !isLoadingMore) onLoadMore()
                     }
                 }
             }
         } else {
             FeedCard(
                 item = item,
+                isInLibrary = item.isInLibrary(libraryKeys),
                 onClick = { onClick(item) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1702,6 +1791,7 @@ private fun FeedCarouselRow(
 @Composable
 private fun FeedCard(
     item: StandaloneFeedScreenModel.FeedItem,
+    isInLibrary: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier.width(120.dp),
 ) {
@@ -1718,6 +1808,15 @@ private fun FeedCard(
                     .height(170.dp)
                     .clip(RoundedCornerShape(8.dp)),
             )
+            if (isInLibrary) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(4.dp),
+                ) {
+                    InLibraryBadge(enabled = true)
+                }
+            }
             if (item.rating.isNotBlank()) {
                 Surface(
                     modifier = Modifier
