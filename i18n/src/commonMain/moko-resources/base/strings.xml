@@ -76,6 +76,8 @@
     <string name="standalone_feed_toggle_view">Change view</string>
     <string name="standalone_feed_toggle_fullscreen">Fullscreen section</string>
     <string name="standalone_feed_settings">Feed settings</string>
+    <string name="home_feed_style_nekoyomi">Improved Home (Nekoyomi)</string>
+    <string name="home_feed_watch_now">Watch now</string>
     <string name="standalone_feed_only_available">Only titles in this source</string>
     <string name="standalone_feed_auto_scroll">Auto-scroll featured</string>
     <string name="home_hero_preview_enabled">Featured preview</string>

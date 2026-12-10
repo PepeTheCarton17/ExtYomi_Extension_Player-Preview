@@ -2,7 +2,11 @@ package eu.kanade.tachiyomi.ui.home
 
 import android.view.LayoutInflater
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -83,15 +87,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -104,6 +112,7 @@ import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.ContentFormat
 import eu.kanade.domain.ui.model.HomeFeedSort
+import eu.kanade.domain.ui.model.HomeFeedStyle
 import eu.kanade.presentation.browse.InLibraryBadge
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
@@ -125,6 +134,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.presentation.core.components.material.LocalNavigationBarPadding
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
@@ -135,7 +145,7 @@ import uy.kohesive.injekt.api.get
 import kotlin.random.Random
 import tachiyomi.presentation.core.util.collectAsState as collectPreferenceState
 
-private enum class FeedFormat {
+internal enum class FeedFormat {
     ALL,
     ANIME,
     MANGA,
@@ -146,10 +156,10 @@ private enum class FeedFormat {
 }
 
 /** The Home search icon follows the selected format instead of always opening manga search. */
-private fun FeedFormat.usesAnimeSearch(): Boolean =
+internal fun FeedFormat.usesAnimeSearch(): Boolean =
     this == FeedFormat.ANIME || this == FeedFormat.MOVIE || this == FeedFormat.SERIES
 
-private fun StandaloneFeedScreenModel.FeedItem.matches(format: FeedFormat): Boolean = when (format) {
+internal fun StandaloneFeedScreenModel.FeedItem.matches(format: FeedFormat): Boolean = when (format) {
     FeedFormat.ALL -> true
     FeedFormat.ANIME -> isAnime
     FeedFormat.MANGA -> !isAnime
@@ -165,14 +175,14 @@ private fun StandaloneFeedScreenModel.FeedItem.matches(format: FeedFormat): Bool
     FeedFormat.POPULAR, FeedFormat.RECENT -> true
 }
 
-private fun StandaloneFeedScreenModel.ContinueItem.matches(format: FeedFormat): Boolean = when (format) {
+internal fun StandaloneFeedScreenModel.ContinueItem.matches(format: FeedFormat): Boolean = when (format) {
     FeedFormat.ALL, FeedFormat.ANIME, FeedFormat.MANGA ->
         format == FeedFormat.ALL || (format == FeedFormat.ANIME) == isAnime
     // A history entry has no published format/date, so it is hidden in those format chips.
     else -> false
 }
 
-private fun homeFeedComparator(sort: HomeFeedSort): Comparator<StandaloneFeedScreenModel.FeedItem> =
+internal fun homeFeedComparator(sort: HomeFeedSort): Comparator<StandaloneFeedScreenModel.FeedItem> =
     when (sort) {
         HomeFeedSort.NONE -> Comparator { _, _ -> 0 }
         HomeFeedSort.ALPHABETICAL -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
@@ -210,6 +220,7 @@ fun StandaloneHomeFeedScreen(
     val navigator = LocalNavigator.currentOrThrow
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val homeFeedStyle by remember { Injekt.get<UiPreferences>() }.homeFeedStyle().collectPreferenceState()
     var selectedFormat by remember { mutableStateOf(FeedFormat.ALL) }
     var showSettings by remember { mutableStateOf(false) }
     // Sections toggled to the same catalogue-style vertical grid used by the standalone apps.
@@ -398,6 +409,14 @@ fun StandaloneHomeFeedScreen(
             }
         }
 
+    val onSearch: () -> Unit = {
+        if (selectedFormat.usesAnimeSearch()) {
+            navigator.push(GlobalAnimeSearchScreen("", extensionFilter))
+        } else {
+            navigator.push(GlobalMangaSearchScreen(searchQuery = ""))
+        }
+    }
+
     if (showSettings) {
         HostFeedSettingsDialog(
             state = state,
@@ -419,6 +438,32 @@ fun StandaloneHomeFeedScreen(
         )
     }
 
+    if (homeFeedStyle == HomeFeedStyle.NEKOYOMI) {
+        NekoyomiHomeFeedScreen(
+            state = state,
+            selectedFormat = selectedFormat,
+            onFormatSelected = { selectedFormat = it },
+            onItemClick = onFeedItemClick,
+            onContinueClick = onContinueClick,
+            onHeroLongClick = onHeroLongPress,
+            onSearch = onSearch,
+            onOpenSettings = { showSettings = true },
+            heroPreviewAllowed = heroPreviewAllowed,
+            resumeTick = resumeTick,
+            heroResumeState = heroResumeState,
+            onRequestPreview = { item -> screenModel.prepareHeroPreview(item, heroPreviewAllowed) },
+            onStopPreview = screenModel::stopHeroPreview,
+            onRefresh = screenModel::refresh,
+            onLoadMoreSection = screenModel::loadMoreSection,
+            onLoadMoreContinue = screenModel::loadMoreContinue,
+            onBrowse = { navigator.push(BrowseTab) },
+            libraryKeys = state.libraryKeys,
+            navBarPadding = LocalNavigationBarPadding.current,
+            modifier = modifier,
+        )
+        return
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -429,15 +474,7 @@ fun StandaloneHomeFeedScreen(
                     )
                 },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            if (selectedFormat.usesAnimeSearch()) {
-                                navigator.push(GlobalAnimeSearchScreen("", extensionFilter))
-                            } else {
-                                navigator.push(GlobalMangaSearchScreen(searchQuery = ""))
-                            }
-                        },
-                    ) {
+                    IconButton(onClick = onSearch) {
                         Icon(
                             imageVector = Icons.Filled.Search,
                             contentDescription = stringResource(MR.strings.action_search),
@@ -874,7 +911,7 @@ private data class FeedLists(
 )
 
 @Composable
-private fun SectionTitle(
+internal fun SectionTitle(
     title: String,
     gridMode: Boolean = false,
     fullScreen: Boolean = false,
@@ -1048,7 +1085,7 @@ private fun HostFeedGrid(
 
 /** Horizontal row that reveals itemsPerSection cards at a time, then loads another page. */
 @Composable
-private fun GlobalFeedRow(
+internal fun GlobalFeedRow(
     loadMoreKey: String,
     title: String,
     items: List<StandaloneFeedScreenModel.FeedItem>,
@@ -1172,7 +1209,7 @@ internal fun StandaloneFeedScreenModel.FeedItem.isInLibrary(keys: Set<String>): 
     localId?.let { id -> (if (isAnime) "anime:" else "manga:") + id in keys } == true
 
 @Composable
-private fun feedRowTitle(row: StandaloneFeedScreenModel.FeedRow): String {
+internal fun feedRowTitle(row: StandaloneFeedScreenModel.FeedRow): String {
     val kind = when (row.kind) {
         StandaloneFeedScreenModel.KIND_ANIME -> stringResource(MR.strings.home_feed_kind_anime)
         StandaloneFeedScreenModel.KIND_MANGA -> stringResource(MR.strings.home_feed_kind_manga)
@@ -1228,13 +1265,13 @@ private suspend fun releaseHeroBeforePlayer() {
  * Last playback position of the featured preview, kept by the screen (not by the carousel) so it
  * survives the hero item being disposed while the user scrolls the feed.
  */
-private class HeroResumeState {
+internal class HeroResumeState {
     var previewKey: String? = null
     var seconds: Double = -1.0
 }
 
 @Composable
-private fun HeroCarousel(
+internal fun HeroCarousel(
     items: List<StandaloneFeedScreenModel.FeedItem>,
     autoScroll: Boolean,
     rotationSeconds: Int,
@@ -1252,6 +1289,7 @@ private fun HeroCarousel(
     onRequestPreview: (StandaloneFeedScreenModel.FeedItem) -> Unit,
     onStopPreview: () -> Unit,
     resumeState: HeroResumeState,
+    presentation: HomeFeedStyle = HomeFeedStyle.CLASSIC,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1350,7 +1388,13 @@ private fun HeroCarousel(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (wide) 280.dp else 210.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .then(
+                    if (presentation == HomeFeedStyle.CLASSIC) {
+                        Modifier.clip(RoundedCornerShape(12.dp))
+                    } else {
+                        Modifier
+                    },
+                )
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) { page ->
             val item = items[page]
@@ -1469,46 +1513,62 @@ private fun HeroCarousel(
                                 .fillMaxWidth(WIDE_TEXT_WIDTH),
                         )
                     }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth(WIDE_TEXT_WIDTH)
-                            .fillMaxHeight()
-                            .padding(horizontal = 24.dp, vertical = 20.dp),
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            text = item.title,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.headlineSmall,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
+                    if (presentation == HomeFeedStyle.NEKOYOMI) {
+                        NekoyomiHeroInfo(
+                            item = item,
+                            episodeLabel = preview?.takeIf { isPreviewPage }?.episodeLabel,
+                            videoVisible = videoVisible,
+                            previewSound = previewSound,
+                            onTitleClick = { onClick(item) },
+                            onWatchNow = handOffToPlayer,
+                            onPanel = true,
+                            modifier = Modifier
+                                .fillMaxWidth(WIDE_TEXT_WIDTH)
+                                .fillMaxHeight()
+                                .padding(horizontal = 24.dp, vertical = 20.dp),
                         )
-                        if (isPreviewPage && preview != null) {
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth(WIDE_TEXT_WIDTH)
+                                .fillMaxHeight()
+                                .padding(horizontal = 24.dp, vertical = 20.dp),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
                             Text(
-                                text = preview.episodeLabel,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (item.genres.isNotEmpty()) {
-                            Text(
-                                text = item.genres.take(3).joinToString(" • "),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (item.rating.isNotBlank()) {
-                            Text(
-                                text = "★ ${item.rating}",
+                                text = item.title,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.headlineSmall,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            if (isPreviewPage && preview != null) {
+                                Text(
+                                    text = preview.episodeLabel,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (item.genres.isNotEmpty()) {
+                                Text(
+                                    text = item.genres.take(3).joinToString(" • "),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (item.rating.isNotBlank()) {
+                                Text(
+                                    text = "★ ${item.rating}",
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
                     }
                 } else {
@@ -1560,46 +1620,219 @@ private fun HeroCarousel(
                             .fillMaxSize()
                             .alpha(coverAlpha),
                     )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f))
-                            .padding(12.dp),
-                    ) {
-                        Text(
-                            text = item.title,
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                    if (presentation == HomeFeedStyle.NEKOYOMI) {
+                        NekoyomiHeroInfo(
+                            item = item,
+                            episodeLabel = preview?.takeIf { isPreviewPage }?.episodeLabel,
+                            videoVisible = videoVisible,
+                            previewSound = previewSound,
+                            onTitleClick = { onClick(item) },
+                            onWatchNow = handOffToPlayer,
+                            onPanel = false,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.Transparent,
+                                            MaterialTheme.colorScheme.scrim.copy(alpha = 0.85f),
+                                        ),
+                                    ),
+                                )
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         )
-                        if (isPreviewPage && preview != null) {
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f))
+                                .padding(12.dp),
+                        ) {
                             Text(
-                                text = preview.episodeLabel,
-                                color = Color.White.copy(alpha = 0.9f),
-                                style = MaterialTheme.typography.labelMedium,
+                                text = item.title,
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (isPreviewPage && preview != null) {
+                                Text(
+                                    text = preview.episodeLabel,
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (item.rating.isNotBlank()) {
+                                Text(
+                                    text = "★ ${item.rating}",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                            Text(
+                                text = item.genres.take(3).joinToString(" • "),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (item.rating.isNotBlank()) {
-                            Text(
-                                text = "★ ${item.rating}",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                        Text(
-                            text = item.genres.take(3).joinToString(" • "),
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    }
+
+                    if (presentation == HomeFeedStyle.NEKOYOMI && item.rating.isNotBlank()) {
+                        NekoyomiRatingBadge(
+                            rating = item.rating,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 64.dp, end = 12.dp),
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NekoyomiHeroInfo(
+    item: StandaloneFeedScreenModel.FeedItem,
+    episodeLabel: String?,
+    videoVisible: Boolean,
+    previewSound: Boolean,
+    onTitleClick: () -> Unit,
+    onWatchNow: () -> Unit,
+    onPanel: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val titleColor = if (onPanel) MaterialTheme.colorScheme.onSurface else Color.White
+    val metaColor = titleColor.copy(alpha = 0.78f)
+    val actionColor = if (onPanel) MaterialTheme.colorScheme.primary else Color.White
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (videoVisible && previewSound) {
+            NekoyomiAudioIndicator(
+                tint = if (onPanel) MaterialTheme.colorScheme.primary else Color.White,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
+        Text(
+            text = item.title,
+            color = titleColor,
+            style = if (onPanel) {
+                MaterialTheme.typography.headlineSmall
+            } else {
+                MaterialTheme.typography.titleLarge
+            },
+            fontWeight = FontWeight.Bold,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clickable(onClick = onTitleClick),
+        )
+        if (!episodeLabel.isNullOrBlank()) {
+            Text(
+                text = episodeLabel,
+                color = metaColor,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (item.genres.isNotEmpty()) {
+            Text(
+                text = item.genres.take(3).joinToString(" • "),
+                color = metaColor,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = stringResource(MR.strings.home_feed_watch_now),
+            color = actionColor,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .clickable(onClick = onWatchNow),
+        )
+    }
+}
+
+@Composable
+private fun NekoyomiRatingBadge(
+    rating: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Star,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = rating,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NekoyomiAudioIndicator(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "nekoyomi-audio")
+    val first by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(850), RepeatMode.Reverse),
+        label = "nekoyomi-audio-1",
+    )
+    val second by transition.animateFloat(
+        initialValue = 0.6f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+        label = "nekoyomi-audio-2",
+    )
+    val third by transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1000), RepeatMode.Reverse),
+        label = "nekoyomi-audio-3",
+    )
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        listOf(first, second, third).forEach { level ->
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .height(12.dp * level)
+                    .background(tint, RoundedCornerShape(1.dp)),
+            )
         }
     }
 }
@@ -1789,10 +2022,11 @@ private fun FeedCarouselRow(
 }
 
 @Composable
-private fun FeedCard(
+internal fun FeedCard(
     item: StandaloneFeedScreenModel.FeedItem,
     isInLibrary: Boolean,
     onClick: () -> Unit,
+    rank: Int? = null,
     modifier: Modifier = Modifier.width(120.dp),
 ) {
     Column(
@@ -1805,6 +2039,7 @@ private fun FeedCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(start = if (rank != null) 10.dp else 0.dp)
                     .height(170.dp)
                     .clip(RoundedCornerShape(8.dp)),
             )
@@ -1854,6 +2089,20 @@ private fun FeedCard(
                     )
                 }
             }
+            if (rank != null) {
+                Text(
+                    text = rank.toString().padStart(2, '0'),
+                    style = TextStyle(
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Black,
+                        drawStyle = Stroke(width = 3f, join = StrokeJoin.Round),
+                    ),
+                    color = Color.White.copy(alpha = 0.48f),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(bottom = 2.dp),
+                )
+            }
         }
         Spacer(Modifier.height(6.dp))
         Text(
@@ -1866,7 +2115,7 @@ private fun FeedCard(
 }
 
 @Composable
-private fun ContinueCard(
+internal fun ContinueCard(
     item: StandaloneFeedScreenModel.ContinueItem,
     onClick: () -> Unit,
 ) {
