@@ -155,7 +155,9 @@ class StorageManager(
             val name = child.name ?: continue
             if (names.none { name.isNumberedDuplicateOf(it) }) continue
             if (child.listFiles()?.isEmpty() != true) continue
-            child.delete()
+            // SAF providers can keep advertising a numbered document after the file is gone; a
+            // failed delete must not abort the rest of the cleanup.
+            runCatching { child.delete() }
         }
     }
 }
@@ -170,17 +172,6 @@ private fun UniFile.findExistingDirectory(name: String): UniFile? {
     return listFiles()?.firstOrNull { it.isDirectory && it.name?.trim() == name }
 }
 
-private fun UniFile.removeEmptyNumberedDuplicates(name: String) {
-    listFiles()?.forEach { child ->
-        if (child.isDirectory &&
-            child.name?.isNumberedDuplicateOf(name) == true &&
-            child.listFiles()?.isEmpty() == true
-        ) {
-            child.delete()
-        }
-    }
-}
-
 /**
  * Returns the directory with exactly [name], creating it only when it does not exist.
  *
@@ -189,19 +180,15 @@ private fun UniFile.removeEmptyNumberedDuplicates(name: String) {
  * looked up again and the empty numbered copy is removed instead of being left behind.
  */
 fun UniFile.ensureDirectory(name: String): UniFile? {
-    findExistingDirectory(name)?.let {
-        removeEmptyNumberedDuplicates(name)
-        return it
-    }
+    findExistingDirectory(name)?.let { return it }
     val created = createDirectory(name) ?: return null
     val createdName = created.name?.trim()
     if (createdName != null && createdName != name) {
         val existing = findFile(name)?.takeIf { it.isDirectory } ?: findExistingDirectory(name)
         if (existing != null) {
             if (createdName.isNumberedDuplicateOf(name) && created.listFiles()?.isEmpty() == true) {
-                created.delete()
+                runCatching { created.delete() }
             }
-            removeEmptyNumberedDuplicates(name)
             return existing
         }
     }

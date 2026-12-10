@@ -1347,8 +1347,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     /**
      * Builds the rows after Recomendados/Populares: alternating anime, manga and novel categories,
-     * each served by the first available source in its own priority order, then the per-source
-     * "de todo lo disponible" rows, then movie/series rows (which have no "de todo" block).
+     * each served by the first available source in its own priority order, then one row per
+     * enabled extension, then movie/series rows.
      */
     /**
      * Builds the row plan without touching the network. Each task fetches exactly one row and is

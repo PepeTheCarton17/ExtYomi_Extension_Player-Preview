@@ -166,8 +166,10 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   soporta; las filas por extensión conservan su contenido pero ya no muestran “de todo lo
   disponible”, solo el nombre de la extensión.
 - Hero: empieza a resolver el preview al aparecer el hero (sin esperar todo el refresh), adjunta
-  libmpv antes de tener la URL y compite los 6 primeros hosters (incluidos lazy) con timeout
-  escalonado; si ninguno sirve, deja un warning con el número de candidatos.
+  libmpv antes de tener la URL y compite hasta 6 hosters (incluidos lazy) con timeout escalonado;
+  si ninguno sirve, deja un warning con el número de candidatos.
+- Almacenamiento: ya no se reintenta borrar en cada acceso una carpeta SAF fantasma
+  (`downloads (1)`); la limpieza ocurre al iniciar y al crear un duplicado vacío.
 
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
