@@ -187,6 +187,15 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   limitan a 8 filas y la caché guarda categorías, “Todo” y la paginación. El inicio deja de esperar
   a decenas de géneros.
 
+## 0.3.19 (Inicio mejorado, standalone y salto de introducción)
+- Inicio mejorado (fase 1): presentación editorial del Home activable en ajustes; reutiliza el mismo
+  estado, hero, biblioteca y paginación.
+- Standalone: Populares/Recomendados respetan los interruptores, revelan la página siguiente al
+  llegar y auto-paginan. Si la fuente no tiene populares, se usa su catálogo/búsqueda o AniList.
+- Salto de introducción: el capítulo tipado gana a un shim sin tipo con el mismo inicio; el botón
+  usa el último capítulo mostrado si la posición cae en un shim. Ending sin cambios.
+- Ajuste visible renombrado a “Inicio mejorado”.
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

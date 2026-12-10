@@ -124,6 +124,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private var pendingSearchQuery = ""
     private var currentTrendingName: String? = null
 
+    /** True when the standalone source has no popular page and the catalogue search is used instead. */
+    private var standalonePopularFallback = false
+
+    /** True when the standalone popular row is filled from AniList instead of the source page. */
+    private var standalonePopularUsesSuggestions = false
+
     /** Genre used by the host's "recommended" request; reused when that row loads more pages. */
     private var currentHostGenre: String? = null
 
@@ -1800,6 +1806,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     private suspend fun refreshFromSource(continueList: List<ContinueItem>) = coroutineScope {
         val animeScope = StandaloneScope.appliesTo(StandaloneScope.KIND_ANIME)
+        standalonePopularFallback = false
+        standalonePopularUsesSuggestions = false
 
         val (trendingName, allCategoryNames) = if (animeScope) {
             val source = animeSourceManager.get(sourceId) as? AnimeCatalogueSource
@@ -1907,19 +1915,36 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }
         val matchedRecommended = matchSuggestions(recommendedMediaDeferred.await())
         val matchedPopular = matchSuggestions(popularMediaDeferred.await())
-        val popular = popularResult.first.ifEmpty {
-            matchedPopular.ifEmpty { allEntries.take(POPULAR_FALLBACK_COUNT) }
+        // Some sources do not implement a popular page. Fall back to their normal catalogue
+        // listing so the standalone Home still has something to show under Todo/Populares.
+        val fallbackPopular = if (popularResult.first.isEmpty() && matchedPopular.isEmpty()) {
+            if (animeScope) {
+                searchAnimePage(AnimeFilterList(), "")
+            } else {
+                searchMangaPage(FilterList(), "")
+            }
+        } else {
+            emptyList<FeedItem>() to false
         }
+        standalonePopularFallback = popularResult.first.isEmpty() &&
+            matchedPopular.isEmpty() &&
+            fallbackPopular.first.isNotEmpty()
+        standalonePopularUsesSuggestions = popularResult.first.isEmpty() && matchedPopular.isNotEmpty()
+        val popular = popularResult.first.ifEmpty {
+            matchedPopular.ifEmpty { fallbackPopular.first.ifEmpty { allEntries.take(POPULAR_FALLBACK_COUNT) } }
+        }
+        val finalAllEntries = popularResult.first.ifEmpty {
+            matchedPopular.ifEmpty { fallbackPopular.first }
+        }
+        val popularHasNext = popularResult.first.isNotEmpty() ||
+            popularResult.second ||
+            matchedPopular.isNotEmpty() ||
+            fallbackPopular.first.isNotEmpty() ||
+            fallbackPopular.second
 
         val finalPages = buildMap {
-            put(SECTION_ALL, FeedPagination(1, popularResult.first.isNotEmpty() || popularResult.second))
-            put(
-                SECTION_POPULAR,
-                FeedPagination(
-                    1,
-                    popularResult.first.isNotEmpty() || popularResult.second || matchedPopular.isNotEmpty(),
-                ),
-            )
+            put(SECTION_ALL, FeedPagination(1, popularHasNext))
+            put(SECTION_POPULAR, FeedPagination(1, popularHasNext))
             put(SECTION_RECENT, FeedPagination(1, recentResult.first.isNotEmpty() || recentResult.second))
             if (trendingResult.first.isNotEmpty()) {
                 put(SECTION_TRENDING, FeedPagination(1, trendingResult.first.isNotEmpty() || trendingResult.second))
@@ -1935,7 +1960,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         mutableState.update {
             it.copy(
                 isLoading = false,
-                allEntries = allEntries,
+                allEntries = finalAllEntries,
                 popular = popular,
                 recommended = matchedRecommended,
                 trending = finalTrending,
@@ -2153,15 +2178,23 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 } else {
                     latestMangaPage(pagination.page + 1)
                 }
-                key == SECTION_POPULAR -> if (isAnimeScope) {
-                    popularAnimePage(pagination.page + 1)
-                } else {
-                    popularMangaPage(pagination.page + 1)
-                }
-                key == SECTION_ALL -> if (isAnimeScope) {
-                    popularAnimePage(pagination.page + 1)
-                } else {
-                    popularMangaPage(pagination.page + 1)
+                key == SECTION_POPULAR || key == SECTION_ALL -> when {
+                    standalonePopularFallback -> if (isAnimeScope) {
+                        searchAnimePage(AnimeFilterList(), "", pagination.page + 1)
+                    } else {
+                        searchMangaPage(FilterList(), "", pagination.page + 1)
+                    }
+                    standalonePopularUsesSuggestions -> {
+                        val page = pagination.page + 1
+                        val media = if (isAnimeScope) {
+                            safeFeed(true, "POPULARITY_DESC", page = page)
+                        } else {
+                            safeFeed(false, "POPULARITY_DESC", page = page)
+                        }
+                        matchSuggestions(media) to (media.isNotEmpty() && page < MAX_SUGGESTION_PAGES)
+                    }
+                    isAnimeScope -> popularAnimePage(pagination.page + 1)
+                    else -> popularMangaPage(pagination.page + 1)
                 }
                 else -> emptyList<FeedItem>() to false
             }
@@ -2183,6 +2216,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 // Keep paginating while cards actually change. AniList rows retry empty pages up
                 // to their page cap because a page can contain titles this source doesn't have.
                 val keepRetrying = key == SECTION_RECOMMENDED ||
+                    ((key == SECTION_POPULAR || key == SECTION_ALL) && standalonePopularUsesSuggestions) ||
                     (key == SECTION_TRENDING && currentTrendingName == null)
                 val keepPaging = fresh.isNotEmpty() || (keepRetrying && hasNext)
                 val updated = state.copy(

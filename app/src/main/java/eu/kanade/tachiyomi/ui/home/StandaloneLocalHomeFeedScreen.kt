@@ -448,8 +448,10 @@ fun StandaloneLocalHomeFeedScreen(
                                     }
                                 }
                             }
-                            item {
-                                FeedSection(recommendedSection)
+                            if (state.showRecommended) {
+                                item {
+                                    FeedSection(recommendedSection)
+                                }
                             }
                             val sections = state.categorySections.map {
                                 section(
@@ -457,7 +459,8 @@ fun StandaloneLocalHomeFeedScreen(
                                     it.name,
                                     it.items,
                                 )
-                            } + recentSection + popularSection + trendingSection + allSection
+                            } + (if (state.showPopular) listOf(popularSection) else emptyList()) +
+                                recentSection + trendingSection + allSection
                             sections.forEach { feedSection ->
                                 item(key = "local-section-${feedSection.key}") {
                                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -781,6 +784,9 @@ private fun LocalFeedSectionContent(
                 if (hasCachedMore) {
                     visibleCount = (visibleCount + pageSize).coerceAtMost(unique.size)
                 } else {
+                    // Reveal the page that is about to arrive; without this the new cards were
+                    // fetched but stayed hidden behind the old visibleCount.
+                    visibleCount += pageSize
                     onLoadMore()
                 }
             },

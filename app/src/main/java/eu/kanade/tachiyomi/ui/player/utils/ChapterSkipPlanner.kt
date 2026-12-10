@@ -80,6 +80,9 @@ class ChapterSkipPlanner {
     private val handledChapterStarts = mutableSetOf<Float>()
     private var countdown: Countdown? = null
 
+    /** The chapter whose skip button was last shown, used if the position maps to an untyped shim. */
+    private var lastShownChapter: Chapter? = null
+
     /**
      * Forgets which chapters were already handled. Called when the chapter list is rebuilt (new
      * file/quality or AniSkip merged after the source timestamps), so AniSkip segments are not
@@ -91,6 +94,7 @@ class ChapterSkipPlanner {
         lastPosition = null
         handledChapterStarts.clear()
         countdown = null
+        lastShownChapter = null
     }
 
     @Synchronized
@@ -106,6 +110,7 @@ class ChapterSkipPlanner {
             lastPosition = null
             handledChapterStarts.clear()
             countdown = null
+            lastShownChapter = null
         }
         val seekedBackwards = lastPosition?.let { position < it - BACKWARD_SEEK_TOLERANCE } == true
         val seekedForwards = lastPosition?.let { position > it + FORWARD_SEEK_TOLERANCE } == true
@@ -122,17 +127,20 @@ class ChapterSkipPlanner {
         if (seekedForwards && countdown?.chapterStart == chapter.start) handledChapterStarts += chapter.start
         if (chapter.start in handledChapterStarts) {
             countdown = null
+            lastShownChapter = chapter
             return Action.ShowSkipButton(chapter)
         }
 
         return when (mode) {
             ChapterSkipMode.Off, ChapterSkipMode.Button -> {
                 countdown = null
+                lastShownChapter = chapter
                 Action.ShowSkipButton(chapter)
             }
 
             ChapterSkipMode.AutoSkip -> {
                 countdown = null
+                lastShownChapter = null
                 handledChapterStarts += chapter.start
                 skip(chapter, end, duration)
             }
@@ -145,9 +153,11 @@ class ChapterSkipPlanner {
                 val playNext = mode == ChapterSkipMode.PlayNext
                 if (secondsLeft <= 0) {
                     countdown = null
+                    lastShownChapter = null
                     handledChapterStarts += chapter.start
                     if (playNext) Action.PlayNext(chapter) else skip(chapter, end, duration)
                 } else {
+                    lastShownChapter = chapter
                     Action.CountingDown(chapter, secondsLeft, started = current == null, playNext = playNext)
                 }
             }
@@ -157,9 +167,19 @@ class ChapterSkipPlanner {
     /** Cancels a running countdown, or skips the current chapter. */
     @Synchronized
     fun onButtonPressed(position: Float, duration: Float, chapters: List<Chapter>): Action {
-        val (chapter, end) = chapterAt(position, duration, chapters)
-            ?: return none()
+        val current = chapterAt(position, duration, chapters)
+        val stored = lastShownChapter
+        val storedEnd = stored?.let { endOf(it, duration, chapters) }
+        val chosen = when {
+            current != null && current.first.type != ChapterType.Other -> current
+            stored != null && stored.start <= position && (storedEnd == null || position < storedEnd) ->
+                stored to storedEnd
+            current != null -> current
+            else -> return none()
+        }
+        val (chapter, end) = chosen
         if (chapter.type == ChapterType.Other) return none()
+        lastShownChapter = chapter
         handledChapterStarts += chapter.start
         if (countdown?.chapterStart == chapter.start) {
             countdown = null
@@ -170,6 +190,7 @@ class ChapterSkipPlanner {
 
     private fun none(): Action {
         countdown = null
+        lastShownChapter = null
         return Action.None
     }
 
@@ -195,11 +216,19 @@ class ChapterSkipPlanner {
 
     /** The chapter playing at [position] and where it ends, or null for unknown. */
     private fun chapterAt(position: Float, duration: Float, chapters: List<Chapter>): Pair<Chapter, Float?>? {
-        val chapter = chapters.filter { it.start <= position }.maxByOrNull { it.start } ?: return null
-        val end = chapters.filter { it.start > chapter.start }.minOfOrNull { it.start }
-            ?: duration.takeIf { it > chapter.start }
-        return chapter to end
+        // A typed opening can share its start with an untyped chapter/shim; prefer the typed one.
+        val chapter = chapters.asSequence()
+            .filter { it.start <= position }
+            .maxWithOrNull(compareBy<Chapter> { it.start }.thenBy { it.type != ChapterType.Other })
+            ?: return null
+        return chapter to endOf(chapter, duration, chapters)
     }
+
+    private fun endOf(chapter: Chapter, duration: Float, chapters: List<Chapter>): Float? =
+        chapters.asSequence()
+            .filter { it.start > chapter.start }
+            .minOfOrNull { it.start }
+            ?: duration.takeIf { it > chapter.start }
 
     companion object {
         /** Position updates arrive about once a second; a bigger jump backwards is a seek. */
