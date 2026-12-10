@@ -36,12 +36,15 @@ import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.resolveUri
 import eu.kanade.tachiyomi.ui.reader.loader.NovelSourceCompat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
@@ -64,6 +67,7 @@ import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Feed for the Animetail-style Home.
@@ -790,7 +794,13 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val allCategories = orderedCategories(
             DEFAULT_HOST_CATEGORIES + support.keys + enabledCategories + savedOrder,
         )
-        val activeCategories = allCategories.filter { normalized(it) in normalizedEnabled }
+        // On a fresh install the defaults are only the first paint. Once filters are discovered,
+        // keep every category a source actually advertises, including manga/novel-only names.
+        val activeCategories = if (!enabledPreference.isSet() && support.isNotEmpty()) {
+            orderedCategories(support.keys + DEFAULT_HOST_CATEGORIES + savedOrder)
+        } else {
+            allCategories.filter { normalized(it) in normalizedEnabled }
+        }
         mutableState.update { state ->
             state.copy(availableCategories = allCategories, activeCategories = activeCategories)
         }
@@ -1207,55 +1217,106 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             "Hero preview: ${item.title} -> ${anime.title} ep ${episode.episodeNumber}"
         }
 
-        // Home source priority already ordered the hosters; disabled servers are lazy and skipped so
-        // the preview never waits on one the user turned off.
+        // Home source priority already ordered the hosters. Include lazy hosters as a last resort:
+        // some extensions mark every server lazy, and the manual player can still load them when
+        // the user taps one. Without this the hero stayed on the cover forever.
         val allHosters = EpisodeLoader.getHosters(episode, anime, source)
         val candidates = allHosters.withIndex()
-            .filterNot { it.value.lazy }
+            .sortedBy { it.value.lazy }
             .take(MAX_PREVIEW_HOSTERS)
-        for ((hosterIndex, hoster) in candidates) {
-            // A single dead/slow hoster must not leave the hero on a black surface forever: cap
-            // each attempt and fall through to the next candidate.
-            val state = withTimeoutOrNull(PREVIEW_HOSTER_TIMEOUT) {
-                EpisodeLoader.loadHosterVideos(source, hoster, episodeUrl = episode.url)
-            } ?: continue
-            val videos = (state as? HosterState.Ready)?.videoList.orEmpty()
-                .filter { it.videoUrl.isNotBlank() && it.videoUrl != "null" }
-                .take(MAX_PREVIEW_VIDEOS)
-            for ((videoIndex, candidate) in videos.withIndex()) {
-                // Extensions may hand back a placeholder that only resolves on demand; the player
-                // does the same before handing the URL to mpv.
-                val video = runCatching { HosterLoader.getResolvedVideo(source, candidate) }
-                    .getOrNull() ?: candidate
-                val url = playablePreviewUrl(video.videoUrl) ?: continue
-                val readyVideos = (state as? HosterState.Ready)?.videoList.orEmpty()
-                    .mapIndexed { index, item2 -> if (index == videoIndex) video else item2 }
-                // The player receives the same list, with this server already extracted and the
-                // chosen video resolved, so long-press starts instantly instead of loading again.
-                val playerHosters = allHosters.mapIndexed { index, item2 ->
-                    if (index == hosterIndex) {
-                        item2.copy(lazy = false, videoList = readyVideos)
-                    } else {
-                        item2
+        if (candidates.isEmpty()) return null
+        return coroutineScope {
+            val winner = CompletableDeferred<HeroPreview?>()
+            val remaining = AtomicInteger(candidates.size)
+            val jobs = candidates.mapIndexed { order, candidate ->
+                launch {
+                    if (order > 0) delay(HOSTER_STAGGER_MS * order)
+                    val preview = try {
+                        previewFromHoster(
+                            key = key,
+                            animeId = animeId,
+                            episodeId = episodeId,
+                            episode = episode,
+                            source = source,
+                            hosterIndex = candidate.index,
+                            hoster = candidate.value,
+                            allHosters = allHosters,
+                        )
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    if (preview != null) {
+                        winner.complete(preview)
+                    } else if (remaining.decrementAndGet() == 0) {
+                        winner.complete(null)
                     }
                 }
-                return HeroPreview(
-                    key = key,
-                    animeId = animeId,
-                    episodeId = episodeId,
-                    episodeNumber = episode.episodeNumber,
-                    episodeLabel = episode.name.ifBlank {
-                        "Ep. ${episode.episodeNumber.toInt().coerceAtLeast(1)}"
-                    },
-                    videoUrl = url,
-                    httpHeaders = previewHeaders(video, source),
-                    mpvArgs = video.mpvArgs,
-                    startSeconds = if (episode.seen) 0L else episode.lastSecondSeen / 1_000L,
-                    hosters = playerHosters,
-                    hosterIndex = hosterIndex,
-                    videoIndex = videoIndex,
-                )
             }
+            val result = winner.await()
+            jobs.forEach { it.cancel() }
+            if (result == null) {
+                logcat(LogPriority.WARN) {
+                    "Hero preview: no playable hoster for ${episode.name} " +
+                        "(${candidates.size} candidates, ${candidates.count { it.value.lazy }} lazy)"
+                }
+            }
+            result
+        }
+    }
+
+    private suspend fun previewFromHoster(
+        key: String,
+        animeId: Long,
+        episodeId: Long,
+        episode: Episode,
+        source: AnimeSource,
+        hosterIndex: Int,
+        hoster: Hoster,
+        allHosters: List<Hoster>,
+    ): HeroPreview? {
+        // A single dead/slow hoster must not leave the hero on a black surface forever: cap
+        // each attempt and let the other racers try their candidate.
+        val state = withTimeoutOrNull(PREVIEW_HOSTER_TIMEOUT) {
+            EpisodeLoader.loadHosterVideos(source, hoster, episodeUrl = episode.url)
+        } ?: return null
+        val videos = (state as? HosterState.Ready)?.videoList.orEmpty()
+            .filter { it.videoUrl.isNotBlank() && it.videoUrl != "null" }
+            .take(MAX_PREVIEW_VIDEOS)
+        for ((videoIndex, candidate) in videos.withIndex()) {
+            // Extensions may hand back a placeholder that only resolves on demand; the player
+            // does the same before handing the URL to mpv.
+            val video = runCatching { HosterLoader.getResolvedVideo(source, candidate) }
+                .getOrNull() ?: candidate
+            val url = playablePreviewUrl(video.videoUrl) ?: continue
+            val readyVideos = (state as? HosterState.Ready)?.videoList.orEmpty()
+                .mapIndexed { index, item2 -> if (index == videoIndex) video else item2 }
+            // The player receives the same list, with this server already extracted and the
+            // chosen video resolved, so long-press starts instantly instead of loading again.
+            val playerHosters = allHosters.mapIndexed { index, item2 ->
+                if (index == hosterIndex) {
+                    item2.copy(lazy = false, videoList = readyVideos)
+                } else {
+                    item2
+                }
+            }
+            return HeroPreview(
+                key = key,
+                animeId = animeId,
+                episodeId = episodeId,
+                episodeNumber = episode.episodeNumber,
+                episodeLabel = episode.name.ifBlank {
+                    "Ep. ${episode.episodeNumber.toInt().coerceAtLeast(1)}"
+                },
+                videoUrl = url,
+                httpHeaders = previewHeaders(video, source),
+                mpvArgs = video.mpvArgs,
+                startSeconds = if (episode.seen) 0L else episode.lastSecondSeen / 1_000L,
+                hosters = playerHosters,
+                hosterIndex = hosterIndex,
+                videoIndex = videoIndex,
+            )
         }
         return null
     }
@@ -1286,8 +1347,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     /**
      * Builds the rows after Recomendados/Populares: alternating anime, manga and novel categories,
-     * each served by the first available source in its own priority order, then the per-source
-     * "de todo lo disponible" rows, then movie/series rows (which have no "de todo" block).
+     * each served by the first available source in its own priority order, then one row per
+     * enabled extension, then movie/series rows.
      */
     /**
      * Builds the row plan without touching the network. Each task fetches exactly one row and is
@@ -1304,55 +1365,72 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val cursors = HOST_KINDS.associateWith { 0 }.toMutableMap()
         val tasks = mutableListOf<suspend () -> FeedRow?>()
 
-        // Every active category gets a row; rows are generated progressively so a long list never
-        // delays the first render.
-        activeCategories.forEachIndexed { index, category ->
-            val kind = HOST_KINDS[index % HOST_KINDS.size]
-            val refs = sources.filter { it.kind == kind }
-            if (refs.isEmpty()) return@forEachIndexed
-            val candidates = support[category]?.filter { it.kind == kind }.orEmpty().ifEmpty { refs }
-            val startCursor = cursors[kind] ?: 0
-            tasks += {
-                var cursor = startCursor
-                var chosen: Pair<HostSource, Pair<List<FeedItem>, Boolean>>? = null
-                for (offset in candidates.indices) {
-                    val ref = candidates[(cursor + offset) % candidates.size]
-                    val page = fetchCategoryPage(ref, category, 1)
-                    if (page.first.any { it.rowKey !in used }) {
-                        chosen = ref to page
-                        cursor = (candidates.indexOf(ref) + 1) % candidates.size
-                        break
+        fun supportFor(category: String): List<HostSource> =
+            support.entries
+                .firstOrNull { normalized(it.key) == normalized(category) }
+                ?.value
+                .orEmpty()
+
+        // Every active category gets a row per supported kind. The old round-robin assigned a
+        // category to only one kind, so manga/novel categories disappeared when the shared list
+        // started with anime genres.
+        val categoriesByKind = HOST_KINDS.associateWith { kind ->
+            activeCategories.filter { category ->
+                supportFor(category).any { it.kind == kind } &&
+                    sources.any { it.kind == kind }
+            }.take(MAX_CATEGORY_ROWS_PER_KIND)
+        }
+        val maxCategoryRows = categoriesByKind.values.maxOfOrNull { it.size } ?: 0
+        for (index in 0 until maxCategoryRows) {
+            HOST_KINDS.forEach { kind ->
+                val category = categoriesByKind[kind].orEmpty().getOrNull(index) ?: return@forEach
+                val refs = sources.filter { it.kind == kind }
+                val supported = supportFor(category).filter { it.kind == kind }
+                val candidates = supported.ifEmpty { refs }
+                if (candidates.isEmpty()) return@forEach
+                val startCursor = cursors[kind] ?: 0
+                tasks += {
+                    var cursor = startCursor
+                    var chosen: Pair<HostSource, Pair<List<FeedItem>, Boolean>>? = null
+                    for (offset in candidates.indices) {
+                        val ref = candidates[(cursor + offset) % candidates.size]
+                        val page = fetchCategoryPage(ref, category, 1)
+                        if (page.first.any { it.rowKey !in used }) {
+                            chosen = ref to page
+                            cursor = (candidates.indexOf(ref) + 1) % candidates.size
+                            break
+                        }
                     }
-                }
-                if (chosen == null) {
-                    // No source served the category: fall back to the first one, as requested.
-                    val ref = candidates[cursor % candidates.size]
-                    chosen = ref to fetchCategoryPage(ref, category, 1)
-                    cursor = (cursor + 1) % candidates.size
-                }
-                cursors[kind] = cursor
-                chosen?.let { (picked, result) ->
-                    val items = result.first.filterNot { it.rowKey in used }
-                        .take(mutableState.value.itemsPerSection)
-                    if (items.isEmpty()) {
-                        null
-                    } else {
-                        items.forEach { used += it.rowKey }
-                        FeedRow(
-                            key = "genre:$kind:${normalized(category)}",
-                            kind = kind,
-                            category = category,
-                            sourceId = picked.id,
-                            sourceLang = picked.lang,
-                            items = items,
-                            hasNextPage = result.second || items.size >= mutableState.value.itemsPerSection,
-                        )
+                    if (chosen == null) {
+                        // No source served the category: fall back to the first one, as requested.
+                        val ref = candidates[cursor % candidates.size]
+                        chosen = ref to fetchCategoryPage(ref, category, 1)
+                        cursor = (cursor + 1) % candidates.size
+                    }
+                    cursors[kind] = cursor
+                    chosen?.let { (picked, result) ->
+                        val items = result.first.filterNot { it.rowKey in used }
+                            .take(mutableState.value.itemsPerSection)
+                        if (items.isEmpty()) {
+                            null
+                        } else {
+                            items.forEach { used += it.rowKey }
+                            FeedRow(
+                                key = "genre:$kind:${normalized(category)}",
+                                kind = kind,
+                                category = category,
+                                sourceId = picked.id,
+                                sourceLang = picked.lang,
+                                items = items,
+                                hasNextPage = result.second || items.size >= mutableState.value.itemsPerSection,
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // "de todo lo disponible": one row per enabled extension, in priority order.
+        // One row per enabled extension, in priority order, titled with the extension name.
         sources.forEach { ref ->
             tasks += {
                 val result = fetchPopularPage(ref, 1)
@@ -1374,7 +1452,6 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 }
             }
         }
-
         // Películas y series: format rows only, deliberately without a "de todo" block.
         for (kind in HOST_KINDS) {
             for (format in listOf(ContentFormat.MOVIE, ContentFormat.SERIES)) {
@@ -2206,10 +2283,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         const val MIN_HERO_ROTATION_SECONDS = 30
         const val MAX_HERO_ROTATION_SECONDS = 120
         val HERO_ROTATION_STEPS = listOf(30, 60, 120)
-        const val MAX_PREVIEW_HOSTERS = 3
+        const val MAX_PREVIEW_HOSTERS = 6
         const val MAX_PREVIEW_VIDEOS = 3
+        private const val MAX_CATEGORY_ROWS_PER_KIND = 8
         const val PREVIEW_EPISODE_TIMEOUT = 15_000L
         private const val PREVIEW_HOSTER_TIMEOUT = 12_000L
+        private const val HOSTER_STAGGER_MS = 1_200L
 
         /** Stable identity of a hero card, shared by the model and the carousel. */
         fun heroKey(item: FeedItem): String = "${item.sourceId ?: 0L}:${item.id}:${item.title}"

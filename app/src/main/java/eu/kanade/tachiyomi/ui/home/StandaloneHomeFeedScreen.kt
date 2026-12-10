@@ -692,7 +692,6 @@ fun StandaloneHomeFeedScreen(
                                     preview = state.heroPreview,
                                     previewAllowed = heroPreviewAllowed,
                                     previewSound = state.heroPreviewSound,
-                                    feedIdle = !state.isRefreshing && !state.isLoading,
                                     requestTick = resumeTick,
                                     listScrolling = feedListState.isScrollInProgress,
                                     onClick = onFeedItemClick,
@@ -1216,7 +1215,6 @@ private fun HeroCarousel(
     preview: StandaloneFeedScreenModel.HeroPreview?,
     previewAllowed: Boolean,
     previewSound: Boolean,
-    feedIdle: Boolean,
     requestTick: Int,
     listScrolling: Boolean,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
@@ -1294,10 +1292,12 @@ private fun HeroCarousel(
 
     // Resolve the preview for the page being shown, and drop it as soon as previews are not allowed.
     // The first resolution waits for the feed to finish refreshing so Home loads fast.
-    LaunchedEffect(pagerState.currentPage, previewAllowed, preview, requestTick, feedIdle) {
+    LaunchedEffect(pagerState.currentPage, previewAllowed, preview, requestTick) {
         if (!previewAllowed) {
             onStopPreview()
-        } else if (feedIdle || preview != null) {
+        } else {
+            // Start as soon as the hero exists. Waiting for the whole feed refresh made the first
+            // preview several seconds slower than opening the same episode manually.
             items.getOrNull(pagerState.currentPage)?.let(onRequestPreview)
         }
     }
@@ -1330,6 +1330,10 @@ private fun HeroCarousel(
             val item = items[page]
             val itemKey = StandaloneFeedScreenModel.heroKey(item)
             val isPreviewPage = page == pagerState.currentPage && preview?.key == itemKey
+            val canPreparePreview = page == pagerState.currentPage &&
+                previewAllowed &&
+                (item.isAnime || item.sourceKind == StandaloneFeedScreenModel.KIND_ANIME)
+            val activePreview = preview?.takeIf { it.key == itemKey }
             val videoVisible = isPreviewPage && loadedKey == itemKey && !paused && !listScrolling
             val coverAlpha by animateFloatAsState(
                 targetValue = if (videoVisible) 0f else 1f,
@@ -1373,14 +1377,17 @@ private fun HeroCarousel(
             ) {
                 if (wide) {
                     // The cover only occupies the right half; the panel covers the rest.
-                    if (preview != null && isPreviewPage) {
+                    if (canPreparePreview) {
                         HeroPreviewSurface(
                             controller = controller,
-                            preview = preview,
-                            resumeSeconds = if (resumeState.previewKey == preview.key) {
-                                resumeState.seconds.takeIf { it > 0 }
-                            } else {
-                                null
+                            preview = activePreview,
+                            contentKey = itemKey,
+                            resumeSeconds = activePreview?.let { shown ->
+                                if (resumeState.previewKey == shown.key) {
+                                    resumeState.seconds.takeIf { it > 0 }
+                                } else {
+                                    null
+                                }
                             },
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
@@ -1453,14 +1460,17 @@ private fun HeroCarousel(
                         }
                     }
                 } else {
-                    if (preview != null && isPreviewPage) {
+                    if (canPreparePreview) {
                         HeroPreviewSurface(
                             controller = controller,
-                            preview = preview,
-                            resumeSeconds = if (resumeState.previewKey == preview.key) {
-                                resumeState.seconds.takeIf { it > 0 }
-                            } else {
-                                null
+                            preview = activePreview,
+                            contentKey = itemKey,
+                            resumeSeconds = activePreview?.let { shown ->
+                                if (resumeState.previewKey == shown.key) {
+                                    resumeState.seconds.takeIf { it > 0 }
+                                } else {
+                                    null
+                                }
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -1592,24 +1602,27 @@ private fun HeroCoverBackdrop(coverUrl: String?, modifier: Modifier = Modifier) 
 @Composable
 private fun HeroPreviewSurface(
     controller: HeroPreviewController,
-    preview: StandaloneFeedScreenModel.HeroPreview,
+    preview: StandaloneFeedScreenModel.HeroPreview?,
+    contentKey: String,
     resumeSeconds: Double? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    key(preview.key) {
+    key(contentKey) {
         val view = remember {
             LayoutInflater.from(context).inflate(R.layout.hero_preview_player, null) as AniyomiMPVView
         }
         // Capture the resume position once per preview so the per-second updates don't reload it.
-        val startAt = remember(preview.key) { resumeSeconds }
-        DisposableEffect(view, preview.key) {
+        val startAt = remember(preview?.key) { resumeSeconds }
+        DisposableEffect(view, contentKey) {
+            // Attach before the hoster URL is known: preparing libmpv and the surface here takes
+            // time, and the full player starts it while resolving. The cover stays on top.
             controller.attach(view)
             onDispose { controller.release(view) }
         }
         // Guarantee the surface plays the preview currently shown, even if the view is reused.
-        LaunchedEffect(preview.key) {
-            controller.play(preview, startAt)
+        LaunchedEffect(preview?.key) {
+            preview?.let { controller.play(it, startAt) }
         }
         AndroidView(
             factory = { view },

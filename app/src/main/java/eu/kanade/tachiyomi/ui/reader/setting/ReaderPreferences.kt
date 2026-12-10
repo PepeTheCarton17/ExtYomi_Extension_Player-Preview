@@ -106,16 +106,25 @@ class ReaderPreferences(
 
     fun novelTranslationEnabled() = preferenceStore.getBoolean("pref_novel_translation_enabled", false)
 
-    // Start translating as soon as a novel is opened.
-    fun novelAutoTranslate() = preferenceStore.getBoolean("pref_novel_auto_translate", false)
+    // Start translating as soon as a novel is opened. Global default; a series can override it.
+    fun novelAutoTranslate() = preferenceStore.getBoolean("pref_novel_auto_translate", true)
 
     // Whether the reader shows the translate action at all.
     fun novelTranslationAvailable() =
         preferenceStore.getBoolean("pref_novel_translation_available", true)
 
-    // Per-series auto-translation. The set holds the ids of novels that translate on open.
+    // Per-series overrides. Explicit members win over the global default.
     fun novelAutoTranslateSeries() =
         preferenceStore.getStringSet("pref_novel_auto_translate_series", emptySet())
+
+    fun novelAutoTranslateDisabledSeries() =
+        preferenceStore.getStringSet("pref_novel_auto_translate_disabled_series", emptySet())
+
+    fun isAutoTranslateEnabled(seriesKey: String): Boolean = when {
+        seriesKey in novelAutoTranslateDisabledSeries().get() -> false
+        seriesKey in novelAutoTranslateSeries().get() -> true
+        else -> novelAutoTranslate().get()
+    }
 
     fun novelTranslationLanguageFor(mangaId: Long) =
         novelTranslationLanguageForKey(mangaId.toString())

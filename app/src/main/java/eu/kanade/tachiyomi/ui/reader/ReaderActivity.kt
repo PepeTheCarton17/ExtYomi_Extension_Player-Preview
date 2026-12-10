@@ -384,15 +384,17 @@ class ReaderActivity : BaseActivity() {
             val autoScrollActive by viewModel.autoScrollActive.collectAsState()
             val translationAvailable by readerPreferences.novelTranslationAvailable().collectAsState()
             val ttsInstalled by readerPreferences.novelTtsModuleInstalled().collectAsState()
+            val globalAutoTranslate by readerPreferences.novelAutoTranslate().collectAsState()
 
-            // Auto-translation is per novel: enable it only for the series the user configured.
+            // Auto-translation is per novel: the series override wins, otherwise the global default.
             val seriesKey = state.manga?.let {
                 it.id?.toString() ?: it.url?.takeIf(String::isNotBlank)
             }
-            LaunchedEffect(seriesKey) {
+            LaunchedEffect(seriesKey, globalAutoTranslate) {
                 if (seriesKey != null) {
-                    val auto = seriesKey in readerPreferences.novelAutoTranslateSeries().get()
+                    val auto = readerPreferences.isAutoTranslateEnabled(seriesKey)
                     NovelTranslationRuntime.updateEnabled(auto)
+                    translationActive = auto
                     val seriesLanguage = readerPreferences.novelTranslationLanguageForKey(seriesKey).get()
                     if (seriesLanguage.isNotBlank()) {
                         translationLanguage = NovelTranslationLanguage.fromCode(seriesLanguage)
@@ -456,8 +458,6 @@ class ReaderActivity : BaseActivity() {
                     state.viewer is TextViewer && translationAvailable
                 },
                 translationActive = translationActive,
-                translationLanguage = translationLanguage,
-                onSelectTranslationLanguage = ::setNovelTranslationLanguage,
 
                 viewer = state.viewer,
 
@@ -737,16 +737,6 @@ class ReaderActivity : BaseActivity() {
         translationActive = active
         readerPreferences.novelTranslationEnabled().set(active)
         viewer.reloadTranslation()
-    }
-
-    private fun setNovelTranslationLanguage(language: NovelTranslationLanguage) {
-        if (language == translationLanguage) return
-        translationLanguage = language
-        NovelTranslationRuntime.updateLanguage(language)
-        readerPreferences.novelTranslationLanguage().set(language.code)
-        if (NovelTranslationRuntime.enabled) {
-            (viewModel.state.value.viewer as? TextViewer)?.reloadTranslation()
-        }
     }
 
     /**

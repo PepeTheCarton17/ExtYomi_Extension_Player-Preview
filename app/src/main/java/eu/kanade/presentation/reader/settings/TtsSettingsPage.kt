@@ -283,26 +283,6 @@ internal fun ColumnScope.TtsSettingsPage(
         }
     }
 
-    SliderItem(
-        value = (speed * 100).roundToInt().coerceIn(RATE_MIN, RATE_MAX),
-        valueRange = RATE_MIN..RATE_MAX,
-        steps = (RATE_MAX - RATE_MIN) / RATE_STEP - 1,
-        label = stringResource(AYMR.strings.novel_tts_speed),
-        valueText = formatRate(speed),
-        onChange = { preferences.novelTtsSpeed().set(it / 100f) },
-        pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-    )
-
-    SliderItem(
-        value = (pitch * 100).roundToInt().coerceIn(RATE_MIN, RATE_MAX),
-        valueRange = RATE_MIN..RATE_MAX,
-        steps = (RATE_MAX - RATE_MIN) / RATE_STEP - 1,
-        label = stringResource(AYMR.strings.novel_tts_pitch),
-        valueText = formatPitch(pitch),
-        onChange = { preferences.novelTtsPitch().set(it / 100f) },
-        pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-    )
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -333,6 +313,26 @@ internal fun ColumnScope.TtsSettingsPage(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+
+    SliderItem(
+        value = (speed * 100).roundToInt().coerceIn(RATE_MIN, RATE_MAX),
+        valueRange = RATE_MIN..RATE_MAX,
+        steps = (RATE_MAX - RATE_MIN) / RATE_STEP - 1,
+        label = stringResource(AYMR.strings.novel_tts_speed),
+        valueText = formatRate(speed),
+        onChange = { preferences.novelTtsSpeed().set(it / 100f) },
+        pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    )
+
+    SliderItem(
+        value = (pitch * 100).roundToInt().coerceIn(RATE_MIN, RATE_MAX),
+        valueRange = RATE_MIN..RATE_MAX,
+        steps = (RATE_MAX - RATE_MIN) / RATE_STEP - 1,
+        label = stringResource(AYMR.strings.novel_tts_pitch),
+        valueText = formatPitch(pitch),
+        onChange = { preferences.novelTtsPitch().set(it / 100f) },
+        pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    )
 
     CheckboxItem(
         label = stringResource(AYMR.strings.novel_tts_highlight),
