@@ -427,10 +427,15 @@ internal fun NekoyomiHomeFeedScreen(
                             onLoadMore = {
                                 onLoadMoreSection(StandaloneFeedScreenModel.SECTION_POPULAR)
                             },
+                            onToggleFullScreen = {
+                                toggleFullScreen(StandaloneFeedScreenModel.SECTION_POPULAR)
+                            },
                         )
                     }
                     else -> {
-                        val activeGenres = visible.feedRows.mapNotNull { (row, _) -> row.category }.distinct()
+                        val activeGenres = state.activeCategories.ifEmpty {
+                            visible.feedRows.mapNotNull { (row, _) -> row.category }.distinct()
+                        }
                         val hasContinue = state.showContinue && visible.continueList.isNotEmpty()
                         val hasPopular = state.showPopular && visible.popular.isNotEmpty()
                         val hasGenres = activeGenres.isNotEmpty()
@@ -490,6 +495,9 @@ internal fun NekoyomiHomeFeedScreen(
                                                     onLoadMore = {
                                                         onLoadMoreSection(StandaloneFeedScreenModel.SECTION_POPULAR)
                                                     },
+                                                    onToggleFullScreen = {
+                                                        toggleFullScreen(StandaloneFeedScreenModel.SECTION_POPULAR)
+                                                    },
                                                 )
                                             }
                                         }
@@ -524,6 +532,9 @@ internal fun NekoyomiHomeFeedScreen(
                                         onClick = onItemClick,
                                         onLoadMore = {
                                             onLoadMoreSection(StandaloneFeedScreenModel.SECTION_POPULAR)
+                                        },
+                                        onToggleFullScreen = {
+                                            toggleFullScreen(StandaloneFeedScreenModel.SECTION_POPULAR)
                                         },
                                     )
                                 }
@@ -885,6 +896,7 @@ private fun NekoyomiPopularSection(
     libraryKeys: Set<String>,
     onClick: (FeedItem) -> Unit,
     onLoadMore: () -> Unit,
+    onToggleFullScreen: (() -> Unit)? = null,
 ) {
     var gridMode by remember { mutableStateOf(false) }
 
@@ -892,7 +904,7 @@ private fun NekoyomiPopularSection(
         title = stringResource(MR.strings.standalone_feed_popular),
         gridMode = gridMode,
         onToggle = { gridMode = !gridMode },
-        onToggleFullScreen = null,
+        onToggleFullScreen = onToggleFullScreen,
         showToggle = true,
     )
 

@@ -455,6 +455,23 @@ fun StandaloneHomeFeedScreen(
         )
     }
 
+    val searchableItems = remember(
+        state.feedRows,
+        state.trending,
+        state.recommended,
+        state.popular,
+        state.recent,
+    ) {
+        (
+            state.feedRows.flatMap { it.items } +
+                state.trending +
+                state.recommended +
+                state.popular +
+                state.recent
+            )
+            .distinctBy { "${it.sourceId ?: 0L}:${it.id}:${it.title}" }
+    }
+
     if (searchQuery != null) {
         HomeCatalogueSearchContent(
             screenModel = screenModel,
@@ -465,6 +482,7 @@ fun StandaloneHomeFeedScreen(
             } else {
                 StandaloneFeedScreenModel.KIND_ANIME
             },
+            loadedItems = searchableItems,
             libraryKeys = state.libraryKeys,
             onItemClick = onFeedItemClick,
             modifier = modifier,

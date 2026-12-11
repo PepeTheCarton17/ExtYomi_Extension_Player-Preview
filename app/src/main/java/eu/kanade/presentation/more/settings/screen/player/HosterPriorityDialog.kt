@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +37,11 @@ fun HosterPriorityDialog(
     var currentOrder by remember { mutableStateOf(order) }
     var currentDisabled by remember { mutableStateOf(disabled) }
 
+    // Servers may finish loading after the dialog opened; take them once without overwriting edits.
+    LaunchedEffect(order) {
+        if (currentOrder.isEmpty() && order.isNotEmpty()) currentOrder = order
+    }
+
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(text = stringResource(AYMR.strings.pref_hosters_priority)) },
@@ -47,17 +53,28 @@ fun HosterPriorityDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = MaterialTheme.padding.small),
                 )
-                HosterPriorityList(
-                    order = currentOrder,
-                    disabled = currentDisabled,
-                    onOrderChange = { currentOrder = it },
-                    onDisabledChange = { currentDisabled = it },
-                    modifier = Modifier.heightIn(max = 400.dp),
-                )
+                if (currentOrder.isEmpty()) {
+                    Text(
+                        text = stringResource(AYMR.strings.player_hoster_priority_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    HosterPriorityList(
+                        order = currentOrder,
+                        disabled = currentDisabled,
+                        onOrderChange = { currentOrder = it },
+                        onDisabledChange = { currentDisabled = it },
+                        modifier = Modifier.heightIn(max = 400.dp),
+                    )
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(currentOrder, currentDisabled) }) {
+            TextButton(
+                onClick = { onConfirm(currentOrder, currentDisabled) },
+                enabled = currentOrder.isNotEmpty(),
+            ) {
                 Text(text = stringResource(MR.strings.action_save))
             }
         },

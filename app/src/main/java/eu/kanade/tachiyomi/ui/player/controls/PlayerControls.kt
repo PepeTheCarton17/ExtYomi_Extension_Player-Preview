@@ -617,7 +617,7 @@ fun PlayerControls(
                 .filterIsInstance<HosterState.Ready>()
                 .flatMap { it.videoList }
                 .map { HosterPriority.serverName(it.videoTitle) }
-            val currentNames = (episodeNames + videoNames).distinct()
+            val currentNames = episodeNames.distinct().ifEmpty { videoNames.distinct() }
             val savedOrder = HosterPriority.parseNames(
                 source?.let { sourcePreferences.hosterPriorityForSource(it.id) }
                     ?: playerPreferences.hosterPriority().get(),

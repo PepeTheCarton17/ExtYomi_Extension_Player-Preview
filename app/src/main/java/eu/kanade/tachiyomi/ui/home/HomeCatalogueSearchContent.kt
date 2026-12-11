@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
@@ -28,17 +30,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.Normalizer
 
 /**
- * Inline catalogue search for the Home. Unlike the global search screen, it queries the feed's
- * active sources and renders the results in place, with the same card identity as the feed.
+ * Inline catalogue search for the Home. Typing filters the already loaded feed/catalogue with
+ * fuzzy matches (no extra network); pressing the keyboard's Search action queries the active
+ * feed sources, which is the normal catalogue search.
  */
 @Composable
 internal fun HomeCatalogueSearchContent(
@@ -46,6 +53,7 @@ internal fun HomeCatalogueSearchContent(
     query: String,
     onQueryChange: (String?) -> Unit,
     initialKind: String,
+    loadedItems: List<StandaloneFeedScreenModel.FeedItem>,
     libraryKeys: Set<String>,
     onItemClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
     modifier: Modifier = Modifier,
@@ -54,28 +62,35 @@ internal fun HomeCatalogueSearchContent(
     var results by remember { mutableStateOf<List<StandaloneFeedScreenModel.FeedItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var searchedNetwork by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         delay(150)
         runCatching { focusRequester.requestFocus() }
     }
 
-    LaunchedEffect(query, kind) {
-        if (query.isBlank()) {
-            results = emptyList()
-            loading = false
-            error = null
-            return@LaunchedEffect
-        }
-        loading = true
+    // As-you-type: filter the catalogue already on screen. No network on every keystroke.
+    LaunchedEffect(query, kind, loadedItems) {
+        searchedNetwork = false
         error = null
-        delay(300)
-        val list = runCatching { screenModel.searchCatalogue(query, kind) }
-            .onFailure { error = it.message ?: "No se pudo buscar" }
-            .getOrDefault(emptyList())
-        results = list
         loading = false
+        results = filterLoaded(loadedItems, query, kind)
+    }
+
+    fun submitSearch() {
+        if (query.isBlank()) return
+        loading = true
+        searchedNetwork = true
+        error = null
+        scope.launch {
+            val list = runCatching { screenModel.searchCatalogue(query, kind) }
+                .onFailure { error = it.message ?: "No se pudo buscar" }
+                .getOrDefault(emptyList())
+            results = list
+            loading = false
+        }
     }
 
     Column(
@@ -111,6 +126,8 @@ internal fun HomeCatalogueSearchContent(
                     }
                 },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
             )
         }
 
@@ -153,7 +170,11 @@ internal fun HomeCatalogueSearchContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 results.isEmpty() -> Text(
-                    text = "Sin resultados",
+                    text = if (searchedNetwork) {
+                        "Sin resultados"
+                    } else {
+                        "Sin coincidencias en lo cargado. Pulsa Buscar para consultar las extensiones."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -181,3 +202,52 @@ internal fun HomeCatalogueSearchContent(
         }
     }
 }
+
+/** Filters the already loaded Home catalogue/card lists with fuzzy title matches. */
+private fun filterLoaded(
+    items: List<StandaloneFeedScreenModel.FeedItem>,
+    query: String,
+    kind: String,
+): List<StandaloneFeedScreenModel.FeedItem> {
+    if (query.isBlank()) return emptyList()
+    return items
+        .asSequence()
+        .filter { it.matchesKind(kind) }
+        .filter { fuzzyMatches(it.title, query) }
+        .distinctBy { "${it.sourceId ?: 0L}:${it.id}:${it.title}" }
+        .take(60)
+        .toList()
+}
+
+private fun StandaloneFeedScreenModel.FeedItem.matchesKind(kind: String): Boolean = when (kind) {
+    StandaloneFeedScreenModel.KIND_ANIME -> isAnime || sourceKind == StandaloneFeedScreenModel.KIND_ANIME
+    StandaloneFeedScreenModel.KIND_NOVEL -> sourceKind == StandaloneFeedScreenModel.KIND_NOVEL
+    else ->
+        !isAnime &&
+            sourceKind != StandaloneFeedScreenModel.KIND_ANIME &&
+            sourceKind != StandaloneFeedScreenModel.KIND_NOVEL
+}
+
+/**
+ * Forgiving match: direct substring or an ordered character subsequence, so "golku" finds "Goku"
+ * and "goku" finds "Dragon Ball Goku". Diacritics/case are folded first.
+ */
+private fun fuzzyMatches(title: String, query: String): Boolean {
+    val text = fold(title)
+    val needle = fold(query)
+    if (needle.isEmpty()) return true
+    if (text.contains(needle)) return true
+    var index = 0
+    for (character in text) {
+        if (character == needle[index]) {
+            index++
+            if (index == needle.length) return true
+        }
+    }
+    return false
+}
+
+private fun fold(value: String): String =
+    Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "")
+        .trim()
