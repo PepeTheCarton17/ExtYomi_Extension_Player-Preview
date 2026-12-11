@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,6 +110,7 @@ internal fun NekoyomiHomeFeedScreen(
     onRefresh: () -> Unit,
     onLoadMoreSection: (String) -> Unit,
     onLoadMoreContinue: () -> Unit,
+    onLoadNextPage: () -> Unit,
     onBrowse: () -> Unit,
     onOpenGenre: (String) -> Unit,
     libraryKeys: Set<String>,
@@ -201,6 +203,18 @@ internal fun NekoyomiHomeFeedScreen(
     }
 
     val listState = rememberLazyListState()
+    val hasMoreRows = state.hasPendingRows ||
+        state.continueList.size > state.continueVisibleCount ||
+        state.sectionPages.values.any { it.hasNextPage && !it.isLoadingMore }
+    LaunchedEffect(listState, hasMoreRows) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisible >= info.totalItemsCount - 4
+        }.collect { atEnd ->
+            if (atEnd && hasMoreRows) onLoadNextPage()
+        }
+    }
     var gridSections by remember { mutableStateOf(emptySet<String>()) }
 
     fun toggleGrid(sectionKey: String) {
