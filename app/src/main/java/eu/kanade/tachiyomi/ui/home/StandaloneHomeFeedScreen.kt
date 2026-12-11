@@ -212,6 +212,8 @@ fun StandaloneHomeFeedScreen(
     requestSettings: Boolean = false,
     onSettingsHandled: () -> Unit = {},
     isExplore: Boolean = false,
+    searchQuery: String? = null,
+    onSearchQueryChange: (String?) -> Unit = {},
 ) {
     // A generated app has one bundled extension: its Home is catalogue-backed and never shows the
     // global, multi-source feed. It has its own filter icon and extension settings action.
@@ -429,9 +431,7 @@ fun StandaloneHomeFeedScreen(
 
     val onSearch: () -> Unit = {
         if (homeFeedStyle == HomeFeedStyle.NEKOYOMI) {
-            navigator.push(
-                NekoyomiSearchScreen(initialType = selectedFormat.toNekoyomiSearchType()),
-            )
+            onSearchQueryChange("")
         } else if (selectedFormat.usesAnimeSearch()) {
             navigator.push(GlobalAnimeSearchScreen("", extensionFilter))
         } else {
@@ -458,6 +458,18 @@ fun StandaloneHomeFeedScreen(
             onSortChanged = screenModel::setSortMode,
             onSourcesChanged = screenModel::onSourcePreferencesChanged,
         )
+    }
+
+    if (homeFeedStyle == HomeFeedStyle.NEKOYOMI && searchQuery != null) {
+        NekoyomiInlineSearchContent(
+            screen = screen,
+            query = searchQuery,
+            onQueryChange = onSearchQueryChange,
+            initialType = selectedFormat.toNekoyomiSearchType(),
+            isExplore = isExplore,
+            modifier = modifier,
+        )
+        return
     }
 
     if (homeFeedStyle == HomeFeedStyle.NEKOYOMI) {
@@ -1837,7 +1849,7 @@ private fun NekoyomiHeroPage(
             AsyncImage(
                 model = item.coverUrl,
                 contentDescription = item.title,
-                contentScale = ContentScale.Fit,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
                     .alpha(coverAlpha),

@@ -56,6 +56,8 @@ fun TabbedScreen(
     val currentTab = tabs.getOrNull(safePage) ?: tabs.firstOrNull()
     // A tab may bring its own app bar (the new Home feed); then the shared one is not drawn.
     val ownsAppBar = currentTab?.ownsAppBar == true
+    // While the shared search is open, the tab strip gives way to the search field.
+    val searchActive = currentTab?.searchQuery != null
 
     Scaffold(
         topBar = {
@@ -85,12 +87,14 @@ fun TabbedScreen(
 
                 SearchToolbar(
                     titleContent = {
-                        AppBarTitle(
-                            stringResource(titleRes),
-                            modifier = modifier,
-                            null,
-                            tab.numberTitle,
-                        )
+                        if (!tab.hideAppBarTitle) {
+                            AppBarTitle(
+                                stringResource(titleRes),
+                                modifier = modifier,
+                                null,
+                                tab.numberTitle,
+                            )
+                        }
                     },
                     searchEnabled = searchEnabled,
                     searchQuery = if (searchEnabled) actualQuery else null,
@@ -119,7 +123,7 @@ fun TabbedScreen(
                 ),
         ) {
             // No point in a tab row for a single tab (e.g. when the user hides one of Manga/Anime).
-            if (tabs.size > 1) {
+            if (tabs.size > 1 && !searchActive) {
                 FlexibleTabRow(
                     scrollable = scrollable,
                     selectedTabIndex = safePage,
@@ -170,6 +174,8 @@ data class TabContent(
     val onChangeSearchQuery: ((String?) -> Unit)? = null,
     // A tab that brings its own top app bar (e.g. the new Home feed) hides the shared one.
     val ownsAppBar: Boolean = false,
+    // The improved home already has its own identity in the tab strip; avoid repeating "Home".
+    val hideAppBarTitle: Boolean = false,
 )
 
 @Composable

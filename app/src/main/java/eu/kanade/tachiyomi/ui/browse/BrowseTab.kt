@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +35,9 @@ import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.ExploreSwipeMode
+import eu.kanade.domain.ui.model.HomeFeedStyle
 import eu.kanade.domain.ui.model.NavTab
+import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.presentation.util.Tab
@@ -51,9 +55,11 @@ import eu.kanade.tachiyomi.ui.browse.novel.migrateNovelSourceTab
 import eu.kanade.tachiyomi.ui.browse.novel.novelExtensionsTab
 import eu.kanade.tachiyomi.ui.browse.novel.novelSourcesTab
 import eu.kanade.tachiyomi.ui.browse.standalone.standaloneAppsTab
+import eu.kanade.tachiyomi.ui.home.HomeFeedTab
 import eu.kanade.tachiyomi.ui.home.HomeFeedTabContent
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.loader.NovelSourceCompat
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -120,6 +126,8 @@ data object BrowseTab : Tab {
         val exploreShowNewHome by uiPreferences.exploreShowNewHome().collectPreferenceAsState()
         val navTabs by uiPreferences.bottomNavTabs().collectPreferenceAsState()
         val showNewHome = exploreShowNewHome && NavTab.Home.prefKey !in navTabs
+        val homeFeedStyle by uiPreferences.homeFeedStyle().collectPreferenceAsState()
+        val nekoyomiHome = homeFeedStyle == HomeFeedStyle.NEKOYOMI
         val showStandaloneApps by uiPreferences.exploreShowStandaloneApps().collectPreferenceAsState()
         val invertSwipe by uiPreferences.exploreInvertSwipe().collectPreferenceAsState()
         val groupMedia by uiPreferences.exploreGroupMedia().collectPreferenceAsState()
@@ -142,7 +150,15 @@ data object BrowseTab : Tab {
         // Explore groups sources, extensions and migrate into one tab each and swipes between
         // anime/manga/novels, like the unified library. The flat nine tabs remain available.
         val tabs = buildList {
-            if (showNewHome) add(homeFeedTab())
+            if (showNewHome) {
+                add(
+                    homeFeedTab(
+                        nekoyomi = nekoyomiHome,
+                        searchQuery = HomeFeedTab.feedSearchQuery.value,
+                        onChangeSearchQuery = { HomeFeedTab.feedSearchQuery.value = it },
+                    ),
+                )
+            }
             if (groupMedia) {
                 add(
                     groupedMediaTab(
@@ -197,6 +213,12 @@ data object BrowseTab : Tab {
                 state.scrollToPage(tabs.lastIndex.coerceAtLeast(0))
             }
         }
+        // Leave the feed's inline search when the user moves to another Explore tab.
+        LaunchedEffect(state.currentPage, showNewHome) {
+            if (showNewHome && state.currentPage != 0) {
+                HomeFeedTab.feedSearchQuery.value = null
+            }
+        }
 
         TabbedScreen(
             titleRes = MR.strings.browse,
@@ -234,13 +256,36 @@ data object BrowseTab : Tab {
 
 /** The new Home feed, shown as the first Explore tab. */
 @Composable
-private fun homeFeedTab(): TabContent = TabContent(
+private fun homeFeedTab(
+    nekoyomi: Boolean,
+    searchQuery: String?,
+    onChangeSearchQuery: (String?) -> Unit,
+): TabContent = TabContent(
     titleRes = MR.strings.label_home,
-    ownsAppBar = true,
+    ownsAppBar = !nekoyomi,
+    hideAppBarTitle = nekoyomi,
+    searchEnabled = nekoyomi,
+    searchQuery = if (nekoyomi) searchQuery else null,
+    onChangeSearchQuery = if (nekoyomi) onChangeSearchQuery else null,
+    actions = if (nekoyomi) {
+        persistentListOf(
+            AppBar.Action(
+                title = stringResource(MR.strings.standalone_feed_settings),
+                icon = Icons.Filled.Tune,
+                onClick = { HomeFeedTab.feedSettingsRequested.value = true },
+            ),
+        )
+    } else {
+        persistentListOf()
+    },
     content = { padding, _ ->
         // Keep the last cards clear of the floating navigation bar.
         Box(modifier = Modifier.padding(bottom = padding.calculateBottomPadding())) {
-            HomeFeedTabContent(isExplore = true)
+            HomeFeedTabContent(
+                isExplore = true,
+                searchQuery = if (nekoyomi) searchQuery else null,
+                onSearchQueryChange = onChangeSearchQuery,
+            )
         }
     },
 )
