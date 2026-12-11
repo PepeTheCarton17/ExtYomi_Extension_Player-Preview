@@ -51,7 +51,7 @@ import eu.kanade.tachiyomi.ui.browse.novel.migrateNovelSourceTab
 import eu.kanade.tachiyomi.ui.browse.novel.novelExtensionsTab
 import eu.kanade.tachiyomi.ui.browse.novel.novelSourcesTab
 import eu.kanade.tachiyomi.ui.browse.standalone.standaloneAppsTab
-import eu.kanade.tachiyomi.ui.home.HomeFeedTab
+import eu.kanade.tachiyomi.ui.home.HomeFeedTabContent
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.loader.NovelSourceCompat
 import kotlinx.collections.immutable.toImmutableList
@@ -240,7 +240,7 @@ private fun homeFeedTab(): TabContent = TabContent(
     content = { padding, _ ->
         // Keep the last cards clear of the floating navigation bar.
         Box(modifier = Modifier.padding(bottom = padding.calculateBottomPadding())) {
-            HomeFeedTab.Content()
+            HomeFeedTabContent(isExplore = true)
         }
     },
 )

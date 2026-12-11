@@ -19,13 +19,11 @@ import eu.kanade.tachiyomi.ui.player.PlayerActivity
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.AniSkipApi
-import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import `is`.xyz.mpv.MPVLib
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.storage.service.StorageManager
@@ -40,29 +38,46 @@ class HeroPreviewController(
     private val context: Context,
     private val scope: CoroutineScope,
     private val advancedPreferences: AdvancedPlayerPreferences,
+    // Kept for the screen's constructor call: the hero intentionally ignores the player's AniSkip
+    // and opening-skip preferences, which only control the full player.
     private val playerPreferences: PlayerPreferences,
     private val storageManager: StorageManager,
     private val getTracks: GetAnimeTracks,
     private val trackerManager: TrackerManager,
 ) {
     private var view: AniyomiMPVView? = null
-    private var started = false
-    private var pendingKey: String? = null
+
+    @Volatile private var started = false
+
+    @Volatile private var pendingKey: String? = null
     private var pendingPreview: StandaloneFeedScreenModel.HeroPreview? = null
 
     // Start position requested by the caller, so a hero recreated after scrolling resumes where it
     // was instead of restarting the episode.
     private var pendingStartSeconds: Double? = null
-    private var currentPreview: StandaloneFeedScreenModel.HeroPreview? = null
-    private var introCheckedFor: String? = null
-    private var revealedKey: String? = null
+
+    @Volatile private var currentPreview: StandaloneFeedScreenModel.HeroPreview? = null
+
+    @Volatile private var introCheckedFor: String? = null
+
+    @Volatile private var revealedKey: String? = null
     private var soundEnabled = false
+
+    // A load that never starts is reported at most once; each new load or release rearms it.
+    @Volatile private var failedFor: String? = null
+
+    @Volatile private var loadGeneration = 0
+
+    @Volatile private var pausedLoadKey: String? = null
 
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private var audioFocusRequest: AudioFocusRequestCompat? = null
 
     /** Called on the main thread once the first frame is on screen, with the preview key. */
     var onLoaded: ((String) -> Unit)? = null
+
+    /** Called on the main thread when a requested preview never starts playing, with its key. */
+    var onFailed: ((String) -> Unit)? = null
 
     private val surfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) = loadPending()
@@ -82,6 +97,7 @@ class HeroPreviewController(
 
         override fun event(id: Int) {
             val key = pendingKey ?: return
+            if (!started) return
             when (id) {
                 MPVLib.mpvEventId.MPV_EVENT_FILE_LOADED -> {
                     // Decoding started; unpause and let mpv reach the first frame before revealing
@@ -91,11 +107,12 @@ class HeroPreviewController(
                 }
 
                 MPVLib.mpvEventId.MPV_EVENT_PLAYBACK_RESTART -> {
-                    if (revealedKey == key) return
+                    if (failedFor == key || revealedKey == key) return
                     revealedKey = key
                     // Only reveal once the clock is actually advancing: mpv announces the restart
                     // before the first frame is on screen, and showing the surface that early looked
                     // like black for a few seconds.
+                    val generation = loadGeneration
                     scope.launch(Dispatchers.IO) {
                         val before = MPVLib.getPropertyDouble("time-pos") ?: 0.0
                         val target = before + PLAYBACK_START_ADVANCE_SECONDS
@@ -106,13 +123,38 @@ class HeroPreviewController(
                             val buffering = MPVLib.getPropertyBoolean("paused-for-cache") ?: false
                             if (position != null && position >= target && !paused && !buffering) {
                                 Handler(Looper.getMainLooper()).post {
-                                    if (pendingKey == key) onLoaded?.invoke(key)
+                                    if (
+                                        started &&
+                                        generation == loadGeneration &&
+                                        pendingKey == key &&
+                                        failedFor != key
+                                    ) {
+                                        onLoaded?.invoke(key)
+                                    }
                                 }
                                 return@launch
                             }
                             delay(100)
                         }
-                        // Never started: keep the cover instead of exposing a black surface.
+                        // Never advanced: report it once so Home can retry, unless this was a pause
+                        // (user, scrolling or audio focus), which must not count as a failure.
+                        val pausedAtTimeout = MPVLib.getPropertyBoolean("pause") ?: true
+                        Handler(Looper.getMainLooper()).post {
+                            if (
+                                !started ||
+                                generation != loadGeneration ||
+                                pendingKey != key ||
+                                failedFor == key
+                            ) {
+                                return@post
+                            }
+                            if (pausedAtTimeout || pausedLoadKey == key) {
+                                // Let the next PLAYBACK_RESTART, emitted on resume, try again.
+                                if (revealedKey == key) revealedKey = null
+                            } else {
+                                reportFailure(key, generation)
+                            }
+                        }
                     }
                 }
             }
@@ -137,6 +179,8 @@ class HeroPreviewController(
             )
             setOnAudioFocusChangeListener { change ->
                 if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                    // Focus loss is a pause, not a failed load; the reveal timeout must not report it.
+                    pausedLoadKey = pendingKey
                     MPVLib.setPropertyBoolean("pause", true)
                 }
             }
@@ -199,7 +243,18 @@ class HeroPreviewController(
      * has a valid surface makes mpv fail to create its video output.
      */
     fun play(preview: StandaloneFeedScreenModel.HeroPreview, startSeconds: Double? = null) {
-        if (pendingKey == preview.key || pendingPreview?.key == preview.key) return
+        val replacingLoad = pendingKey != null && pendingKey != preview.key
+        if (replacingLoad) {
+            // Another card replaced this load before it started: its timeout must not report it.
+            loadGeneration++
+            pendingKey = null
+            failedFor = null
+            pausedLoadKey = null
+        }
+        val alreadyQueued = pendingKey == preview.key || pendingPreview?.key == preview.key
+        // A retry after a reported failure reuses the card key but carries a new video, so let it
+        // through instead of ignoring it as a duplicate recomposition.
+        if (alreadyQueued && failedFor != preview.key) return
         pendingPreview = preview
         pendingStartSeconds = startSeconds
         if (started && view?.holder?.surface?.isValid == true) loadPending()
@@ -213,6 +268,9 @@ class HeroPreviewController(
         currentPreview = preview
         introCheckedFor = null
         revealedKey = null
+        failedFor = null
+        pausedLoadKey = null
+        val generation = ++loadGeneration
         logcat(LogPriority.INFO) {
             "Hero preview: loading ${preview.episodeLabel} from ${preview.videoUrl.substringBefore('?')}"
         }
@@ -230,14 +288,37 @@ class HeroPreviewController(
             "$option=\"$value\""
         }
         MPVLib.command(arrayOf("loadfile", preview.videoUrl, "replace", "0", videoOptions))
+        // FILE_LOADED/PLAYBACK_RESTART may never arrive (dead hoster, demuxer stuck). Keep the
+        // cover and tell Home once, instead of waiting forever.
+        scheduleStartupTimeout(preview.key, generation)
+    }
+
+    /** Fails a load that never reaches a first frame; [key] and [generation] pin it to one load. */
+    private fun scheduleStartupTimeout(key: String, generation: Int) {
+        scope.launch {
+            delay(PLAYBACK_START_TIMEOUT_MS)
+            if (generation != loadGeneration || !started || pendingKey != key) return@launch
+            if (revealedKey == key || failedFor == key) return@launch
+            // A pause (user, scrolling, audio focus) is not a failed load; resume rearms this.
+            if (pausedLoadKey == key) return@launch
+            reportFailure(key, generation)
+        }
     }
 
     fun pause() {
+        pausedLoadKey = pendingKey
         if (started) MPVLib.setPropertyBoolean("pause", true)
     }
 
     fun resume() {
-        if (started) MPVLib.setPropertyBoolean("pause", false)
+        pausedLoadKey = null
+        if (started) {
+            MPVLib.setPropertyBoolean("pause", false)
+            // A preview paused before its first frame gets a fresh window on resume.
+            pendingKey?.let { key ->
+                if (revealedKey != key && failedFor != key) scheduleStartupTimeout(key, loadGeneration)
+            }
+        }
     }
 
     /** Current playback position in milliseconds, or null when nothing is loaded yet. */
@@ -251,6 +332,7 @@ class HeroPreviewController(
     fun release(owner: AniyomiMPVView? = null) {
         // A page leaving the composition must not destroy the instance another page already owns.
         if (owner != null && view !== owner) return
+        loadGeneration++
         val attached = view
         view = null
         pendingKey = null
@@ -259,6 +341,8 @@ class HeroPreviewController(
         currentPreview = null
         introCheckedFor = null
         revealedKey = null
+        failedFor = null
+        pausedLoadKey = null
         abandonAudioFocus()
         if (!started) {
             return
@@ -274,49 +358,118 @@ class HeroPreviewController(
         }
     }
 
+    /** Reports [key] once as failed, from the main thread, for the load identified by [generation]. */
+    private fun reportFailure(key: String, generation: Int) {
+        Handler(Looper.getMainLooper()).post {
+            if (
+                !started ||
+                generation != loadGeneration ||
+                pendingKey != key ||
+                failedFor == key
+            ) {
+                return@post
+            }
+            if (pausedLoadKey == key) {
+                // A pause raced the failure: do not report it, let the resume restart try again.
+                if (revealedKey == key) revealedKey = null
+                return@post
+            }
+            failedFor = key
+            logcat(LogPriority.WARN) { "Hero preview: playback did not start for $key" }
+            onFailed?.invoke(key)
+        }
+    }
+
     /**
-     * Skips the opening with AniSkip once the duration is known, as long as the viewer is still
-     * inside it. Uses the same tracker ids the player uses and honours the player's AniSkip switch.
+     * Skips the opening of the hero preview automatically, with no skip button at all.
+     *
+     * This is deliberately independent from the player's AniSkip/opening-skip preferences: those
+     * control the full player, while the hero always trims opening-like chapters (opening, mixed
+     * opening and recap) so a muted loop starts on actual content. Endings are never skipped.
      */
     private fun applyIntroSkip(preview: StandaloneFeedScreenModel.HeroPreview) {
-        if (!playerPreferences.aniSkipEnabled().get()) return
-        if (playerPreferences.openingSkipMode().get() == ChapterSkipMode.Off) return
         if (introCheckedFor == preview.key) return
         introCheckedFor = preview.key
+        val key = preview.key
+        val generation = loadGeneration
         scope.launch(Dispatchers.IO) {
-            delay(700)
-            val duration = MPVLib.getPropertyInt("duration") ?: return@launch
-            if (duration <= 0) return@launch
-            val opening = aniSkipStamps(preview, duration.toLong())
-                ?.firstOrNull { it.type == ChapterType.Opening }
-                ?: return@launch
-            val position = MPVLib.getPropertyInt("time-pos") ?: return@launch
-            val start = opening.start.toInt()
-            val end = opening.end.toInt()
-            if (position + 1 >= start && position < end) {
-                MPVLib.command(arrayOf("seek", end.toString(), "absolute"))
+            // mpv publishes `duration` a moment after FILE_LOADED. A zero here is not final, so
+            // keep polling instead of giving up on the skip.
+            var duration = 0
+            val deadline = System.currentTimeMillis() + HERO_INTRO_DURATION_TIMEOUT_MS
+            while (System.currentTimeMillis() < deadline) {
+                if (!started || pendingKey != key || generation != loadGeneration) return@launch
+                duration = MPVLib.getPropertyInt("duration") ?: 0
+                if (duration > 0) break
+                delay(HERO_INTRO_DURATION_POLL_MS)
+            }
+            if (duration <= 0) {
+                logcat(LogPriority.DEBUG) { "Hero preview: duration unknown for $key, opening kept" }
+                return@launch
+            }
+            val episodeNumber = episodeNumberFor(preview) ?: run {
+                logcat(LogPriority.DEBUG) {
+                    "Hero preview: no episode number for '${preview.episodeLabel}', opening kept"
+                }
+                return@launch
+            }
+            val opening = aniSkipOpening(preview, episodeNumber, duration.toLong()) ?: return@launch
+            val position = MPVLib.getPropertyDouble("time-pos") ?: return@launch
+            if (!started || pendingKey != key || generation != loadGeneration) return@launch
+            if (position >= opening.start && position < opening.end) {
+                logcat(LogPriority.INFO) {
+                    "Hero preview: skipping opening ${opening.start}-${opening.end}s at ${position}s"
+                }
+                MPVLib.command(arrayOf("seek", opening.end.toString(), "absolute"))
             }
         }
     }
 
-    private suspend fun aniSkipStamps(
+    /** Episode number for AniSkip; labels from extensions often carry it when the field is -1. */
+    private fun episodeNumberFor(preview: StandaloneFeedScreenModel.HeroPreview): Int? {
+        preview.episodeNumber.toInt().takeIf { it > 0 }?.let { return it }
+        return HERO_EPISODE_LABEL_REGEX.find(preview.episodeLabel)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toIntOrNull()
+            ?.takeIf { it > 0 }
+    }
+
+    /**
+     * Resolves the MAL id like the player does (MAL track, AniList→MAL) and falls back to an
+     * AniList title lookup when the anime has no tracker. [preview.animeTitle] is that fallback.
+     */
+    private suspend fun aniSkipOpening(
         preview: StandaloneFeedScreenModel.HeroPreview,
+        episodeNumber: Int,
         duration: Long,
-    ): List<TimeStamp>? {
-        val episodeNumber = preview.episodeNumber.toInt()
-        if (episodeNumber <= 0) return null
-        val tracks = runCatching { getTracks.await(preview.animeId) }.getOrNull() ?: return null
+    ): TimeStamp? {
+        val api = AniSkipApi()
+        val malIds = linkedSetOf<Int>()
+        val tracks = runCatching { getTracks.await(preview.animeId) }.getOrNull().orEmpty()
         for (track in tracks) {
             val malId = when (val tracker = trackerManager.get(track.trackerId)) {
                 is MyAnimeList -> track.remoteId
-                is Anilist -> withContext(Dispatchers.IO) { AniSkipApi().getMalIdFromAL(track.remoteId) }
+                is Anilist -> api.getMalIdFromAL(track.remoteId)
                 else -> null
             } ?: continue
-            if (malId <= 0) continue
-            val stamps = withContext(Dispatchers.IO) {
-                AniSkipApi().getResult(malId.toInt(), episodeNumber, duration)
+            if (malId > 0) malIds += malId.toInt()
+        }
+        for (malId in malIds) {
+            api.getResult(malId, episodeNumber, duration)
+                ?.firstOrNull { it.type in HERO_OPENING_LIKE_TYPES }
+                ?.let { return it }
+        }
+        if (malIds.isEmpty() && preview.animeTitle.isNotBlank()) {
+            logcat(LogPriority.DEBUG) {
+                "Hero preview: no tracker for ${preview.animeId}, AniSkip by title '${preview.animeTitle}'"
             }
-            if (!stamps.isNullOrEmpty()) return stamps
+            val malId = api.findMalId(preview.animeTitle)
+            if (malId > 0) {
+                api.getResult(malId.toInt(), episodeNumber, duration)
+                    ?.firstOrNull { it.type in HERO_OPENING_LIKE_TYPES }
+                    ?.let { return it }
+            }
         }
         return null
     }
@@ -324,3 +477,19 @@ class HeroPreviewController(
 
 private const val PLAYBACK_START_ADVANCE_SECONDS = 0.25
 private const val PLAYBACK_START_TIMEOUT_MS = 30_000L
+private const val HERO_INTRO_DURATION_TIMEOUT_MS = 15_000L
+private const val HERO_INTRO_DURATION_POLL_MS = 250L
+
+// The player's opening-like set: opening, mixed opening and recap. Endings (including mixed
+// endings) are deliberately absent so the hero never auto-skips them.
+private val HERO_OPENING_LIKE_TYPES = setOf(
+    ChapterType.Opening,
+    ChapterType.MixedOp,
+    ChapterType.Recap,
+)
+
+// "Ep. 12", "Episode 12", "Ep12", "Cap 5", "Capítulo 5": the labels extensions expose when the
+// numeric episode field is -1.
+private val HERO_EPISODE_LABEL_REGEX = Regex(
+    """(?i)\b(?:episode|episodio|cap[ií]tulo|chapter|cap|ch|ep)\.?\s*[#:]?\s*(\d{1,5})\b""",
+)

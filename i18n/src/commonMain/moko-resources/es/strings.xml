@@ -310,6 +310,13 @@
     <string name="standalone_feed_settings">Ajustes del feed</string>
     <string name="home_feed_style_nekoyomi">Inicio mejorado</string>
     <string name="home_feed_watch_now">Ver ahora</string>
+    <string name="home_feed_episodes_short">%1$d eps</string>
+    <string name="home_feed_search_title">Sistema de búsqueda</string>
+    <string name="home_feed_search_anchored">Ancladas</string>
+    <string name="home_feed_search_all">Todas</string>
+    <string name="home_feed_search_with_results">Con resultados</string>
+    <string name="home_feed_explore_genres">Explorar por género</string>
+    <string name="action_back">Atrás</string>
     <string name="standalone_feed_only_available">Solo títulos de esta fuente</string>
     <string name="standalone_feed_auto_scroll">Desplazamiento automático de destacados</string>
     <string name="home_hero_preview_enabled">Vista previa de destacados</string>

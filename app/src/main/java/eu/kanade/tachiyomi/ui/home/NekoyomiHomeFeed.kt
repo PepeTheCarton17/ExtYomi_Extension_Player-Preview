@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -44,10 +46,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import eu.kanade.domain.ui.model.HomeFeedStyle
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.ContinueItem
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.FeedItem
@@ -72,6 +77,14 @@ private data class NekoyomiVisibleFeed(
 )
 
 /**
+ * Popular is a ranking, so it always follows the score instead of the user's Home sort: highest
+ * rating first, unrated/zero cards last, and the title as a stable tie-break.
+ */
+private val popularRatingComparator: Comparator<FeedItem> =
+    compareByDescending<FeedItem> { it.ratingValue?.takeIf { rating -> rating > 0.0 } ?: -1.0 }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+
+/**
  * Nekoyomi presentation of the existing Home feed. It owns no data: it receives the same state and
  * actions as the classic layout, so settings, previews and pagination stay in one place.
  */
@@ -90,12 +103,15 @@ internal fun NekoyomiHomeFeedScreen(
     heroResumeState: HeroResumeState,
     onRequestPreview: (FeedItem) -> Unit,
     onStopPreview: () -> Unit,
+    onRetryPreview: (FeedItem) -> Unit,
     onRefresh: () -> Unit,
     onLoadMoreSection: (String) -> Unit,
     onLoadMoreContinue: () -> Unit,
     onBrowse: () -> Unit,
+    onOpenGenre: (String) -> Unit,
     libraryKeys: Set<String>,
     navBarPadding: PaddingValues,
+    isExplore: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val visible = remember(
@@ -115,7 +131,7 @@ internal fun NekoyomiHomeFeedScreen(
         NekoyomiVisibleFeed(
             trending = state.trending.filtered(),
             recommended = state.recommended.filtered(),
-            popular = state.popular.filtered(),
+            popular = state.popular.filter { it.matches(selectedFormat) }.sortedWith(popularRatingComparator),
             recent = state.recent.filtered(),
             continueList = state.continueList
                 .filter { it.matches(selectedFormat) }
@@ -139,28 +155,29 @@ internal fun NekoyomiHomeFeedScreen(
             visible.feedRows.isNotEmpty()
     }
 
+    // Selecting Popular on an empty feed should recover by itself, once per visit. The flag keeps
+    // recompositions and the refresh's own state changes from requesting it again in a loop.
+    var popularRefreshRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedFormat) {
+        if (selectedFormat != FeedFormat.POPULAR) popularRefreshRequested = false
+    }
+    LaunchedEffect(selectedFormat, state.isLoading, state.isRefreshing, state.popular.isEmpty()) {
+        if (selectedFormat == FeedFormat.POPULAR &&
+            state.popular.isEmpty() &&
+            !state.isLoading &&
+            !state.isRefreshing &&
+            !popularRefreshRequested
+        ) {
+            popularRefreshRequested = true
+            onRefresh()
+        }
+    }
+
     if (state.isLoading) {
         LoadingScreen(
             modifier = modifier
                 .fillMaxSize()
                 .padding(navBarPadding),
-        )
-        return
-    }
-
-    if (!hasContent) {
-        EmptyScreen(
-            stringRes = MR.strings.home_feed_no_content,
-            modifier = modifier
-                .fillMaxSize()
-                .padding(navBarPadding),
-            actions = persistentListOf(
-                EmptyScreenAction(
-                    stringRes = MR.strings.browse,
-                    icon = Icons.Outlined.Explore,
-                    onClick = onBrowse,
-                ),
-            ),
         )
         return
     }
@@ -196,6 +213,24 @@ internal fun NekoyomiHomeFeedScreen(
             onRefresh = onRefresh,
             indicatorPadding = padding,
         ) {
+            if (!hasContent) {
+                // Same empty state as before, but inside PullRefresh so the gesture still reloads.
+                EmptyScreen(
+                    stringRes = MR.strings.home_feed_no_content,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(navBarPadding),
+                    actions = persistentListOf(
+                        EmptyScreenAction(
+                            stringRes = MR.strings.browse,
+                            icon = Icons.Outlined.Explore,
+                            onClick = onBrowse,
+                        ),
+                    ),
+                )
+                return@PullRefresh
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -218,6 +253,7 @@ internal fun NekoyomiHomeFeedScreen(
                                 onLongClick = onHeroLongClick,
                                 onRequestPreview = onRequestPreview,
                                 onStopPreview = onStopPreview,
+                                onRetryPreview = onRetryPreview,
                                 resumeState = heroResumeState,
                                 presentation = HomeFeedStyle.NEKOYOMI,
                                 modifier = Modifier.fillMaxWidth(),
@@ -226,6 +262,7 @@ internal fun NekoyomiHomeFeedScreen(
                                 onSearch = onSearch,
                                 onOpenSettings = onOpenSettings,
                                 overlay = true,
+                                showTitle = !isExplore,
                                 modifier = Modifier.align(Alignment.TopCenter),
                             )
                         }
@@ -234,6 +271,7 @@ internal fun NekoyomiHomeFeedScreen(
                             onSearch = onSearch,
                             onOpenSettings = onOpenSettings,
                             overlay = false,
+                            showTitle = !isExplore,
                         )
                     }
                 }
@@ -318,6 +356,20 @@ internal fun NekoyomiHomeFeedScreen(
                             }
                         }
 
+                        if (state.activeCategories.isNotEmpty()) {
+                            item(key = "genres") {
+                                NekoyomiGenreGrid(
+                                    genres = state.activeCategories,
+                                    covers = visible.feedRows.mapNotNull { (row, items) ->
+                                        row.category?.let { category ->
+                                            category to items.firstOrNull()?.coverUrl
+                                        }
+                                    }.toMap(),
+                                    onOpenGenre = onOpenGenre,
+                                )
+                            }
+                        }
+
                         if (state.showRecommended && visible.recommended.isNotEmpty()) {
                             item(key = "recommended") {
                                 GlobalFeedRow(
@@ -371,10 +423,108 @@ internal fun NekoyomiHomeFeedScreen(
 }
 
 @Composable
+private fun NekoyomiGenreGrid(
+    genres: List<String>,
+    covers: Map<String, String?>,
+    onOpenGenre: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(MR.strings.home_feed_explore_genres),
+            modifier = Modifier.padding(horizontal = 16.dp),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            val columns = when {
+                maxWidth >= 840.dp -> 4
+                maxWidth >= 600.dp -> 3
+                else -> 2
+            }
+            val rows = if (columns == 4) 4 else 3
+            val tiles = genres.distinct().take(columns * rows)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tiles.chunked(columns).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { genre ->
+                            NekoyomiGenreTile(
+                                genre = genre,
+                                coverUrl = covers[genre],
+                                onClick = { onOpenGenre(genre) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(columns - row.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NekoyomiGenreTile(
+    genre: String,
+    coverUrl: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .height(92.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+    ) {
+        if (coverUrl.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+        } else {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.scrim.copy(alpha = 0.85f),
+                        ),
+                    ),
+                ),
+        )
+        Text(
+            text = genre,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(10.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 2,
+        )
+    }
+}
+
+@Composable
 private fun NekoyomiTopBar(
     onSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     overlay: Boolean,
+    showTitle: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val titleColor = if (overlay) Color.White else MaterialTheme.colorScheme.onSurface
@@ -403,15 +553,19 @@ private fun NekoyomiTopBar(
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = stringResource(MR.strings.standalone_feed_title),
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 8.dp),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = titleColor,
-        )
+        if (showTitle) {
+            Text(
+                text = stringResource(MR.strings.standalone_feed_title),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 8.dp),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = titleColor,
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
         IconButton(onClick = onSearch) {
             Icon(
                 imageVector = Icons.Filled.Search,

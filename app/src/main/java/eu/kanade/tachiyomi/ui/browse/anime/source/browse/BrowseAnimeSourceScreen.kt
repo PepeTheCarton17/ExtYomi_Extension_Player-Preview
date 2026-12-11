@@ -89,6 +89,7 @@ import tachiyomi.source.local.entries.anime.LocalAnimeSource
 data class BrowseAnimeSourceScreen(
     val sourceId: Long,
     private val listingQuery: String?,
+    private val initialGenre: String? = null,
 ) : Screen(), AssistContentScreen {
 
     private var assistUrl: String? = null
@@ -102,7 +103,12 @@ data class BrowseAnimeSourceScreen(
             return
         }
 
-        val screenModel = rememberScreenModel { BrowseAnimeSourceScreenModel(sourceId, listingQuery) }
+        val screenModel = rememberScreenModel("browse-anime-source-$sourceId-${initialGenre.orEmpty()}") {
+            BrowseAnimeSourceScreenModel(sourceId, listingQuery)
+        }
+        LaunchedEffect(initialGenre) {
+            if (!initialGenre.isNullOrBlank()) searchGenre(initialGenre)
+        }
         val state by screenModel.state.collectAsState()
 
         val navigator = LocalNavigator.currentOrThrow

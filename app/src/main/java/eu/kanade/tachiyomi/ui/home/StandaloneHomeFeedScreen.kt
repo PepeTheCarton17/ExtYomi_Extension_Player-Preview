@@ -75,6 +75,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -159,6 +160,12 @@ internal enum class FeedFormat {
 internal fun FeedFormat.usesAnimeSearch(): Boolean =
     this == FeedFormat.ANIME || this == FeedFormat.MOVIE || this == FeedFormat.SERIES
 
+internal fun FeedFormat.toNekoyomiSearchType(): NekoyomiSearchType = when (this) {
+    FeedFormat.ANIME, FeedFormat.MOVIE, FeedFormat.SERIES -> NekoyomiSearchType.ANIME
+    FeedFormat.MANGA -> NekoyomiSearchType.MANGA
+    FeedFormat.ALL, FeedFormat.POPULAR, FeedFormat.RECENT -> NekoyomiSearchType.ANIME
+}
+
 internal fun StandaloneFeedScreenModel.FeedItem.matches(format: FeedFormat): Boolean = when (format) {
     FeedFormat.ALL -> true
     FeedFormat.ANIME -> isAnime
@@ -202,6 +209,7 @@ fun StandaloneHomeFeedScreen(
     modifier: Modifier = Modifier,
     requestSettings: Boolean = false,
     onSettingsHandled: () -> Unit = {},
+    isExplore: Boolean = false,
 ) {
     // A generated app has one bundled extension: its Home is catalogue-backed and never shows the
     // global, multi-source feed. It has its own filter icon and extension settings action.
@@ -410,7 +418,11 @@ fun StandaloneHomeFeedScreen(
         }
 
     val onSearch: () -> Unit = {
-        if (selectedFormat.usesAnimeSearch()) {
+        if (homeFeedStyle == HomeFeedStyle.NEKOYOMI) {
+            navigator.push(
+                NekoyomiSearchScreen(initialType = selectedFormat.toNekoyomiSearchType()),
+            )
+        } else if (selectedFormat.usesAnimeSearch()) {
             navigator.push(GlobalAnimeSearchScreen("", extensionFilter))
         } else {
             navigator.push(GlobalMangaSearchScreen(searchQuery = ""))
@@ -453,12 +465,15 @@ fun StandaloneHomeFeedScreen(
             heroResumeState = heroResumeState,
             onRequestPreview = { item -> screenModel.prepareHeroPreview(item, heroPreviewAllowed) },
             onStopPreview = screenModel::stopHeroPreview,
+            onRetryPreview = { item -> screenModel.retryHeroPreview(item, heroPreviewAllowed) },
             onRefresh = screenModel::refresh,
             onLoadMoreSection = screenModel::loadMoreSection,
             onLoadMoreContinue = screenModel::loadMoreContinue,
             onBrowse = { navigator.push(BrowseTab) },
+            onOpenGenre = { genre -> navigator.push(NekoyomiGenreScreen(genre, screenModel)) },
             libraryKeys = state.libraryKeys,
             navBarPadding = LocalNavigationBarPadding.current,
+            isExplore = isExplore,
             modifier = modifier,
         )
         return
@@ -741,6 +756,9 @@ fun StandaloneHomeFeedScreen(
                                         screenModel.prepareHeroPreview(item, heroPreviewAllowed)
                                     },
                                     onStopPreview = screenModel::stopHeroPreview,
+                                    onRetryPreview = { item ->
+                                        screenModel.retryHeroPreview(item, heroPreviewAllowed)
+                                    },
                                     resumeState = heroResumeState,
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
@@ -1288,6 +1306,8 @@ internal fun HeroCarousel(
     ) -> Unit,
     onRequestPreview: (StandaloneFeedScreenModel.FeedItem) -> Unit,
     onStopPreview: () -> Unit,
+    // Retries a preview whose inline player stalled; the Nekoyomi-style host keeps the default.
+    onRetryPreview: (StandaloneFeedScreenModel.FeedItem) -> Unit = {},
     resumeState: HeroResumeState,
     presentation: HomeFeedStyle = HomeFeedStyle.CLASSIC,
     modifier: Modifier = Modifier,
@@ -1313,11 +1333,25 @@ internal fun HeroCarousel(
             }
         }
     }
+    // The controller callback outlives recompositions, so resolve the card and the retry action
+    // through state instead of capturing the first composition's values.
+    val currentItems by rememberUpdatedState(items)
+    val currentOnRetryPreview by rememberUpdatedState(onRetryPreview)
     DisposableEffect(Unit) {
         HeroPreviewRegistry.register { controller.release() }
+        controller.onFailed = { failedKey ->
+            // A stalled preview is forwarded from the main thread so the model update is safe.
+            scope.launch {
+                currentItems.firstOrNull {
+                    StandaloneFeedScreenModel.heroKey(it) == failedKey
+                }?.let { item -> currentOnRetryPreview(item) }
+            }
+        }
         onDispose {
             HeroPreviewRegistry.register(null)
             controller.onLoaded = null
+            // Drop the callback with the composition so a retry never targets a disposed hero.
+            controller.onFailed = null
             controller.release()
         }
     }
@@ -1383,11 +1417,17 @@ internal fun HeroCarousel(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // TV / tablet: title and metadata on the left over a gradient; compact keeps the bottom bar.
         val wide = maxWidth >= 600.dp
+        val heroHeight = when {
+            presentation == HomeFeedStyle.NEKOYOMI && wide -> 360.dp
+            presentation == HomeFeedStyle.NEKOYOMI -> 260.dp
+            wide -> 280.dp
+            else -> 210.dp
+        }
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (wide) 280.dp else 210.dp)
+                .height(heroHeight)
                 .then(
                     if (presentation == HomeFeedStyle.CLASSIC) {
                         Modifier.clip(RoundedCornerShape(12.dp))
@@ -1445,7 +1485,37 @@ internal fun HeroCarousel(
                         )
                     },
             ) {
-                if (wide) {
+                if (presentation == HomeFeedStyle.NEKOYOMI) {
+                    NekoyomiHeroPage(
+                        item = item,
+                        preview = activePreview,
+                        canPreparePreview = canPreparePreview,
+                        previewSound = previewSound,
+                        videoVisible = videoVisible,
+                        coverAlpha = coverAlpha,
+                        controller = controller,
+                        contentKey = itemKey,
+                        resumeSeconds = activePreview?.let { shown ->
+                            if (resumeState.previewKey == shown.key) {
+                                resumeState.seconds.takeIf { it > 0 }
+                            } else {
+                                null
+                            }
+                        },
+                        loadedKey = loadedKey,
+                        wide = wide,
+                        onClick = { onClick(item) },
+                        onPause = {
+                            controller.pause()
+                            paused = true
+                        },
+                        onResume = {
+                            controller.resume()
+                            paused = false
+                        },
+                        onLongPress = handOffToPlayer,
+                    )
+                } else if (wide) {
                     // The cover only occupies the right half; the panel covers the rest.
                     if (canPreparePreview) {
                         HeroPreviewSurface(
@@ -1698,6 +1768,134 @@ internal fun HeroCarousel(
 }
 
 @Composable
+private fun NekoyomiHeroPage(
+    item: StandaloneFeedScreenModel.FeedItem,
+    preview: StandaloneFeedScreenModel.HeroPreview?,
+    canPreparePreview: Boolean,
+    previewSound: Boolean,
+    videoVisible: Boolean,
+    coverAlpha: Float,
+    controller: HeroPreviewController,
+    contentKey: String,
+    resumeSeconds: Double?,
+    loadedKey: String?,
+    wide: Boolean,
+    onClick: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        if (canPreparePreview) {
+            HeroPreviewSurface(
+                controller = controller,
+                preview = preview,
+                contentKey = contentKey,
+                resumeSeconds = resumeSeconds,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        val banner = item.bannerUrl
+        if (banner.isNullOrBlank() && !videoVisible) {
+            // No wide artwork: keep the cover unzoomed over its own blurred backdrop.
+            HeroCoverBackdrop(
+                coverUrl = item.coverUrl,
+                modifier = Modifier.fillMaxSize(),
+            )
+            AsyncImage(
+                model = item.coverUrl,
+                contentDescription = item.title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(coverAlpha),
+            )
+        } else {
+            AsyncImage(
+                model = banner ?: item.coverUrl,
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(coverAlpha),
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    if (wide) {
+                        Brush.horizontalGradient(
+                            0f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.92f),
+                            0.42f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.62f),
+                            0.78f to Color.Transparent,
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.35f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.35f),
+                            1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.92f),
+                        )
+                    },
+                ),
+        )
+        if (wide) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.55f to Color.Transparent,
+                            1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.9f),
+                        ),
+                    ),
+            )
+        }
+
+        if (canPreparePreview) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(contentKey, videoVisible, loadedKey) {
+                        detectTapGestures(
+                            onTap = {
+                                when {
+                                    videoVisible -> onPause()
+                                    loadedKey == contentKey -> onResume()
+                                    else -> onClick()
+                                }
+                            },
+                            onLongPress = { onLongPress() },
+                        )
+                    },
+            )
+        }
+
+        NekoyomiHeroInfo(
+            item = item,
+            episodeLabel = preview?.episodeLabel,
+            videoVisible = videoVisible,
+            previewSound = previewSound,
+            onTitleClick = onClick,
+            onWatchNow = onLongPress,
+            onPanel = false,
+            wide = wide,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth(if (wide) 0.62f else 1f)
+                .padding(
+                    start = if (wide) 32.dp else 16.dp,
+                    end = 16.dp,
+                    bottom = if (wide) 24.dp else 14.dp,
+                ),
+        )
+    }
+}
+
+@Composable
 private fun NekoyomiHeroInfo(
     item: StandaloneFeedScreenModel.FeedItem,
     episodeLabel: String?,
@@ -1706,6 +1904,7 @@ private fun NekoyomiHeroInfo(
     onTitleClick: () -> Unit,
     onWatchNow: () -> Unit,
     onPanel: Boolean,
+    wide: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val titleColor = if (onPanel) MaterialTheme.colorScheme.onSurface else Color.White
@@ -1725,16 +1924,25 @@ private fun NekoyomiHeroInfo(
         Text(
             text = item.title,
             color = titleColor,
-            style = if (onPanel) {
-                MaterialTheme.typography.headlineSmall
-            } else {
-                MaterialTheme.typography.titleLarge
+            style = when {
+                onPanel -> MaterialTheme.typography.headlineSmall
+                wide -> MaterialTheme.typography.headlineMedium
+                else -> MaterialTheme.typography.titleLarge
             },
             fontWeight = FontWeight.Bold,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clickable(onClick = onTitleClick),
         )
+        if (!item.nativeTitle.isNullOrBlank()) {
+            Text(
+                text = item.nativeTitle,
+                color = metaColor,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (!episodeLabel.isNullOrBlank()) {
             Text(
                 text = episodeLabel,
@@ -1744,13 +1952,31 @@ private fun NekoyomiHeroInfo(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (item.genres.isNotEmpty()) {
+        val meta = buildList {
+            if (item.genres.isNotEmpty()) {
+                add(item.genres.take(3).joinToString(" • "))
+            }
+            item.episodeCount?.takeIf { it > 0 }?.let {
+                add(stringResource(MR.strings.home_feed_episodes_short, it))
+            }
+        }.joinToString(" • ")
+        if (meta.isNotBlank()) {
             Text(
-                text = item.genres.take(3).joinToString(" • "),
+                text = meta,
                 color = metaColor,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (item.synopsis.isNotBlank()) {
+            Text(
+                text = item.synopsis,
+                color = metaColor,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
         Text(

@@ -13,6 +13,7 @@ import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.lang.withIOContext
 import uy.kohesive.injekt.injectLazy
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -42,7 +43,8 @@ class HomeFeedDataSource(
                 Page(page: ${"$"}page, perPage: 20) {
                     media(type: ${"$"}type, sort: $sort, isAdult: false$genreFilter) {
                         id
-                        title { userPreferred romaji english }
+                        title { userPreferred romaji english native }
+                        bannerImage
                         coverImage { large extraLarge }
                         averageScore
                         description(asHtml: false)
@@ -86,13 +88,16 @@ class HomeFeedDataSource(
                     HomeFeedMedia(
                         id = media.id,
                         title = title,
+                        nativeTitle = media.title.native?.takeIf { it.isNotBlank() },
+                        bannerUrl = media.bannerImage?.takeIf { it.isNotBlank() },
                         coverUrl = listOfNotNull(media.coverImage.extraLarge, media.coverImage.large)
                             .firstOrNull { it.isNotBlank() },
                         isAnime = anime,
                         rating = media.averageScore
                             ?.takeIf { it > 0 }
-                            ?.let { String.format("%.1f", it / 10.0) }
+                            ?.let { String.format(Locale.US, "%.1f", it / 10.0) }
                             .orEmpty(),
+                        ratingValue = media.averageScore?.takeIf { it > 0 }?.div(10.0),
                         synopsis = media.description.orEmpty(),
                         format = media.format.orEmpty(),
                         genres = media.genres.mapNotNull { it },
@@ -120,9 +125,13 @@ class HomeFeedDataSource(
 data class HomeFeedMedia(
     val id: Long,
     val title: String,
+    val nativeTitle: String? = null,
+    val bannerUrl: String? = null,
     val coverUrl: String?,
     val isAnime: Boolean,
     val rating: String,
+    /** Numeric rating (0..10), used to sort the Popular row without locale/string issues. */
+    val ratingValue: Double? = null,
     val synopsis: String,
     val format: String,
     val genres: List<String>,
@@ -143,6 +152,7 @@ private data class AniListFeedPage(val media: List<AniListFeedMedia>)
 private data class AniListFeedMedia(
     val id: Long,
     val title: AniListFeedTitle,
+    val bannerImage: String? = null,
     val coverImage: AniListFeedCover,
     val averageScore: Int? = null,
     val description: String? = null,
@@ -161,6 +171,7 @@ private data class AniListFeedTitle(
     val userPreferred: String? = null,
     val romaji: String? = null,
     val english: String? = null,
+    val native: String? = null,
 )
 
 @Serializable
