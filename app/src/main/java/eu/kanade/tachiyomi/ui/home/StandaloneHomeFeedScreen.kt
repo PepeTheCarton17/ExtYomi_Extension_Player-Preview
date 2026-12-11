@@ -133,6 +133,8 @@ import eu.kanade.tachiyomi.util.system.networkStateFlow
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.LocalNavigationBarPadding
@@ -558,6 +560,19 @@ fun StandaloneHomeFeedScreen(
                 visible.popular.isNotEmpty() ||
                 visible.recent.isNotEmpty() ||
                 visible.continueList.isNotEmpty()
+
+            LaunchedEffect(
+                selectedFormat,
+                state.isRefreshing,
+                state.showFeatured,
+                visible.trending.size,
+            ) {
+                logcat(LogPriority.INFO) {
+                    "Home UI: classic format=$selectedFormat, refreshing=${state.isRefreshing}, " +
+                        "featured=${state.showFeatured}, hero=${visible.trending.size}, " +
+                        "popular=${visible.popular.size}, recent=${visible.recent.size}"
+                }
+            }
             // A user without enabled extensions used to get a blank feed with no explanation.
             if (!hasContent) {
                 EmptyScreen(

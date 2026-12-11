@@ -106,8 +106,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     private val cacheFile get() = java.io.File(
         Injekt.get<android.app.Application>().cacheDir,
-        // v3: the feed also caches the AniList native title and banner artwork.
-        "new_home_feed_cache_v3.json",
+        // v4: discards 0.3.20 caches that only contained the fast source rows.
+        "new_home_feed_cache_v4.json",
     )
 
     // In the generator (no standalone config) the feed is global: show both anime and manga.
@@ -142,6 +142,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private var refreshJob: Job? = null
     private var refreshGeneration = 0
     private var heroPreviewJob: Job? = null
+
+    /** AniList suggestions run in parallel with the rows so the hero does not wait for them. */
+    private var suggestionsJob: Job? = null
 
     /** Number of automatic retries for a hero card after a hoster/source stalls. */
     private val heroRetryAttempts = mutableMapOf<String, Int>()
@@ -193,11 +196,14 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     fun refresh() {
         val generation = ++refreshGeneration
         refreshJob?.cancel()
+        suggestionsJob?.cancel()
         stopHeroPreview()
         heroRetryAttempts.clear()
         episodeRefreshAt.clear()
         refreshJob = screenModelScope.launchIO {
+            val startedAt = System.currentTimeMillis()
             var completed = false
+            logcat(LogPriority.INFO) { "Home: refresh start (standalone=$isStandalone, generation=$generation)" }
             try {
                 // Never gate the screen on network work: history is local and can be shown at once.
                 mutableState.update {
@@ -216,6 +222,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 // Show yesterday's feed immediately (Wi-Fi/unmetered only) while the network refresh
                 // runs, so reopening Home no longer waits for every source.
                 val cached = runCatching { readCache() }.getOrNull()
+                logcat(LogPriority.INFO) { "Home: cache hit=${cached != null}" }
                 if (cached != null) {
                     mutableState.update { state ->
                         cached.copy(
@@ -230,14 +237,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     yield()
                 }
 
-                val finished = withTimeoutOrNull(REFRESH_TIMEOUT) {
-                    if (isStandalone) {
-                        refreshFromSource(continueList)
-                    } else {
-                        refreshHost(continueList)
-                    }
-                    true
-                } ?: false
+                val finished = if (isStandalone) {
+                    refreshFromSource(continueList)
+                } else {
+                    refreshHost(continueList)
+                }
                 completed = finished
             } catch (e: CancellationException) {
                 throw e
@@ -247,6 +251,14 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 if (generation == refreshGeneration) {
                     mutableState.update { it.copy(isRefreshing = false, isLoading = false) }
                     if (completed) writeCache(mutableState.value)
+                    val state = mutableState.value
+                    logcat(LogPriority.INFO) {
+                        "Home: refresh end in ${System.currentTimeMillis() - startedAt}ms " +
+                            "(completed=$completed, rows=${state.feedRows.size}, " +
+                            "categories=${state.categorySections.size}, trending=${state.trending.size}, " +
+                            "recommended=${state.recommended.size}, popular=${state.popular.size}, " +
+                            "recent=${state.recent.size})"
+                    }
                 }
             }
         }
@@ -825,12 +837,41 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val lang: String = "",
     )
 
-    private suspend fun refreshHost(continueList: List<ContinueItem>) {
-        // Source managers load extensions asynchronously. Refreshing before they are ready used to
-        // produce an empty Home that never retried until the app was restarted.
-        withTimeoutOrNull(FILTER_TIMEOUT) { animeSourceManager.isInitialized.first { it } }
-        withTimeoutOrNull(FILTER_TIMEOUT) { mangaSourceManager.isInitialized.first { it } }
-        val sources = hostSources()
+    private suspend fun refreshHost(continueList: List<ContinueItem>): Boolean {
+        // Source managers load extensions asynchronously. Refresh only once they are ready, and
+        // give slow phones a couple of extra chances before assuming the user has no sources.
+        val initStartedAt = System.currentTimeMillis()
+        withTimeoutOrNull(SOURCE_INIT_TIMEOUT) {
+            coroutineScope {
+                launch { animeSourceManager.isInitialized.first { it } }
+                launch { mangaSourceManager.isInitialized.first { it } }
+            }
+        }
+        var sources = hostSources()
+        var sourceAttempt = 0
+        while (sources.isEmpty() && sourceAttempt < SOURCE_EMPTY_RETRIES) {
+            sourceAttempt++
+            logcat(LogPriority.WARN) {
+                "Home: no sources yet, retry $sourceAttempt/$SOURCE_EMPTY_RETRIES"
+            }
+            delay(SOURCE_EMPTY_RETRY_DELAY)
+            sources = hostSources()
+        }
+        logcat(LogPriority.INFO) {
+            "Home: sources=${sources.size} (anime=${sources.count { it.kind == KIND_ANIME }}, " +
+                "manga=${sources.count { it.kind == KIND_MANGA }}, " +
+                "novel=${sources.count { it.kind == KIND_NOVEL }}) " +
+                "after ${System.currentTimeMillis() - initStartedAt}ms"
+        }
+        if (sources.isEmpty()) {
+            logcat(LogPriority.WARN) { "Home: no enabled sources; nothing to refresh" }
+            return false
+        }
+        // The hero/suggestions do not depend on filters or rows: start them now so Destacados can
+        // appear while categories are still being generated.
+        suggestionsJob?.cancel()
+        val suggestions = screenModelScope.launchIO { loadHostSuggestions(sources) }
+        suggestionsJob = suggestions
 
         val enabledPreference = uiPreferences.homeFeedEnabledCategories()
         // Unset means a fresh install: only the nine defaults are active. Once the user saves the
@@ -880,6 +921,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         // fast one-row-per-kind first paint at the same time, so Home shows content while the
         // slower manga/novel filters are still being discovered.
         val support = mutableMapOf<String, MutableList<HostSource>>()
+        val rowsStartedAt = System.currentTimeMillis()
         val (fastRows, filterResults) = coroutineScope {
             val fastRowsDeferred = async { loadFastHostRows(sources) }
             val filtersDeferred = async {
@@ -897,9 +939,19 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 }.awaitAll()
             }
             val fastRows = fastRowsDeferred.await()
+            logcat(LogPriority.INFO) {
+                "Home: fast rows=${fastRows.size} in ${System.currentTimeMillis() - rowsStartedAt}ms " +
+                    "(keys=${fastRows.joinToString { it.key }})"
+            }
             appendHostRows(fastRows)
+            if (fastRows.isNotEmpty()) finishFirstPaint()
             yield()
-            fastRows to filtersDeferred.await()
+            val results = filtersDeferred.await()
+            logcat(LogPriority.INFO) {
+                "Home: filters read for ${results.size}/${sources.size} sources in " +
+                    "${System.currentTimeMillis() - rowsStartedAt}ms"
+            }
+            fastRows to results
         }
         filterResults.forEach { (names, ref) ->
             names.forEach { name ->
@@ -927,6 +979,10 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         mutableState.update { state ->
             state.copy(availableCategories = allCategories, activeCategories = activeCategories)
         }
+        logcat(LogPriority.INFO) {
+            "Home: categories discovered=${support.size}, active=${activeCategories.size} " +
+                "(sample=${activeCategories.take(8).joinToString()})"
+        }
         yield()
 
         val tasks = buildHostRowTasks(sources, support, activeCategories, preloaded = fastRows)
@@ -939,13 +995,17 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 }
             }.awaitAll().filterNotNull()
         }
+        logcat(LogPriority.INFO) {
+            "Home: rows plan=${tasks.size}, first batch=${firstRows.size} " +
+                "(keys=${firstRows.joinToString { it.key }})"
+        }
         appendHostRows(firstRows)
+        if (firstRows.isNotEmpty()) finishFirstPaint()
         yield()
 
         // Suggestions and "recent" are independent of the generated rows: load them alongside the
         // remaining rows instead of making them wait for each other.
         coroutineScope {
-            val suggestions = async { loadHostSuggestions(sources) }
             val recent = async {
                 runCatching { loadGlobalRecent(sources) }
                     .getOrDefault(emptyList())
@@ -959,17 +1019,33 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 // Let Compose show each row before the next source is queried.
                 yield()
             }
-            suggestions.join()
             recent.join()
         }
+        suggestions.join()
+        logcat(LogPriority.INFO) {
+            "Home: rows loaded=${mutableState.value.feedRows.size} " +
+                "(categories=${mutableState.value.categorySections.size}, " +
+                "trending=${mutableState.value.trending.size})"
+        }
+        return true
     }
 
     private suspend fun loadHostSuggestions(sources: List<HostSource>) {
+        val startedAt = System.currentTimeMillis()
         val trendingMedia = safeFeed(true, "TRENDING_DESC") + safeFeed(false, "TRENDING_DESC")
         val genre = trendingMedia.firstOrNull()?.genres?.firstOrNull()
         currentHostGenre = genre
         val recommendedMedia = safeFeed(true, "SCORE_DESC", genre) + safeFeed(false, "SCORE_DESC", genre)
         val popularMedia = safeFeed(true, "POPULARITY_DESC") + safeFeed(false, "POPULARITY_DESC")
+        logcat(LogPriority.INFO) {
+            "Home: suggestions media trending=${trendingMedia.size}, " +
+                "recommended=${recommendedMedia.size}, popular=${popularMedia.size}, genre=$genre"
+        }
+        if (trendingMedia.isEmpty()) {
+            logcat(LogPriority.WARN) {
+                "Home: AniList returned no trending media; the hero will use fallback cards"
+            }
+        }
 
         val (trending, recommended, popular) = coroutineScope {
             val t = async { validateSuggestions(trendingMedia, sources) }
@@ -977,13 +1053,31 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             val p = async { validateSuggestions(popularMedia, sources) }
             Triple(t.await(), r.await(), p.await())
         }
+        logcat(LogPriority.INFO) {
+            "Home: suggestions matched trending=${trending.size}, recommended=${recommended.size}, " +
+                "popular=${popular.size} in ${System.currentTimeMillis() - startedAt}ms"
+        }
+        // The hero must never disappear just because AniList is down or blocked: fall back to the
+        // already validated suggestions and, if those are empty too, to the loaded feed rows.
+        val hasRealTrending = trending.isNotEmpty()
+        val rowFallback = mutableState.value.feedRows
+            .flatMap { it.items }
+            .distinctBy { heroKey(it) }
+            .take(6)
+        val heroTrending = trending.ifEmpty { popular }.ifEmpty { recommended }.ifEmpty { rowFallback }
+        if (trending.isEmpty() && heroTrending.isNotEmpty()) {
+            logcat(LogPriority.WARN) {
+                "Home: no trending media; using ${heroTrending.size} popular/recommended/feed cards for the hero"
+            }
+        }
         mutableState.update { state ->
+            val finalHero = heroTrending.ifEmpty { state.trending }
             state.copy(
-                trending = trending,
+                trending = finalHero,
                 recommended = recommended,
                 popular = popular,
                 sectionPages = state.sectionPages + mapOf(
-                    SECTION_TRENDING to FeedPagination(1, trendingMedia.isNotEmpty()),
+                    SECTION_TRENDING to FeedPagination(1, hasRealTrending && trendingMedia.isNotEmpty()),
                     SECTION_RECOMMENDED to FeedPagination(1, recommendedMedia.isNotEmpty()),
                     SECTION_POPULAR to FeedPagination(1, popularMedia.isNotEmpty()),
                 ),
@@ -1001,11 +1095,43 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 rows.firstOrNull { it.key == row.key } ?: row
             }
             val added = rows.filterNot { it.key in existingKeys }
+            val merged = prioritizedRows(replaced + added)
+            // Keep the hero alive from the first loaded row; suggestions replace this when AniList
+            // responds, and a later refresh is not needed just to show "Destacados".
+            val heroFallback = if (state.trending.isEmpty()) {
+                merged.firstOrNull()?.items?.take(6).orEmpty()
+            } else {
+                state.trending
+            }
             state.copy(
-                feedRows = replaced + added,
+                feedRows = merged,
+                trending = heroFallback,
                 sectionPages = state.sectionPages +
                     rows.associate { it.key to FeedPagination(1, it.items.isNotEmpty() || it.hasNextPage) },
             )
+        }
+    }
+
+    /**
+     * First content is already on screen: stop the pull-to-refresh spinner while the remaining
+     * rows keep loading. The refresh job and the cache write are unaffected.
+     */
+    private fun finishFirstPaint() {
+        mutableState.update { state ->
+            if (state.isRefreshing) state.copy(isRefreshing = false) else state
+        }
+    }
+
+    /**
+     * Categories are the point of the feed, so a provisional source row (fast first paint) must not
+     * sit above them once the real genre/format rows arrive.
+     */
+    private fun prioritizedRows(rows: List<FeedRow>): List<FeedRow> = rows.sortedBy { row ->
+        when {
+            row.key.startsWith("genre:") -> 0
+            row.key.startsWith("format:") -> 1
+            row.key.startsWith("source:") -> 3
+            else -> 2
         }
     }
 
@@ -1069,6 +1195,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     val index = order.indexOf(ref.id)
                     if (index < 0) order.size + refs.indexOf(ref) else index
                 }
+        }.also { sources ->
+            logcat(LogPriority.INFO) {
+                "Home: host sources=${sources.size} (langs=${sourcePreferences.enabledLanguages().get()}) " +
+                    sources.take(16).joinToString { "${it.kind}:${it.name}" }
+            }
         }
     }
 
@@ -1691,11 +1822,18 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
         // Every active category gets a row per supported kind. The old round-robin assigned a
         // category to only one kind, so manga/novel categories disappeared when the shared list
-        // started with anime genres.
+        // started with anime genres. If filter discovery failed completely, use the active
+        // categories anyway and let each source accept or reject the filter name.
+        val hasDiscoveredSupport = support.isNotEmpty()
+        if (!hasDiscoveredSupport && activeCategories.isNotEmpty()) {
+            logcat(LogPriority.WARN) {
+                "Home: no filters discovered; trying ${activeCategories.size} active categories on all sources"
+            }
+        }
         val categoriesByKind = HOST_KINDS.associateWith { kind ->
             activeCategories.filter { category ->
-                supportFor(category).any { it.kind == kind } &&
-                    sources.any { it.kind == kind }
+                sources.any { it.kind == kind } &&
+                    (!hasDiscoveredSupport || supportFor(category).any { it.kind == kind })
             }.take(MAX_CATEGORY_ROWS_PER_KIND)
         }
         val maxCategoryRows = categoriesByKind.values.maxOfOrNull { it.size } ?: 0
@@ -2042,10 +2180,40 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     // Standalone: the catalogue of the bundled extension is the source of truth.
     // ---------------------------------------------------------------------------
 
-    private suspend fun refreshFromSource(continueList: List<ContinueItem>) = coroutineScope {
+    private suspend fun refreshFromSource(continueList: List<ContinueItem>): Boolean = coroutineScope {
+        val startedAt = System.currentTimeMillis()
         val animeScope = StandaloneScope.appliesTo(StandaloneScope.KIND_ANIME)
         standalonePopularFallback = false
         standalonePopularUsesSuggestions = false
+
+        // The bundled extension may still be loading on a cold start. Wait for its manager and for
+        // the concrete source instead of rendering an empty catalogue until the user retries.
+        withTimeoutOrNull(SOURCE_INIT_TIMEOUT) {
+            if (animeScope) {
+                animeSourceManager.isInitialized.first { it }
+            } else {
+                mangaSourceManager.isInitialized.first { it }
+            }
+        }
+        var sourceWait = 0
+        while (
+            (if (animeScope) animeSourceManager.get(sourceId) else mangaSourceManager.get(sourceId)) == null &&
+            sourceWait < SOURCE_EMPTY_RETRIES * 2
+        ) {
+            sourceWait++
+            delay(SOURCE_EMPTY_RETRY_DELAY)
+        }
+        val sourceReady =
+            (if (animeScope) animeSourceManager.get(sourceId) else mangaSourceManager.get(sourceId)) != null
+        logcat(LogPriority.INFO) {
+            "Home standalone: kind=${if (animeScope) KIND_ANIME else KIND_MANGA}, source=$sourceId, " +
+                "ready=$sourceReady after ${System.currentTimeMillis() - startedAt}ms"
+        }
+        if (!sourceReady) {
+            logcat(LogPriority.WARN) { "Home standalone: bundled source $sourceId is not available" }
+            mutableState.update { it.copy(isLoading = false, isRefreshing = false) }
+            return@coroutineScope false
+        }
 
         val (trendingName, allCategoryNames) = if (animeScope) {
             val source = animeSourceManager.get(sourceId) as? AnimeCatalogueSource
@@ -2063,6 +2231,10 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val categoryNames = allCategoryNames
             .filterNot { name -> name.equals(trendingName, ignoreCase = true) || isRecentName(name) }
             .take(MAX_CATEGORY_ROWS_PER_KIND)
+        logcat(LogPriority.INFO) {
+            "Home standalone: trending=$trendingName, categories=${categoryNames.size}/" +
+                "${allCategoryNames.size} (${categoryNames.joinToString()})"
+        }
 
         suspend fun fetchFilter(name: String): Pair<List<FeedItem>, Boolean> =
             if (animeScope) searchAnimeWith(name) else searchMangaWith(name)
@@ -2121,6 +2293,16 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 sectionPages = it.sectionPages + initialPages,
                 continueList = continueList,
             )
+        }
+        logcat(LogPriority.INFO) {
+            "Home standalone: initial popular=${popularResult.first.size}, " +
+                "recent=${recentResult.first.size}, trending=${trendingResult.first.size}"
+        }
+        if (popularResult.first.isNotEmpty() ||
+            recentResult.first.isNotEmpty() ||
+            trendingResult.first.isNotEmpty()
+        ) {
+            finishFirstPaint()
         }
         yield()
 
@@ -2209,6 +2391,13 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 continueList = continueList,
             )
         }
+        logcat(LogPriority.INFO) {
+            "Home standalone: done in ${System.currentTimeMillis() - startedAt}ms " +
+                "(popular=${popular.size}, recent=${recentResult.first.size}, " +
+                "trending=${finalTrending.size}, categories=${categories.size}, " +
+                "recommended=${matchedRecommended.size})"
+        }
+        true
     }
 
     /** Latest updates: the same listing the normal catalogue shows as "Recientes". */
@@ -2728,7 +2917,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         const val SEARCH_TIMEOUT = 8_000L
         const val ANILIST_TIMEOUT = 10_000L
         const val FILTER_TIMEOUT = 6_000L
-        private const val REFRESH_TIMEOUT = 45_000L
+        private const val SOURCE_INIT_TIMEOUT = 20_000L
+        private const val SOURCE_EMPTY_RETRIES = 3
+        private const val SOURCE_EMPTY_RETRY_DELAY = 1_500L
         const val FIRST_HOST_ROWS = 3
         const val MAX_SUGGESTIONS_TO_VALIDATE = 12
         const val VALIDATION_TIMEOUT = 6_000L
@@ -2878,8 +3069,10 @@ private fun animeCategoryNames(source: AnimeCatalogueSource): List<String> = bui
             is AnimeFilter.Group<*> -> filter.state.forEach { child ->
                 when (child) {
                     is AnimeFilter.Select<*> -> child.values.forEach { value ->
-                        if (value is String && value.isNotBlank() &&
-                            !isTrendingName(value) && !isRecentName(value)
+                        if (value is String &&
+                            value.isNotBlank() &&
+                            !isTrendingName(value) &&
+                            !isRecentName(value)
                         ) {
                             add(value)
                         }
@@ -2898,8 +3091,10 @@ private fun animeCategoryNames(source: AnimeCatalogueSource): List<String> = bui
                 }
             }
             is AnimeFilter.Select<*> -> filter.values.forEach { value ->
-                if (value is String && value.isNotBlank() &&
-                    !isTrendingName(value) && !isRecentName(value)
+                if (value is String &&
+                    value.isNotBlank() &&
+                    !isTrendingName(value) &&
+                    !isRecentName(value)
                 ) {
                     add(value)
                 }
@@ -2923,8 +3118,10 @@ private fun mangaCategoryNames(source: CatalogueSource): List<String> = buildLis
             is Filter.Group<*> -> filter.state.forEach { child ->
                 when (child) {
                     is Filter.Select<*> -> child.values.forEach { value ->
-                        if (value is String && value.isNotBlank() &&
-                            !isTrendingName(value) && !isRecentName(value)
+                        if (value is String &&
+                            value.isNotBlank() &&
+                            !isTrendingName(value) &&
+                            !isRecentName(value)
                         ) {
                             add(value)
                         }
@@ -2943,8 +3140,10 @@ private fun mangaCategoryNames(source: CatalogueSource): List<String> = buildLis
                 }
             }
             is Filter.Select<*> -> filter.values.forEach { value ->
-                if (value is String && value.isNotBlank() &&
-                    !isTrendingName(value) && !isRecentName(value)
+                if (value is String &&
+                    value.isNotBlank() &&
+                    !isTrendingName(value) &&
+                    !isRecentName(value)
                 ) {
                     add(value)
                 }

@@ -214,6 +214,22 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   del Home.
 - Tests: selección de episodio del hero (reanudar, siguiente, emisión, sin historial, borrado).
 
+## 0.3.21 (Inicio mejorado: feed completo y diagnóstico)
+- Fix: el recorte global de 45 s cancelaba el refresco tras las filas rápidas y dejaba el Home solo
+  con la primera extensión de cada tipo: sin categorías, sin Destacados y sin sugerencias. Se elimina
+  ese recorte; el spinner de pull-to-refresh se detiene en cuanto hay contenido y el resto sigue
+  cargando hasta completar y cachear.
+- Categorías: se muestran por encima de las filas de extensión. Si el descubrimiento de filtros falla
+  por completo, se prueban las categorías activas contra todas las fuentes en vez de dejar el feed sin
+  categorías.
+- Fuentes: espera de inicialización de 20 s y reintentos si aún no hay fuentes; en standalone se
+  espera a que la extensión empotrada esté disponible. Evita el catálogo vacío en arranque en frío.
+- Destacados: si AniList no devuelve tendencias, el hero usa populares/recomendados o la primera fila
+  cargada; nunca se queda vacío cuando hay contenido.
+- Caché v4 para descartar las cachés parciales de 0.3.20.
+- Logs INFO del Home: fuentes, filas rápidas, filtros/categorías, plan y primer lote de filas,
+  sugerencias, estado del hero, tiempo total y fin de refresco; WARN cuando falta AniList o fuentes.
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

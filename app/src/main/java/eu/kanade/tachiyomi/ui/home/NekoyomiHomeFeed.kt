@@ -58,6 +58,8 @@ import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.ContinueItem
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.FeedItem
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.FeedRow
 import kotlinx.collections.immutable.persistentListOf
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.PullRefresh
@@ -153,6 +155,21 @@ internal fun NekoyomiHomeFeedScreen(
             visible.recent.isNotEmpty() ||
             visible.continueList.isNotEmpty() ||
             visible.feedRows.isNotEmpty()
+    }
+
+    LaunchedEffect(
+        selectedFormat,
+        state.isRefreshing,
+        state.showFeatured,
+        visible.trending.size,
+        visible.feedRows.size,
+    ) {
+        logcat(LogPriority.INFO) {
+            "Home UI: Nekoyomi format=$selectedFormat, refreshing=${state.isRefreshing}, " +
+                "featured=${state.showFeatured}, hero=${visible.trending.size}, " +
+                "rows=${visible.feedRows.size}, popular=${visible.popular.size}, " +
+                "recent=${visible.recent.size}, recommended=${visible.recommended.size}"
+        }
     }
 
     // Selecting Popular on an empty feed should recover by itself, once per visit. The flag keeps
