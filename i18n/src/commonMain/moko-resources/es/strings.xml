@@ -1033,6 +1033,9 @@
     <string name="tracked_privately">Seguimiento privado</string>
     <string name="label_auto">Automático</string>
     <string name="theme_monochrome">Monocromo</string>
+    <string name="theme_custom_color">Color personalizado</string>
+    <string name="theme_custom_color_title">Color de apariencia</string>
+    <string name="theme_custom_color_none">Usar el color del tema</string>
     <string name="export">Exportar</string>
     <string name="library_exported">La biblioteca se ha exportado</string>
     <string name="library_list">Elementos en la biblioteca</string>

@@ -115,6 +115,7 @@ import eu.kanade.domain.ui.model.ContentFormat
 import eu.kanade.domain.ui.model.HomeFeedSort
 import eu.kanade.domain.ui.model.HomeFeedStyle
 import eu.kanade.presentation.browse.InLibraryBadge
+import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
@@ -455,41 +456,6 @@ fun StandaloneHomeFeedScreen(
         )
     }
 
-    val searchableItems = remember(
-        state.feedRows,
-        state.trending,
-        state.recommended,
-        state.popular,
-        state.recent,
-    ) {
-        (
-            state.feedRows.flatMap { it.items } +
-                state.trending +
-                state.recommended +
-                state.popular +
-                state.recent
-            )
-            .distinctBy { "${it.sourceId ?: 0L}:${it.id}:${it.title}" }
-    }
-
-    if (searchQuery != null) {
-        HomeCatalogueSearchContent(
-            screenModel = screenModel,
-            query = searchQuery,
-            onQueryChange = onSearchQueryChange,
-            initialKind = if (selectedFormat == FeedFormat.MANGA) {
-                StandaloneFeedScreenModel.KIND_MANGA
-            } else {
-                StandaloneFeedScreenModel.KIND_ANIME
-            },
-            loadedItems = searchableItems,
-            libraryKeys = state.libraryKeys,
-            onItemClick = onFeedItemClick,
-            modifier = modifier,
-        )
-        return
-    }
-
     if (homeFeedStyle == HomeFeedStyle.NEKOYOMI) {
         NekoyomiHomeFeedScreen(
             state = state,
@@ -499,6 +465,9 @@ fun StandaloneHomeFeedScreen(
             onContinueClick = onContinueClick,
             onHeroLongClick = onHeroLongPress,
             onSearch = onSearch,
+            searchQuery = searchQuery,
+            onSearchQueryChange = onSearchQueryChange,
+            showSearchToolbar = !isExplore,
             onOpenSettings = { showSettings = true },
             heroPreviewAllowed = heroPreviewAllowed,
             resumeTick = resumeTick,
@@ -522,31 +491,42 @@ fun StandaloneHomeFeedScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(MR.strings.standalone_feed_title),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                },
-                actions = {
-                    IconButton(onClick = onSearch) {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = stringResource(MR.strings.action_search),
+            when {
+                // Explore already shows the shared search toolbar from TabbedScreen.
+                searchQuery != null && isExplore -> Unit
+                searchQuery != null -> SearchToolbar(
+                    searchQuery = searchQuery,
+                    onChangeSearchQuery = onSearchQueryChange,
+                    navigateUp = { onSearchQueryChange(null) },
+                    titleContent = {},
+                    searchEnabled = true,
+                )
+                else -> TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(MR.strings.standalone_feed_title),
+                            style = MaterialTheme.typography.titleLarge,
                         )
-                    }
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(
-                            imageVector = Icons.Filled.Tune,
-                            contentDescription = stringResource(MR.strings.standalone_feed_settings),
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-            )
+                    },
+                    actions = {
+                        IconButton(onClick = onSearch) {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = stringResource(MR.strings.action_search),
+                            )
+                        }
+                        IconButton(onClick = { showSettings = true }) {
+                            Icon(
+                                imageVector = Icons.Filled.Tune,
+                                contentDescription = stringResource(MR.strings.standalone_feed_settings),
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ),
+                )
+            }
         },
     ) { padding ->
         PullRefresh(
@@ -573,13 +553,15 @@ fun StandaloneHomeFeedScreen(
                 selectedFormat,
                 state.sortMode,
                 state.continueVisibleCount,
+                searchQuery,
             ) {
                 val comparator = homeFeedComparator(state.sortMode)
 
                 // Availability is decided in the model against the enabled sources of the new
                 // setting; the rows reveal itemsPerSection at a time and load further pages.
                 fun List<StandaloneFeedScreenModel.FeedItem>.filtered() = filter {
-                    it.matches(selectedFormat)
+                    it.matches(selectedFormat) &&
+                        (searchQuery.isNullOrBlank() || fuzzyTitleMatch(it.title, searchQuery))
                 }.sortedWith(comparator)
 
                 FeedLists(
@@ -588,7 +570,10 @@ fun StandaloneHomeFeedScreen(
                     popular = state.popular.filtered(),
                     recent = state.recent.filtered(),
                     continueList = state.continueList
-                        .filter { it.matches(selectedFormat) }
+                        .filter {
+                            it.matches(selectedFormat) &&
+                                (searchQuery.isNullOrBlank() || fuzzyTitleMatch(it.title, searchQuery))
+                        }
                         .sortedByDescending { it.seenAt }
                         .take(state.continueVisibleCount),
                 )
@@ -925,7 +910,10 @@ fun StandaloneHomeFeedScreen(
                         // Generated rows: genres, then per-extension rows (titled with the extension
                         // name), then películas/series. They respect the category filter and source priority.
                         state.feedRows.forEach { row ->
-                            val rowItems = row.items.filter { it.matches(selectedFormat) }
+                            val rowItems = row.items.filter {
+                                it.matches(selectedFormat) &&
+                                    (searchQuery.isNullOrBlank() || fuzzyTitleMatch(it.title, searchQuery))
+                            }
                             if (rowItems.isEmpty()) return@forEach
                             item(key = row.key) {
                                 GlobalFeedRow(
@@ -950,7 +938,10 @@ fun StandaloneHomeFeedScreen(
                 }
 
                 val generatedVisible = state.feedRows.any { row ->
-                    row.items.any { it.matches(selectedFormat) }
+                    row.items.any {
+                        it.matches(selectedFormat) &&
+                            (searchQuery.isNullOrBlank() || fuzzyTitleMatch(it.title, searchQuery))
+                    }
                 }
                 val nothingToShow = when (selectedFormat) {
                     FeedFormat.RECENT -> visible.recent.isEmpty()

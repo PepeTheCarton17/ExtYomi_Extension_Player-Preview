@@ -322,6 +322,17 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   usa las categorías activas del feed.
 - Versión 0.3.29 (113).
 
+## 0.3.30 (buscador unificado y color de apariencia)
+- Buscador del Home: una sola barra. En el tab Inicio la pinta el propio feed; en Explore usa la
+  barra compartida de `TabbedScreen`. Al escribir se filtra el feed/catálogo ya cargado con
+  coincidencias difusas, sin abrir otra pantalla ni duplicar la barra. Al pulsar Buscar en el teclado
+  se consultan las fuentes activas (flujo 0.3.29).
+- Apariencia: preferencia independiente `pref_app_custom_primary_color`; el color elegido
+  sobrescribe el `primary` del tema (con `onPrimary` calculado por luminancia).
+- Ajustes > Apariencia > tema: tras la lista de temas se añade “Color personalizado” con botón +,
+  rueda de color/hex y Restablecer; aplicar recrea la actividad.
+- Versión 0.3.30 (114).
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de
