@@ -45,7 +45,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -106,8 +110,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     private val cacheFile get() = java.io.File(
         Injekt.get<android.app.Application>().cacheDir,
-        // v4: discards 0.3.20 caches that only contained the fast source rows.
-        "new_home_feed_cache_v4.json",
+        // v5: discards 0.3.21 caches written with the old category/source selection.
+        "new_home_feed_cache_v5.json",
     )
 
     // In the generator (no standalone config) the feed is global: show both anime and manga.
@@ -191,6 +195,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             }
         }
         refresh()
+        observeFeedSourcePreferences()
     }
 
     fun refresh() {
@@ -203,7 +208,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         refreshJob = screenModelScope.launchIO {
             val startedAt = System.currentTimeMillis()
             var completed = false
-            logcat(LogPriority.INFO) { "Home: refresh start (standalone=$isStandalone, generation=$generation)" }
+            logcat(LogPriority.ERROR) { "HomeDiag: refresh start (standalone=$isStandalone, generation=$generation)" }
             try {
                 // Never gate the screen on network work: history is local and can be shown at once.
                 mutableState.update {
@@ -222,7 +227,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 // Show yesterday's feed immediately (Wi-Fi/unmetered only) while the network refresh
                 // runs, so reopening Home no longer waits for every source.
                 val cached = runCatching { readCache() }.getOrNull()
-                logcat(LogPriority.INFO) { "Home: cache hit=${cached != null}" }
+                logcat(LogPriority.ERROR) { "HomeDiag: cache hit=${cached != null}" }
                 if (cached != null) {
                     mutableState.update { state ->
                         cached.copy(
@@ -252,8 +257,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     mutableState.update { it.copy(isRefreshing = false, isLoading = false) }
                     if (completed) writeCache(mutableState.value)
                     val state = mutableState.value
-                    logcat(LogPriority.INFO) {
-                        "Home: refresh end in ${System.currentTimeMillis() - startedAt}ms " +
+                    logcat(LogPriority.ERROR) {
+                        "HomeDiag: end in ${System.currentTimeMillis() - startedAt}ms " +
                             "(completed=$completed, rows=${state.feedRows.size}, " +
                             "categories=${state.categorySections.size}, trending=${state.trending.size}, " +
                             "recommended=${state.recommended.size}, popular=${state.popular.size}, " +
@@ -851,20 +856,20 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         var sourceAttempt = 0
         while (sources.isEmpty() && sourceAttempt < SOURCE_EMPTY_RETRIES) {
             sourceAttempt++
-            logcat(LogPriority.WARN) {
-                "Home: no sources yet, retry $sourceAttempt/$SOURCE_EMPTY_RETRIES"
+            logcat(LogPriority.ERROR) {
+                "HomeDiag: no sources yet, retry $sourceAttempt/$SOURCE_EMPTY_RETRIES"
             }
             delay(SOURCE_EMPTY_RETRY_DELAY)
             sources = hostSources()
         }
-        logcat(LogPriority.INFO) {
-            "Home: sources=${sources.size} (anime=${sources.count { it.kind == KIND_ANIME }}, " +
+        logcat(LogPriority.ERROR) {
+            "HomeDiag: sources=${sources.size} (anime=${sources.count { it.kind == KIND_ANIME }}, " +
                 "manga=${sources.count { it.kind == KIND_MANGA }}, " +
                 "novel=${sources.count { it.kind == KIND_NOVEL }}) " +
                 "after ${System.currentTimeMillis() - initStartedAt}ms"
         }
         if (sources.isEmpty()) {
-            logcat(LogPriority.WARN) { "Home: no enabled sources; nothing to refresh" }
+            logcat(LogPriority.ERROR) { "HomeDiag: no enabled sources; nothing to refresh" }
             return false
         }
         // The hero/suggestions do not depend on filters or rows: start them now so Destacados can
@@ -939,16 +944,16 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 }.awaitAll()
             }
             val fastRows = fastRowsDeferred.await()
-            logcat(LogPriority.INFO) {
-                "Home: fast rows=${fastRows.size} in ${System.currentTimeMillis() - rowsStartedAt}ms " +
+            logcat(LogPriority.ERROR) {
+                "HomeDiag: fast rows=${fastRows.size} in ${System.currentTimeMillis() - rowsStartedAt}ms " +
                     "(keys=${fastRows.joinToString { it.key }})"
             }
             appendHostRows(fastRows)
             if (fastRows.isNotEmpty()) finishFirstPaint()
             yield()
             val results = filtersDeferred.await()
-            logcat(LogPriority.INFO) {
-                "Home: filters read for ${results.size}/${sources.size} sources in " +
+            logcat(LogPriority.ERROR) {
+                "HomeDiag: filters read for ${results.size}/${sources.size} sources in " +
                     "${System.currentTimeMillis() - rowsStartedAt}ms"
             }
             fastRows to results
@@ -971,17 +976,28 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         )
         // On a fresh install the defaults are only the first paint. Once filters are discovered,
         // keep every category a source actually advertises, including manga/novel-only names.
-        val activeCategories = if (!enabledPreference.isSet() && support.isNotEmpty()) {
-            orderedCategories(support.keys + DEFAULT_HOST_CATEGORIES + savedOrder)
-        } else {
-            allCategories.filter { normalized(it) in normalizedEnabled }
+        val filteredActive = allCategories.filter { normalized(it) in normalizedEnabled }
+        val activeCategories = when {
+            !enabledPreference.isSet() && support.isNotEmpty() ->
+                orderedCategories(support.keys + DEFAULT_HOST_CATEGORIES + savedOrder)
+            // A saved selection from an older version may reference filter names that no longer
+            // match. Never let that turn the Home into "extensions only": if nothing matches but
+            // the user did select categories, show the discovered set instead.
+            enabledPreference.isSet() && normalizedEnabled.isNotEmpty() && filteredActive.isEmpty() ->
+                allCategories
+            else -> filteredActive
+        }
+        if (enabledPreference.isSet() && normalizedEnabled.isNotEmpty() && filteredActive.isEmpty()) {
+            logcat(LogPriority.ERROR) {
+                "HomeDiag: saved categories match none of the discovered names; using all ${allCategories.size}"
+            }
         }
         mutableState.update { state ->
             state.copy(availableCategories = allCategories, activeCategories = activeCategories)
         }
-        logcat(LogPriority.INFO) {
-            "Home: categories discovered=${support.size}, active=${activeCategories.size} " +
-                "(sample=${activeCategories.take(8).joinToString()})"
+        logcat(LogPriority.ERROR) {
+            "HomeDiag: categories discovered=${support.size}, saved=${normalizedEnabled.size}, " +
+                "active=${activeCategories.size} (sample=${activeCategories.take(10).joinToString()})"
         }
         yield()
 
@@ -995,8 +1011,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 }
             }.awaitAll().filterNotNull()
         }
-        logcat(LogPriority.INFO) {
-            "Home: rows plan=${tasks.size}, first batch=${firstRows.size} " +
+        logcat(LogPriority.ERROR) {
+            "HomeDiag: rows plan=${tasks.size}, first batch=${firstRows.size} " +
                 "(keys=${firstRows.joinToString { it.key }})"
         }
         appendHostRows(firstRows)
@@ -1022,8 +1038,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             recent.join()
         }
         suggestions.join()
-        logcat(LogPriority.INFO) {
-            "Home: rows loaded=${mutableState.value.feedRows.size} " +
+        logcat(LogPriority.ERROR) {
+            "HomeDiag: rows loaded=${mutableState.value.feedRows.size} " +
                 "(categories=${mutableState.value.categorySections.size}, " +
                 "trending=${mutableState.value.trending.size})"
         }
@@ -1037,13 +1053,13 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         currentHostGenre = genre
         val recommendedMedia = safeFeed(true, "SCORE_DESC", genre) + safeFeed(false, "SCORE_DESC", genre)
         val popularMedia = safeFeed(true, "POPULARITY_DESC") + safeFeed(false, "POPULARITY_DESC")
-        logcat(LogPriority.INFO) {
-            "Home: suggestions media trending=${trendingMedia.size}, " +
+        logcat(LogPriority.ERROR) {
+            "HomeDiag: suggestions media trending=${trendingMedia.size}, " +
                 "recommended=${recommendedMedia.size}, popular=${popularMedia.size}, genre=$genre"
         }
         if (trendingMedia.isEmpty()) {
-            logcat(LogPriority.WARN) {
-                "Home: AniList returned no trending media; the hero will use fallback cards"
+            logcat(LogPriority.ERROR) {
+                "HomeDiag: AniList returned no trending media; the hero will use fallback cards"
             }
         }
 
@@ -1053,8 +1069,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             val p = async { validateSuggestions(popularMedia, sources) }
             Triple(t.await(), r.await(), p.await())
         }
-        logcat(LogPriority.INFO) {
-            "Home: suggestions matched trending=${trending.size}, recommended=${recommended.size}, " +
+        logcat(LogPriority.ERROR) {
+            "HomeDiag: suggestions matched trending=${trending.size}, recommended=${recommended.size}, " +
                 "popular=${popular.size} in ${System.currentTimeMillis() - startedAt}ms"
         }
         // The hero must never disappear just because AniList is down or blocked: fall back to the
@@ -1066,8 +1082,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             .take(6)
         val heroTrending = trending.ifEmpty { popular }.ifEmpty { recommended }.ifEmpty { rowFallback }
         if (trending.isEmpty() && heroTrending.isNotEmpty()) {
-            logcat(LogPriority.WARN) {
-                "Home: no trending media; using ${heroTrending.size} popular/recommended/feed cards for the hero"
+            logcat(LogPriority.ERROR) {
+                "HomeDiag: no trending media; using ${heroTrending.size} popular/recommended/feed cards for the hero"
             }
         }
         mutableState.update { state ->
@@ -1196,8 +1212,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     if (index < 0) order.size + refs.indexOf(ref) else index
                 }
         }.also { sources ->
-            logcat(LogPriority.INFO) {
-                "Home: host sources=${sources.size} (langs=${sourcePreferences.enabledLanguages().get()}) " +
+            logcat(LogPriority.ERROR) {
+                "HomeDiag: host sources=${sources.size} (langs=${sourcePreferences.enabledLanguages().get()}) " +
                     sources.take(16).joinToString { "${it.kind}:${it.name}" }
             }
         }
@@ -1492,6 +1508,10 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
      */
     fun prepareHeroPreview(item: FeedItem, allowed: Boolean) {
         val key = heroPreviewKey(item)
+        logcat(LogPriority.ERROR) {
+            "HomeDiag hero: request '${item.title}' allowed=$allowed key=$key " +
+                "(anime=${item.isAnime}, sourceKind=${item.sourceKind})"
+        }
         val current = mutableState.value
         if (!allowed) {
             if (current.heroPreviewKey != null) stopHeroPreview()
@@ -1514,10 +1534,16 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }
         heroPreviewJob = screenModelScope.launchIO {
             val preview = runCatching { buildHeroPreview(item, key) }
-                .onFailure { logcat(LogPriority.WARN, it) { "Hero preview failed for ${item.title}" } }
+                .onFailure {
+                    logcat(LogPriority.ERROR, it) {
+                        "HomeDiag hero: build failed for '${item.title}' (key=$key)"
+                    }
+                }
                 .getOrNull()
             if (preview == null) {
-                logcat(LogPriority.INFO) { "Hero preview: no playable video for ${item.title}" }
+                logcat(LogPriority.ERROR) {
+                    "HomeDiag hero: no playable video for '${item.title}'"
+                }
             }
             mutableState.update { state ->
                 if (state.heroPreviewKey != key) {
@@ -1564,6 +1590,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private suspend fun buildHeroPreview(item: FeedItem, key: String): HeroPreview? {
         val attempt = (heroRetryAttempts[key] ?: 0).coerceAtMost(MAX_HERO_RETRIES)
         val primary = if (attempt == 0) resolvePrimaryHeroTarget(item) else null
+        logcat(LogPriority.ERROR) {
+            "HomeDiag hero: build '${item.title}' attempt=$attempt primary=$primary"
+        }
         if (primary != null) {
             val anime = getAnime.await(primary.animeId)
             if (anime != null) {
@@ -1574,6 +1603,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val active = hostSources()
             .filter { it.kind == KIND_ANIME && it.id != primary?.sourceId }
             .take(MAX_HERO_SOURCES)
+        logcat(LogPriority.ERROR) {
+            "HomeDiag hero: fallback sources=${active.joinToString { it.name }}"
+        }
         if (active.isEmpty()) return null
         val start = if (attempt == 0) 0 else (attempt + 1) % active.size
         for (offset in active.indices) {
@@ -1598,14 +1630,23 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     ): HeroPreview? {
         val episode = getEpisode.await(target.episodeId) ?: return null
         val source = animeSourceManager.get(anime.source) ?: return null
-        logcat(LogPriority.INFO) {
-            "Hero preview: ${item.title} -> ${anime.title} ep ${episode.episodeNumber} " +
-                "(source ${source.name}, attempt $attempt)"
+        logcat(LogPriority.ERROR) {
+            "HomeDiag hero: '${item.title}' -> '${anime.title}' ep=${episode.episodeNumber} " +
+                "(source=${source.name}, attempt=$attempt, resume=${target.startSeconds}s)"
         }
         val allHosters = runCatching { EpisodeLoader.getHosters(episode, anime, source) }
-            .onFailure { logcat(LogPriority.WARN, it) { "Hero preview could not list hosters for ${anime.title}" } }
+            .onFailure {
+                logcat(LogPriority.ERROR, it) {
+                    "HomeDiag hero: could not list hosters for '${anime.title}'"
+                }
+            }
             .getOrNull()
             ?: return null
+        logcat(LogPriority.ERROR) {
+            "HomeDiag hero: hosters=${allHosters.size} (${allHosters.joinToString {
+                "${it.hosterName}${if (it.lazy) ":lazy" else ""}"
+            }})"
+        }
         val ordered = allHosters.withIndex().sortedBy { it.value.lazy }
         if (ordered.isEmpty()) return null
         val shifted = if (attempt == 0) {
@@ -1649,8 +1690,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             val result = winner.await()
             jobs.forEach { it.cancel() }
             if (result == null) {
-                logcat(LogPriority.WARN) {
-                    "Hero preview: no playable hoster for ${episode.name} " +
+                logcat(LogPriority.ERROR) {
+                    "HomeDiag hero: no playable hoster for '${episode.name}' " +
                         "(${candidates.size} candidates, ${candidates.count { it.value.lazy }} lazy)"
                 }
             }
@@ -1672,8 +1713,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     ): HeroPreview? {
         // A single dead/slow hoster must not leave the hero on a black surface forever: cap
         // each attempt and let the other racers try their candidate.
+        // Non-lazy hosters must read the player's cache on the first attempt: forcing a reload
+        // replaces the cached video list and loses the quality remembered for this episode. Lazy
+        // hosters still have to be extracted, and retries force a fresh list on purpose.
+        val forceReload = (heroRetryAttempts[key] ?: 0) > 0 || hoster.lazy
         val state = withTimeoutOrNull(PREVIEW_HOSTER_TIMEOUT) {
-            EpisodeLoader.loadHosterVideos(source, hoster, force = true, episodeUrl = episode.url)
+            EpisodeLoader.loadHosterVideos(source, hoster, force = forceReload, episodeUrl = episode.url)
         } ?: return null
         val videos = (state as? HosterState.Ready)?.videoList.orEmpty()
             .filter { it.videoUrl.isNotBlank() && it.videoUrl != "null" }
@@ -1826,8 +1871,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         // categories anyway and let each source accept or reject the filter name.
         val hasDiscoveredSupport = support.isNotEmpty()
         if (!hasDiscoveredSupport && activeCategories.isNotEmpty()) {
-            logcat(LogPriority.WARN) {
-                "Home: no filters discovered; trying ${activeCategories.size} active categories on all sources"
+            logcat(LogPriority.ERROR) {
+                "HomeDiag: no filters discovered; trying ${activeCategories.size} active categories on all sources"
             }
         }
         val categoriesByKind = HOST_KINDS.associateWith { kind ->
@@ -2176,6 +2221,31 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         refresh()
     }
 
+    /**
+     * The feed source order/disabled list and the enabled languages are edited outside this
+     * screen. Refresh as soon as they change so the Home never keeps using the old source set.
+     */
+    private fun observeFeedSourcePreferences() {
+        screenModelScope.launchIO {
+            merge(
+                uiPreferences.homeFeedSourceOrder(KIND_ANIME).changes().drop(1).map { Unit },
+                uiPreferences.homeFeedSourceOrder(KIND_MANGA).changes().drop(1).map { Unit },
+                uiPreferences.homeFeedSourceOrder(KIND_NOVEL).changes().drop(1).map { Unit },
+                uiPreferences.homeFeedDisabledSources(KIND_ANIME).changes().drop(1).map { Unit },
+                uiPreferences.homeFeedDisabledSources(KIND_MANGA).changes().drop(1).map { Unit },
+                uiPreferences.homeFeedDisabledSources(KIND_NOVEL).changes().drop(1).map { Unit },
+                sourcePreferences.enabledLanguages().changes().drop(1).map { Unit },
+            )
+                .debounce(600)
+                .collect {
+                    logcat(LogPriority.ERROR) {
+                        "HomeDiag: feed source preferences changed; invalidating cache and refreshing"
+                    }
+                    onSourcePreferencesChanged()
+                }
+        }
+    }
+
     // ---------------------------------------------------------------------------
     // Standalone: the catalogue of the bundled extension is the source of truth.
     // ---------------------------------------------------------------------------
@@ -2205,12 +2275,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }
         val sourceReady =
             (if (animeScope) animeSourceManager.get(sourceId) else mangaSourceManager.get(sourceId)) != null
-        logcat(LogPriority.INFO) {
-            "Home standalone: kind=${if (animeScope) KIND_ANIME else KIND_MANGA}, source=$sourceId, " +
+        logcat(LogPriority.ERROR) {
+            "HomeDiag standalone: kind=${if (animeScope) KIND_ANIME else KIND_MANGA}, source=$sourceId, " +
                 "ready=$sourceReady after ${System.currentTimeMillis() - startedAt}ms"
         }
         if (!sourceReady) {
-            logcat(LogPriority.WARN) { "Home standalone: bundled source $sourceId is not available" }
+            logcat(LogPriority.ERROR) { "HomeDiag standalone: bundled source $sourceId is not available" }
             mutableState.update { it.copy(isLoading = false, isRefreshing = false) }
             return@coroutineScope false
         }
@@ -2231,8 +2301,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val categoryNames = allCategoryNames
             .filterNot { name -> name.equals(trendingName, ignoreCase = true) || isRecentName(name) }
             .take(MAX_CATEGORY_ROWS_PER_KIND)
-        logcat(LogPriority.INFO) {
-            "Home standalone: trending=$trendingName, categories=${categoryNames.size}/" +
+        logcat(LogPriority.ERROR) {
+            "HomeDiag standalone: trending=$trendingName, categories=${categoryNames.size}/" +
                 "${allCategoryNames.size} (${categoryNames.joinToString()})"
         }
 
@@ -2294,8 +2364,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 continueList = continueList,
             )
         }
-        logcat(LogPriority.INFO) {
-            "Home standalone: initial popular=${popularResult.first.size}, " +
+        logcat(LogPriority.ERROR) {
+            "HomeDiag standalone: initial popular=${popularResult.first.size}, " +
                 "recent=${recentResult.first.size}, trending=${trendingResult.first.size}"
         }
         if (popularResult.first.isNotEmpty() ||
@@ -2391,8 +2461,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 continueList = continueList,
             )
         }
-        logcat(LogPriority.INFO) {
-            "Home standalone: done in ${System.currentTimeMillis() - startedAt}ms " +
+        logcat(LogPriority.ERROR) {
+            "HomeDiag standalone: done in ${System.currentTimeMillis() - startedAt}ms " +
                 "(popular=${popular.size}, recent=${recentResult.first.size}, " +
                 "trending=${finalTrending.size}, categories=${categories.size}, " +
                 "recommended=${matchedRecommended.size})"
@@ -3063,18 +3133,24 @@ private fun applyAnimeNamedFilter(filters: AnimeFilterList, name: String): Boole
 private fun applyMangaNamedFilter(filters: FilterList, name: String): Boolean =
     applyMangaCategory(filters, name) || applyMangaTrending(filters, name)
 
+/** Adds a filter name/value as a Home category, excluding the trending/recent pseudo-filters. */
+private fun MutableList<String>.addDiscoveredCategory(name: String) {
+    if (name.isNotBlank() && !isTrendingName(name) && !isRecentName(name)) {
+        add(name)
+    }
+}
+
 private fun animeCategoryNames(source: AnimeCatalogueSource): List<String> = buildList {
     source.safeFilterList().forEach { filter ->
         when (filter) {
             is AnimeFilter.Group<*> -> filter.state.forEach { child ->
                 when (child) {
-                    is AnimeFilter.Select<*> -> child.values.forEach { value ->
-                        if (value is String &&
-                            value.isNotBlank() &&
-                            !isTrendingName(value) &&
-                            !isRecentName(value)
-                        ) {
-                            add(value)
+                    is AnimeFilter.Select<*> -> {
+                        // Keep the filter name for compatibility with categories saved by older
+                        // versions, and add the values so Select-only genres are discoverable.
+                        addDiscoveredCategory(child.name)
+                        child.values.forEach { value ->
+                            if (value is String) addDiscoveredCategory(value)
                         }
                     }
                     is AnimeFilter<*> -> {
@@ -3090,13 +3166,10 @@ private fun animeCategoryNames(source: AnimeCatalogueSource): List<String> = bui
                     }
                 }
             }
-            is AnimeFilter.Select<*> -> filter.values.forEach { value ->
-                if (value is String &&
-                    value.isNotBlank() &&
-                    !isTrendingName(value) &&
-                    !isRecentName(value)
-                ) {
-                    add(value)
+            is AnimeFilter.Select<*> -> {
+                addDiscoveredCategory(filter.name)
+                filter.values.forEach { value ->
+                    if (value is String) addDiscoveredCategory(value)
                 }
             }
             is AnimeFilter.TriState, is AnimeFilter.CheckBox -> {
@@ -3117,13 +3190,11 @@ private fun mangaCategoryNames(source: CatalogueSource): List<String> = buildLis
         when (filter) {
             is Filter.Group<*> -> filter.state.forEach { child ->
                 when (child) {
-                    is Filter.Select<*> -> child.values.forEach { value ->
-                        if (value is String &&
-                            value.isNotBlank() &&
-                            !isTrendingName(value) &&
-                            !isRecentName(value)
-                        ) {
-                            add(value)
+                    is Filter.Select<*> -> {
+                        // Older versions saved the Select filter name as a category; keep both.
+                        addDiscoveredCategory(child.name)
+                        child.values.forEach { value ->
+                            if (value is String) addDiscoveredCategory(value)
                         }
                     }
                     is Filter<*> -> {
@@ -3139,13 +3210,10 @@ private fun mangaCategoryNames(source: CatalogueSource): List<String> = buildLis
                     }
                 }
             }
-            is Filter.Select<*> -> filter.values.forEach { value ->
-                if (value is String &&
-                    value.isNotBlank() &&
-                    !isTrendingName(value) &&
-                    !isRecentName(value)
-                ) {
-                    add(value)
+            is Filter.Select<*> -> {
+                addDiscoveredCategory(filter.name)
+                filter.values.forEach { value ->
+                    if (value is String) addDiscoveredCategory(value)
                 }
             }
             is Filter.TriState, is Filter.CheckBox -> {
