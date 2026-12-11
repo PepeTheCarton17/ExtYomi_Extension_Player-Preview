@@ -430,13 +430,8 @@ fun StandaloneHomeFeedScreen(
         }
 
     val onSearch: () -> Unit = {
-        if (homeFeedStyle == HomeFeedStyle.NEKOYOMI) {
-            onSearchQueryChange("")
-        } else if (selectedFormat.usesAnimeSearch()) {
-            navigator.push(GlobalAnimeSearchScreen("", extensionFilter))
-        } else {
-            navigator.push(GlobalMangaSearchScreen(searchQuery = ""))
-        }
+        // Both Home styles use the same inline catalogue search; never jump to global search.
+        onSearchQueryChange("")
     }
 
     if (showSettings) {
@@ -460,13 +455,18 @@ fun StandaloneHomeFeedScreen(
         )
     }
 
-    if (homeFeedStyle == HomeFeedStyle.NEKOYOMI && searchQuery != null) {
-        NekoyomiInlineSearchContent(
-            screen = screen,
+    if (searchQuery != null) {
+        HomeCatalogueSearchContent(
+            screenModel = screenModel,
             query = searchQuery,
             onQueryChange = onSearchQueryChange,
-            initialType = selectedFormat.toNekoyomiSearchType(),
-            isExplore = isExplore,
+            initialKind = if (selectedFormat == FeedFormat.MANGA) {
+                StandaloneFeedScreenModel.KIND_MANGA
+            } else {
+                StandaloneFeedScreenModel.KIND_ANIME
+            },
+            libraryKeys = state.libraryKeys,
+            onItemClick = onFeedItemClick,
             modifier = modifier,
         )
         return
@@ -1394,12 +1394,16 @@ internal fun HeroCarousel(
         }
     }
 
-    LaunchedEffect(previewSound) {
+    LaunchedEffect(previewSound, preview?.key, requestTick) {
         controller.setSound(previewSound)
     }
 
     // A new resolved preview replaces the old one: the cover comes back until it loads.
     LaunchedEffect(preview?.key) {
+        if (preview == null) {
+            // Preview stopped (leaving Home, player opened, previews disabled): release audio.
+            controller.stopPlayback()
+        }
         if (resumeState.previewKey != preview?.key) {
             resumeState.previewKey = preview?.key
             resumeState.seconds = -1.0
@@ -1495,8 +1499,9 @@ internal fun HeroCarousel(
                     "HomeDiag hero: long-press '${item.title}' position=$position " +
                         "handed=${handedPreview != null}"
                 }
-                // Drop the hero's audio focus and libmpv instance before the player starts.
-                controller.setSound(false)
+                // Drop the hero's audio focus and libmpv instance before the player starts. Mute
+                // only for the hand-off so returning to Home restores the preview sound.
+                controller.muteForHandoff()
                 HeroPreviewRegistry.releaseCurrent()
                 loadedKey = null
                 paused = false

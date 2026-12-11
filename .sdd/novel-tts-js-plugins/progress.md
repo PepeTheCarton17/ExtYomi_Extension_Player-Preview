@@ -296,6 +296,19 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
 - `attach()` inicializa mpv y registra el observador bajo el mismo lock.
 - Versión 0.3.27 (111).
 
+## 0.3.28 (sonido del preview del hero)
+- El long-press muteaba el preview cambiando la preferencia (`soundEnabled=false`), así que al
+  volver del player seguía mudo. Se añade `muteForHandoff()`: silencia y abandona el foco solo para
+  el handoff, sin tocar la preferencia.
+- El sonido se reaplica al cambiar de preview y al volver a la pantalla (`requestTick`), no solo
+  cuando cambia el ajuste.
+- `loop-file=inf` en el preview para que no se quede congelado al terminar el episodio.
+- Logs `HomeDiag hero: sound enabled=...`, `muted for hand-off` y `attached (soundEnabled=...)`.
+- Inicio mejorado: tira vertical completa en las filas (mismo toggle que el Home clásico), con back para salir.
+- Género: la pantalla carga **contenido real** con los filtros de las fuentes activas en un grid vertical adaptativo (sin toggle de vertical completa), en vez de listar fuentes vacías.
+- Búsqueda del Home: busca en el catálogo de las fuentes activas del feed y muestra los resultados inline tanto en Inicio como en Feed/Explorar; ya no redirige al buscador global.
+- Versión 0.3.28 (112).
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

@@ -190,7 +190,27 @@ class HeroPreviewController(
         synchronized(mpvLock) {
             if (started) MPVLib.setPropertyBoolean("mute", !enabled)
         }
-        if (enabled) requestAudioFocus() else abandonAudioFocus()
+        // Never grab audio focus when there is no preview playing: the real player may own it.
+        if (enabled && started) {
+            requestAudioFocus()
+        } else if (!enabled) {
+            abandonAudioFocus()
+        }
+        logcat(LogPriority.ERROR) {
+            "HomeDiag hero: sound enabled=$enabled (started=$started)"
+        }
+    }
+
+    /**
+     * Temporarily mutes for the hand-off to the player. Unlike [setSound], this must not change the
+     * preference: coming back from the player has to restore the preview sound.
+     */
+    fun muteForHandoff() {
+        abandonAudioFocus()
+        synchronized(mpvLock) {
+            if (started) MPVLib.setPropertyBoolean("mute", true)
+        }
+        logcat(LogPriority.ERROR) { "HomeDiag hero: muted for hand-off (preference kept=$soundEnabled)" }
     }
 
     private fun requestAudioFocus() {
@@ -259,6 +279,9 @@ class HeroPreviewController(
                 attached.holder.addCallback(surfaceCallback)
                 started = true
                 if (soundEnabled) requestAudioFocus()
+                logcat(LogPriority.ERROR) {
+                    "HomeDiag hero: attached (soundEnabled=$soundEnabled)"
+                }
                 if (attached.holder.surface.isValid) loadPending()
             } catch (e: Throwable) {
                 logcat(LogPriority.ERROR, e) { "Hero preview could not start libmpv" }
@@ -307,6 +330,8 @@ class HeroPreviewController(
                 "Hero preview: loading ${preview.episodeLabel} from ${preview.videoUrl.substringBefore('?')}"
             }
             MPVLib.setPropertyBoolean("mute", !soundEnabled)
+            // Keep the hero alive until it rotates; an ended file would leave a frozen frame.
+            MPVLib.setPropertyString("loop-file", "inf")
             val start = pendingStartSeconds ?: preview.startSeconds
             pendingStartSeconds = null
             MPVLib.command(arrayOf("set", "start", start.toString()))
@@ -345,6 +370,16 @@ class HeroPreviewController(
         synchronized(mpvLock) {
             if (started) MPVLib.setPropertyBoolean("pause", true)
         }
+    }
+
+    /** Stops playback and releases audio focus without destroying the instance. */
+    fun stopPlayback() {
+        pausedLoadKey = pendingKey
+        synchronized(mpvLock) {
+            if (started) MPVLib.setPropertyBoolean("pause", true)
+        }
+        abandonAudioFocus()
+        logcat(LogPriority.ERROR) { "HomeDiag hero: playback stopped (audio focus released)" }
     }
 
     fun resume() {
