@@ -279,6 +279,13 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   iniciales arriba; después se respeta el orden de inserción (sin saltos).
 - Caché v6 se mantiene.
 
+## 0.3.26 (reset del feed tras el primer lote)
+- Al llegar el primer lote, el feed se reconstruye con **categorías iniciales + filas de fuentes** y
+  se descartan las categorías extra y formatos cacheados de la sesión anterior. Esas filas se
+  reencolan después de las extensiones, no se suben por encima de ellas.
+- Evita que la caché de 0.3.24/0.3.25 vuelva a esconder las extensiones tras decenas de categorías.
+- Log `HomeDiag: feed reset to N initial rows + M source rows`.
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

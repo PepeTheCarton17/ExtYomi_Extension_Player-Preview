@@ -1027,6 +1027,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         // Load the initial batch in parallel and append each row as soon as it is ready, instead of
         // waiting for the slowest extension. The rest stays queued for scroll-driven loading.
         val initialLoaded = AtomicInteger()
+        val initialRowKeys = ConcurrentHashMap.newKeySet<String>()
         coroutineScope {
             val initialSemaphore = Semaphore(4)
             initialTasks.forEach { task ->
@@ -1040,13 +1041,14 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     }
                     if (row != null) {
                         appendHostRows(listOf(row))
+                        initialRowKeys += row.key
                         initialLoaded.incrementAndGet()
                         finishFirstPaint()
                     }
                 }
             }
         }
-        moveInitialCategoriesFirst()
+        resetFeedToInitialRows(initialRowKeys)
         mutableState.update { it.copy(hasPendingRows = !pendingRowQueue.isEmpty()) }
         logcat(LogPriority.ERROR) {
             "HomeDiag: initial rows loaded=${initialLoaded.get()}/${initialTasks.size}, " +
@@ -1184,17 +1186,23 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             state.feedRows.any { it.key.startsWith("genre:") || it.key.startsWith("format:") }
 
     /**
-     * The fast first paint is a provisional source row. Once the initial category row batch is
-     * ready, move those categories above it once; subsequent rows keep their insertion order, so
-     * the flow is categories -> extensions -> more categories.
+     * Once the initial category batch is ready, keep only those fresh category rows plus the source
+     * rows already on screen (fast paint and cache). Old cached extra categories are dropped and
+     * re-queued after the extensions, so the visible order is categories -> extensions -> more
+     * categories without stale rows jumping above the sources.
      */
-    private fun moveInitialCategoriesFirst() {
+    private fun resetFeedToInitialRows(initialRowKeys: Set<String>) {
         mutableState.update { state ->
-            val categories = state.feedRows.filter { it.key.startsWith("genre:") }
-            if (categories.isEmpty()) return@update state
-            val rest = state.feedRows.filterNot { it.key.startsWith("genre:") }
-            if (state.feedRows == categories + rest) return@update state
-            state.copy(feedRows = categories + rest)
+            val initial = state.feedRows.filter { it.key in initialRowKeys }
+            val sources = state.feedRows.filter {
+                it.key.startsWith("source:") && it.key !in initialRowKeys
+            }
+            val reset = initial + sources
+            if (reset == state.feedRows) return@update state
+            logcat(LogPriority.ERROR) {
+                "HomeDiag: feed reset to ${initial.size} initial rows + ${sources.size} source rows"
+            }
+            state.copy(feedRows = reset)
         }
     }
 
