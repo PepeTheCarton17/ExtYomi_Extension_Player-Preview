@@ -264,8 +264,20 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   nombres y valores de controles (buscar, orden, año, estado, temporada, todos/ninguno...).
 - Categorías activas: máximo 12, priorizando los 9 defaults que la fuente expone o la selección
   guardada; nunca se activan cientos. Se respeta una selección guardada vacía.
-- `supportFor` usa un mapa normalizado precalculado en vez de recorrer todo el soporte por categoría.
+- `supportFor` usa un mapa normalizado precalculado y `normalized()` reutiliza una única Regex; la
+  ordenación de categorías es lineal.
 - Log `HomeDiag: categories discovered=..., genres=..., saved=..., preferenceSet=..., active=...`.
+- Validado en WSA con el APK Preview real: 9 categorías visibles y scroll cargando lotes (`pending
+  batch loaded=3`).
+
+## 0.3.25 (categorías → extensiones → más categorías)
+- La cola de filas ahora va: 2 categorías por tipo, **todas las extensiones activas**, más categorías
+  y formatos. Antes las filas de extensión quedaban detrás de hasta 24 categorías y no se veían.
+- `MAX_CATEGORY_ROWS_PER_KIND` baja de 8 a 4; las categorías extra se cargan después de las
+  extensiones.
+- Se elimina el reordenamiento por grupos: tras el primer lote se mueven una sola vez las categorías
+  iniciales arriba; después se respeta el orden de inserción (sin saltos).
+- Caché v6 se mantiene.
 
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
