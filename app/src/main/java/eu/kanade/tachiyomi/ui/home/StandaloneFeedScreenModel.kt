@@ -1046,6 +1046,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 }
             }
         }
+        moveInitialCategoriesFirst()
         mutableState.update { it.copy(hasPendingRows = !pendingRowQueue.isEmpty()) }
         logcat(LogPriority.ERROR) {
             "HomeDiag: initial rows loaded=${initialLoaded.get()}/${initialTasks.size}, " +
@@ -1150,7 +1151,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 rows.firstOrNull { it.key == row.key } ?: row
             }
             val added = rows.filterNot { it.key in existingKeys }
-            val merged = prioritizedRows(replaced + added)
+            val merged = replaced + added
             // Keep the hero alive from the first loaded row; suggestions replace this when AniList
             // responds, and a later refresh is not needed just to show "Destacados".
             val heroFallback = if (state.trending.isEmpty()) {
@@ -1183,15 +1184,17 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             state.feedRows.any { it.key.startsWith("genre:") || it.key.startsWith("format:") }
 
     /**
-     * Categories are the point of the feed, so a provisional source row (fast first paint) must not
-     * sit above them once the real genre/format rows arrive.
+     * The fast first paint is a provisional source row. Once the initial category row batch is
+     * ready, move those categories above it once; subsequent rows keep their insertion order, so
+     * the flow is categories -> extensions -> more categories.
      */
-    private fun prioritizedRows(rows: List<FeedRow>): List<FeedRow> = rows.sortedBy { row ->
-        when {
-            row.key.startsWith("genre:") -> 0
-            row.key.startsWith("format:") -> 1
-            row.key.startsWith("source:") -> 3
-            else -> 2
+    private fun moveInitialCategoriesFirst() {
+        mutableState.update { state ->
+            val categories = state.feedRows.filter { it.key.startsWith("genre:") }
+            if (categories.isEmpty()) return@update state
+            val rest = state.feedRows.filterNot { it.key.startsWith("genre:") }
+            if (state.feedRows == categories + rest) return@update state
+            state.copy(feedRows = categories + rest)
         }
     }
 
@@ -1983,59 +1986,70 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             }.take(MAX_CATEGORY_ROWS_PER_KIND)
         }
         val maxCategoryRows = categoriesByKind.values.maxOfOrNull { it.size } ?: 0
-        for (index in 0 until maxCategoryRows) {
-            HOST_KINDS.forEach { kind ->
-                val category = categoriesByKind[kind].orEmpty().getOrNull(index) ?: return@forEach
-                val refs = sources.filter { it.kind == kind }
-                val supported = supportFor(category).filter { it.kind == kind }
-                val candidates = supported.ifEmpty { refs }
-                if (candidates.isEmpty()) return@forEach
-                val startCursor = cursors[kind] ?: 0
-                tasks += {
-                    var cursor = startCursor
-                    var chosen: Pair<HostSource, Pair<List<FeedItem>, Boolean>>? = null
-                    for (offset in candidates.indices) {
-                        val ref = candidates[(cursor + offset) % candidates.size]
-                        val page = fetchCategoryPage(ref, category, 1)
-                        if (page.first.any { it.rowKey !in used }) {
-                            chosen = ref to page
-                            cursor = (candidates.indexOf(ref) + 1) % candidates.size
-                            break
+        val initialCategoryRows = minOf(INITIAL_CATEGORY_ROWS_PER_KIND, maxCategoryRows)
+
+        fun addCategoryTasks(fromIndex: Int, toIndex: Int) {
+            for (index in fromIndex until toIndex) {
+                HOST_KINDS.forEach { kind ->
+                    val category = categoriesByKind[kind].orEmpty().getOrNull(index) ?: return@forEach
+                    val refs = sources.filter { it.kind == kind }
+                    val supported = supportFor(category).filter { it.kind == kind }
+                    val candidates = supported.ifEmpty { refs }
+                    if (candidates.isEmpty()) return@forEach
+                    val startCursor = cursors[kind] ?: 0
+                    tasks += {
+                        var cursor = startCursor
+                        var chosen: Pair<HostSource, Pair<List<FeedItem>, Boolean>>? = null
+                        for (offset in candidates.indices) {
+                            val ref = candidates[(cursor + offset) % candidates.size]
+                            val page = fetchCategoryPage(ref, category, 1)
+                            if (page.first.any { it.rowKey !in used }) {
+                                chosen = ref to page
+                                cursor = (candidates.indexOf(ref) + 1) % candidates.size
+                                break
+                            }
                         }
-                    }
-                    if (chosen == null) {
-                        // No source served the category: fall back to the first one, as requested.
-                        val ref = candidates[cursor % candidates.size]
-                        chosen = ref to fetchCategoryPage(ref, category, 1)
-                        cursor = (cursor + 1) % candidates.size
-                    }
-                    cursors[kind] = cursor
-                    chosen?.let { (picked, result) ->
-                        val items = result.first.filterNot { it.rowKey in used }
-                            .take(mutableState.value.itemsPerSection)
-                        if (items.isEmpty()) {
-                            null
-                        } else {
-                            items.forEach { used += it.rowKey }
-                            FeedRow(
-                                key = "genre:$kind:${normalized(category)}",
-                                kind = kind,
-                                category = category,
-                                sourceId = picked.id,
-                                sourceLang = picked.lang,
-                                items = items,
-                                hasNextPage = result.second || items.size >= mutableState.value.itemsPerSection,
-                            )
+                        if (chosen == null) {
+                            // No source served the category: fall back to the first one, as requested.
+                            val ref = candidates[cursor % candidates.size]
+                            chosen = ref to fetchCategoryPage(ref, category, 1)
+                            cursor = (cursor + 1) % candidates.size
+                        }
+                        cursors[kind] = cursor
+                        chosen?.let { (picked, result) ->
+                            val items = result.first.filterNot { it.rowKey in used }
+                                .take(mutableState.value.itemsPerSection)
+                            if (items.isEmpty()) {
+                                null
+                            } else {
+                                items.forEach { used += it.rowKey }
+                                FeedRow(
+                                    key = "genre:$kind:${normalized(category)}",
+                                    kind = kind,
+                                    category = category,
+                                    sourceId = picked.id,
+                                    sourceLang = picked.lang,
+                                    items = items,
+                                    hasNextPage = result.second || items.size >= mutableState.value.itemsPerSection,
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
+        // Flow: 2 categories per kind first, then every active extension, then the remaining
+        // categories and finally the movie/series rows. Extensions no longer hide behind dozens of
+        // category rows.
+        addCategoryTasks(0, initialCategoryRows)
+
         // One row per enabled extension, in priority order, titled with the extension name.
         // The first source of each kind may already be in the fast first paint above.
         sources.filterNot { "source:${it.kind}:${it.id}" in preloadedSourceKeys }
             .forEach { ref -> tasks += sourceRowTask(ref) }
+
+        addCategoryTasks(initialCategoryRows, maxCategoryRows)
         // Películas y series: format rows only, deliberately without a "de todo" block.
         for (kind in HOST_KINDS) {
             for (format in listOf(ContentFormat.MOVIE, ContentFormat.SERIES)) {
@@ -3097,6 +3111,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
         /** Initial Home rows: two categories per anime/manga/novel kind. */
         private const val INITIAL_ROW_BATCH = 6
+        private const val INITIAL_CATEGORY_ROWS_PER_KIND = 2
         private const val INITIAL_ROW_TIMEOUT = 10_000L
 
         /** Rows loaded per scroll step after the initial batch. */
@@ -3119,7 +3134,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         private const val MAX_HERO_SOURCES = 4
         private const val EPISODE_REFRESH_COOLDOWN_MS = 10 * 60 * 1_000L
         const val MAX_PREVIEW_VIDEOS = 3
-        private const val MAX_CATEGORY_ROWS_PER_KIND = 8
+        private const val MAX_CATEGORY_ROWS_PER_KIND = 4
         private const val MAX_ACTIVE_HOST_CATEGORIES = 12
         const val PREVIEW_EPISODE_TIMEOUT = 15_000L
         private const val PREVIEW_HOSTER_TIMEOUT = 12_000L
