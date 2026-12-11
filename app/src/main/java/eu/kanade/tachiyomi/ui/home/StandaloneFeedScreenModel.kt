@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
+import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.resolveUri
 import eu.kanade.tachiyomi.ui.reader.loader.NovelSourceCompat
@@ -59,6 +60,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.anime.interactor.GetAnime
 import tachiyomi.domain.entries.anime.interactor.GetLibraryAnime
 import tachiyomi.domain.entries.anime.interactor.NetworkToLocalAnime
+import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.manga.interactor.GetLibraryManga
 import tachiyomi.domain.entries.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.history.anime.interactor.GetAnimeHistory
@@ -70,6 +72,7 @@ import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -133,9 +136,18 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     /** Genre used by the host's "recommended" request; reused when that row loads more pages. */
     private var currentHostGenre: String? = null
 
+    /** Category (normalized) to the active source ids that advertise it, for the genre grid. */
+    private var categorySupport: Map<String, Set<Long>> = emptyMap()
+
     private var refreshJob: Job? = null
     private var refreshGeneration = 0
     private var heroPreviewJob: Job? = null
+
+    /** Number of automatic retries for a hero card after a hoster/source stalls. */
+    private val heroRetryAttempts = mutableMapOf<String, Int>()
+
+    /** Cooldown for refreshing an airing anime's episode list from its source. */
+    private val episodeRefreshAt = mutableMapOf<Long, Long>()
 
     /** Current Home filters, exposed so the in-place catalogue grid shows the same listing. */
     val activeAnimeFilters: AnimeFilterList? get() = currentAnimeFilters
@@ -181,7 +193,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     fun refresh() {
         val generation = ++refreshGeneration
         refreshJob?.cancel()
+        stopHeroPreview()
+        heroRetryAttempts.clear()
+        episodeRefreshAt.clear()
         refreshJob = screenModelScope.launchIO {
+            var completed = false
             try {
                 // Never gate the screen on network work: history is local and can be shown at once.
                 mutableState.update {
@@ -214,11 +230,15 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     yield()
                 }
 
-                if (isStandalone) {
-                    refreshFromSource(continueList)
-                } else {
-                    refreshHost(continueList)
-                }
+                val finished = withTimeoutOrNull(REFRESH_TIMEOUT) {
+                    if (isStandalone) {
+                        refreshFromSource(continueList)
+                    } else {
+                        refreshHost(continueList)
+                    }
+                    true
+                } ?: false
+                completed = finished
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -226,7 +246,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             } finally {
                 if (generation == refreshGeneration) {
                     mutableState.update { it.copy(isRefreshing = false, isLoading = false) }
-                    writeCache(mutableState.value)
+                    if (completed) writeCache(mutableState.value)
                 }
             }
         }
@@ -380,6 +400,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 coverUrl = o.optString("coverUrl"),
                 isAnime = o.optBoolean("isAnime"),
                 rating = o.optString("rating"),
+                ratingValue = o.optDouble("ratingValue").takeIf { !it.isNaN() },
                 synopsis = o.optString("synopsis"),
                 format = o.optString("format"),
                 genres = o.optJSONArray("genres")?.let { a -> List(a.length()) { i -> a.optString(i) } } ?: emptyList(),
@@ -498,6 +519,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 put("coverUrl", o.coverUrl)
                 put("isAnime", o.isAnime)
                 put("rating", o.rating)
+                o.ratingValue?.let { put("ratingValue", it) }
                 put("synopsis", o.synopsis)
                 put("format", o.format)
                 put("genres", org.json.JSONArray(o.genres))
@@ -536,7 +558,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 put(
                     "sectionPages",
                     org.json.JSONObject().also { pages ->
-                        state.sectionPages.entries.take(40).forEach { (key, page) ->
+                        state.sectionPages.entries.take(60).forEach { (key, page) ->
                             pages.put(
                                 key,
                                 org.json.JSONObject().apply {
@@ -550,7 +572,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 put(
                     "feedRows",
                     org.json.JSONArray().also { a ->
-                        state.feedRows.take(8).forEach { row ->
+                        state.feedRows.take(24).forEach { row ->
                             a.put(
                                 org.json.JSONObject().apply {
                                     put("key", row.key)
@@ -656,6 +678,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         coverUrl = media.coverUrl,
         isAnime = media.isAnime,
         rating = media.rating,
+        ratingValue = media.ratingValue,
         synopsis = media.synopsis,
         format = media.format,
         genres = media.genres,
@@ -803,6 +826,10 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     )
 
     private suspend fun refreshHost(continueList: List<ContinueItem>) {
+        // Source managers load extensions asynchronously. Refreshing before they are ready used to
+        // produce an empty Home that never retried until the app was restarted.
+        withTimeoutOrNull(FILTER_TIMEOUT) { animeSourceManager.isInitialized.first { it } }
+        withTimeoutOrNull(FILTER_TIMEOUT) { mangaSourceManager.isInitialized.first { it } }
         val sources = hostSources()
 
         val enabledPreference = uiPreferences.homeFeedEnabledCategories()
@@ -849,22 +876,30 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }
         yield()
 
-        // Reading filters is cheap for healthy extensions but can hang for a broken one. Each source
-        // gets its own budget, and they run in parallel instead of delaying the first render.
+        // Reading filters is cheap for healthy extensions but can hang for a broken one. Start the
+        // fast one-row-per-kind first paint at the same time, so Home shows content while the
+        // slower manga/novel filters are still being discovered.
         val support = mutableMapOf<String, MutableList<HostSource>>()
-        val semaphore = Semaphore(4)
-        val filterResults = coroutineScope {
-            sources.map { ref ->
-                async {
-                    semaphore.withPermit {
-                        runCatching {
-                            withTimeout(FILTER_TIMEOUT) { withIOContext { categoryNamesFor(ref) } }
-                        }.onFailure { error ->
-                            logcat(LogPriority.WARN, error) { "Failed to read filters for source ${ref.name}" }
-                        }.getOrDefault(emptyList()) to ref
+        val (fastRows, filterResults) = coroutineScope {
+            val fastRowsDeferred = async { loadFastHostRows(sources) }
+            val filtersDeferred = async {
+                val semaphore = Semaphore(8)
+                sources.map { ref ->
+                    async {
+                        semaphore.withPermit {
+                            runCatching {
+                                withTimeout(FILTER_TIMEOUT) { withIOContext { categoryNamesFor(ref) } }
+                            }.onFailure { error ->
+                                logcat(LogPriority.WARN, error) { "Failed to read filters for source ${ref.name}" }
+                            }.getOrDefault(emptyList()) to ref
+                        }
                     }
-                }
-            }.awaitAll()
+                }.awaitAll()
+            }
+            val fastRows = fastRowsDeferred.await()
+            appendHostRows(fastRows)
+            yield()
+            fastRows to filtersDeferred.await()
         }
         filterResults.forEach { (names, ref) ->
             names.forEach { name ->
@@ -873,6 +908,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 }
             }
         }
+        categorySupport = buildMap<String, MutableSet<Long>> {
+            support.forEach { (name, refs) ->
+                getOrPut(normalized(name)) { mutableSetOf() }.addAll(refs.map { it.id })
+            }
+        }.mapValues { it.value.toSet() }
 
         val allCategories = orderedCategories(
             DEFAULT_HOST_CATEGORIES + support.keys + enabledCategories + savedOrder,
@@ -889,11 +929,15 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }
         yield()
 
-        val tasks = buildHostRowTasks(sources, support, activeCategories)
-        val firstRows = tasks.take(FIRST_HOST_ROWS).mapNotNull { task ->
-            runCatching { task() }.onFailure { error ->
-                logcat(LogPriority.WARN, error) { "Skipped a Home row after a source error" }
-            }.getOrNull()
+        val tasks = buildHostRowTasks(sources, support, activeCategories, preloaded = fastRows)
+        val firstRows = coroutineScope {
+            tasks.take(FIRST_HOST_ROWS).map { task ->
+                async {
+                    runCatching { task() }.onFailure { error ->
+                        logcat(LogPriority.WARN, error) { "Skipped a Home row after a source error" }
+                    }.getOrNull()
+                }
+            }.awaitAll().filterNotNull()
         }
         appendHostRows(firstRows)
         yield()
@@ -1107,6 +1151,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val episodeId: Long,
         val episodeNumber: Double,
         val episodeLabel: String,
+        val animeTitle: String = "",
         val videoUrl: String,
         val httpHeaders: String?,
         val mpvArgs: List<Pair<String, String>>,
@@ -1178,67 +1223,137 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         return null
     }
 
+    private data class HeroPlaybackTarget(
+        val animeId: Long,
+        val episodeId: Long,
+        val startSeconds: Long,
+        val sourceId: Long? = null,
+    )
+
+    private suspend fun sortedEpisodes(animeId: Long): List<Episode> =
+        getEpisodesByAnimeId.await(animeId).sortedWith(
+            compareBy<Episode> { if (it.episodeNumber >= 0) it.episodeNumber else Double.MAX_VALUE }
+                .thenBy { it.sourceOrder },
+        )
+
+    private fun nextEpisode(episodes: List<Episode>, current: Episode): Episode? =
+        episodes.getOrNull(episodes.indexOf(current) + 1)
+
     /**
-     * Picks the episode the hero should open on a long-press: the last watched one when it still
-     * exists, otherwise the earliest episode by number (never the newest just because the list is
-     * sorted descending), falling back to the first one in source order.
-     * Returns null for manga/novel cards or when the entry has no episodes yet.
+     * Resume the episode the user was watching, advance to the next one when it is finished and
+     * refresh an ongoing anime so a newly aired episode can be picked.
      */
-    suspend fun resolvePlayableEpisode(item: FeedItem): Pair<Long, Long>? = withIOContext {
-        val entry = resolveFeedEntry(item) ?: return@withIOContext null
-        if (!entry.isAnime) return@withIOContext null
+    private suspend fun resolveEpisodeTarget(anime: Anime): HeroPlaybackTarget? {
+        var episodes = sortedEpisodes(anime.id)
+        val history = runCatching { getAnimeHistory.await(anime.id) }
+            .getOrDefault(emptyList())
+            .maxByOrNull { it.seenAt?.time ?: 0L }
+        val ongoing = anime.status.toInt() == SAnime.ONGOING || anime.nextEpisodeToAir > 0
 
-        // 1. The episode this exact entry was left on.
-        val entryLastWatched = runCatching {
-            getAnimeHistory.await(entry.id).maxByOrNull { it.seenAt?.time ?: 0L }?.episodeId
-        }.getOrNull()
-        if (entryLastWatched != null) return@withIOContext entry.id to entryLastWatched
-
-        // 2. The same series may live under another source/language in the library. Match only a
-        // library entry with the exact same title that has actually been watched, and use its
-        // most recent history. This never searches by name outside the user's own library.
-        val libraryMatch = runCatching {
-            getLibraryAnime.await()
-                .filter { it.hasStarted && normalized(it.anime.title) == normalized(item.title) }
-                .maxByOrNull { it.lastSeen }
-        }.getOrNull()
-        if (libraryMatch != null) {
-            val libraryLastWatched = runCatching {
-                getAnimeHistory.await(libraryMatch.id).maxByOrNull { it.seenAt?.time ?: 0L }?.episodeId
-            }.getOrNull()
-            if (libraryLastWatched != null) return@withIOContext libraryMatch.id to libraryLastWatched
+        fun lastEpisode() = history?.episodeId?.let { id -> episodes.firstOrNull { it.id == id } }
+        val interrupted = lastEpisode()?.takeIf { !it.seen }
+        if (interrupted != null) {
+            return HeroPlaybackTarget(
+                animeId = anime.id,
+                episodeId = interrupted.id,
+                startSeconds = (interrupted.lastSecondSeen / 1_000L).coerceAtLeast(0),
+                sourceId = anime.source,
+            )
         }
 
-        // 3. Otherwise the earliest episode by number (episode 1 for a normal season), never the
-        // newest just because the list comes reversed and never "another title" guessed by name.
-        var episodes = getEpisodesByAnimeId.await(entry.id)
-        if (episodes.isEmpty()) {
-            // Entries that only exist because the feed resolved them by title have no episodes yet;
-            // fetch them from the extension once so the preview (and the player) have something.
-            val anime = getAnime.await(entry.id) ?: return@withIOContext null
+        val last = lastEpisode()
+        val now = System.currentTimeMillis()
+        val shouldRefresh = episodes.isEmpty() ||
+            (
+                ongoing &&
+                    now - (episodeRefreshAt[anime.id] ?: 0L) > EPISODE_REFRESH_COOLDOWN_MS &&
+                    (last == null || last.seen || nextEpisode(episodes, last) == null)
+                )
+        if (shouldRefresh) {
+            episodeRefreshAt[anime.id] = now
             val source = animeSourceManager.get(anime.source)
             if (source is AnimeHttpSource) {
                 runCatching {
                     withTimeout(PREVIEW_EPISODE_TIMEOUT) {
-                        val sourceEpisodes = source.getEpisodeList(anime.toSAnime())
-                        syncEpisodesWithSource.await(sourceEpisodes, anime, source, manualFetch = true)
+                        syncEpisodesWithSource.await(
+                            source.getEpisodeList(anime.toSAnime()),
+                            anime,
+                            source,
+                            manualFetch = true,
+                        )
                     }
-                }.onFailure { logcat(LogPriority.WARN, it) { "Could not fetch episodes for ${anime.title}" } }
-                episodes = getEpisodesByAnimeId.await(entry.id)
+                }.onFailure {
+                    logcat(LogPriority.WARN, it) { "Could not refresh episodes for ${anime.title}" }
+                }
+                episodes = sortedEpisodes(anime.id)
             }
         }
-        episodes = episodes.sortedWith(
-            compareBy<Episode> { if (it.episodeNumber >= 0) it.episodeNumber else Double.MAX_VALUE }
-                .thenBy { it.sourceOrder },
-        )
-        if (episodes.isEmpty()) return@withIOContext null
+        if (episodes.isEmpty()) return null
 
-        val first = episodes.first()
-        entry.id to first.id
+        val choice = chooseHeroEpisode(episodes, history?.episodeId, ongoing) ?: return null
+        return HeroPlaybackTarget(
+            animeId = anime.id,
+            episodeId = choice.episodeId,
+            startSeconds = choice.startSeconds,
+            sourceId = anime.source,
+        )
+    }
+
+    /**
+     * Resolve the best active source for the card before trying hosters. The cached entry is only
+     * trusted while its source is still enabled; otherwise the same title is looked up in the
+     * active sources, with the most recently watched library variant first.
+     */
+    private suspend fun resolvePrimaryHeroTarget(item: FeedItem): HeroPlaybackTarget? {
+        if (!item.isAnime && item.sourceKind != KIND_ANIME) return null
+        val active = hostSources().filter { it.kind == KIND_ANIME }
+        if (active.isEmpty()) return null
+        val primary = resolveFeedEntry(item)?.takeIf { it.isAnime }
+        val primaryAnime = primary?.let { getAnime.await(it.id) }
+        val candidates = mutableListOf<Long>()
+        if (primaryAnime != null && active.any { it.id == primaryAnime.source }) {
+            candidates += primaryAnime.id
+        }
+        runCatching { getLibraryAnime.await() }.getOrDefault(emptyList())
+            .filter {
+                it.hasStarted &&
+                    normalized(it.anime.title) == normalized(item.title) &&
+                    active.any { ref -> ref.id == it.anime.source }
+            }
+            .sortedByDescending { it.lastSeen }
+            .forEach { if (it.id !in candidates) candidates += it.id }
+        if (candidates.isEmpty()) return null
+
+        val mostRecentHistory = candidates.mapNotNull { id ->
+            runCatching { getAnimeHistory.await(id).maxByOrNull { it.seenAt?.time ?: 0L } }
+                .getOrNull()
+                ?.let { id to (it.seenAt?.time ?: 0L) }
+        }.maxByOrNull { it.second }?.first
+        val chosen = mostRecentHistory ?: candidates.first()
+        val anime = getAnime.await(chosen) ?: return null
+        return resolveEpisodeTarget(anime)
+    }
+
+    suspend fun resolvePlayableEpisode(item: FeedItem): Pair<Long, Long>? = withIOContext {
+        resolvePrimaryHeroTarget(item)?.let { return@withIOContext it.animeId to it.episodeId }
+        // Last resort for a source that has no usable history: find the same exact title in the
+        // remaining active anime extensions.
+        for (ref in hostSources().filter { it.kind == KIND_ANIME }.take(MAX_HERO_SOURCES)) {
+            val entry = runCatching {
+                withTimeout(SOURCE_SEARCH_TIMEOUT) { findLocalEntry(ref, item.title, true) }
+            }.getOrNull() ?: continue
+            val anime = getAnime.await(entry.id) ?: continue
+            val target = resolveEpisodeTarget(anime) ?: continue
+            return@withIOContext target.animeId to target.episodeId
+        }
+        null
     }
 
     /** Stable identity of a card, used to match the resolved preview with the pager page. */
     fun heroPreviewKey(item: FeedItem): String = heroKey(item)
+
+    /** Active source ids that advertise [category], used to avoid offering unrelated extensions. */
+    fun supportedSourceIds(category: String): Set<Long> = categorySupport[normalized(category)].orEmpty()
 
     /**
      * Starts resolving the muted preview of [item]'s episode. The caller decides whether previews
@@ -1291,23 +1406,84 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }
     }
 
+    /** Called when the inline player stalls; retries with the next source/hoster candidate. */
+    fun retryHeroPreview(item: FeedItem, allowed: Boolean) {
+        val key = heroPreviewKey(item)
+        val attempt = heroRetryAttempts[key] ?: 0
+        if (attempt >= MAX_HERO_RETRIES) {
+            logcat(LogPriority.WARN) { "Hero preview: retries exhausted for ${item.title}" }
+            stopHeroPreview()
+            return
+        }
+        heroRetryAttempts[key] = attempt + 1
+        val failed = mutableState.value.heroPreview?.takeIf { it.key == key }
+        stopHeroPreview()
+        screenModelScope.launchIO {
+            if (failed != null) {
+                val anime = getAnime.await(failed.animeId)
+                val episode = getEpisode.await(failed.episodeId)
+                if (anime != null && episode != null) {
+                    HosterCache.shared().invalidateEpisode(anime.source, episode.url)
+                }
+            }
+            prepareHeroPreview(item, allowed)
+        }
+    }
+
     private suspend fun buildHeroPreview(item: FeedItem, key: String): HeroPreview? {
-        val (animeId, episodeId) = resolvePlayableEpisode(item) ?: return null
-        val anime = getAnime.await(animeId) ?: return null
-        val episode = getEpisode.await(episodeId) ?: return null
-        val source = animeSourceManager.get(anime.source) ?: return null
-        logcat(LogPriority.INFO) {
-            "Hero preview: ${item.title} -> ${anime.title} ep ${episode.episodeNumber}"
+        val attempt = (heroRetryAttempts[key] ?: 0).coerceAtMost(MAX_HERO_RETRIES)
+        val primary = if (attempt == 0) resolvePrimaryHeroTarget(item) else null
+        if (primary != null) {
+            val anime = getAnime.await(primary.animeId)
+            if (anime != null) {
+                previewForTarget(item, primary, anime, key, attempt)?.let { return it }
+            }
         }
 
-        // Home source priority already ordered the hosters. Include lazy hosters as a last resort:
-        // some extensions mark every server lazy, and the manual player can still load them when
-        // the user taps one. Without this the hero stayed on the cover forever.
-        val allHosters = EpisodeLoader.getHosters(episode, anime, source)
-        val candidates = allHosters.withIndex()
-            .sortedBy { it.value.lazy }
-            .take(MAX_PREVIEW_HOSTERS)
-        if (candidates.isEmpty()) return null
+        val active = hostSources()
+            .filter { it.kind == KIND_ANIME && it.id != primary?.sourceId }
+            .take(MAX_HERO_SOURCES)
+        if (active.isEmpty()) return null
+        val start = if (attempt == 0) 0 else (attempt + 1) % active.size
+        for (offset in active.indices) {
+            val ref = active[(start + offset) % active.size]
+            val entry = runCatching {
+                withTimeout(SOURCE_SEARCH_TIMEOUT) { findLocalEntry(ref, item.title, true) }
+            }.getOrNull() ?: continue
+            if (entry.id == primary?.animeId) continue
+            val anime = getAnime.await(entry.id) ?: continue
+            val target = resolveEpisodeTarget(anime) ?: continue
+            previewForTarget(item, target, anime, key, attempt)?.let { return it }
+        }
+        return null
+    }
+
+    private suspend fun previewForTarget(
+        item: FeedItem,
+        target: HeroPlaybackTarget,
+        anime: Anime,
+        key: String,
+        attempt: Int,
+    ): HeroPreview? {
+        val episode = getEpisode.await(target.episodeId) ?: return null
+        val source = animeSourceManager.get(anime.source) ?: return null
+        logcat(LogPriority.INFO) {
+            "Hero preview: ${item.title} -> ${anime.title} ep ${episode.episodeNumber} " +
+                "(source ${source.name}, attempt $attempt)"
+        }
+        val allHosters = runCatching { EpisodeLoader.getHosters(episode, anime, source) }
+            .onFailure { logcat(LogPriority.WARN, it) { "Hero preview could not list hosters for ${anime.title}" } }
+            .getOrNull()
+            ?: return null
+        val ordered = allHosters.withIndex().sortedBy { it.value.lazy }
+        if (ordered.isEmpty()) return null
+        val shifted = if (attempt == 0) {
+            ordered
+        } else {
+            val index = attempt % ordered.size
+            ordered.drop(index) + ordered.take(index)
+        }
+        val candidates = shifted.take(MAX_PREVIEW_HOSTERS)
         return coroutineScope {
             val winner = CompletableDeferred<HeroPreview?>()
             val remaining = AtomicInteger(candidates.size)
@@ -1317,9 +1493,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     val preview = try {
                         previewFromHoster(
                             key = key,
-                            animeId = animeId,
-                            episodeId = episodeId,
+                            animeId = target.animeId,
+                            episodeId = target.episodeId,
                             episode = episode,
+                            animeTitle = anime.title,
+                            startSeconds = target.startSeconds,
                             source = source,
                             hosterIndex = candidate.index,
                             hoster = candidate.value,
@@ -1354,6 +1532,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         animeId: Long,
         episodeId: Long,
         episode: Episode,
+        animeTitle: String,
+        startSeconds: Long,
         source: AnimeSource,
         hosterIndex: Int,
         hoster: Hoster,
@@ -1362,7 +1542,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         // A single dead/slow hoster must not leave the hero on a black surface forever: cap
         // each attempt and let the other racers try their candidate.
         val state = withTimeoutOrNull(PREVIEW_HOSTER_TIMEOUT) {
-            EpisodeLoader.loadHosterVideos(source, hoster, episodeUrl = episode.url)
+            EpisodeLoader.loadHosterVideos(source, hoster, force = true, episodeUrl = episode.url)
         } ?: return null
         val videos = (state as? HosterState.Ready)?.videoList.orEmpty()
             .filter { it.videoUrl.isNotBlank() && it.videoUrl != "null" }
@@ -1392,10 +1572,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 episodeLabel = episode.name.ifBlank {
                     "Ep. ${episode.episodeNumber.toInt().coerceAtLeast(1)}"
                 },
+                animeTitle = animeTitle,
                 videoUrl = url,
                 httpHeaders = previewHeaders(video, source),
                 mpvArgs = video.mpvArgs,
-                startSeconds = if (episode.seen) 0L else episode.lastSecondSeen / 1_000L,
+                startSeconds = startSeconds,
                 hosters = playerHosters,
                 hosterIndex = hosterIndex,
                 videoIndex = videoIndex,
@@ -1434,6 +1615,37 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
      * enabled extension, then movie/series rows.
      */
     /**
+     * Fast first paint: one popular row for the first source of each kind. It does not wait for
+     * filter discovery, so anime, manga and novel content can appear while the rest of the Home
+     * is still loading.
+     */
+    private suspend fun loadFastHostRows(sources: List<HostSource>): List<FeedRow> = coroutineScope {
+        val used = ConcurrentHashMap.newKeySet<String>()
+        HOST_KINDS.mapNotNull { kind -> sources.firstOrNull { it.kind == kind } }
+            .map { ref ->
+                async {
+                    val result = fetchPopularPage(ref, 1)
+                    val items = result.first.filterNot { it.rowKey in used }
+                        .take(mutableState.value.itemsPerSection)
+                    if (items.isEmpty()) {
+                        null
+                    } else {
+                        items.forEach { used += it.rowKey }
+                        FeedRow(
+                            key = "source:${ref.kind}:${ref.id}",
+                            kind = ref.kind,
+                            sourceId = ref.id,
+                            sourceName = ref.name,
+                            sourceLang = ref.lang,
+                            items = items,
+                            hasNextPage = result.second || items.size >= mutableState.value.itemsPerSection,
+                        )
+                    }
+                }
+            }.awaitAll().filterNotNull()
+    }
+
+    /**
      * Builds the row plan without touching the network. Each task fetches exactly one row and is
      * executed later, so the first rows can be shown while the rest are still being generated.
      */
@@ -1441,18 +1653,41 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         sources: List<HostSource>,
         support: Map<String, List<HostSource>>,
         activeCategories: List<String>,
+        preloaded: List<FeedRow> = emptyList(),
     ): List<suspend () -> FeedRow?> {
         if (sources.isEmpty()) return emptyList()
 
-        val used = mutableSetOf<String>()
+        val used = ConcurrentHashMap.newKeySet<String>().apply {
+            preloaded.forEach { row -> row.items.forEach { add(it.rowKey) } }
+        }
+        val preloadedSourceKeys = preloaded.map { it.key }.toSet()
         val cursors = HOST_KINDS.associateWith { 0 }.toMutableMap()
         val tasks = mutableListOf<suspend () -> FeedRow?>()
 
+        fun sourceRowTask(ref: HostSource): suspend () -> FeedRow? = {
+            val result = fetchPopularPage(ref, 1)
+            val items = result.first.filterNot { it.rowKey in used }
+                .take(mutableState.value.itemsPerSection)
+            if (items.isEmpty()) {
+                null
+            } else {
+                items.forEach { used += it.rowKey }
+                FeedRow(
+                    key = "source:${ref.kind}:${ref.id}",
+                    kind = ref.kind,
+                    sourceId = ref.id,
+                    sourceName = ref.name,
+                    sourceLang = ref.lang,
+                    items = items,
+                    hasNextPage = result.second || items.size >= mutableState.value.itemsPerSection,
+                )
+            }
+        }
+
         fun supportFor(category: String): List<HostSource> =
             support.entries
-                .firstOrNull { normalized(it.key) == normalized(category) }
-                ?.value
-                .orEmpty()
+                .filter { normalized(it.key) == normalized(category) }
+                .flatMap { it.value }
 
         // Every active category gets a row per supported kind. The old round-robin assigned a
         // category to only one kind, so manga/novel categories disappeared when the shared list
@@ -1514,27 +1749,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }
 
         // One row per enabled extension, in priority order, titled with the extension name.
-        sources.forEach { ref ->
-            tasks += {
-                val result = fetchPopularPage(ref, 1)
-                val items = result.first.filterNot { it.rowKey in used }
-                    .take(mutableState.value.itemsPerSection)
-                if (items.isEmpty()) {
-                    null
-                } else {
-                    items.forEach { used += it.rowKey }
-                    FeedRow(
-                        key = "source:${ref.kind}:${ref.id}",
-                        kind = ref.kind,
-                        sourceId = ref.id,
-                        sourceName = ref.name,
-                        sourceLang = ref.lang,
-                        items = items,
-                        hasNextPage = result.second || items.size >= mutableState.value.itemsPerSection,
-                    )
-                }
-            }
-        }
+        // The first source of each kind may already be in the fast first paint above.
+        sources.filterNot { "source:${it.kind}:${it.id}" in preloadedSourceKeys }
+            .forEach { ref -> tasks += sourceRowTask(ref) }
         // Películas y series: format rows only, deliberately without a "de todo" block.
         for (kind in HOST_KINDS) {
             for (format in listOf(ContentFormat.MOVIE, ContentFormat.SERIES)) {
@@ -1702,8 +1919,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                             SECTION_RECOMMENDED -> "SCORE_DESC"
                             else -> "POPULARITY_DESC"
                         }
-                        val media = safeFeed(true, sort, currentHostGenre, nextPage) +
-                            safeFeed(false, sort, currentHostGenre, nextPage)
+                        val genre = if (key == SECTION_RECOMMENDED) currentHostGenre else null
+                        val media = safeFeed(true, sort, genre, nextPage) +
+                            safeFeed(false, sort, genre, nextPage)
                         val items = validateSuggestions(media, hostSources())
                         val hasNext = media.isNotEmpty() && nextPage < MAX_SUGGESTION_PAGES
                         mutableState.update { state ->
@@ -1804,7 +2022,21 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         refresh()
     }
 
-    fun onSourcePreferencesChanged() = refresh()
+    fun onSourcePreferencesChanged() {
+        // A cached row may still point at the old source order/extension; never reuse it after
+        // the user changes feed sources.
+        runCatching { cacheFile.delete() }
+        mutableState.update {
+            it.copy(
+                feedRows = emptyList(),
+                categorySections = emptyList(),
+                heroPreview = null,
+                heroPreviewKey = null,
+                heroPreviewLoading = false,
+            )
+        }
+        refresh()
+    }
 
     // ---------------------------------------------------------------------------
     // Standalone: the catalogue of the bundled extension is the source of truth.
@@ -2304,6 +2536,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 coverUrl = match.thumbnail_url,
                 isAnime = true,
                 rating = media.rating,
+                ratingValue = media.ratingValue,
                 synopsis = media.synopsis,
                 format = media.format,
                 genres = media.genres,
@@ -2323,6 +2556,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 coverUrl = match.thumbnail_url,
                 isAnime = false,
                 rating = media.rating,
+                ratingValue = media.ratingValue,
                 synopsis = media.synopsis,
                 format = media.format,
                 genres = media.genres,
@@ -2424,6 +2658,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val coverUrl: String?,
         val isAnime: Boolean,
         val rating: String,
+        /** Numeric rating for sorting; null for source-only cards without a score. */
+        val ratingValue: Double? = null,
         val synopsis: String,
         val format: String,
         val genres: List<String>,
@@ -2491,7 +2727,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         const val PAGE_TIMEOUT = 12_000L
         const val SEARCH_TIMEOUT = 8_000L
         const val ANILIST_TIMEOUT = 10_000L
-        const val FILTER_TIMEOUT = 3_000L
+        const val FILTER_TIMEOUT = 6_000L
+        private const val REFRESH_TIMEOUT = 45_000L
         const val FIRST_HOST_ROWS = 3
         const val MAX_SUGGESTIONS_TO_VALIDATE = 12
         const val VALIDATION_TIMEOUT = 6_000L
@@ -2506,6 +2743,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         const val MAX_HERO_ROTATION_SECONDS = 120
         val HERO_ROTATION_STEPS = listOf(30, 60, 120)
         const val MAX_PREVIEW_HOSTERS = 6
+        private const val MAX_HERO_RETRIES = 5
+        private const val MAX_HERO_SOURCES = 4
+        private const val EPISODE_REFRESH_COOLDOWN_MS = 10 * 60 * 1_000L
         const val MAX_PREVIEW_VIDEOS = 3
         private const val MAX_CATEGORY_ROWS_PER_KIND = 8
         const val PREVIEW_EPISODE_TIMEOUT = 15_000L
@@ -2636,16 +2876,32 @@ private fun animeCategoryNames(source: AnimeCatalogueSource): List<String> = bui
     source.safeFilterList().forEach { filter ->
         when (filter) {
             is AnimeFilter.Group<*> -> filter.state.forEach { child ->
-                if (child is AnimeFilter<*>) {
-                    val name = child.name
-                    if (name.isNotBlank() &&
-                        child !is AnimeFilter.Header &&
-                        child !is AnimeFilter.Separator &&
-                        !isTrendingName(name) &&
-                        !isRecentName(name)
-                    ) {
-                        add(name)
+                when (child) {
+                    is AnimeFilter.Select<*> -> child.values.forEach { value ->
+                        if (value is String && value.isNotBlank() &&
+                            !isTrendingName(value) && !isRecentName(value)
+                        ) {
+                            add(value)
+                        }
                     }
+                    is AnimeFilter<*> -> {
+                        val name = child.name
+                        if (name.isNotBlank() &&
+                            child !is AnimeFilter.Header &&
+                            child !is AnimeFilter.Separator &&
+                            !isTrendingName(name) &&
+                            !isRecentName(name)
+                        ) {
+                            add(name)
+                        }
+                    }
+                }
+            }
+            is AnimeFilter.Select<*> -> filter.values.forEach { value ->
+                if (value is String && value.isNotBlank() &&
+                    !isTrendingName(value) && !isRecentName(value)
+                ) {
+                    add(value)
                 }
             }
             is AnimeFilter.TriState, is AnimeFilter.CheckBox -> {
@@ -2665,16 +2921,32 @@ private fun mangaCategoryNames(source: CatalogueSource): List<String> = buildLis
     source.safeFilterList().forEach { filter ->
         when (filter) {
             is Filter.Group<*> -> filter.state.forEach { child ->
-                if (child is Filter<*>) {
-                    val name = child.name
-                    if (name.isNotBlank() &&
-                        child !is Filter.Header &&
-                        child !is Filter.Separator &&
-                        !isTrendingName(name) &&
-                        !isRecentName(name)
-                    ) {
-                        add(name)
+                when (child) {
+                    is Filter.Select<*> -> child.values.forEach { value ->
+                        if (value is String && value.isNotBlank() &&
+                            !isTrendingName(value) && !isRecentName(value)
+                        ) {
+                            add(value)
+                        }
                     }
+                    is Filter<*> -> {
+                        val name = child.name
+                        if (name.isNotBlank() &&
+                            child !is Filter.Header &&
+                            child !is Filter.Separator &&
+                            !isTrendingName(name) &&
+                            !isRecentName(name)
+                        ) {
+                            add(name)
+                        }
+                    }
+                }
+            }
+            is Filter.Select<*> -> filter.values.forEach { value ->
+                if (value is String && value.isNotBlank() &&
+                    !isTrendingName(value) && !isRecentName(value)
+                ) {
+                    add(value)
                 }
             }
             is Filter.TriState, is Filter.CheckBox -> {
@@ -2690,19 +2962,37 @@ private fun mangaCategoryNames(source: CatalogueSource): List<String> = buildLis
     }
 }.distinct()
 
+private fun AnimeFilter.Select<*>.selectOption(name: String): Boolean {
+    val index = values.indexOfFirst { it is String && it.equals(name, ignoreCase = true) }
+    if (index < 0) return false
+    state = index
+    return true
+}
+
+private fun Filter.Select<*>.selectOption(name: String): Boolean {
+    val index = values.indexOfFirst { it is String && it.equals(name, ignoreCase = true) }
+    if (index < 0) return false
+    state = index
+    return true
+}
+
 private fun applyAnimeCategory(filters: AnimeFilterList, name: String): Boolean {
     filters.forEach { filter ->
         when (filter) {
             is AnimeFilter.Group<*> -> filter.state.forEach { child ->
-                if (child is AnimeFilter<*> && child.name.equals(name, ignoreCase = true)) {
-                    when (child) {
-                        is AnimeFilter.TriState -> child.state = AnimeFilter.TriState.STATE_INCLUDE
-                        is AnimeFilter.CheckBox -> child.state = true
-                        else -> Unit
+                when (child) {
+                    is AnimeFilter.Select<*> -> if (child.selectOption(name)) return true
+                    is AnimeFilter<*> -> if (child.name.equals(name, ignoreCase = true)) {
+                        when (child) {
+                            is AnimeFilter.TriState -> child.state = AnimeFilter.TriState.STATE_INCLUDE
+                            is AnimeFilter.CheckBox -> child.state = true
+                            else -> Unit
+                        }
+                        return true
                     }
-                    return true
                 }
             }
+            is AnimeFilter.Select<*> -> if (filter.selectOption(name)) return true
             is AnimeFilter.TriState -> if (filter.name.equals(name, ignoreCase = true)) {
                 filter.state = AnimeFilter.TriState.STATE_INCLUDE
                 return true
@@ -2721,15 +3011,19 @@ private fun applyMangaCategory(filters: FilterList, name: String): Boolean {
     filters.forEach { filter ->
         when (filter) {
             is Filter.Group<*> -> filter.state.forEach { child ->
-                if (child is Filter<*> && child.name.equals(name, ignoreCase = true)) {
-                    when (child) {
-                        is Filter.TriState -> child.state = Filter.TriState.STATE_INCLUDE
-                        is Filter.CheckBox -> child.state = true
-                        else -> Unit
+                when (child) {
+                    is Filter.Select<*> -> if (child.selectOption(name)) return true
+                    is Filter<*> -> if (child.name.equals(name, ignoreCase = true)) {
+                        when (child) {
+                            is Filter.TriState -> child.state = Filter.TriState.STATE_INCLUDE
+                            is Filter.CheckBox -> child.state = true
+                            else -> Unit
+                        }
+                        return true
                     }
-                    return true
                 }
             }
+            is Filter.Select<*> -> if (filter.selectOption(name)) return true
             is Filter.TriState -> if (filter.name.equals(name, ignoreCase = true)) {
                 filter.state = Filter.TriState.STATE_INCLUDE
                 return true

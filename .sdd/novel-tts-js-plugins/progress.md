@@ -196,6 +196,24 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   usa el último capítulo mostrado si la posición cae en un shim. Ending sin cambios.
 - Ajuste visible renombrado a “Inicio mejorado”.
 
+## 0.3.20 (Inicio mejorado: hero, Populares y caché)
+- Feed: la primera fila de anime, manga y novela se pinta en paralelo con el descubrimiento de
+  filtros; el resto se añade progresivamente. `Filter.Select` también aporta categorías y se puede
+  aplicar como filtro. Soporte de categorías unificado por nombre normalizado.
+- Caché: solo se guarda un refresco completo (con recorte de 45 s), se conservan 24 filas/60 páginas
+  y se invalida al cambiar las fuentes del feed. Un refresco parcial o cancelado ya no se cachea.
+- Hero: reanuda el episodio sin terminar, avanza al siguiente si terminó y refresca la lista de un
+  anime en emisión (con enfriamiento). Si la fuente/hoster falla, prueba las siguientes extensiones
+  activas e invalida la caché del episodio; el preview avisa al Home y este reintenta.
+- Preview inline: salta apertura/mixed opening/recap con AniSkip sin depender de los ajustes del
+  reproductor; el long-press conserva los ajustes normales del player.
+- Populares: orden por nota numérica descendente (no valorados al final), refresco único al entrar
+  con la lista vacía, estado vacío dentro del pull-to-refresh y sin arrastrar el género de
+  Recomendados en páginas 2+.
+- Géneros: la pantalla muestra solo las fuentes que anuncian la categoría, compartiendo el modelo
+  del Home.
+- Tests: selección de episodio del hero (reanudar, siguiente, emisión, sin historial, borrado).
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

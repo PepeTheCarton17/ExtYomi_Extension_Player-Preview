@@ -13,6 +13,7 @@ import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.lang.withIOContext
 import uy.kohesive.injekt.injectLazy
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -94,8 +95,9 @@ class HomeFeedDataSource(
                         isAnime = anime,
                         rating = media.averageScore
                             ?.takeIf { it > 0 }
-                            ?.let { String.format("%.1f", it / 10.0) }
+                            ?.let { String.format(Locale.US, "%.1f", it / 10.0) }
                             .orEmpty(),
+                        ratingValue = media.averageScore?.takeIf { it > 0 }?.div(10.0),
                         synopsis = media.description.orEmpty(),
                         format = media.format.orEmpty(),
                         genres = media.genres.mapNotNull { it },
@@ -128,6 +130,8 @@ data class HomeFeedMedia(
     val coverUrl: String?,
     val isAnime: Boolean,
     val rating: String,
+    /** Numeric rating (0..10), used to sort the Popular row without locale/string issues. */
+    val ratingValue: Double? = null,
     val synopsis: String,
     val format: String,
     val genres: List<String>,

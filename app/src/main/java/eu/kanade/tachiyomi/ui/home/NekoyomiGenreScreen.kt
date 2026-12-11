@@ -18,10 +18,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.source.service.SourcePreferences
@@ -46,11 +49,16 @@ private data class GenreSourceRow(
 )
 
 /**
- * Entry point for a genre tile. It lists every active source of the feed for the genre; opening a
+ * Entry point for a genre tile. It lists the active sources that advertise the genre; opening a
  * source sends the genre to its own catalogue, which is the existing per-source genre behavior.
  */
 class NekoyomiGenreScreen(
     private val genre: String,
+    /**
+     * Feed model that already discovered which sources advertise each category. When it is not
+     * provided the screen keeps its own instance, so the filtered list still works on its own.
+     */
+    private val sharedFeedModel: StandaloneFeedScreenModel? = null,
 ) : Screen() {
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -60,12 +68,17 @@ class NekoyomiGenreScreen(
         val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
         val animeSourceManager = remember { Injekt.get<AnimeSourceManager>() }
         val mangaSourceManager = remember { Injekt.get<MangaSourceManager>() }
+        val screenModel = sharedFeedModel ?: rememberScreenModel { StandaloneFeedScreenModel() }
+        // categorySupport is not part of the UI state, so the latest state is used to re-read it
+        // once a refresh has finished instead of filtering with an empty map forever.
+        val feedState by screenModel.state.collectAsState()
 
-        val rows = remember(genre) {
+        val rows = remember(genre, feedState) {
+            val supportedIds = screenModel.supportedSourceIds(genre)
             val enabledLanguages = sourcePreferences.enabledLanguages().get()
             val disabledAnime = sourcePreferences.disabledAnimeSources().get()
             val disabledManga = sourcePreferences.disabledMangaSources().get()
-            buildList {
+            val activeRows = buildList {
                 animeSourceManager.getCatalogueSources()
                     .filter { it.lang in enabledLanguages && "${it.id}" !in disabledAnime }
                     .forEach {
@@ -81,7 +94,14 @@ class NekoyomiGenreScreen(
                         }
                         add(GenreSourceRow(it.id, it.name, it.lang, kind))
                     }
-            }.sortedBy { it.name.lowercase() }
+            }
+            // Older/no filter data: keep every active source so the screen never becomes unusable.
+            val visibleRows = if (supportedIds.isEmpty()) {
+                activeRows
+            } else {
+                activeRows.filter { it.id in supportedIds }
+            }
+            visibleRows.sortedBy { it.name.lowercase() }
         }
 
         val sections = listOf(

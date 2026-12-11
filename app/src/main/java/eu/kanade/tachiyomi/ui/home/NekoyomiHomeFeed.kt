@@ -77,6 +77,14 @@ private data class NekoyomiVisibleFeed(
 )
 
 /**
+ * Popular is a ranking, so it always follows the score instead of the user's Home sort: highest
+ * rating first, unrated/zero cards last, and the title as a stable tie-break.
+ */
+private val popularRatingComparator: Comparator<FeedItem> =
+    compareByDescending<FeedItem> { it.ratingValue?.takeIf { rating -> rating > 0.0 } ?: -1.0 }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+
+/**
  * Nekoyomi presentation of the existing Home feed. It owns no data: it receives the same state and
  * actions as the classic layout, so settings, previews and pagination stay in one place.
  */
@@ -95,6 +103,7 @@ internal fun NekoyomiHomeFeedScreen(
     heroResumeState: HeroResumeState,
     onRequestPreview: (FeedItem) -> Unit,
     onStopPreview: () -> Unit,
+    onRetryPreview: (FeedItem) -> Unit,
     onRefresh: () -> Unit,
     onLoadMoreSection: (String) -> Unit,
     onLoadMoreContinue: () -> Unit,
@@ -122,7 +131,7 @@ internal fun NekoyomiHomeFeedScreen(
         NekoyomiVisibleFeed(
             trending = state.trending.filtered(),
             recommended = state.recommended.filtered(),
-            popular = state.popular.filtered(),
+            popular = state.popular.filter { it.matches(selectedFormat) }.sortedWith(popularRatingComparator),
             recent = state.recent.filtered(),
             continueList = state.continueList
                 .filter { it.matches(selectedFormat) }
@@ -146,28 +155,29 @@ internal fun NekoyomiHomeFeedScreen(
             visible.feedRows.isNotEmpty()
     }
 
+    // Selecting Popular on an empty feed should recover by itself, once per visit. The flag keeps
+    // recompositions and the refresh's own state changes from requesting it again in a loop.
+    var popularRefreshRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedFormat) {
+        if (selectedFormat != FeedFormat.POPULAR) popularRefreshRequested = false
+    }
+    LaunchedEffect(selectedFormat, state.isLoading, state.isRefreshing, state.popular.isEmpty()) {
+        if (selectedFormat == FeedFormat.POPULAR &&
+            state.popular.isEmpty() &&
+            !state.isLoading &&
+            !state.isRefreshing &&
+            !popularRefreshRequested
+        ) {
+            popularRefreshRequested = true
+            onRefresh()
+        }
+    }
+
     if (state.isLoading) {
         LoadingScreen(
             modifier = modifier
                 .fillMaxSize()
                 .padding(navBarPadding),
-        )
-        return
-    }
-
-    if (!hasContent) {
-        EmptyScreen(
-            stringRes = MR.strings.home_feed_no_content,
-            modifier = modifier
-                .fillMaxSize()
-                .padding(navBarPadding),
-            actions = persistentListOf(
-                EmptyScreenAction(
-                    stringRes = MR.strings.browse,
-                    icon = Icons.Outlined.Explore,
-                    onClick = onBrowse,
-                ),
-            ),
         )
         return
     }
@@ -203,6 +213,24 @@ internal fun NekoyomiHomeFeedScreen(
             onRefresh = onRefresh,
             indicatorPadding = padding,
         ) {
+            if (!hasContent) {
+                // Same empty state as before, but inside PullRefresh so the gesture still reloads.
+                EmptyScreen(
+                    stringRes = MR.strings.home_feed_no_content,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(navBarPadding),
+                    actions = persistentListOf(
+                        EmptyScreenAction(
+                            stringRes = MR.strings.browse,
+                            icon = Icons.Outlined.Explore,
+                            onClick = onBrowse,
+                        ),
+                    ),
+                )
+                return@PullRefresh
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -225,6 +253,7 @@ internal fun NekoyomiHomeFeedScreen(
                                 onLongClick = onHeroLongClick,
                                 onRequestPreview = onRequestPreview,
                                 onStopPreview = onStopPreview,
+                                onRetryPreview = onRetryPreview,
                                 resumeState = heroResumeState,
                                 presentation = HomeFeedStyle.NEKOYOMI,
                                 modifier = Modifier.fillMaxWidth(),

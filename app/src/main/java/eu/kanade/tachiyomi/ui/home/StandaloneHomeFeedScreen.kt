@@ -75,6 +75,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -464,11 +465,12 @@ fun StandaloneHomeFeedScreen(
             heroResumeState = heroResumeState,
             onRequestPreview = { item -> screenModel.prepareHeroPreview(item, heroPreviewAllowed) },
             onStopPreview = screenModel::stopHeroPreview,
+            onRetryPreview = { item -> screenModel.retryHeroPreview(item, heroPreviewAllowed) },
             onRefresh = screenModel::refresh,
             onLoadMoreSection = screenModel::loadMoreSection,
             onLoadMoreContinue = screenModel::loadMoreContinue,
             onBrowse = { navigator.push(BrowseTab) },
-            onOpenGenre = { genre -> navigator.push(NekoyomiGenreScreen(genre)) },
+            onOpenGenre = { genre -> navigator.push(NekoyomiGenreScreen(genre, screenModel)) },
             libraryKeys = state.libraryKeys,
             navBarPadding = LocalNavigationBarPadding.current,
             isExplore = isExplore,
@@ -754,6 +756,9 @@ fun StandaloneHomeFeedScreen(
                                         screenModel.prepareHeroPreview(item, heroPreviewAllowed)
                                     },
                                     onStopPreview = screenModel::stopHeroPreview,
+                                    onRetryPreview = { item ->
+                                        screenModel.retryHeroPreview(item, heroPreviewAllowed)
+                                    },
                                     resumeState = heroResumeState,
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
@@ -1301,6 +1306,8 @@ internal fun HeroCarousel(
     ) -> Unit,
     onRequestPreview: (StandaloneFeedScreenModel.FeedItem) -> Unit,
     onStopPreview: () -> Unit,
+    // Retries a preview whose inline player stalled; the Nekoyomi-style host keeps the default.
+    onRetryPreview: (StandaloneFeedScreenModel.FeedItem) -> Unit = {},
     resumeState: HeroResumeState,
     presentation: HomeFeedStyle = HomeFeedStyle.CLASSIC,
     modifier: Modifier = Modifier,
@@ -1326,11 +1333,25 @@ internal fun HeroCarousel(
             }
         }
     }
+    // The controller callback outlives recompositions, so resolve the card and the retry action
+    // through state instead of capturing the first composition's values.
+    val currentItems by rememberUpdatedState(items)
+    val currentOnRetryPreview by rememberUpdatedState(onRetryPreview)
     DisposableEffect(Unit) {
         HeroPreviewRegistry.register { controller.release() }
+        controller.onFailed = { failedKey ->
+            // A stalled preview is forwarded from the main thread so the model update is safe.
+            scope.launch {
+                currentItems.firstOrNull {
+                    StandaloneFeedScreenModel.heroKey(it) == failedKey
+                }?.let { item -> currentOnRetryPreview(item) }
+            }
+        }
         onDispose {
             HeroPreviewRegistry.register(null)
             controller.onLoaded = null
+            // Drop the callback with the composition so a retry never targets a disposed hero.
+            controller.onFailed = null
             controller.release()
         }
     }
