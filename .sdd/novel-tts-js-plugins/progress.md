@@ -286,6 +286,16 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
 - Evita que la caché de 0.3.24/0.3.25 vuelva a esconder las extensiones tras decenas de categorías.
 - Log `HomeDiag: feed reset to N initial rows + M source rows`.
 
+## 0.3.27 (crash nativo de libmpv en el hero)
+- Crash detectado en logs de dispositivo: `SIGSEGV` en `mpv_get_property` desde
+  `MPVLib_getPropertyBoolean` mientras el hero liberaba/destruía la instancia de libmpv.
+- Todas las lecturas/comandos de `MPVLib` del hero (poll de PLAYBACK_RESTART, duración/AniSkip,
+  pause/resume, posición, audio focus, carga y observador) y la destrucción en `release()` se
+  serializan con un lock. `started=false` se fija antes de adquirir el lock para que los polls
+  salgan; cada lectura vuelve a comprobar `started` dentro del lock.
+- `attach()` inicializa mpv y registra el observador bajo el mismo lock.
+- Versión 0.3.27 (111).
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

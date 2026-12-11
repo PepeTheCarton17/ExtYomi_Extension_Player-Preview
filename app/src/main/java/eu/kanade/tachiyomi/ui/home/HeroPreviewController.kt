@@ -68,6 +68,13 @@ class HeroPreviewController(
 
     @Volatile private var loadGeneration = 0
 
+    /**
+     * libmpv is a native singleton. Every read/command and the destroy path must be serialized:
+     * a background poll calling `MPVLib.getProperty*` while [release] destroys the instance is a
+     * native use-after-free (SIGSEGV in mpv_get_property).
+     */
+    private val mpvLock = Any()
+
     @Volatile private var pausedLoadKey: String? = null
 
     private val audioManager = context.getSystemService(AudioManager::class.java)
@@ -102,7 +109,9 @@ class HeroPreviewController(
                 MPVLib.mpvEventId.MPV_EVENT_FILE_LOADED -> {
                     // Decoding started; unpause and let mpv reach the first frame before revealing
                     // the surface, otherwise the user sees a black rectangle for a second or two.
-                    MPVLib.setPropertyBoolean("pause", false)
+                    synchronized(mpvLock) {
+                        if (started) MPVLib.setPropertyBoolean("pause", false)
+                    }
                     currentPreview?.let { applyIntroSkip(it) }
                 }
 
@@ -114,13 +123,24 @@ class HeroPreviewController(
                     // like black for a few seconds.
                     val generation = loadGeneration
                     scope.launch(Dispatchers.IO) {
-                        val before = MPVLib.getPropertyDouble("time-pos") ?: 0.0
+                        val before = synchronized(mpvLock) {
+                            if (!started || pendingKey != key) return@launch
+                            MPVLib.getPropertyDouble("time-pos") ?: 0.0
+                        }
                         val target = before + PLAYBACK_START_ADVANCE_SECONDS
                         val deadline = System.currentTimeMillis() + PLAYBACK_START_TIMEOUT_MS
                         while (started && pendingKey == key && System.currentTimeMillis() < deadline) {
-                            val position = MPVLib.getPropertyDouble("time-pos")
-                            val paused = MPVLib.getPropertyBoolean("pause") ?: true
-                            val buffering = MPVLib.getPropertyBoolean("paused-for-cache") ?: false
+                            val snapshot = synchronized(mpvLock) {
+                                if (!started || pendingKey != key) return@launch
+                                Triple(
+                                    MPVLib.getPropertyDouble("time-pos"),
+                                    MPVLib.getPropertyBoolean("pause") ?: true,
+                                    MPVLib.getPropertyBoolean("paused-for-cache") ?: false,
+                                )
+                            }
+                            val position = snapshot.first
+                            val paused = snapshot.second
+                            val buffering = snapshot.third
                             if (position != null && position >= target && !paused && !buffering) {
                                 Handler(Looper.getMainLooper()).post {
                                     if (
@@ -138,7 +158,10 @@ class HeroPreviewController(
                         }
                         // Never advanced: report it once so Home can retry, unless this was a pause
                         // (user, scrolling or audio focus), which must not count as a failure.
-                        val pausedAtTimeout = MPVLib.getPropertyBoolean("pause") ?: true
+                        val pausedAtTimeout = synchronized(mpvLock) {
+                            if (!started) return@launch
+                            MPVLib.getPropertyBoolean("pause") ?: true
+                        }
                         Handler(Looper.getMainLooper()).post {
                             if (
                                 !started ||
@@ -164,7 +187,9 @@ class HeroPreviewController(
     /** Mutes or unmutes the preview and keeps audio focus while it can be heard. */
     fun setSound(enabled: Boolean) {
         soundEnabled = enabled
-        if (started) MPVLib.setPropertyBoolean("mute", !enabled)
+        synchronized(mpvLock) {
+            if (started) MPVLib.setPropertyBoolean("mute", !enabled)
+        }
         if (enabled) requestAudioFocus() else abandonAudioFocus()
     }
 
@@ -181,7 +206,9 @@ class HeroPreviewController(
                 if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
                     // Focus loss is a pause, not a failed load; the reveal timeout must not report it.
                     pausedLoadKey = pendingKey
-                    MPVLib.setPropertyBoolean("pause", true)
+                    synchronized(mpvLock) {
+                        if (started) MPVLib.setPropertyBoolean("pause", true)
+                    }
                 }
             }
         }.build()
@@ -199,42 +226,44 @@ class HeroPreviewController(
 
     /** Attaches a freshly inflated MPV surface and starts libmpv for it. */
     fun attach(attached: AniyomiMPVView) {
-        // The real player owns the engine while it runs; never initialize over it.
-        if (PlayerActivity.playerRunning) {
-            started = false
-            return
-        }
-        if (view === attached && started) return
-        release()
-        view = attached
-        pendingKey = null
-        pendingPreview = null
-        pendingStartSeconds = null
-        revealedKey = null
-        try {
-            val configDir = MpvEnvironment.prepare(context, advancedPreferences, storageManager)
-            val startedNow = MpvEnvironment.start(
-                view = attached,
-                context = context,
-                configDir = configDir,
-                verboseLogging = false,
-            )
-            if (!startedNow) {
-                // Another surface (the real player) owns libmpv. Never initialize over it.
-                logcat(LogPriority.WARN) { "Hero preview: libmpv is owned by another surface" }
-                view = null
+        synchronized(mpvLock) {
+            // The real player owns the engine while it runs; never initialize over it.
+            if (PlayerActivity.playerRunning) {
                 started = false
                 return
             }
-            MPVLib.setPropertyBoolean("mute", !soundEnabled)
-            MPVLib.addObserver(observer)
-            attached.holder.addCallback(surfaceCallback)
-            started = true
-            if (soundEnabled) requestAudioFocus()
-            if (attached.holder.surface.isValid) loadPending()
-        } catch (e: Throwable) {
-            logcat(LogPriority.ERROR, e) { "Hero preview could not start libmpv" }
-            started = false
+            if (view === attached && started) return
+            release()
+            view = attached
+            pendingKey = null
+            pendingPreview = null
+            pendingStartSeconds = null
+            revealedKey = null
+            try {
+                val configDir = MpvEnvironment.prepare(context, advancedPreferences, storageManager)
+                val startedNow = MpvEnvironment.start(
+                    view = attached,
+                    context = context,
+                    configDir = configDir,
+                    verboseLogging = false,
+                )
+                if (!startedNow) {
+                    // Another surface (the real player) owns libmpv. Never initialize over it.
+                    logcat(LogPriority.WARN) { "Hero preview: libmpv is owned by another surface" }
+                    view = null
+                    started = false
+                    return
+                }
+                MPVLib.setPropertyBoolean("mute", !soundEnabled)
+                MPVLib.addObserver(observer)
+                attached.holder.addCallback(surfaceCallback)
+                started = true
+                if (soundEnabled) requestAudioFocus()
+                if (attached.holder.surface.isValid) loadPending()
+            } catch (e: Throwable) {
+                logcat(LogPriority.ERROR, e) { "Hero preview could not start libmpv" }
+                started = false
+            }
         }
     }
 
@@ -261,36 +290,42 @@ class HeroPreviewController(
     }
 
     private fun loadPending() {
-        val preview = pendingPreview ?: return
-        if (!started) return
-        pendingPreview = null
-        pendingKey = preview.key
-        currentPreview = preview
-        introCheckedFor = null
-        revealedKey = null
-        failedFor = null
-        pausedLoadKey = null
-        val generation = ++loadGeneration
-        logcat(LogPriority.INFO) {
-            "Hero preview: loading ${preview.episodeLabel} from ${preview.videoUrl.substringBefore('?')}"
+        var scheduledKey: String? = null
+        var scheduledGeneration = 0
+        synchronized(mpvLock) {
+            val preview = pendingPreview ?: return
+            if (!started) return
+            pendingPreview = null
+            pendingKey = preview.key
+            currentPreview = preview
+            introCheckedFor = null
+            revealedKey = null
+            failedFor = null
+            pausedLoadKey = null
+            val generation = ++loadGeneration
+            logcat(LogPriority.INFO) {
+                "Hero preview: loading ${preview.episodeLabel} from ${preview.videoUrl.substringBefore('?')}"
+            }
+            MPVLib.setPropertyBoolean("mute", !soundEnabled)
+            val start = pendingStartSeconds ?: preview.startSeconds
+            pendingStartSeconds = null
+            MPVLib.command(arrayOf("set", "start", start.toString()))
+            // Reset headers as well: a previous hoster's headers must not leak into this load.
+            MPVLib.setOptionString("http-header-fields", preview.httpHeaders.orEmpty())
+            // Per-file options, exactly like the full player. Setting these globally (hwdec, vo,
+            // demuxer overrides...) can leave the hero surface black on devices where the hoster
+            // asks for a decoder the embedded surface cannot use; the full player only applies them
+            // to this load.
+            val videoOptions = preview.mpvArgs.joinToString(",") { (option, value) ->
+                "$option=\"$value\""
+            }
+            MPVLib.command(arrayOf("loadfile", preview.videoUrl, "replace", "0", videoOptions))
+            scheduledKey = preview.key
+            scheduledGeneration = generation
         }
-        MPVLib.setPropertyBoolean("mute", !soundEnabled)
-        val start = pendingStartSeconds ?: preview.startSeconds
-        pendingStartSeconds = null
-        MPVLib.command(arrayOf("set", "start", start.toString()))
-        // Reset headers as well: a previous hoster's headers must not leak into this load.
-        MPVLib.setOptionString("http-header-fields", preview.httpHeaders.orEmpty())
-        // Per-file options, exactly like the full player. Setting these globally (hwdec, vo,
-        // demuxer overrides...) can leave the hero surface black on devices where the hoster
-        // asks for a decoder the embedded surface cannot use; the full player only applies them
-        // to this load.
-        val videoOptions = preview.mpvArgs.joinToString(",") { (option, value) ->
-            "$option=\"$value\""
-        }
-        MPVLib.command(arrayOf("loadfile", preview.videoUrl, "replace", "0", videoOptions))
         // FILE_LOADED/PLAYBACK_RESTART may never arrive (dead hoster, demuxer stuck). Keep the
         // cover and tell Home once, instead of waiting forever.
-        scheduleStartupTimeout(preview.key, generation)
+        scheduledKey?.let { scheduleStartupTimeout(it, scheduledGeneration) }
     }
 
     /** Fails a load that never reaches a first frame; [key] and [generation] pin it to one load. */
@@ -307,25 +342,28 @@ class HeroPreviewController(
 
     fun pause() {
         pausedLoadKey = pendingKey
-        if (started) MPVLib.setPropertyBoolean("pause", true)
+        synchronized(mpvLock) {
+            if (started) MPVLib.setPropertyBoolean("pause", true)
+        }
     }
 
     fun resume() {
         pausedLoadKey = null
-        if (started) {
+        synchronized(mpvLock) {
+            if (!started) return
             MPVLib.setPropertyBoolean("pause", false)
-            // A preview paused before its first frame gets a fresh window on resume.
-            pendingKey?.let { key ->
-                if (revealedKey != key && failedFor != key) scheduleStartupTimeout(key, loadGeneration)
-            }
+        }
+        // A preview paused before its first frame gets a fresh window on resume.
+        pendingKey?.let { key ->
+            if (revealedKey != key && failedFor != key) scheduleStartupTimeout(key, loadGeneration)
         }
     }
 
     /** Current playback position in milliseconds, or null when nothing is loaded yet. */
-    fun currentPositionMs(): Long? {
+    fun currentPositionMs(): Long? = synchronized(mpvLock) {
         if (!started) return null
         val position = MPVLib.getPropertyDouble("time-pos") ?: return null
-        return (position * 1000).toLong().takeIf { it > 0 }
+        (position * 1000).toLong().takeIf { it > 0 }
     }
 
     /** Stops playback and releases the surface, so the player can take libmpv over. */
@@ -344,17 +382,23 @@ class HeroPreviewController(
         failedFor = null
         pausedLoadKey = null
         abandonAudioFocus()
-        if (!started) {
+        val wasStarted = started
+        started = false
+        if (!wasStarted) {
+            synchronized(mpvLock) {
+                runCatching { attached?.holder?.removeCallback(surfaceCallback) }
+            }
             return
         }
-        started = false
-        val ownsLibMpv = attached != null && MpvEnvironment.isOwner(attached)
-        runCatching { attached?.holder?.removeCallback(surfaceCallback) }
-        runCatching { MPVLib.removeObserver(observer) }
-        // destroy() stops playback and tears the native instance down; an extra `stop` before it
-        // could race the render thread when this happens during the hand-off to the player.
-        if (ownsLibMpv) {
-            MpvEnvironment.releaseIfOwner(attached)
+        synchronized(mpvLock) {
+            val ownsLibMpv = attached != null && MpvEnvironment.isOwner(attached)
+            runCatching { attached?.holder?.removeCallback(surfaceCallback) }
+            runCatching { MPVLib.removeObserver(observer) }
+            // destroy() stops playback and tears the native instance down; an extra `stop` before it
+            // could race the render thread when this happens during the hand-off to the player.
+            if (ownsLibMpv) {
+                MpvEnvironment.releaseIfOwner(attached)
+            }
         }
     }
 
@@ -398,8 +442,10 @@ class HeroPreviewController(
             var duration = 0
             val deadline = System.currentTimeMillis() + HERO_INTRO_DURATION_TIMEOUT_MS
             while (System.currentTimeMillis() < deadline) {
-                if (!started || pendingKey != key || generation != loadGeneration) return@launch
-                duration = MPVLib.getPropertyInt("duration") ?: 0
+                duration = synchronized(mpvLock) {
+                    if (!started || pendingKey != key || generation != loadGeneration) return@launch
+                    MPVLib.getPropertyInt("duration") ?: 0
+                }
                 if (duration > 0) break
                 delay(HERO_INTRO_DURATION_POLL_MS)
             }
@@ -414,13 +460,18 @@ class HeroPreviewController(
                 return@launch
             }
             val opening = aniSkipOpening(preview, episodeNumber, duration.toLong()) ?: return@launch
-            val position = MPVLib.getPropertyDouble("time-pos") ?: return@launch
-            if (!started || pendingKey != key || generation != loadGeneration) return@launch
+            val position = synchronized(mpvLock) {
+                if (!started || pendingKey != key || generation != loadGeneration) return@launch
+                MPVLib.getPropertyDouble("time-pos") ?: return@launch
+            }
             if (position >= opening.start && position < opening.end) {
-                logcat(LogPriority.INFO) {
-                    "Hero preview: skipping opening ${opening.start}-${opening.end}s at ${position}s"
+                synchronized(mpvLock) {
+                    if (!started || pendingKey != key || generation != loadGeneration) return@launch
+                    logcat(LogPriority.INFO) {
+                        "Hero preview: skipping opening ${opening.start}-${opening.end}s at ${position}s"
+                    }
+                    MPVLib.command(arrayOf("seek", opening.end.toString(), "absolute"))
                 }
-                MPVLib.command(arrayOf("seek", opening.end.toString(), "absolute"))
             }
         }
     }
