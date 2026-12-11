@@ -1394,7 +1394,7 @@ internal fun HeroCarousel(
         }
     }
 
-    LaunchedEffect(previewSound) {
+    LaunchedEffect(previewSound, preview?.key, requestTick) {
         controller.setSound(previewSound)
     }
 
@@ -1495,8 +1495,9 @@ internal fun HeroCarousel(
                     "HomeDiag hero: long-press '${item.title}' position=$position " +
                         "handed=${handedPreview != null}"
                 }
-                // Drop the hero's audio focus and libmpv instance before the player starts.
-                controller.setSound(false)
+                // Drop the hero's audio focus and libmpv instance before the player starts. Mute
+                // only for the hand-off so returning to Home restores the preview sound.
+                controller.muteForHandoff()
                 HeroPreviewRegistry.releaseCurrent()
                 loadedKey = null
                 paused = false

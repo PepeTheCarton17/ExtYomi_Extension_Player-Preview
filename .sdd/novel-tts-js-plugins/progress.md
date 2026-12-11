@@ -296,6 +296,16 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
 - `attach()` inicializa mpv y registra el observador bajo el mismo lock.
 - Versión 0.3.27 (111).
 
+## 0.3.28 (sonido del preview del hero)
+- El long-press muteaba el preview cambiando la preferencia (`soundEnabled=false`), así que al
+  volver del player seguía mudo. Se añade `muteForHandoff()`: silencia y abandona el foco solo para
+  el handoff, sin tocar la preferencia.
+- El sonido se reaplica al cambiar de preview y al volver a la pantalla (`requestTick`), no solo
+  cuando cambia el ajuste.
+- `loop-file=inf` en el preview para que no se quede congelado al terminar el episodio.
+- Logs `HomeDiag hero: sound enabled=...`, `muted for hand-off` y `attached (soundEnabled=...)`.
+- Versión 0.3.28 (112).
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de
