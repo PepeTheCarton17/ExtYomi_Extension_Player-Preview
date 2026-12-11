@@ -1634,6 +1634,11 @@ class PlayerViewModel @JvmOverloads constructor(
      */
     fun updateHosterPriority(hosterNames: List<String>, disabledNames: Set<String>) {
         val source = currentSource.value ?: return
+        // Never wipe a saved order just because the episode has no loaded servers yet.
+        if (hosterNames.isEmpty()) {
+            logcat { "Hoster priority: ignoring empty episode order" }
+            return
+        }
 
         // The choice made while watching becomes the default for every source...
         val globalOrder = HosterPriority.parseNames(playerPreferences.hosterPriority().get())

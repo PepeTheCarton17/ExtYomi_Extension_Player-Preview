@@ -35,6 +35,7 @@ import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.resolveUri
+import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.reader.loader.NovelSourceCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -92,6 +93,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private val dataSource = HomeFeedDataSource()
     private val uiPreferences: UiPreferences = Injekt.get()
     private val sourcePreferences: SourcePreferences = Injekt.get()
+    private val playerPreferences: PlayerPreferences = Injekt.get()
     private val getAnimeHistory: GetAnimeHistory = Injekt.get()
     private val getMangaHistory: GetMangaHistory = Injekt.get()
     private val getEpisodesByAnimeId: GetEpisodesByAnimeId = Injekt.get()
@@ -160,6 +162,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     /** Number of automatic retries for a hero card after a hoster/source stalls. */
     private val heroRetryAttempts = mutableMapOf<String, Int>()
 
+    /** Preferred episode number per hero card, so fallback sources open the same episode. */
+    private val heroEpisodeNumbers = mutableMapOf<String, Double>()
+
     /** Cooldown for refreshing an airing anime's episode list from its source. */
     private val episodeRefreshAt = mutableMapOf<Long, Long>()
 
@@ -214,6 +219,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         pendingRowsLoading = false
         stopHeroPreview()
         heroRetryAttempts.clear()
+        heroEpisodeNumbers.clear()
         episodeRefreshAt.clear()
         refreshJob = screenModelScope.launchIO {
             val startedAt = System.currentTimeMillis()
@@ -1794,14 +1800,28 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private suspend fun buildHeroPreview(item: FeedItem, key: String): HeroPreview? {
         val attempt = (heroRetryAttempts[key] ?: 0).coerceAtMost(MAX_HERO_RETRIES)
         val primary = if (attempt == 0) resolvePrimaryHeroTarget(item) else null
+        primary?.let { target ->
+            runCatching { getEpisode.await(target.episodeId) }.getOrNull()?.let { episode ->
+                heroEpisodeNumbers[key] = episode.episodeNumber
+            }
+        }
+        val preferredEpisodeNumber = heroEpisodeNumbers[key]
         logcat(LogPriority.ERROR) {
-            "HomeDiag hero: build '${item.title}' attempt=$attempt primary=$primary"
+            "HomeDiag hero: build '${item.title}' attempt=$attempt primary=$primary " +
+                "episodeNumber=$preferredEpisodeNumber"
         }
         if (primary != null) {
             val anime = getAnime.await(primary.animeId)
             if (anime != null) {
                 previewForTarget(item, primary, anime, key, attempt)?.let { return it }
             }
+        }
+
+        if (!playerPreferences.autoSourceFallback().get()) {
+            logcat(LogPriority.ERROR) {
+                "HomeDiag hero: source fallback disabled in player settings"
+            }
+            return null
         }
 
         val active = hostSources()
@@ -1819,7 +1839,28 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             }.getOrNull() ?: continue
             if (entry.id == primary?.animeId) continue
             val anime = getAnime.await(entry.id) ?: continue
-            val target = resolveEpisodeTarget(anime) ?: continue
+            // Keep the episode the user was on: an alternate source must not jump to episode 1.
+            val sameEpisode = preferredEpisodeNumber?.let { number ->
+                sortedEpisodes(anime.id).firstOrNull { it.episodeNumber == number }
+            }
+            val target = if (sameEpisode != null) {
+                HeroPlaybackTarget(
+                    animeId = anime.id,
+                    episodeId = sameEpisode.id,
+                    startSeconds = if (sameEpisode.seen) {
+                        0
+                    } else {
+                        (sameEpisode.lastSecondSeen / 1_000L).coerceAtLeast(0)
+                    },
+                    sourceId = anime.source,
+                )
+            } else {
+                resolveEpisodeTarget(anime)
+            } ?: continue
+            logcat(LogPriority.ERROR) {
+                "HomeDiag hero: fallback '${anime.title}' -> episode=${target.episodeId} " +
+                    "(number=$preferredEpisodeNumber)"
+            }
             previewForTarget(item, target, anime, key, attempt)?.let { return it }
         }
         return null

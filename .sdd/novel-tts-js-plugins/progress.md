@@ -309,6 +309,19 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
 - Búsqueda del Home: busca en el catálogo de las fuentes activas del feed y muestra los resultados inline tanto en Inicio como en Feed/Explorar; ya no redirige al buscador global.
 - Versión 0.3.28 (112).
 
+## 0.3.29 (prioridad de servidores, fallback y búsqueda difusa)
+- Prioridad de servidores en el reproductor: el diálogo usa solo servidores cuando el episodio los
+  expone (calidades solo si no hay servidores), no guarda una lista vacía y muestra el aviso cuando
+  aún no hay servidores. Textos `no_hosters`/`select_hoster...` en español pasan a “servidores”.
+- Hero: el fallback a otra fuente conserva el **número de episodio** actual (no vuelve al 1) y solo
+  se intenta si `autoSourceFallback` está activo en ajustes del reproductor.
+- Búsqueda del Home: una sola barra; al escribir filtra el catálogo ya cargado con coincidencias
+  difusas (subsecuencia/acentos, “golku” → “Goku”); al pulsar Buscar en el teclado consulta las
+  fuentes activas y muestra esos resultados.
+- Inicio mejorado: botón de pantalla completa en el carrusel de Populares; la cuadrícula de géneros
+  usa las categorías activas del feed.
+- Versión 0.3.29 (113).
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de
