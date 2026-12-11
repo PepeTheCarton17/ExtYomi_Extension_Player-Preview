@@ -110,8 +110,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     private val cacheFile get() = java.io.File(
         Injekt.get<android.app.Application>().cacheDir,
-        // v5: discards 0.3.21 caches written with the old category/source selection.
-        "new_home_feed_cache_v5.json",
+        // v6: first-page snapshots from the staged scroll flow.
+        "new_home_feed_cache_v6.json",
     )
 
     // In the generator (no standalone config) the feed is global: show both anime and manga.
@@ -146,6 +146,13 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private var refreshJob: Job? = null
     private var refreshGeneration = 0
     private var heroPreviewJob: Job? = null
+    private var pendingRowsJob: Job? = null
+
+    /** Rows that have not been shown yet; consumed by the scroll-to-load flow. */
+    private val pendingRowQueue = java.util.concurrent.ConcurrentLinkedQueue<suspend () -> FeedRow?>()
+
+    @Volatile
+    private var pendingRowsLoading = false
 
     /** AniList suggestions run in parallel with the rows so the hero does not wait for them. */
     private var suggestionsJob: Job? = null
@@ -202,6 +209,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val generation = ++refreshGeneration
         refreshJob?.cancel()
         suggestionsJob?.cancel()
+        pendingRowsJob?.cancel()
+        pendingRowQueue.clear()
+        pendingRowsLoading = false
         stopHeroPreview()
         heroRetryAttempts.clear()
         episodeRefreshAt.clear()
@@ -212,7 +222,13 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             try {
                 // Never gate the screen on network work: history is local and can be shown at once.
                 mutableState.update {
-                    it.copy(isRefreshing = true, isLoading = false, filteredEntries = null)
+                    it.copy(
+                        isRefreshing = true,
+                        isLoading = false,
+                        filteredEntries = null,
+                        hasPendingRows = false,
+                        isLoadingMoreRows = false,
+                    )
                 }
                 val continueList = loadContinue()
                 mutableState.update { state ->
@@ -930,7 +946,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val (fastRows, filterResults) = coroutineScope {
             val fastRowsDeferred = async { loadFastHostRows(sources) }
             val filtersDeferred = async {
-                val semaphore = Semaphore(8)
+                val semaphore = Semaphore(32)
                 sources.map { ref ->
                     async {
                         semaphore.withPermit {
@@ -1002,46 +1018,66 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         yield()
 
         val tasks = buildHostRowTasks(sources, support, activeCategories, preloaded = fastRows)
-        val firstRows = coroutineScope {
-            tasks.take(FIRST_HOST_ROWS).map { task ->
-                async {
-                    runCatching { task() }.onFailure { error ->
-                        logcat(LogPriority.WARN, error) { "Skipped a Home row after a source error" }
-                    }.getOrNull()
-                }
-            }.awaitAll().filterNotNull()
-        }
+        val initialTasks = tasks.take(INITIAL_ROW_BATCH)
+        val pendingTasks = tasks.drop(INITIAL_ROW_BATCH)
+        pendingRowQueue.clear()
+        pendingRowQueue.addAll(pendingTasks)
         logcat(LogPriority.ERROR) {
-            "HomeDiag: rows plan=${tasks.size}, first batch=${firstRows.size} " +
-                "(keys=${firstRows.joinToString { it.key }})"
+            "HomeDiag: rows plan=${tasks.size}, initial=${initialTasks.size}, pending=${pendingTasks.size}"
         }
-        appendHostRows(firstRows)
-        if (firstRows.isNotEmpty()) finishFirstPaint()
+        // Load the initial batch in parallel and append each row as soon as it is ready, instead of
+        // waiting for the slowest extension. The rest stays queued for scroll-driven loading.
+        val initialLoaded = AtomicInteger()
+        coroutineScope {
+            val initialSemaphore = Semaphore(4)
+            initialTasks.forEach { task ->
+                launch {
+                    val row = initialSemaphore.withPermit {
+                        runCatching {
+                            withTimeoutOrNull(INITIAL_ROW_TIMEOUT) { task() }
+                        }.onFailure { error ->
+                            logcat(LogPriority.ERROR, error) { "HomeDiag: skipped an initial Home row" }
+                        }.getOrNull()
+                    }
+                    if (row != null) {
+                        appendHostRows(listOf(row))
+                        initialLoaded.incrementAndGet()
+                        finishFirstPaint()
+                    }
+                }
+            }
+        }
+        mutableState.update { it.copy(hasPendingRows = !pendingRowQueue.isEmpty()) }
+        logcat(LogPriority.ERROR) {
+            "HomeDiag: initial rows loaded=${initialLoaded.get()}/${initialTasks.size}, " +
+                "pending=${pendingRowQueue.size}"
+        }
+        // First-page snapshot: the next app open shows this instantly while the rest refreshes.
+        if (hasCacheableContent(mutableState.value)) {
+            writeCache(mutableState.value)
+            logcat(LogPriority.ERROR) { "HomeDiag: cache written after initial rows" }
+        }
         yield()
 
-        // Suggestions and "recent" are independent of the generated rows: load them alongside the
-        // remaining rows instead of making them wait for each other.
+        // Suggestions and "recent" are independent of the initial rows. Remaining rows are NOT
+        // loaded here: they are consumed by loadNextPage() as the user scrolls.
         coroutineScope {
             val recent = async {
                 runCatching { loadGlobalRecent(sources) }
                     .getOrDefault(emptyList())
                     .also { items -> mutableState.update { it.copy(recent = items) } }
             }
-            tasks.drop(FIRST_HOST_ROWS).forEach { task ->
-                val row = runCatching { task() }.onFailure { error ->
-                    logcat(LogPriority.WARN, error) { "Skipped a Home row after a source error" }
-                }.getOrNull()
-                if (row != null) appendHostRows(listOf(row))
-                // Let Compose show each row before the next source is queried.
-                yield()
-            }
             recent.join()
         }
         suggestions.join()
+        if (pendingRowQueue.isEmpty() && hasCacheableContent(mutableState.value)) {
+            writeCache(mutableState.value)
+            logcat(LogPriority.ERROR) { "HomeDiag: cache written after suggestions" }
+        }
         logcat(LogPriority.ERROR) {
             "HomeDiag: rows loaded=${mutableState.value.feedRows.size} " +
                 "(categories=${mutableState.value.categorySections.size}, " +
-                "trending=${mutableState.value.trending.size})"
+                "trending=${mutableState.value.trending.size}, pending=${pendingRowQueue.size})"
         }
         return true
     }
@@ -1099,6 +1135,10 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 ),
             )
         }
+        if (hasCacheableContent(mutableState.value)) {
+            writeCache(mutableState.value)
+            logcat(LogPriority.ERROR) { "HomeDiag: cache written after suggestions" }
+        }
     }
 
     private fun appendHostRows(rows: List<FeedRow>) {
@@ -1138,6 +1178,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }
     }
 
+    /** Never persist a source-only first paint; the cache must contain real category rows. */
+    private fun hasCacheableContent(state: State): Boolean =
+        state.categorySections.isNotEmpty() ||
+            state.feedRows.any { it.key.startsWith("genre:") || it.key.startsWith("format:") }
+
     /**
      * Categories are the point of the feed, so a provisional source row (fast first paint) must not
      * sit above them once the real genre/format rows arrive.
@@ -1157,6 +1202,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
      */
     fun loadNextPage() {
         if (!isStandalone) {
+            // Scroll flow: pending category/extension rows come before paginating a row that is
+            // already on screen. Each call consumes one small batch.
+            if (!pendingRowQueue.isEmpty()) {
+                loadMorePendingRows()
+                return
+            }
             val state = mutableState.value
             val continuePending = state.continueList.size > state.continueVisibleCount
             if (continuePending) {
@@ -1176,6 +1227,55 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             return
         }
         loadMoreContinue()
+    }
+
+    /** Loads the next small batch of queued Home rows (categories, extensions, formats). */
+    private fun loadMorePendingRows() {
+        if (pendingRowsLoading || pendingRowQueue.isEmpty()) return
+        pendingRowsLoading = true
+        mutableState.update { it.copy(isLoadingMoreRows = true) }
+        pendingRowsJob = screenModelScope.launchIO {
+            var loaded = 0
+            try {
+                val batch = buildList {
+                    repeat(PENDING_ROWS_PER_BATCH) {
+                        pendingRowQueue.poll()?.let(::add)
+                    }
+                }
+                val rows = coroutineScope {
+                    batch.map { task ->
+                        async {
+                            runCatching {
+                                withTimeoutOrNull(PENDING_ROW_TIMEOUT) { task() }
+                            }.onFailure { error ->
+                                logcat(LogPriority.ERROR, error) { "HomeDiag: skipped a pending Home row" }
+                            }.getOrNull()
+                        }
+                    }.awaitAll().filterNotNull()
+                }
+                loaded = rows.size
+                rows.forEach { appendHostRows(listOf(it)) }
+                logcat(LogPriority.ERROR) {
+                    "HomeDiag: pending batch loaded=$loaded, remaining=${pendingRowQueue.size}"
+                }
+                if (pendingRowQueue.isEmpty() && hasCacheableContent(mutableState.value)) {
+                    writeCache(mutableState.value)
+                    logcat(LogPriority.ERROR) { "HomeDiag: cache written after the queue emptied" }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logcat(LogPriority.ERROR, e) { "HomeDiag: pending rows batch failed" }
+            } finally {
+                pendingRowsLoading = false
+                mutableState.update {
+                    it.copy(
+                        hasPendingRows = !pendingRowQueue.isEmpty(),
+                        isLoadingMoreRows = false,
+                    )
+                }
+            }
+        }
     }
 
     /** Installed, enabled sources in the user's own priority order, independent of migration/player. */
@@ -2855,6 +2955,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val categorySections: List<FeedCategory> = emptyList(),
         /** Page/loading state of each load-more section, keyed by section id. */
         val sectionPages: Map<String, FeedPagination> = emptyMap(),
+        /** More feed rows (categories/extensions) are waiting to be loaded while scrolling. */
+        val hasPendingRows: Boolean = false,
+        val isLoadingMoreRows: Boolean = false,
         val hasTrending: Boolean = false,
         val continueList: List<ContinueItem> = emptyList(),
         val showFeatured: Boolean = true,
@@ -2986,11 +3089,18 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         const val PAGE_TIMEOUT = 12_000L
         const val SEARCH_TIMEOUT = 8_000L
         const val ANILIST_TIMEOUT = 10_000L
-        const val FILTER_TIMEOUT = 6_000L
+        const val FILTER_TIMEOUT = 2_500L
         private const val SOURCE_INIT_TIMEOUT = 20_000L
         private const val SOURCE_EMPTY_RETRIES = 3
         private const val SOURCE_EMPTY_RETRY_DELAY = 1_500L
-        const val FIRST_HOST_ROWS = 3
+
+        /** Initial Home rows: two categories per anime/manga/novel kind. */
+        private const val INITIAL_ROW_BATCH = 6
+        private const val INITIAL_ROW_TIMEOUT = 10_000L
+
+        /** Rows loaded per scroll step after the initial batch. */
+        private const val PENDING_ROWS_PER_BATCH = 3
+        private const val PENDING_ROW_TIMEOUT = 12_000L
         const val MAX_SUGGESTIONS_TO_VALIDATE = 12
         const val VALIDATION_TIMEOUT = 6_000L
         const val SOURCE_SEARCH_TIMEOUT = 5_000L

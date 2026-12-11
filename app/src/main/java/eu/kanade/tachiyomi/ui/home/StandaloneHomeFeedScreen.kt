@@ -479,6 +479,7 @@ fun StandaloneHomeFeedScreen(
             onRefresh = screenModel::refresh,
             onLoadMoreSection = screenModel::loadMoreSection,
             onLoadMoreContinue = screenModel::loadMoreContinue,
+            onLoadNextPage = screenModel::loadNextPage,
             onBrowse = { navigator.push(BrowseTab) },
             onOpenGenre = { genre -> navigator.push(NekoyomiGenreScreen(genre, screenModel)) },
             libraryKeys = state.libraryKeys,
@@ -600,7 +601,8 @@ fun StandaloneHomeFeedScreen(
                 return@PullRefresh
             }
 
-            val hasMorePages = state.continueList.size > state.continueVisibleCount ||
+            val hasMorePages = state.hasPendingRows ||
+                state.continueList.size > state.continueVisibleCount ||
                 state.sectionPages.values.any { it.hasNextPage && !it.isLoadingMore }
             LaunchedEffect(feedListState, hasMorePages) {
                 snapshotFlow {

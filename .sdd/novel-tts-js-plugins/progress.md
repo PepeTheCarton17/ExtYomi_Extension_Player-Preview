@@ -242,6 +242,19 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
 - Diagnóstico: los hitos del Home y del hero se registran como `HomeDiag:` en nivel ERROR porque el
   dump del dispositivo solo incluye líneas E. Caché v5 para descartar estados anteriores.
 
+## 0.3.23 (flujo del Home por etapas)
+- Primera etapa: una fila popular por tipo de contenido (anime, manga, novela) en cuanto las fuentes
+  están listas, en paralelo con la caché de la sesión anterior.
+- Categorías iniciales: 2 por tipo (6 filas) con un presupuesto de filtros de 2,5 s y concurrencia 32.
+  Se pintan en cuanto cada fila está lista, sin esperar a la más lenta.
+- Resto de filas (más categorías, extensiones y formatos): cola pendiente que se consume por lotes de 3
+  al llegar al final del feed; ya no se descarga todo en segundo plano.
+- Caché de primera página: se escribe tras las filas iniciales y al terminar sugerencias, para que la
+  segunda apertura muestre contenido de inmediato aunque el resto siga cargando.
+- `loadNextPage()` atiende primero la cola pendiente y después la paginación de secciones existente;
+  Inicio mejorado incorpora el mismo disparador de scroll que el Home clásico.
+- Caché v6.
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de
