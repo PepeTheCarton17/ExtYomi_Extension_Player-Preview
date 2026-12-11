@@ -255,6 +255,18 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   Inicio mejorado incorpora el mismo disparador de scroll que el Home clásico.
 - Caché v6.
 
+## 0.3.24 (categorías reales y arranque del Home)
+- Causa encontrada en logs de WSA: el Home activaba **803 categorías** (todos los valores de todos
+  los filtros: años, estados, orden, “Buscar exactamente…”). `buildHostRowTasks` recorría 803 × 806
+  entradas × 3 tipos, tardaba segundos y el refresco se cancelaba antes de encolar las filas; solo
+  quedaban las 2 filas rápidas.
+- Solo se descubren valores de `Select` cuyo nombre de filtro es de género/categoría/tag; se excluyen
+  nombres y valores de controles (buscar, orden, año, estado, temporada, todos/ninguno...).
+- Categorías activas: máximo 12, priorizando los 9 defaults que la fuente expone o la selección
+  guardada; nunca se activan cientos. Se respeta una selección guardada vacía.
+- `supportFor` usa un mapa normalizado precalculado en vez de recorrer todo el soporte por categoría.
+- Log `HomeDiag: categories discovered=..., genres=..., saved=..., preferenceSet=..., active=...`.
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

@@ -909,14 +909,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             .filter { it.isNotBlank() }
         fun orderedCategories(names: Collection<String>): List<String> {
             val discovered = names.distinctBy(::normalized)
-            return buildList {
-                savedOrder.forEach { saved ->
-                    discovered.firstOrNull { normalized(it) == normalized(saved) }?.let(::add)
-                }
-                discovered.forEach { name ->
-                    if (none { normalized(it) == normalized(name) }) add(name)
-                }
-            }.distinctBy(::normalized)
+            val byNormalized = discovered.associateBy(::normalized)
+            val ordered = LinkedHashSet<String>(discovered.size)
+            savedOrder.forEach { saved -> byNormalized[normalized(saved)]?.let(ordered::add) }
+            ordered.addAll(discovered)
+            return ordered.toList()
         }
 
         // Show the categories as soon as preferences are read; filter discovery runs in parallel and
@@ -993,26 +990,28 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         // On a fresh install the defaults are only the first paint. Once filters are discovered,
         // keep every category a source actually advertises, including manga/novel-only names.
         val filteredActive = allCategories.filter { normalized(it) in normalizedEnabled }
+        // Never activate hundreds of filter values: on a fresh install only the defaults that the
+        // sources actually expose are used; an explicit saved selection is respected. If nothing
+        // matches, fall back to the discovered genre set, capped for a sane number of rows.
+        val discovered = orderedCategories(support.keys)
+        val supportKeysNormalized = support.keys.map(::normalized).toSet()
+        val matchedDefaults = orderedCategories(
+            DEFAULT_HOST_CATEGORIES.filter { normalized(it) in supportKeysNormalized },
+        )
         val activeCategories = when {
-            !enabledPreference.isSet() && support.isNotEmpty() ->
-                orderedCategories(support.keys + DEFAULT_HOST_CATEGORIES + savedOrder)
-            // A saved selection from an older version may reference filter names that no longer
-            // match. Never let that turn the Home into "extensions only": if nothing matches but
-            // the user did select categories, show the discovered set instead.
-            enabledPreference.isSet() && normalizedEnabled.isNotEmpty() && filteredActive.isEmpty() ->
-                allCategories
-            else -> filteredActive
-        }
-        if (enabledPreference.isSet() && normalizedEnabled.isNotEmpty() && filteredActive.isEmpty()) {
-            logcat(LogPriority.ERROR) {
-                "HomeDiag: saved categories match none of the discovered names; using all ${allCategories.size}"
-            }
-        }
+            enabledPreference.isSet() && normalizedEnabled.isEmpty() -> emptyList()
+            enabledPreference.isSet() && filteredActive.isNotEmpty() -> filteredActive
+            enabledPreference.isSet() && normalizedEnabled.isNotEmpty() -> discovered
+            !enabledPreference.isSet() && matchedDefaults.isNotEmpty() -> matchedDefaults
+            support.isNotEmpty() -> discovered
+            else -> orderedCategories(DEFAULT_HOST_CATEGORIES + savedOrder)
+        }.distinctBy(::normalized).take(MAX_ACTIVE_HOST_CATEGORIES)
         mutableState.update { state ->
             state.copy(availableCategories = allCategories, activeCategories = activeCategories)
         }
         logcat(LogPriority.ERROR) {
-            "HomeDiag: categories discovered=${support.size}, saved=${normalizedEnabled.size}, " +
+            "HomeDiag: categories discovered=${support.size}, genres=${discovered.size}, " +
+                "saved=${normalizedEnabled.size}, preferenceSet=${enabledPreference.isSet()}, " +
                 "active=${activeCategories.size} (sample=${activeCategories.take(10).joinToString()})"
         }
         yield()
@@ -1960,10 +1959,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             }
         }
 
+        val supportByNormalized = support.entries
+            .groupBy({ normalized(it.key) }, { it.value })
+            .mapValues { (_, groups) -> groups.flatten().distinctBy { it.id } }
+
         fun supportFor(category: String): List<HostSource> =
-            support.entries
-                .filter { normalized(it.key) == normalized(category) }
-                .flatMap { it.value }
+            supportByNormalized[normalized(category)].orEmpty()
 
         // Every active category gets a row per supported kind. The old round-robin assigned a
         // category to only one kind, so manga/novel categories disappeared when the shared list
@@ -3119,6 +3120,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         private const val EPISODE_REFRESH_COOLDOWN_MS = 10 * 60 * 1_000L
         const val MAX_PREVIEW_VIDEOS = 3
         private const val MAX_CATEGORY_ROWS_PER_KIND = 8
+        private const val MAX_ACTIVE_HOST_CATEGORIES = 12
         const val PREVIEW_EPISODE_TIMEOUT = 15_000L
         private const val PREVIEW_HOSTER_TIMEOUT = 12_000L
         private const val HOSTER_STAGGER_MS = 1_200L
@@ -3195,8 +3197,10 @@ private fun SManga.toSourceFeedItem(
     sourceLang = sourceLang,
 )
 
+private val NON_ALPHANUMERIC = Regex("[^\\p{L}\\p{N}]+")
+
 private fun normalized(title: String): String =
-    title.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    title.lowercase().replace(NON_ALPHANUMERIC, " ").trim()
 
 private fun isTrendingName(name: String): Boolean =
     name.contains("trend", ignoreCase = true) || name.contains("tendenc", ignoreCase = true)
@@ -3243,11 +3247,58 @@ private fun applyAnimeNamedFilter(filters: AnimeFilterList, name: String): Boole
 private fun applyMangaNamedFilter(filters: FilterList, name: String): Boolean =
     applyMangaCategory(filters, name) || applyMangaTrending(filters, name)
 
-/** Adds a filter name/value as a Home category, excluding the trending/recent pseudo-filters. */
+/** Adds a filter name/value as a Home category, excluding pseudo-filters and trend/recent. */
 private fun MutableList<String>.addDiscoveredCategory(name: String) {
-    if (name.isNotBlank() && !isTrendingName(name) && !isRecentName(name)) {
+    if (name.isNotBlank() &&
+        !isTrendingName(name) &&
+        !isRecentName(name) &&
+        !isPseudoFilterName(name)
+    ) {
         add(name)
     }
+}
+
+/** Some extensions use a Select for genres; other Selects are year/status/sort controls. */
+private fun isGenreFilterName(name: String): Boolean {
+    val value = normalized(name)
+    return listOf(
+        "genero",
+        "género",
+        "genre",
+        "categoria",
+        "categoría",
+        "category",
+        "tag",
+        "demografia",
+        "demografía",
+    ).any { it in value }
+}
+
+/** Filter names/values that are controls, not genres. */
+private fun isPseudoFilterName(name: String): Boolean {
+    val value = normalized(name)
+    return listOf(
+        "buscar",
+        "search",
+        "exact",
+        "orden",
+        "sort",
+        "filtro",
+        "filter",
+        "año",
+        "year",
+        "estado",
+        "status",
+        "temporada",
+        "season",
+        "todos",
+        "todas",
+        "all",
+        "any",
+        "ninguno",
+        "ninguna",
+        "none",
+    ).any { it in value }
 }
 
 private fun animeCategoryNames(source: AnimeCatalogueSource): List<String> = buildList {
@@ -3256,39 +3307,32 @@ private fun animeCategoryNames(source: AnimeCatalogueSource): List<String> = bui
             is AnimeFilter.Group<*> -> filter.state.forEach { child ->
                 when (child) {
                     is AnimeFilter.Select<*> -> {
-                        // Keep the filter name for compatibility with categories saved by older
-                        // versions, and add the values so Select-only genres are discoverable.
-                        addDiscoveredCategory(child.name)
-                        child.values.forEach { value ->
-                            if (value is String) addDiscoveredCategory(value)
+                        if (isGenreFilterName(child.name)) {
+                            child.values.forEach { value ->
+                                if (value is String) addDiscoveredCategory(value)
+                            }
                         }
                     }
                     is AnimeFilter<*> -> {
                         val name = child.name
                         if (name.isNotBlank() &&
                             child !is AnimeFilter.Header &&
-                            child !is AnimeFilter.Separator &&
-                            !isTrendingName(name) &&
-                            !isRecentName(name)
+                            child !is AnimeFilter.Separator
                         ) {
-                            add(name)
+                            addDiscoveredCategory(name)
                         }
                     }
                 }
             }
             is AnimeFilter.Select<*> -> {
-                addDiscoveredCategory(filter.name)
-                filter.values.forEach { value ->
-                    if (value is String) addDiscoveredCategory(value)
+                if (isGenreFilterName(filter.name)) {
+                    filter.values.forEach { value ->
+                        if (value is String) addDiscoveredCategory(value)
+                    }
                 }
             }
             is AnimeFilter.TriState, is AnimeFilter.CheckBox -> {
-                if (filter.name.isNotBlank() &&
-                    !isTrendingName(filter.name) &&
-                    !isRecentName(filter.name)
-                ) {
-                    add(filter.name)
-                }
+                addDiscoveredCategory(filter.name)
             }
             else -> Unit
         }
@@ -3301,38 +3345,32 @@ private fun mangaCategoryNames(source: CatalogueSource): List<String> = buildLis
             is Filter.Group<*> -> filter.state.forEach { child ->
                 when (child) {
                     is Filter.Select<*> -> {
-                        // Older versions saved the Select filter name as a category; keep both.
-                        addDiscoveredCategory(child.name)
-                        child.values.forEach { value ->
-                            if (value is String) addDiscoveredCategory(value)
+                        if (isGenreFilterName(child.name)) {
+                            child.values.forEach { value ->
+                                if (value is String) addDiscoveredCategory(value)
+                            }
                         }
                     }
                     is Filter<*> -> {
                         val name = child.name
                         if (name.isNotBlank() &&
                             child !is Filter.Header &&
-                            child !is Filter.Separator &&
-                            !isTrendingName(name) &&
-                            !isRecentName(name)
+                            child !is Filter.Separator
                         ) {
-                            add(name)
+                            addDiscoveredCategory(name)
                         }
                     }
                 }
             }
             is Filter.Select<*> -> {
-                addDiscoveredCategory(filter.name)
-                filter.values.forEach { value ->
-                    if (value is String) addDiscoveredCategory(value)
+                if (isGenreFilterName(filter.name)) {
+                    filter.values.forEach { value ->
+                        if (value is String) addDiscoveredCategory(value)
+                    }
                 }
             }
             is Filter.TriState, is Filter.CheckBox -> {
-                if (filter.name.isNotBlank() &&
-                    !isTrendingName(filter.name) &&
-                    !isRecentName(filter.name)
-                ) {
-                    add(filter.name)
-                }
+                addDiscoveredCategory(filter.name)
             }
             else -> Unit
         }
