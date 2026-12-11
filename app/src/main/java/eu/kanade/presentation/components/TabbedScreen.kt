@@ -87,12 +87,14 @@ fun TabbedScreen(
 
                 SearchToolbar(
                     titleContent = {
-                        AppBarTitle(
-                            stringResource(titleRes),
-                            modifier = modifier,
-                            null,
-                            tab.numberTitle,
-                        )
+                        if (!tab.hideAppBarTitle) {
+                            AppBarTitle(
+                                stringResource(titleRes),
+                                modifier = modifier,
+                                null,
+                                tab.numberTitle,
+                            )
+                        }
                     },
                     searchEnabled = searchEnabled,
                     searchQuery = if (searchEnabled) actualQuery else null,
@@ -172,6 +174,8 @@ data class TabContent(
     val onChangeSearchQuery: ((String?) -> Unit)? = null,
     // A tab that brings its own top app bar (e.g. the new Home feed) hides the shared one.
     val ownsAppBar: Boolean = false,
+    // The improved home already has its own identity in the tab strip; avoid repeating "Home".
+    val hideAppBarTitle: Boolean = false,
 )
 
 @Composable

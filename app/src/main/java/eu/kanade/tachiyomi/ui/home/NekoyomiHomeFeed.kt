@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.ui.home
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -635,7 +637,7 @@ private fun NekoyomiGenreTile(
 
 @Composable
 private fun NekoyomiImmersiveStatusBar() {
-    val activity = LocalContext.current as? Activity
+    val activity = LocalContext.current.findActivity()
     val view = LocalView.current
     DisposableEffect(activity, view) {
         val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
@@ -650,6 +652,12 @@ private fun NekoyomiImmersiveStatusBar() {
         val window = activity?.window ?: return@LaunchedEffect
         WindowCompat.getInsetsController(window, view).hide(WindowInsetsCompat.Type.statusBars())
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable

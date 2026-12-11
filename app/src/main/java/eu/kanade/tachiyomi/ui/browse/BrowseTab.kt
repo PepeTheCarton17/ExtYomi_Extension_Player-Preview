@@ -263,6 +263,7 @@ private fun homeFeedTab(
 ): TabContent = TabContent(
     titleRes = MR.strings.label_home,
     ownsAppBar = !nekoyomi,
+    hideAppBarTitle = nekoyomi,
     searchEnabled = nekoyomi,
     searchQuery = if (nekoyomi) searchQuery else null,
     onChangeSearchQuery = if (nekoyomi) onChangeSearchQuery else null,
