@@ -372,6 +372,16 @@ class HeroPreviewController(
         }
     }
 
+    /** Stops playback and releases audio focus without destroying the instance. */
+    fun stopPlayback() {
+        pausedLoadKey = pendingKey
+        synchronized(mpvLock) {
+            if (started) MPVLib.setPropertyBoolean("pause", true)
+        }
+        abandonAudioFocus()
+        logcat(LogPriority.ERROR) { "HomeDiag hero: playback stopped (audio focus released)" }
+    }
+
     fun resume() {
         pausedLoadKey = null
         synchronized(mpvLock) {
