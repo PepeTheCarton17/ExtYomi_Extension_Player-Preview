@@ -8,6 +8,7 @@ import androidx.compose.material3.RippleConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
@@ -79,9 +80,16 @@ private fun getThemeColorScheme(
     } else {
         colorSchemes.getOrDefault(appTheme, TachiyomiColorScheme)
     }
-    return colorScheme.getColorScheme(
+    val scheme = colorScheme.getColorScheme(
         isSystemInDarkTheme(),
         isAmoled,
+    )
+    val customPrimary = uiPreferences.appCustomPrimaryColor().get()
+    if (customPrimary == 0L) return scheme
+    val color = Color(customPrimary.toInt())
+    return scheme.copy(
+        primary = color,
+        onPrimary = if (color.luminance() > 0.5f) Color.Black else Color.White,
     )
 }
 

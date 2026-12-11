@@ -144,6 +144,9 @@ object SettingsAppearanceScreen : SearchableSettings {
         val amoledPref = uiPreferences.themeDarkAmoled()
         val amoled by amoledPref.collectAsState()
 
+        val customColorPref = uiPreferences.appCustomPrimaryColor()
+        val customColor by customColorPref.collectAsState()
+
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_category_theme),
             preferenceItems = persistentListOf(
@@ -163,6 +166,11 @@ object SettingsAppearanceScreen : SearchableSettings {
                             value = appTheme,
                             amoled = amoled,
                             onItemClick = { appThemePref.set(it) },
+                            customColor = customColor,
+                            onCustomColorChange = { value ->
+                                customColorPref.set(value)
+                                (context as? Activity)?.let { ActivityCompat.recreate(it) }
+                            },
                         )
                     }
                 },

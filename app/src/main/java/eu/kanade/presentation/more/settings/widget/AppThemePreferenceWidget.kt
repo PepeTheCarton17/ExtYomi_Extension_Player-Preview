@@ -22,14 +22,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -45,6 +52,8 @@ import androidx.core.app.ActivityCompat
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.entries.components.ItemCover
+import eu.kanade.presentation.reader.settings.NovelColorPalette
+import eu.kanade.presentation.reader.settings.NovelColorWheel
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.isDynamicColorAvailable
@@ -61,6 +70,8 @@ internal fun AppThemePreferenceWidget(
     value: AppTheme,
     amoled: Boolean,
     onItemClick: (AppTheme) -> Unit,
+    customColor: Long = 0L,
+    onCustomColorChange: (Long) -> Unit = {},
 ) {
     BasePreferenceWidget(
         subcomponent = {
@@ -68,6 +79,8 @@ internal fun AppThemePreferenceWidget(
                 currentTheme = value,
                 amoled = amoled,
                 onItemClick = onItemClick,
+                customColor = customColor,
+                onCustomColorChange = onCustomColorChange,
             )
         },
     )
@@ -78,53 +91,154 @@ private fun AppThemesList(
     currentTheme: AppTheme,
     amoled: Boolean,
     onItemClick: (AppTheme) -> Unit,
+    customColor: Long,
+    onCustomColorChange: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     val appThemes = remember {
         AppTheme.entries
             .filterNot { it.titleRes == null || (it == AppTheme.MONET && !DeviceUtil.isDynamicColorAvailable) }
     }
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = PrefsHorizontalPadding),
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-    ) {
-        items(
-            items = appThemes,
-            key = { it.name },
-        ) { appTheme ->
-            Column(
-                modifier = Modifier
-                    .width(114.dp)
-                    .padding(top = 8.dp),
-            ) {
-                TachiyomiTheme(
-                    appTheme = appTheme,
-                    amoled = amoled,
+    Column {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = PrefsHorizontalPadding),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        ) {
+            items(
+                items = appThemes,
+                key = { it.name },
+            ) { appTheme ->
+                Column(
+                    modifier = Modifier
+                        .width(114.dp)
+                        .padding(top = 8.dp),
                 ) {
-                    AppThemePreviewItem(
-                        selected = currentTheme == appTheme,
-                        onClick = {
-                            onItemClick(appTheme)
-                            (context as? Activity)?.let { ActivityCompat.recreate(it) }
-                        },
+                    TachiyomiTheme(
+                        appTheme = appTheme,
+                        amoled = amoled,
+                    ) {
+                        AppThemePreviewItem(
+                            selected = currentTheme == appTheme,
+                            onClick = {
+                                onItemClick(appTheme)
+                                (context as? Activity)?.let { ActivityCompat.recreate(it) }
+                            },
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = stringResource(appTheme.titleRes!!),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .secondaryItemAlpha(),
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        minLines = 2,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
+            }
+        }
+        CustomThemeColorRow(
+            customColor = customColor,
+            onCustomColorChange = onCustomColorChange,
+        )
+    }
+}
 
-                Spacer(modifier = Modifier.height(8.dp))
+@Composable
+private fun CustomThemeColorRow(
+    customColor: Long,
+    onCustomColorChange: (Long) -> Unit,
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    val color = customColor.takeIf { it != 0L }?.let { Color(it.toInt()) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PrefsHorizontalPadding, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(MR.strings.theme_custom_color),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (color != null) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(color)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+            )
+            TextButton(onClick = { onCustomColorChange(0L) }) {
+                Text(text = stringResource(MR.strings.action_reset))
+            }
+        }
+        IconButton(onClick = { showDialog = true }) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = stringResource(MR.strings.theme_custom_color),
+            )
+        }
+    }
+    if (showDialog) {
+        CustomThemeColorDialog(
+            initial = customColor,
+            onConfirm = {
+                onCustomColorChange(it)
+                showDialog = false
+            },
+            onDismiss = { showDialog = false },
+        )
+    }
+}
 
-                Text(
-                    text = stringResource(appTheme.titleRes!!),
+@Composable
+private fun CustomThemeColorDialog(
+    initial: Long,
+    onConfirm: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val initialColor = if (initial != 0L) initial.toInt() else MaterialTheme.colorScheme.primary.toArgb()
+    var selected by remember { mutableIntStateOf(initialColor) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(MR.strings.theme_custom_color_title)) },
+        text = {
+            Column {
+                NovelColorWheel(
+                    color = selected,
+                    onColorChange = { selected = it },
+                    holeColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .secondaryItemAlpha(),
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    minLines = 2,
+                        .aspectRatio(1f)
+                        .padding(MaterialTheme.padding.medium),
+                )
+                Text(
+                    text = NovelColorPalette.toHex(selected),
+                    modifier = Modifier.padding(top = MaterialTheme.padding.small),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(selected.toLong() and 0xFFFFFFFFL) },
+            ) {
+                Text(text = stringResource(MR.strings.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(MR.strings.action_cancel))
+            }
+        },
+    )
 }
 
 @Composable
@@ -268,6 +382,8 @@ private fun AppThemesListPreview() {
                 currentTheme = appTheme,
                 amoled = false,
                 onItemClick = { appTheme = it },
+                customColor = 0L,
+                onCustomColorChange = {},
             )
         }
     }

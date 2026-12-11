@@ -65,6 +65,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import coil3.compose.AsyncImage
 import eu.kanade.domain.ui.model.HomeFeedStyle
+import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.ContinueItem
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.FeedItem
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.FeedRow
@@ -111,6 +112,9 @@ internal fun NekoyomiHomeFeedScreen(
     onContinueClick: (ContinueItem) -> Unit,
     onHeroLongClick: (FeedItem, Long?, StandaloneFeedScreenModel.HeroPreview?) -> Unit,
     onSearch: () -> Unit,
+    searchQuery: String?,
+    onSearchQueryChange: (String?) -> Unit,
+    showSearchToolbar: Boolean,
     onOpenSettings: () -> Unit,
     heroPreviewAllowed: Boolean,
     resumeTick: Int,
@@ -129,6 +133,7 @@ internal fun NekoyomiHomeFeedScreen(
     isExplore: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val searchActive = !searchQuery.isNullOrBlank()
     val visible = remember(
         state.trending,
         state.recommended,
@@ -139,21 +144,35 @@ internal fun NekoyomiHomeFeedScreen(
         selectedFormat,
         state.sortMode,
         state.continueVisibleCount,
+        searchQuery,
     ) {
         val comparator = homeFeedComparator(state.sortMode)
-        fun List<FeedItem>.filtered() = filter { it.matches(selectedFormat) }.sortedWith(comparator)
+        fun FeedItem.matchesQuery() = !searchActive || fuzzyTitleMatch(title, searchQuery.orEmpty())
+        fun List<FeedItem>.filtered() = filter {
+            it.matches(selectedFormat) && it.matchesQuery()
+        }.sortedWith(comparator)
 
         NekoyomiVisibleFeed(
             trending = state.trending.filtered(),
             recommended = state.recommended.filtered(),
-            popular = state.popular.filter { it.matches(selectedFormat) }.sortedWith(popularRatingComparator),
+            popular = state.popular
+                .filter { it.matches(selectedFormat) && it.matchesQuery() }
+                .sortedWith(popularRatingComparator),
             recent = state.recent.filtered(),
             continueList = state.continueList
-                .filter { it.matches(selectedFormat) }
+                .filter {
+                    it.matches(selectedFormat) &&
+                        (
+                            searchQuery.isNullOrBlank() ||
+                                fuzzyTitleMatch(it.title, searchQuery)
+                            )
+                }
                 .sortedByDescending { it.seenAt }
                 .take(state.continueVisibleCount),
             feedRows = state.feedRows.mapNotNull { row ->
-                val items = row.items.filter { it.matches(selectedFormat) }
+                val items = row.items.filter {
+                    it.matches(selectedFormat) && (!searchActive || fuzzyTitleMatch(it.title, searchQuery.orEmpty()))
+                }
                 if (items.isEmpty()) null else row to items
             },
         )
@@ -313,20 +332,33 @@ internal fun NekoyomiHomeFeedScreen(
             indicatorPadding = padding,
         ) {
             if (!hasContent) {
-                // Same empty state as before, but inside PullRefresh so the gesture still reloads.
-                EmptyScreen(
-                    stringRes = MR.strings.home_feed_no_content,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(navBarPadding),
-                    actions = persistentListOf(
-                        EmptyScreenAction(
-                            stringRes = MR.strings.browse,
-                            icon = Icons.Outlined.Explore,
-                            onClick = onBrowse,
-                        ),
-                    ),
-                )
+                // Same empty state as before, but keep the search field visible while filtering.
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (showSearchToolbar && searchQuery != null) {
+                        SearchToolbar(
+                            searchQuery = searchQuery,
+                            onChangeSearchQuery = onSearchQueryChange,
+                            navigateUp = { onSearchQueryChange(null) },
+                            titleContent = {},
+                            searchEnabled = true,
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        EmptyScreen(
+                            stringRes = MR.strings.home_feed_no_content,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(navBarPadding),
+                            actions = persistentListOf(
+                                EmptyScreenAction(
+                                    stringRes = MR.strings.browse,
+                                    icon = Icons.Outlined.Explore,
+                                    onClick = onBrowse,
+                                ),
+                            ),
+                        )
+                    }
+                }
                 return@PullRefresh
             }
 
@@ -337,7 +369,15 @@ internal fun NekoyomiHomeFeedScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 item(key = "top") {
-                    if (topBarOverHero) {
+                    if (showSearchToolbar && searchQuery != null) {
+                        SearchToolbar(
+                            searchQuery = searchQuery,
+                            onChangeSearchQuery = onSearchQueryChange,
+                            navigateUp = { onSearchQueryChange(null) },
+                            titleContent = {},
+                            searchEnabled = true,
+                        )
+                    } else if (topBarOverHero) {
                         Box(Modifier.fillMaxWidth()) {
                             HeroCarousel(
                                 items = visible.trending.take(6),
@@ -438,7 +478,7 @@ internal fun NekoyomiHomeFeedScreen(
                         }
                         val hasContinue = state.showContinue && visible.continueList.isNotEmpty()
                         val hasPopular = state.showPopular && visible.popular.isNotEmpty()
-                        val hasGenres = activeGenres.isNotEmpty()
+                        val hasGenres = activeGenres.isNotEmpty() && !searchActive
 
                         if (wide) {
                             if (hasContinue || hasPopular || hasGenres) {

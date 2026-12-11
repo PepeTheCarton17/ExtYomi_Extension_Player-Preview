@@ -41,6 +41,9 @@ class UiPreferences(
 
     fun themeDarkAmoled() = preferenceStore.getBoolean("pref_theme_dark_amoled_key", false)
 
+    /** Custom accent (ARGB) overriding the selected theme's primary; 0 means the theme color. */
+    fun appCustomPrimaryColor() = preferenceStore.getLong("pref_app_custom_primary_color", 0L)
+
     fun relativeTime() = preferenceStore.getBoolean("relative_time_v2", true)
 
     fun dateFormat() = preferenceStore.getString("app_date_format", "")
