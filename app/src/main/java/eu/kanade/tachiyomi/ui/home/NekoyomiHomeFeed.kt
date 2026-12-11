@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.home
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -229,6 +230,7 @@ internal fun NekoyomiHomeFeedScreen(
         }
     }
     var gridSections by remember { mutableStateOf(emptySet<String>()) }
+    var fullScreenSection by remember { mutableStateOf<String?>(null) }
 
     fun toggleGrid(sectionKey: String) {
         gridSections = if (sectionKey in gridSections) {
@@ -236,6 +238,58 @@ internal fun NekoyomiHomeFeedScreen(
         } else {
             gridSections + sectionKey
         }
+    }
+
+    fun toggleFullScreen(sectionKey: String) {
+        fullScreenSection = if (fullScreenSection == sectionKey) null else sectionKey
+    }
+
+    BackHandler(enabled = fullScreenSection != null) {
+        fullScreenSection = null
+    }
+
+    val fullScreenData = fullScreenSection?.let { key ->
+        when (key) {
+            StandaloneFeedScreenModel.SECTION_RECENT -> Triple(
+                stringResource(MR.strings.standalone_feed_recent),
+                visible.recent,
+                key,
+            )
+            StandaloneFeedScreenModel.SECTION_POPULAR -> Triple(
+                stringResource(MR.strings.standalone_feed_popular),
+                visible.popular,
+                key,
+            )
+            StandaloneFeedScreenModel.SECTION_RECOMMENDED -> Triple(
+                stringResource(MR.strings.standalone_feed_recommended),
+                visible.recommended,
+                key,
+            )
+            else -> visible.feedRows.firstOrNull { it.first.key == key }?.let { (row, items) ->
+                Triple(feedRowTitle(row), items, key)
+            }
+        }
+    }?.takeIf { it.second.isNotEmpty() }
+
+    if (fullScreenData != null) {
+        val (title, items, key) = fullScreenData
+        Column(modifier = modifier.fillMaxSize()) {
+            GlobalFeedRow(
+                loadMoreKey = key,
+                title = title,
+                items = items,
+                itemsPerSection = state.itemsPerSection,
+                hasNextPage = state.sectionPages[key]?.hasNextPage == true,
+                isLoadingMore = state.sectionPages[key]?.isLoadingMore == true,
+                sectionKey = key,
+                fullScreen = true,
+                onToggleFullScreen = { fullScreenSection = null },
+                libraryKeys = libraryKeys,
+                onClick = onItemClick,
+                onLoadMore = { onLoadMoreSection(key) },
+            )
+        }
+        return
     }
 
     val topBarOverHero = selectedFormat != FeedFormat.POPULAR &&
@@ -345,8 +399,12 @@ internal fun NekoyomiHomeFeedScreen(
                             ]?.isLoadingMore == true,
                             sectionKey = StandaloneFeedScreenModel.SECTION_RECENT,
                             gridMode = StandaloneFeedScreenModel.SECTION_RECENT in gridSections,
+                            fullScreen = fullScreenSection == StandaloneFeedScreenModel.SECTION_RECENT,
                             onToggleView = {
                                 toggleGrid(StandaloneFeedScreenModel.SECTION_RECENT)
+                            },
+                            onToggleFullScreen = {
+                                toggleFullScreen(StandaloneFeedScreenModel.SECTION_RECENT)
                             },
                             libraryKeys = libraryKeys,
                             onClick = onItemClick,
@@ -501,8 +559,12 @@ internal fun NekoyomiHomeFeedScreen(
                                     ]?.isLoadingMore == true,
                                     sectionKey = StandaloneFeedScreenModel.SECTION_RECOMMENDED,
                                     gridMode = StandaloneFeedScreenModel.SECTION_RECOMMENDED in gridSections,
+                                    fullScreen = fullScreenSection == StandaloneFeedScreenModel.SECTION_RECOMMENDED,
                                     onToggleView = {
                                         toggleGrid(StandaloneFeedScreenModel.SECTION_RECOMMENDED)
+                                    },
+                                    onToggleFullScreen = {
+                                        toggleFullScreen(StandaloneFeedScreenModel.SECTION_RECOMMENDED)
                                     },
                                     libraryKeys = libraryKeys,
                                     onClick = onItemClick,
@@ -524,7 +586,9 @@ internal fun NekoyomiHomeFeedScreen(
                                     isLoadingMore = state.sectionPages[row.key]?.isLoadingMore == true,
                                     sectionKey = row.key,
                                     gridMode = row.key in gridSections,
+                                    fullScreen = fullScreenSection == row.key,
                                     onToggleView = { toggleGrid(row.key) },
+                                    onToggleFullScreen = { toggleFullScreen(row.key) },
                                     libraryKeys = libraryKeys,
                                     onClick = onItemClick,
                                     onLoadMore = { onLoadMoreSection(row.key) },

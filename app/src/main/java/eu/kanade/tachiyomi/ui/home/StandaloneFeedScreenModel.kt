@@ -1613,6 +1613,100 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     fun supportedSourceIds(category: String): Set<Long> = categorySupport[normalized(category)].orEmpty()
 
     /**
+     * Searches the Home catalogue, not the global search screen: the active feed sources are queried
+     * in parallel and the cards keep the same identity/quality as the feed rows.
+     */
+    suspend fun searchCatalogue(query: String, kind: String): List<FeedItem> = withIOContext {
+        val q = query.trim()
+        if (q.isBlank()) return@withIOContext emptyList()
+        if (isStandalone) {
+            return@withIOContext if (kind == KIND_ANIME) {
+                searchAnimePage(AnimeFilterList(), q).first
+            } else {
+                searchMangaPage(FilterList(), q).first
+            }
+        }
+        val refs = hostSources().filter { it.kind == kind }.take(MAX_SEARCH_SOURCES)
+        if (refs.isEmpty()) return@withIOContext emptyList()
+        val semaphore = Semaphore(4)
+        val results = coroutineScope {
+            refs.map { ref ->
+                async {
+                    semaphore.withPermit {
+                        runCatching {
+                            withTimeout(SEARCH_TIMEOUT) { searchHostSource(ref, q) }
+                        }.getOrDefault(emptyList())
+                    }
+                }
+            }.awaitAll().flatten()
+        }
+        results.distinctBy { "${it.sourceId ?: 0L}:${it.id}:${it.title}" }.take(MAX_SEARCH_RESULTS)
+    }
+
+    /** Content for a genre tile, using the same extension filters as the feed category rows. */
+    suspend fun loadGenreFeed(genre: String): List<FeedItem> = withIOContext {
+        if (isStandalone) {
+            return@withIOContext if (isAnimeScope) {
+                searchAnimeWith(genre).first
+            } else {
+                searchMangaWith(genre).first
+            }
+        }
+        val supported = supportedSourceIds(genre)
+        val refs = hostSources()
+            .filter { supported.isEmpty() || it.id in supported }
+            .take(MAX_GENRE_SOURCES)
+        if (refs.isEmpty()) return@withIOContext emptyList()
+        val semaphore = Semaphore(4)
+        val results = coroutineScope {
+            refs.map { ref ->
+                async {
+                    semaphore.withPermit {
+                        runCatching {
+                            withTimeout(PAGE_TIMEOUT) { fetchCategoryPage(ref, genre, 1).first }
+                        }.getOrDefault(emptyList())
+                    }
+                }
+            }.awaitAll().flatten()
+        }
+        results.distinctBy { "${it.sourceId ?: 0L}:${it.id}:${it.title}" }.take(MAX_GENRE_RESULTS)
+    }
+
+    private suspend fun searchHostSource(ref: HostSource, query: String): List<FeedItem> = withIOContext {
+        if (ref.kind == KIND_ANIME) {
+            val source = animeSourceFor(ref.id) ?: return@withIOContext emptyList()
+            val result = source.getSearchAnime(1, query, source.safeFilterList())
+            result.animes.mapNotNull { anime ->
+                runCatching {
+                    val local = networkToLocalAnime.await(anime.toDomainAnime(ref.id))
+                    anime.toSourceFeedItem(local.id, ref.id, KIND_ANIME, ref.lang).copy(
+                        contentFormats = HomeFeedFormatMetadata.detect(
+                            source,
+                            anime.getGenres().orEmpty(),
+                            "",
+                        ),
+                    )
+                }.getOrNull()
+            }
+        } else {
+            val source = mangaSourceFor(ref.id) ?: return@withIOContext emptyList()
+            val result = source.getSearchManga(1, query, source.safeFilterList())
+            result.mangas.mapNotNull { manga ->
+                runCatching {
+                    val local = networkToLocalManga.await(manga.toDomainManga(ref.id))
+                    manga.toSourceFeedItem(local.id, ref.id, ref.kind, ref.lang).copy(
+                        contentFormats = HomeFeedFormatMetadata.detect(
+                            source,
+                            manga.getGenres().orEmpty(),
+                            "",
+                        ),
+                    )
+                }.getOrNull()
+            }
+        }
+    }
+
+    /**
      * Starts resolving the muted preview of [item]'s episode. The caller decides whether previews
      * are allowed right now (setting, mobile data, player in foreground or PiP).
      */
@@ -3144,6 +3238,10 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         const val MAX_PREVIEW_VIDEOS = 3
         private const val MAX_CATEGORY_ROWS_PER_KIND = 4
         private const val MAX_ACTIVE_HOST_CATEGORIES = 12
+        private const val MAX_SEARCH_SOURCES = 12
+        private const val MAX_SEARCH_RESULTS = 60
+        private const val MAX_GENRE_SOURCES = 12
+        private const val MAX_GENRE_RESULTS = 60
         const val PREVIEW_EPISODE_TIMEOUT = 15_000L
         private const val PREVIEW_HOSTER_TIMEOUT = 12_000L
         private const val HOSTER_STAGGER_MS = 1_200L
