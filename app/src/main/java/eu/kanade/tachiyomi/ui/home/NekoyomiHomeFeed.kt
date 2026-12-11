@@ -164,11 +164,12 @@ internal fun NekoyomiHomeFeedScreen(
         visible.trending.size,
         visible.feedRows.size,
     ) {
-        logcat(LogPriority.INFO) {
-            "Home UI: Nekoyomi format=$selectedFormat, refreshing=${state.isRefreshing}, " +
+        logcat(LogPriority.ERROR) {
+            "HomeDiag UI: Nekoyomi format=$selectedFormat, refreshing=${state.isRefreshing}, " +
                 "featured=${state.showFeatured}, hero=${visible.trending.size}, " +
                 "rows=${visible.feedRows.size}, popular=${visible.popular.size}, " +
-                "recent=${visible.recent.size}, recommended=${visible.recommended.size}"
+                "recent=${visible.recent.size}, recommended=${visible.recommended.size}, " +
+                "previewAllowed=$heroPreviewAllowed"
         }
     }
 

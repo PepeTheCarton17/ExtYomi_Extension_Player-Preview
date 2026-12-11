@@ -230,6 +230,18 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
 - Logs INFO del Home: fuentes, filas rápidas, filtros/categorías, plan y primer lote de filas,
   sugerencias, estado del hero, tiempo total y fin de refresco; WARN cuando falta AniList o fuentes.
 
+## 0.3.22 (categorías guardadas, fuentes y caché del player)
+- Categorías: se vuelve a aceptar el nombre del filtro `Select` además de sus valores, para no
+  invalidar la selección guardada por versiones anteriores. Si la selección guardada no coincide con
+  ninguna categoría descubierta, se usa el conjunto descubierto en vez de dejar el feed sin categorías.
+- Fuentes del feed: el Home observa el orden, las fuentes desactivadas y los idiomas habilitados; al
+  guardarlos se invalida la caché y se refresca sin pulsar el botón manual.
+- Reproductor: el primer intento del preview vuelve a leer la caché de hosters/videos del player
+  (`force = false`); solo los reintentos fuerzan la recarga. Recupera la calidad/servidor recordados.
+- Long-press: se abandona el foco de audio y se destruye libmpv del hero antes de abrir el player.
+- Diagnóstico: los hitos del Home y del hero se registran como `HomeDiag:` en nivel ERROR porque el
+  dump del dispositivo solo incluye líneas E. Caché v5 para descartar estados anteriores.
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

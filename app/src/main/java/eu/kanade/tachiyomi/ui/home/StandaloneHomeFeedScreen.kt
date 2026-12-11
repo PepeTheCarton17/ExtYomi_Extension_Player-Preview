@@ -320,6 +320,14 @@ fun StandaloneHomeFeedScreen(
             (networkState.isUnmetered || !networkState.isCellular || state.heroPreviewOnMobileData) &&
             !PlayerActivity.playerRunning
     }
+    LaunchedEffect(heroPreviewAllowed, networkState.isUnmetered, networkState.isCellular) {
+        logcat(LogPriority.ERROR) {
+            "HomeDiag: previews allowed=$heroPreviewAllowed " +
+                "(enabled=${state.heroPreviewEnabled}, mobileDataOk=${state.heroPreviewOnMobileData}, " +
+                "unmetered=${networkState.isUnmetered}, cellular=${networkState.isCellular}, " +
+                "playerRunning=${PlayerActivity.playerRunning})"
+        }
+    }
 
     val onFeedItemClick: (StandaloneFeedScreenModel.FeedItem) -> Unit = { item ->
         // Opening any entry leaves the hero behind: release libmpv before navigating.
@@ -567,10 +575,11 @@ fun StandaloneHomeFeedScreen(
                 state.showFeatured,
                 visible.trending.size,
             ) {
-                logcat(LogPriority.INFO) {
-                    "Home UI: classic format=$selectedFormat, refreshing=${state.isRefreshing}, " +
+                logcat(LogPriority.ERROR) {
+                    "HomeDiag UI: classic format=$selectedFormat, refreshing=${state.isRefreshing}, " +
                         "featured=${state.showFeatured}, hero=${visible.trending.size}, " +
-                        "popular=${visible.popular.size}, recent=${visible.recent.size}"
+                        "popular=${visible.popular.size}, recent=${visible.recent.size}, " +
+                        "previewAllowed=$heroPreviewAllowed"
                 }
             }
             // A user without enabled extensions used to get a blank feed with no explanation.
@@ -1468,8 +1477,13 @@ internal fun HeroCarousel(
             val handOffToPlayer: () -> Unit = {
                 val position = controller.currentPositionMs()
                 val handedPreview = preview?.takeIf { it.key == itemKey }
-                // Do not destroy libmpv here: the surface leaves the composition and its
-                // DisposableEffect releases it once the view is detached.
+                logcat(LogPriority.ERROR) {
+                    "HomeDiag hero: long-press '${item.title}' position=$position " +
+                        "handed=${handedPreview != null}"
+                }
+                // Drop the hero's audio focus and libmpv instance before the player starts.
+                controller.setSound(false)
+                HeroPreviewRegistry.releaseCurrent()
                 loadedKey = null
                 paused = false
                 onStopPreview()
