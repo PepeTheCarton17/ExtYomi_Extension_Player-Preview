@@ -17,6 +17,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 data object HomeFeedTab : Tab {
 
     internal val feedSettingsRequested = mutableStateOf(false)
+    internal val feedSearchQuery = mutableStateOf<String?>(null)
 
     override val options: TabOptions
         @Composable
@@ -35,7 +36,11 @@ data object HomeFeedTab : Tab {
 
     @Composable
     override fun Content() {
-        HomeFeedTabContent(isExplore = false)
+        HomeFeedTabContent(
+            isExplore = false,
+            searchQuery = feedSearchQuery.value,
+            onSearchQueryChange = { feedSearchQuery.value = it },
+        )
     }
 }
 
@@ -44,7 +49,11 @@ data object HomeFeedTab : Tab {
  * "Inicio" tab label, so the sheet must not repeat it there.
  */
 @Composable
-fun HomeFeedTabContent(isExplore: Boolean) {
+fun HomeFeedTabContent(
+    isExplore: Boolean,
+    searchQuery: String?,
+    onSearchQueryChange: (String?) -> Unit,
+) {
     val screenModel = HomeFeedTab.rememberScreenModel("home-feed") { StandaloneFeedScreenModel() }
     StandaloneHomeFeedScreen(
         screen = HomeFeedTab,
@@ -52,5 +61,7 @@ fun HomeFeedTabContent(isExplore: Boolean) {
         requestSettings = HomeFeedTab.feedSettingsRequested.value,
         onSettingsHandled = { HomeFeedTab.feedSettingsRequested.value = false },
         isExplore = isExplore,
+        searchQuery = searchQuery,
+        onSearchQueryChange = onSearchQueryChange,
     )
 }

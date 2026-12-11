@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.home
 
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -39,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,14 +53,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import coil3.compose.AsyncImage
 import eu.kanade.domain.ui.model.HomeFeedStyle
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.ContinueItem
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.FeedItem
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.FeedRow
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.delay
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
@@ -159,6 +167,8 @@ internal fun NekoyomiHomeFeedScreen(
             visible.feedRows.isNotEmpty()
     }
 
+    NekoyomiImmersiveStatusBar()
+
     LaunchedEffect(
         selectedFormat,
         state.isRefreshing,
@@ -203,6 +213,7 @@ internal fun NekoyomiHomeFeedScreen(
     }
 
     val listState = rememberLazyListState()
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
     val hasMoreRows = state.hasPendingRows ||
         state.continueList.size > state.continueVisibleCount ||
         state.sectionPages.values.any { it.hasNextPage && !it.isLoadingMore }
@@ -290,20 +301,22 @@ internal fun NekoyomiHomeFeedScreen(
                                 presentation = HomeFeedStyle.NEKOYOMI,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            NekoyomiTopBar(
-                                onSearch = onSearch,
-                                onOpenSettings = onOpenSettings,
-                                overlay = true,
-                                showTitle = !isExplore,
-                                modifier = Modifier.align(Alignment.TopCenter),
-                            )
+                            if (!isExplore) {
+                                NekoyomiTopBar(
+                                    onSearch = onSearch,
+                                    onOpenSettings = onOpenSettings,
+                                    overlay = true,
+                                    showTitle = true,
+                                    modifier = Modifier.align(Alignment.TopCenter),
+                                )
+                            }
                         }
-                    } else {
+                    } else if (!isExplore) {
                         NekoyomiTopBar(
                             onSearch = onSearch,
                             onOpenSettings = onOpenSettings,
                             overlay = false,
-                            showTitle = !isExplore,
+                            showTitle = true,
                         )
                     }
                 }
@@ -357,48 +370,117 @@ internal fun NekoyomiHomeFeedScreen(
                         )
                     }
                     else -> {
-                        if (state.showContinue && visible.continueList.isNotEmpty()) {
-                            item(key = "continue") {
-                                NekoyomiContinueSection(
-                                    items = visible.continueList,
-                                    hasMore = state.continueList.count { it.matches(selectedFormat) } >
-                                        visible.continueList.size,
-                                    onClick = onContinueClick,
-                                    onLoadMore = onLoadMoreContinue,
-                                )
-                            }
-                        }
+                        val activeGenres = visible.feedRows.mapNotNull { (row, _) -> row.category }.distinct()
+                        val hasContinue = state.showContinue && visible.continueList.isNotEmpty()
+                        val hasPopular = state.showPopular && visible.popular.isNotEmpty()
+                        val hasGenres = activeGenres.isNotEmpty()
 
-                        if (state.showPopular && visible.popular.isNotEmpty()) {
-                            item(key = "popular") {
-                                NekoyomiPopularSection(
-                                    items = visible.popular,
-                                    hasNextPage = state.sectionPages[
-                                        StandaloneFeedScreenModel.SECTION_POPULAR,
-                                    ]?.hasNextPage == true,
-                                    isLoadingMore = state.sectionPages[
-                                        StandaloneFeedScreenModel.SECTION_POPULAR,
-                                    ]?.isLoadingMore == true,
-                                    libraryKeys = libraryKeys,
-                                    onClick = onItemClick,
-                                    onLoadMore = {
-                                        onLoadMoreSection(StandaloneFeedScreenModel.SECTION_POPULAR)
-                                    },
-                                )
-                            }
-                        }
-
-                        if (state.activeCategories.isNotEmpty()) {
-                            item(key = "genres") {
-                                NekoyomiGenreGrid(
-                                    genres = state.activeCategories,
-                                    covers = visible.feedRows.mapNotNull { (row, items) ->
-                                        row.category?.let { category ->
-                                            category to items.firstOrNull()?.coverUrl
+                        if (wide) {
+                            if (hasContinue || hasPopular || hasGenres) {
+                                item(key = "wideSpotlight") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        if (hasContinue || hasGenres) {
+                                            Column(
+                                                modifier = Modifier.weight(if (hasPopular) 0.42f else 1f),
+                                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                                            ) {
+                                                if (hasContinue) {
+                                                    NekoyomiContinueSection(
+                                                        items = visible.continueList,
+                                                        hasMore = state.continueList.count {
+                                                            it.matches(selectedFormat)
+                                                        } > visible.continueList.size,
+                                                        onClick = onContinueClick,
+                                                        onLoadMore = onLoadMoreContinue,
+                                                    )
+                                                }
+                                                if (hasGenres) {
+                                                    NekoyomiGenreGrid(
+                                                        genres = activeGenres,
+                                                        covers = visible.feedRows.mapNotNull { (row, items) ->
+                                                            row.category?.let { category ->
+                                                                category to items.firstOrNull()?.coverUrl
+                                                            }
+                                                        }.toMap(),
+                                                        onOpenGenre = onOpenGenre,
+                                                    )
+                                                }
+                                            }
                                         }
-                                    }.toMap(),
-                                    onOpenGenre = onOpenGenre,
-                                )
+                                        if (hasPopular) {
+                                            Column(
+                                                modifier = Modifier.weight(if (hasContinue || hasGenres) 0.58f else 1f),
+                                            ) {
+                                                NekoyomiPopularSection(
+                                                    items = visible.popular,
+                                                    hasNextPage = state.sectionPages[
+                                                        StandaloneFeedScreenModel.SECTION_POPULAR,
+                                                    ]?.hasNextPage == true,
+                                                    isLoadingMore = state.sectionPages[
+                                                        StandaloneFeedScreenModel.SECTION_POPULAR,
+                                                    ]?.isLoadingMore == true,
+                                                    libraryKeys = libraryKeys,
+                                                    onClick = onItemClick,
+                                                    onLoadMore = {
+                                                        onLoadMoreSection(StandaloneFeedScreenModel.SECTION_POPULAR)
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            if (hasContinue) {
+                                item(key = "continue") {
+                                    NekoyomiContinueSection(
+                                        items = visible.continueList,
+                                        hasMore = state.continueList.count {
+                                            it.matches(selectedFormat)
+                                        } > visible.continueList.size,
+                                        onClick = onContinueClick,
+                                        onLoadMore = onLoadMoreContinue,
+                                    )
+                                }
+                            }
+
+                            if (hasPopular) {
+                                item(key = "popular") {
+                                    NekoyomiPopularSection(
+                                        items = visible.popular,
+                                        hasNextPage = state.sectionPages[
+                                            StandaloneFeedScreenModel.SECTION_POPULAR,
+                                        ]?.hasNextPage == true,
+                                        isLoadingMore = state.sectionPages[
+                                            StandaloneFeedScreenModel.SECTION_POPULAR,
+                                        ]?.isLoadingMore == true,
+                                        libraryKeys = libraryKeys,
+                                        onClick = onItemClick,
+                                        onLoadMore = {
+                                            onLoadMoreSection(StandaloneFeedScreenModel.SECTION_POPULAR)
+                                        },
+                                    )
+                                }
+                            }
+
+                            if (hasGenres) {
+                                item(key = "genres") {
+                                    NekoyomiGenreGrid(
+                                        genres = activeGenres,
+                                        covers = visible.feedRows.mapNotNull { (row, items) ->
+                                            row.category?.let { category ->
+                                                category to items.firstOrNull()?.coverUrl
+                                            }
+                                        }.toMap(),
+                                        onOpenGenre = onOpenGenre,
+                                    )
+                                }
                             }
                         }
 
@@ -548,6 +630,25 @@ private fun NekoyomiGenreTile(
             color = Color.White,
             maxLines = 2,
         )
+    }
+}
+
+@Composable
+private fun NekoyomiImmersiveStatusBar() {
+    val activity = LocalContext.current as? Activity
+    val view = LocalView.current
+    DisposableEffect(activity, view) {
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.statusBars())
+        }
+    }
+    LaunchedEffect(activity, view) {
+        delay(3_000)
+        val window = activity?.window ?: return@LaunchedEffect
+        WindowCompat.getInsetsController(window, view).hide(WindowInsetsCompat.Type.statusBars())
     }
 }
 

@@ -56,6 +56,8 @@ fun TabbedScreen(
     val currentTab = tabs.getOrNull(safePage) ?: tabs.firstOrNull()
     // A tab may bring its own app bar (the new Home feed); then the shared one is not drawn.
     val ownsAppBar = currentTab?.ownsAppBar == true
+    // While the shared search is open, the tab strip gives way to the search field.
+    val searchActive = currentTab?.searchQuery != null
 
     Scaffold(
         topBar = {
@@ -119,7 +121,7 @@ fun TabbedScreen(
                 ),
         ) {
             // No point in a tab row for a single tab (e.g. when the user hides one of Manga/Anime).
-            if (tabs.size > 1) {
+            if (tabs.size > 1 && !searchActive) {
                 FlexibleTabRow(
                     scrollable = scrollable,
                     selectedTabIndex = safePage,
