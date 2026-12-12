@@ -65,6 +65,18 @@ Versioning: stay on `0.3.x`; `versionCode` increases by one per release.
 - Cache size shown in the clear-cache row.
 - Tests: `HosterCacheTest`, `HosterCacheStoreTest`, `HosterPriorityTest`.
 
+## 0.3.35 — player behaviour parity (PR 2)
+
+- Remember the subtitle/audio track picked in each source (`RememberedTracksStore`), including a
+  deliberately disabled subtitle track.
+- Playback failures (mpv error, stalled stream) mark the video as failed, drop its cached links and
+  move to the next server/quality; if none is left, use the opt-in source fallback.
+- A stream that ends long before its duration is treated as an error, not as watched.
+- A download that finishes while the episode is playing switches to the downloaded file.
+- Near the end of an episode, resolve the next one's hosters/links so it opens faster.
+- Tests: `RememberedTrackTest`, `RememberedTracksStoreTest`, `PlaybackStallDetectorTest`,
+  `PlaybackEarlyEndDetectorTest`.
+
 ## Pending verification
 
 - PR build check on GitHub Actions (spotless, assembleRelease, testReleaseUnitTest).

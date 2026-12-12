@@ -83,6 +83,8 @@ import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideo
 import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideoStore
+import eu.kanade.tachiyomi.ui.player.loader.RememberedTracks
+import eu.kanade.tachiyomi.ui.player.loader.RememberedTracksStore
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.AniSkipApi
@@ -90,6 +92,9 @@ import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipPlanner
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressSaver
+import eu.kanade.tachiyomi.ui.player.utils.PlaybackEarlyEndDetector
+import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
+import eu.kanade.tachiyomi.ui.player.utils.RememberedTrack
 import eu.kanade.tachiyomi.ui.player.utils.TrackSelect
 import eu.kanade.tachiyomi.ui.player.utils.subtitle.OpenSubtitlesProvider
 import eu.kanade.tachiyomi.ui.player.utils.subtitle.OpenSubtitlesUiState
@@ -118,6 +123,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -162,6 +168,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.ceil
 import kotlin.time.Duration.Companion.seconds
+
+private const val STALL_TIMEOUT_SECONDS = 30
+private const val PRELOAD_NEXT_EPISODE_PROGRESS = 0.75f
+private const val PRELOAD_NEXT_EPISODE_HOSTERS = 3
 
 class PlayerViewModelProviderFactory(
     private val activity: PlayerActivity,
@@ -259,6 +269,22 @@ class PlayerViewModel @JvmOverloads constructor(
     val selectedHosterVideoIndex = _selectedHosterVideoIndex.asStateFlow()
     private val _currentVideo = MutableStateFlow<Video?>(null)
     val currentVideo = _currentVideo.asStateFlow()
+
+    // Remembered subtitle/audio choices per source, written in pick order off the main thread.
+    private val trackChoiceWrites = Channel<Pair<Long, (RememberedTracks) -> RememberedTracks>>(Channel.UNLIMITED)
+
+    // Playback-failure detection. The id changes every time a video is handed to mpv, so an error
+    // or an early end from a previous video can't affect the new one.
+    @Volatile
+    var playbackId = 0
+        private set
+    private var failedPlaybackId = -1
+    private val videoSelectionMutex = Mutex()
+    private val stallDetector = PlaybackStallDetector(STALL_TIMEOUT_SECONDS)
+    private val earlyEndDetector = PlaybackEarlyEndDetector()
+    private var stallWatchdogJob: Job? = null
+    private var preloadedEpisodeId: Long? = null
+    private var downloadedSwitchEpisodeId: Long? = null
 
     private val _chapters = MutableStateFlow<List<IndexedSegment>>(emptyList())
     val chapters = _chapters.asStateFlow()
@@ -364,6 +390,22 @@ class PlayerViewModel @JvmOverloads constructor(
     val primaryButton = _primaryButton.asStateFlow()
 
     init {
+        viewModelScope.launchIO {
+            for ((sourceId, change) in trackChoiceWrites) {
+                RememberedTracksStore.shared(activity).update(sourceId, change)
+            }
+        }
+        viewModelScope.launchIO {
+            downloadManager.downloadCompleted.collect { download ->
+                val episode = currentEpisode.value ?: return@collect
+                if (download.episode.id != episode.id) return@collect
+                if (downloadedSwitchEpisodeId == episode.id) return@collect
+                downloadedSwitchEpisodeId = episode.id
+                if (playerPreferences.playFinishedDownload().get() && currentVideo.value != null) {
+                    playDownloadedVideo(download)
+                }
+            }
+        }
         viewModelScope.launchIO {
             try {
                 val buttons = getCustomButtons.getAll()
@@ -493,13 +535,22 @@ class PlayerViewModel @JvmOverloads constructor(
      * or select the first one in the list if trackSelect fails.
      */
     fun onFinishLoadingTracks() {
-        val preferredSubtitle = trackSelect.getPreferredTrackIndex(subtitleTracks.value)
-        (preferredSubtitle ?: subtitleTracks.value.firstOrNull())?.let {
-            activity.player.sid = it.id
+        val remembered = rememberedTracks()
+        if (remembered.subtitle?.off == true && subtitleTracks.value.isNotEmpty()) {
+            activity.player.sid = -1
             activity.player.secondarySid = -1
+            updateSubtitle(-1, -1)
+        } else {
+            val preferredSubtitle = remembered.subtitle?.findIn(subtitleTracks.value)
+                ?: trackSelect.getPreferredTrackIndex(subtitleTracks.value)
+            (preferredSubtitle ?: subtitleTracks.value.firstOrNull())?.let {
+                activity.player.sid = it.id
+                activity.player.secondarySid = -1
+            }
         }
 
-        val preferredAudio = trackSelect.getPreferredTrackIndex(audioTracks.value, subtitle = false)
+        val rememberedAudio = remembered.audio?.findIn(audioTracks.value.filter { it.id != -1 })
+        val preferredAudio = rememberedAudio ?: trackSelect.getPreferredTrackIndex(audioTracks.value, subtitle = false)
         (preferredAudio ?: audioTracks.value.getOrNull(1))?.let {
             activity.player.aid = it.id
         }
@@ -507,6 +558,20 @@ class PlayerViewModel @JvmOverloads constructor(
         isLoadingTracks.update { _ -> true }
         updateIsLoadingEpisode(false)
         setPausedState()
+    }
+
+    /** The tracks last picked in this source, unless remembering them is turned off. */
+    private fun rememberedTracks(): RememberedTracks {
+        val sourceId = currentSource.value?.id ?: return RememberedTracks()
+        if (!playerPreferences.rememberTrackChoices().get()) return RememberedTracks()
+        return RememberedTracksStore.shared(activity).get(sourceId)
+    }
+
+    private fun rememberTracks(change: (RememberedTracks) -> RememberedTracks) {
+        val sourceId = currentSource.value?.id ?: return
+        if (!playerPreferences.rememberTrackChoices().get()) return
+        // One writer in pick order, and not cancelled when the player closes right after a pick.
+        trackChoiceWrites.trySend(sourceId to change)
     }
 
     @Immutable
@@ -562,6 +627,9 @@ class PlayerViewModel @JvmOverloads constructor(
 
     fun selectAudio(id: Int) {
         activity.player.aid = id
+        audioTracks.value.firstOrNull { it.id == id }?.let { track ->
+            rememberTracks { it.copy(audio = RememberedTrack.of(track)) }
+        }
     }
 
     fun updateAudio(id: Int) {
@@ -598,6 +666,15 @@ class PlayerViewModel @JvmOverloads constructor(
         }
         activity.player.secondarySid = _selectedSubtitles.value.second
         activity.player.sid = _selectedSubtitles.value.first
+
+        val primary = _selectedSubtitles.value.first
+        if (primary == -1) {
+            rememberTracks { it.copy(subtitle = RememberedTrack.OFF) }
+        } else {
+            subtitleTracks.value.firstOrNull { it.id == primary }?.let { track ->
+                rememberTracks { it.copy(subtitle = RememberedTrack.of(track)) }
+            }
+        }
     }
 
     fun updateSubtitle(sid: Int, secondarySid: Int) {
@@ -707,8 +784,197 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     fun updatePlayBackPos(pos: Float) {
+        stallDetector.onPosition(pos)
+        // An unasked jump to the last frame is not watched time; ignore it for progress/history.
+        if (!earlyEndDetector.onPosition(pos)) return
         onSecondReached(pos.toInt(), duration.value.toInt())
         _pos.update { pos }
+        maybePreloadNextEpisode(pos)
+    }
+
+    /**
+     * Called by the activity right before it hands a video to mpv, so errors reported for the
+     * previous file can be told apart from the new one.
+     *
+     * @return the [playbackId] of the new video.
+     */
+    fun onVideoHandedToPlayer(): Int = synchronized(stallDetector) {
+        stallWatchdogJob?.cancel()
+        // Before mpv gets the file, so its first playback restart is never missed
+        stallDetector.start()
+        earlyEndDetector.start()
+        ++playbackId
+    }
+
+    /**
+     * Watches the video handed to mpv as [playbackId]. A dead stream doesn't always end with an
+     * error: mpv can keep waiting for data while the player sits at the start. A video that shows
+     * no playback progress for [STALL_TIMEOUT_SECONDS] is stopped and handled like a playback
+     * error.
+     */
+    fun startStallWatchdog(playbackId: Int) {
+        if (!playerPreferences.switchOnFailure().get()) return
+        synchronized(stallDetector) {
+            // A newer video was handed to mpv in the meantime
+            if (playbackId != this.playbackId) return
+            stallWatchdogJob?.cancel()
+            stallWatchdogJob = viewModelScope.launch {
+                while (stallDetector.isActive) {
+                    delay(1.seconds)
+                    // The player pauses itself while a video loads; only a pause after that is the user's
+                    val pausedByUser = (paused.value && !isLoadingEpisode.value) || activity.isInPictureInPictureMode
+                    if (stallDetector.tick(pausedByUser)) {
+                        activity.runOnUiThread { MPVLib.command(arrayOf("stop")) }
+                        onPlaybackError(
+                            playbackId,
+                            activity.stringResource(AYMR.strings.player_video_stalled, STALL_TIMEOUT_SECONDS),
+                        )
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopStallWatchdog() {
+        synchronized(stallDetector) {
+            stallWatchdogJob?.cancel()
+            stallDetector.stop()
+        }
+    }
+
+    /** The player went to the background (not picture-in-picture), where mpv is paused. */
+    fun suspendStallWatchdog() {
+        stallDetector.suspend()
+    }
+
+    fun resumeStallWatchdog() {
+        stallDetector.resume()
+    }
+
+    /** mpv is still opening the current video and received part of it, such as an HLS playlist. */
+    fun onLoadingProgress() {
+        stallDetector.onLoadingProgress()
+    }
+
+    /** mpv is ready to play the video handed to it as [playbackId] from [position]. */
+    fun onPlaybackRestart(playbackId: Int, position: Float) {
+        if (playbackId != this.playbackId) return
+        stallDetector.onPlaybackRestart(position)
+        earlyEndDetector.onPlaybackRestart(position)
+    }
+
+    /** The video just handed to mpv starts playing from [seconds]. */
+    fun onVideoStartSet(seconds: Float) {
+        earlyEndDetector.onStartPosition(seconds)
+    }
+
+    /**
+     * mpv reached the end of the video handed to it as [playbackId]. An end that came long before
+     * the video's duration is a broken stream: it's handled as a playback error instead of
+     * finishing the episode.
+     *
+     * @return whether the end was handled as an error.
+     */
+    fun onEndOfFile(playbackId: Int): Boolean {
+        if (playbackId != this.playbackId || !playerPreferences.treatEarlyEndAsError().get()) return false
+        if (!earlyEndDetector.endedEarly(duration.value)) return false
+        // mpv pauses at the end of a file (keep-open), and the next video it loads would stay paused.
+        if (playerPreferences.switchOnFailure().get()) unpause()
+        onPlaybackError(playbackId, activity.stringResource(AYMR.strings.player_video_ended_early))
+        return true
+    }
+
+    /**
+     * Called when mpv fails to open or play a video. Only the first error of the current video is
+     * handled: it's marked as failed, its cached links are dropped and, if enabled, playback
+     * continues with the next video in order.
+     *
+     * @return whether the error belonged to the current playback.
+     */
+    fun onPlaybackError(playbackId: Int, message: String): Boolean {
+        if (playbackId != this.playbackId || playbackId == failedPlaybackId) return false
+        failedPlaybackId = playbackId
+        stopStallWatchdog()
+        activity.showToast(message)
+
+        val (hosterIdx, videoIdx) = _selectedHosterVideoIndex.value
+        val source = currentSource.value ?: return true
+        val selectedState = _hosterState.value.getOrNull(hosterIdx) as? HosterState.Ready
+        val failedVideo = selectedState?.videoList?.getOrNull(videoIdx)
+
+        // Nothing is selected when the list was reloaded under a video that was already playing.
+        if (failedVideo != null && selectedState != null) {
+            _hosterState.updateAt(
+                hosterIdx,
+                selectedState.getChangedAt(videoIdx, failedVideo, Video.State.ERROR),
+            )
+            hosterList.value.getOrNull(hosterIdx)?.let { failedHoster ->
+                val episodeUrl = currentEpisode.value?.url.orEmpty()
+                if (episodeUrl.isNotEmpty()) {
+                    HosterCache.shared().invalidateVideos(source.id, failedHoster, episodeUrl)
+                }
+            }
+        }
+
+        if (!playerPreferences.switchOnFailure().get()) {
+            updateIsLoadingEpisode(false)
+            return true
+        }
+
+        viewModelScope.launchIO {
+            videoSelectionMutex.withLock {
+                _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
+                val currentState = _hosterState.value.getOrNull(hosterIdx) as? HosterState.Ready
+                if (failedVideo != null && currentState != null && HosterLoader.failsWholeHoster(message)) {
+                    _hosterState.updateAt(hosterIdx, HosterLoader.withUntriedFailed(currentState))
+                }
+                val next = HosterLoader.selectNextInOrder(_hosterState.value)
+                if (next != null && next.first != -1) {
+                    val state = _hosterState.value[next.first] as HosterState.Ready
+                    activity.showToast(
+                        activity.stringResource(AYMR.strings.player_hoster_switching, state.name),
+                    )
+                    loadVideo(currentSource.value, state.videoList[next.second], next.first, next.second)
+                    return@withLock
+                }
+
+                val anime = currentAnime.value
+                val episode = currentEpisode.value?.toDomainEpisode()
+                if (anime != null && episode != null && tryPlayFromFallbackSource(anime, episode)) {
+                    loadHosters(currentSource.value!!, currentHosterList.orEmpty(), -1, 0)
+                    return@withLock
+                }
+
+                updateIsLoadingEpisode(false)
+                activity.showToast(activity.stringResource(AYMR.strings.no_available_videos))
+            }
+        }
+        return true
+    }
+
+    /** Near the end of the episode, resolve the next one so it opens faster. */
+    private fun maybePreloadNextEpisode(position: Float) {
+        if (!playerPreferences.preloadNextEpisode().get()) return
+        val duration = duration.value
+        if (duration <= 0f || position < duration * PRELOAD_NEXT_EPISODE_PROGRESS) return
+        val anime = currentAnime.value ?: return
+        val source = currentSource.value ?: return
+        val index = getCurrentEpisodeIndex()
+        if (index < 0) return
+        val next = currentPlaylist.value.getOrNull(index + 1) ?: return
+        if (next.id == null || next.id == preloadedEpisodeId) return
+        val nextDomain = next.toDomainEpisode() ?: return
+        preloadedEpisodeId = next.id
+        viewModelScope.launchIO {
+            runCatching {
+                val hosters = EpisodeLoader.getHosters(nextDomain, anime, source)
+                // Warm the link cache for the first servers, without resolving/playing anything.
+                hosters.take(PRELOAD_NEXT_EPISODE_HOSTERS).forEach { hoster ->
+                    EpisodeLoader.loadHosterVideos(source, hoster, episodeUrl = nextDomain.url)
+                }
+            }.onFailure { logcat(LogPriority.WARN, it) { "Next episode preload failed" } }
+        }
     }
 
     private var lastThumbnailFetch = 0L
@@ -883,11 +1149,13 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     fun seekBy(offset: Int, precise: Boolean = false) {
+        earlyEndDetector.onSeekRequested()
         MPVLib.command(arrayOf("seek", offset.toString(), if (precise) "relative+exact" else "relative"))
     }
 
     fun seekTo(position: Int, precise: Boolean = true) {
         if (position !in 0..(activity.player.duration ?: 0)) return
+        earlyEndDetector.onSeekRequested()
         MPVLib.command(arrayOf("seek", position.toString(), if (precise) "absolute" else "absolute+keyframes"))
     }
 
@@ -1872,6 +2140,21 @@ class PlayerViewModel @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Moves the current playback to the downloaded file, keeping the current position. The player
+     * reads its own time-pos, so no seek is needed when the same episode is already playing.
+     */
+    private fun playDownloadedVideo(download: AnimeDownload) {
+        val source = currentSource.value ?: return
+        val anime = currentAnime.value ?: return
+        val video = runCatching {
+            downloadManager.buildVideo(source, anime, download.episode)
+        }.getOrNull() ?: return
+        _currentVideo.update { video }
+        updateIsLoadingEpisode(false)
+        activity.setVideo(video)
+    }
+
     private suspend fun loadVideo(source: AnimeSource?, video: Video, hosterIndex: Int, videoIndex: Int): Boolean {
         val selectedHosterState = (_hosterState.value[hosterIndex] as? HosterState.Ready) ?: return false
         updateIsLoadingEpisode(true)
@@ -2056,6 +2339,8 @@ class PlayerViewModel @JvmOverloads constructor(
         _currentEpisode.update { _ -> chosenEpisode }
         // A fresh open of this episode may count towards the watch counter again.
         countedEpisodeId = null
+        preloadedEpisodeId = null
+        downloadedSwitchEpisodeId = null
         updateEpisode(chosenEpisode)
         resetFallbackSession()
 

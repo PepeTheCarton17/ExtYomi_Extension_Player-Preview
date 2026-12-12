@@ -62,6 +62,10 @@ class AnimeDownloadManager(
     val queueState
         get() = downloader.queueState
 
+    /** Fires when one episode finishes downloading, before it leaves the queue. */
+    val downloadCompleted
+        get() = downloader.downloadCompleted
+
     // For use by DownloadService only
     fun downloaderStart() = downloader.start()
     fun downloaderStop(reason: String? = null) = downloader.stop(reason)

@@ -37,7 +37,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -102,6 +104,11 @@ class AnimeDownloader(
      */
     private val _queueState = MutableStateFlow<List<AnimeDownload>>(emptyList())
     val queueState = _queueState.asStateFlow()
+
+    // Completed downloads, emitted before the entry leaves the queue, so the player can move the
+    // current episode to the downloaded file.
+    private val _downloadCompleted = MutableSharedFlow<AnimeDownload>(extraBufferCapacity = 16)
+    val downloadCompleted = _downloadCompleted.asSharedFlow()
 
     /**
      * Notifier for the downloader state and progress.
@@ -410,6 +417,7 @@ class AnimeDownloader(
             DiskUtil.createNoMediaFile(tmpDir, context)
 
             download.status = AnimeDownload.State.DOWNLOADED
+            _downloadCompleted.tryEmit(download)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             // If the video threw, it will resume here

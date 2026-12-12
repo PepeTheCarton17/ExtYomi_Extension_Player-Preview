@@ -53,6 +53,21 @@ class PlayerPreferences(
     /** Minutes a cached video list stays valid; 0 disables the video cache. */
     fun hosterCacheMinutes() = preferenceStore.getInt("pref_hoster_cache_minutes", 120)
 
+    /** Reopening an episode starts with the subtitles/audio picked last time in the extension. */
+    fun rememberTrackChoices() = preferenceStore.getBoolean("pref_remember_track_choices", true)
+
+    /** A download finished while watching continues from the downloaded file. */
+    fun playFinishedDownload() = preferenceStore.getBoolean("pref_play_finished_download", true)
+
+    /** A playback error moves on to the next server/quality instead of stopping. */
+    fun switchOnFailure() = preferenceStore.getBoolean("pref_switch_on_failure", true)
+
+    /** A stream that ends long before its duration is treated as an error, not as watched. */
+    fun treatEarlyEndAsError() = preferenceStore.getBoolean("pref_treat_early_end_as_error", true)
+
+    /** Near the end of an episode, resolve the next one so it opens faster. */
+    fun preloadNextEpisode() = preferenceStore.getBoolean("pref_preload_next_episode", true)
+
     // Display
 
     fun playerFullscreen() = preferenceStore.getBoolean("player_fullscreen", true)

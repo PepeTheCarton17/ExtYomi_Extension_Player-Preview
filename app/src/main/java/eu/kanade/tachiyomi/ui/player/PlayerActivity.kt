@@ -122,6 +122,7 @@ class PlayerActivity : BaseActivity() {
 
     /** Second (in ms) the hero preview was at when the player opened; used once. */
     private var requestedStartPositionMs: Long? = null
+    private var currentPlaybackId = 0
     private val gesturePreferences: GesturePreferences by lazy { viewModel.gesturePreferences }
     private val playerPreferences: PlayerPreferences by lazy { viewModel.playerPreferences }
     private val audioPreferences: AudioPreferences = Injekt.get()
@@ -354,6 +355,7 @@ class PlayerActivity : BaseActivity() {
         }
 
         player.isExiting = true
+        viewModel.suspendStallWatchdog()
         if (isFinishing) {
             viewModel.deletePendingEpisodes()
             MPVLib.command(arrayOf("stop"))
@@ -584,6 +586,7 @@ class PlayerActivity : BaseActivity() {
         }
 
         player.isExiting = false
+        viewModel.resumeStallWatchdog()
         super.onResume()
 
         viewModel.currentVolume.update {
@@ -606,6 +609,12 @@ class PlayerActivity : BaseActivity() {
         runOnUiThread { toast(message) }
     }
 
+    /** Called by the mpv observer when the current video fails; returns whether it was handled. */
+    internal fun handlePlaybackError(message: String): Boolean {
+        if (player.isExiting) return false
+        return viewModel.onPlaybackError(currentPlaybackId, message)
+    }
+
     // A bunch of observers
 
     internal fun onObserverEvent(property: String, value: Long) {
@@ -615,7 +624,10 @@ class PlayerActivity : BaseActivity() {
                 viewModel.updatePlayBackPos(value.toFloat())
                 viewModel.setChapter(value.toFloat())
             }
-            "demuxer-cache-time" -> viewModel.updateReadAhead(value = value)
+            "demuxer-cache-time" -> {
+                viewModel.updateReadAhead(value = value)
+                viewModel.onLoadingProgress()
+            }
             "volume" -> viewModel.setMPVVolume(value.toInt())
             "volume-max" -> viewModel.volumeBoostCap = value.toInt() - 100
             // "chapter" -> viewModel.updateChapter(value)
@@ -703,7 +715,13 @@ class PlayerActivity : BaseActivity() {
                 viewModel.viewModelScope.launchIO { fileLoaded() }
             }
             MPVLib.mpvEventId.MPV_EVENT_SEEK -> viewModel.isLoading.update { true }
-            MPVLib.mpvEventId.MPV_EVENT_PLAYBACK_RESTART -> player.isExiting = false
+            MPVLib.mpvEventId.MPV_EVENT_PLAYBACK_RESTART -> {
+                player.isExiting = false
+                viewModel.onPlaybackRestart(
+                    currentPlaybackId,
+                    player.timePos?.toFloat() ?: viewModel.pos.value,
+                )
+            }
         }
     }
 
@@ -1014,8 +1032,10 @@ class PlayerActivity : BaseActivity() {
         if (player.isExiting) return
         if (video == null) return
 
+        currentPlaybackId = viewModel.onVideoHandedToPlayer()
         setHttpOptions(video)
 
+        var startPositionSeconds = 0f
         if (viewModel.isLoadingEpisode.value) {
             viewModel.currentEpisode.value?.let { episode ->
                 val preservePos = playerPreferences.preserveWatchingPosition().get()
@@ -1027,15 +1047,19 @@ class PlayerActivity : BaseActivity() {
                         episode.last_second_seen
                     }
                 requestedStartPositionMs = null
-                MPVLib.command(arrayOf("set", "start", "${resumePosition / 1000F}"))
+                startPositionSeconds = resumePosition / 1000F
+                MPVLib.command(arrayOf("set", "start", "$startPositionSeconds"))
             }
         } else {
             player.timePos?.let {
-                MPVLib.command(arrayOf("set", "start", "${player.timePos}"))
+                startPositionSeconds = it.toFloat()
+                MPVLib.command(arrayOf("set", "start", "$startPositionSeconds"))
             }
         }
         // The hand-off position only applies to the first video of the new episode.
         requestedStartPositionMs = null
+        viewModel.onVideoStartSet(startPositionSeconds)
+        viewModel.startStallWatchdog(currentPlaybackId)
 
         val videoOptions = video.mpvArgs.joinToString(",") { (option, value) ->
             "$option=\"$value\""
@@ -1399,6 +1423,8 @@ class PlayerActivity : BaseActivity() {
                 return
             }
         }
+        // An end that came long before the duration is a broken stream, not a finished episode.
+        if (viewModel.onEndOfFile(currentPlaybackId)) return
         if (!playerPreferences.autoplayEnabled().get()) return
         // mpv flags eof-reached=true spuriously while an episode is still loading or during
         // file transitions (position far from the end). Acting on those would instantly skip

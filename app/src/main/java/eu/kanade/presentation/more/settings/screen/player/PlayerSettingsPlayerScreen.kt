@@ -254,6 +254,31 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                     title = stringResource(AYMR.strings.pref_remember_last_video),
                     subtitle = stringResource(AYMR.strings.pref_remember_last_video_summary),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.rememberTrackChoices(),
+                    title = stringResource(AYMR.strings.pref_remember_track_choices),
+                    subtitle = stringResource(AYMR.strings.pref_remember_track_choices_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.playFinishedDownload(),
+                    title = stringResource(AYMR.strings.pref_play_finished_download),
+                    subtitle = stringResource(AYMR.strings.pref_play_finished_download_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.switchOnFailure(),
+                    title = stringResource(AYMR.strings.pref_hosters_switch_on_error),
+                    subtitle = stringResource(AYMR.strings.pref_hosters_switch_on_error_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.treatEarlyEndAsError(),
+                    title = stringResource(AYMR.strings.pref_treat_early_end_as_error),
+                    subtitle = stringResource(AYMR.strings.pref_treat_early_end_as_error_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.preloadNextEpisode(),
+                    title = stringResource(AYMR.strings.pref_preload_next_episode),
+                    subtitle = stringResource(AYMR.strings.pref_preload_next_episode_summary),
+                ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(AYMR.strings.pref_hosters_priority_source),
                     subtitle = stringResource(AYMR.strings.pref_hosters_priority_source_summary),
