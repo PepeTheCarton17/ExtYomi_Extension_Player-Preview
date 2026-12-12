@@ -33,6 +33,7 @@ import eu.kanade.tachiyomi.ui.player.PlayerOrientation
 import eu.kanade.tachiyomi.ui.player.VLC_PLAYER
 import eu.kanade.tachiyomi.ui.player.WEB_VIDEO_CASTER
 import eu.kanade.tachiyomi.ui.player.X_PLAYER
+import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -93,6 +94,7 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
             ),
             getControlsGroup(playerPreferences = playerPreferences),
             getHosterGroup(playerPreferences = playerPreferences),
+            getVideoCacheGroup(playerPreferences = playerPreferences),
             getDisplayGroup(playerPreferences = playerPreferences),
             getIntroSkipGroup(playerPreferences = playerPreferences),
             if (deviceSupportsPip) getPipGroup(playerPreferences = playerPreferences) else null,
@@ -322,6 +324,96 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                     subtitle = stringResource(AYMR.strings.pref_source_priority_summary),
                     enabled = fallbackEnabled,
                     onClick = { navigator.push(MigrationSourcePriorityScreen(isManga = false)) },
+                ),
+            ),
+        )
+    }
+
+    @Composable
+    private fun getVideoCacheGroup(playerPreferences: PlayerPreferences): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val cacheEnabled by playerPreferences.videoCacheMaxMegabytes().collectAsState()
+        val bufferMegabytes by playerPreferences.playerBufferMegabytes().collectAsState()
+        val bufferText = if (bufferMegabytes > 0) {
+            Formatter.formatFileSize(context, bufferMegabytes * 1024L * 1024L)
+        } else {
+            stringResource(AYMR.strings.pref_player_buffer_auto)
+        }
+        var usedBytes by remember { mutableLongStateOf(0L) }
+        LaunchedEffect(Unit) {
+            usedBytes = withContext(Dispatchers.IO) { VideoCacheProxy.sharedStore(context).sizeBytes() }
+        }
+
+        val cacheEntries = VIDEO_CACHE_SIZES_MB.associateWith { megabytes ->
+            if (megabytes == 0) {
+                stringResource(AYMR.strings.pref_video_cache_off)
+            } else {
+                Formatter.formatFileSize(context, megabytes * 1024L * 1024L)
+            }
+        }.toPersistentMap()
+        val bufferEntries = PLAYER_BUFFER_SIZES_MB.associateWith { megabytes ->
+            if (megabytes == 0) {
+                stringResource(AYMR.strings.pref_player_buffer_auto)
+            } else {
+                Formatter.formatFileSize(context, megabytes * 1024L * 1024L)
+            }
+        }.toPersistentMap()
+
+        return Preference.PreferenceGroup(
+            title = stringResource(AYMR.strings.pref_video_cache),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.ListPreference(
+                    preference = playerPreferences.videoCacheMaxMegabytes(),
+                    entries = cacheEntries,
+                    title = stringResource(AYMR.strings.pref_video_cache_size),
+                    subtitle = stringResource(
+                        AYMR.strings.pref_video_cache_size_summary,
+                        Formatter.formatFileSize(context, cacheEnabled * 1024L * 1024L),
+                    ),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.prefetchVideoSegments(),
+                    title = stringResource(AYMR.strings.pref_prefetch_video_segments),
+                    subtitle = stringResource(AYMR.strings.pref_prefetch_video_segments_summary),
+                    enabled = cacheEnabled > 0,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.clearVideoCacheWhenDone(),
+                    title = stringResource(AYMR.strings.pref_clear_video_cache_when_done),
+                    subtitle = stringResource(AYMR.strings.pref_clear_video_cache_when_done_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = playerPreferences.playerBufferMegabytes(),
+                    entries = bufferEntries,
+                    title = stringResource(AYMR.strings.pref_player_buffer),
+                    subtitle = stringResource(AYMR.strings.pref_player_buffer_summary, bufferText),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.fastVideoStart(),
+                    title = stringResource(AYMR.strings.pref_fast_video_start),
+                    subtitle = stringResource(AYMR.strings.pref_fast_video_start_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.retryFailedVideoParts(),
+                    title = stringResource(AYMR.strings.pref_retry_failed_video_parts),
+                    subtitle = stringResource(AYMR.strings.pref_retry_failed_video_parts_summary),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AYMR.strings.pref_video_cache_clear),
+                    subtitle = stringResource(
+                        AYMR.strings.pref_video_cache_clear_summary,
+                        Formatter.formatFileSize(context, usedBytes),
+                    ),
+                    onClick = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                VideoCacheProxy.sharedStore(context).clear()
+                            }
+                            usedBytes = 0L
+                            context.toast(AYMR.strings.pref_video_cache_cleared)
+                        }
+                    },
                 ),
             ),
         )
@@ -609,6 +701,8 @@ val externalPlayers = listOf(
 
 private val HOSTER_LIST_CACHE_DURATIONS = listOf(0, 60, 360, 720, 1440, 4320, 10080, 43200)
 private val HOSTER_CACHE_DURATIONS = listOf(0, 30, 60, 120, 360, 720, 1440, 43200)
+private val VIDEO_CACHE_SIZES_MB = listOf(0, 256, 512, 1024, 2048, 4096)
+private val PLAYER_BUFFER_SIZES_MB = listOf(0, 32, 64, 128, 256)
 
 private fun formatCacheDuration(minutes: Int): String = when {
     minutes % 1440 == 0 -> "${minutes / 1440} d"

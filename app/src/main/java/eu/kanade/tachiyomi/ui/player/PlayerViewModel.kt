@@ -76,6 +76,7 @@ import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.ui.player.controls.components.IndexedSegment
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
+import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeSourceFallback
 import eu.kanade.tachiyomi.ui.player.loader.HosterCache
@@ -1540,6 +1541,7 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     override fun onCleared() {
+        VideoCacheProxy.stopPrefetching()
         if (currentEpisode.value != null) {
             saveWatchingProgress(currentEpisode.value!!)
             episodeToDownload?.let {
@@ -2173,6 +2175,16 @@ class PlayerViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Stable key for the video cache: same extension, episode, server and quality. */
+    fun videoCacheKey(video: Video): String? {
+        val source = currentSource.value as? AnimeHttpSource ?: return null
+        val episode = currentEpisode.value ?: return null
+        val (hosterIndex, _) = _selectedHosterVideoIndex.value
+        val hosterName = (_hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready)?.name
+            ?: hosterList.value.getOrNull(hosterIndex)?.hosterName
+        return listOf(source.id, episode.url, hosterName.orEmpty(), video.videoTitle).joinToString("|")
+    }
+
     /**
      * Moves the current playback to the downloaded file, keeping the current position. The player
      * reads its own time-pos, so no seek is needed when the same episode is already playing.
@@ -2462,6 +2474,11 @@ class PlayerViewModel @JvmOverloads constructor(
 
         updateTrackEpisodeSeen(currentEp)
         deleteEpisodeIfNeeded(currentEp)
+        currentSource.value?.let { source ->
+            currentEpisode.value?.url?.let { url ->
+                VideoCacheProxy.clearFinishedEpisodes(activity, source.id, listOf(url))
+            }
+        }
 
         val markDuplicateAsSeen = libraryPreferences.markDuplicateSeenEpisodeAsSeen().get()
             .contains(LibraryPreferences.MARK_DUPLICATE_EPISODE_SEEN_EXISTING)

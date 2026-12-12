@@ -162,9 +162,30 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet) : BaseMPVView(c
         MPVLib.setOptionString("tls-ca-file", "${context.filesDir.path}/${PlayerActivity.MPV_DIR}/cacert.pem")
 
         // Limit demuxer cache since the defaults are too high for mobile devices
-        val cacheMegs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) 64 else 32
+        val cacheMegs = playerPreferences.playerBufferMegabytes().get().takeIf { it > 0 }
+            ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) 64 else 32
         MPVLib.setOptionString("demuxer-max-bytes", "${cacheMegs * 1024 * 1024}")
         MPVLib.setOptionString("demuxer-max-back-bytes", "${cacheMegs * 1024 * 1024}")
+
+        // A connection that drops in the middle of an HLS segment otherwise loses the rest of it.
+        // mpv passes demuxer-lavf-o to segment requests, so the segment resumes with a Range request.
+        MPVLib.setOptionString("network-timeout", "10")
+        MPVLib.setOptionString(
+            "demuxer-lavf-o",
+            if (playerPreferences.retryFailedVideoParts().get()) {
+                "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx," +
+                    "reconnect_delay_max=15,seg_max_retry=10"
+            } else {
+                "reconnect=1,reconnect_on_network_error=1,reconnect_delay_max=5"
+            },
+        )
+
+        // By default ffmpeg analyzes up to 5 MB or 5 seconds before playing, which downloads the
+        // first segments of an HLS stream even when playback resumes much later.
+        if (playerPreferences.fastVideoStart().get()) {
+            MPVLib.setOptionString("demuxer-lavf-probesize", "$FAST_START_PROBE_BYTES")
+            MPVLib.setOptionString("demuxer-lavf-analyzeduration", "$FAST_START_ANALYZE_SECONDS")
+        }
         //
         val screenshotDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
         screenshotDir.mkdirs()
@@ -315,3 +336,6 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet) : BaseMPVView(c
         MPVLib.setOptionString("sub-scale", subtitlePreferences.subtitleFontScale().get().toString())
     }
 }
+
+private const val FAST_START_PROBE_BYTES = 2 * 1024 * 1024
+private const val FAST_START_ANALYZE_SECONDS = 2
