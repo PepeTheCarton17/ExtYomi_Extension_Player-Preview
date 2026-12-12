@@ -122,6 +122,7 @@ class PlayerActivity : BaseActivity() {
 
     /** Second (in ms) the hero preview was at when the player opened; used once. */
     private var requestedStartPositionMs: Long? = null
+    @Volatile
     private var currentPlaybackId = 0
     private val gesturePreferences: GesturePreferences by lazy { viewModel.gesturePreferences }
     private val playerPreferences: PlayerPreferences by lazy { viewModel.playerPreferences }
@@ -621,8 +622,9 @@ class PlayerActivity : BaseActivity() {
         if (player.isExiting) return
         when (property) {
             "time-pos" -> {
-                viewModel.updatePlayBackPos(value.toFloat())
-                viewModel.setChapter(value.toFloat())
+                if (viewModel.updatePlayBackPos(value.toFloat())) {
+                    viewModel.setChapter(value.toFloat())
+                }
             }
             "demuxer-cache-time" -> {
                 viewModel.updateReadAhead(value = value)
@@ -1059,7 +1061,6 @@ class PlayerActivity : BaseActivity() {
         // The hand-off position only applies to the first video of the new episode.
         requestedStartPositionMs = null
         viewModel.onVideoStartSet(startPositionSeconds)
-        viewModel.startStallWatchdog(currentPlaybackId)
 
         val videoOptions = video.mpvArgs.joinToString(",") { (option, value) ->
             "$option=\"$value\""
@@ -1078,11 +1079,13 @@ class PlayerActivity : BaseActivity() {
                     video.videoUrl.endsWith("torrent")
                 )
         ) {
+            val playbackId = currentPlaybackId
             launchIO {
                 TorrentServerService.start()
-                torrentLinkHandler(video.videoUrl, video.videoTitle, videoOptions)
+                torrentLinkHandler(video.videoUrl, video.videoTitle, videoOptions, playbackId)
             }
         } else {
+            viewModel.startStallWatchdog(currentPlaybackId)
             MPVLib.command(
                 arrayOf(
                     "loadfile",
@@ -1109,7 +1112,12 @@ class PlayerActivity : BaseActivity() {
         finish()
     }
 
-    private suspend fun torrentLinkHandler(videoUrl: String, title: String, videoOptions: String) {
+    private suspend fun torrentLinkHandler(
+        videoUrl: String,
+        title: String,
+        videoOptions: String,
+        playbackId: Int,
+    ) {
         var index = 0
 
         // check if link is from localSource
@@ -1118,6 +1126,7 @@ class PlayerActivity : BaseActivity() {
             val torrent = torrentServerApi.uploadTorrent(videoInputStream!!, title, false)
             val torrentUrl = torrentServerUtils.getTorrentPlayLink(torrent, 0)
 
+            if (playbackId != currentPlaybackId || player.isExiting) return
             MPVLib.command(
                 arrayOf(
                     "loadfile",
@@ -1127,6 +1136,7 @@ class PlayerActivity : BaseActivity() {
                     videoOptions,
                 ),
             )
+            viewModel.startStallWatchdog(playbackId)
             return
         }
 
@@ -1144,6 +1154,7 @@ class PlayerActivity : BaseActivity() {
         val currentTorrent = torrentServerApi.addTorrent(videoUrl, title, "", "", false)
         val videoTorrentUrl = torrentServerUtils.getTorrentPlayLink(currentTorrent, index)
 
+        if (playbackId != currentPlaybackId || player.isExiting) return
         MPVLib.command(
             arrayOf(
                 "loadfile",
@@ -1153,6 +1164,7 @@ class PlayerActivity : BaseActivity() {
                 videoOptions,
             ),
         )
+        viewModel.startStallWatchdog(playbackId)
     }
 
     fun parseVideoUrl(videoUrl: String?): String? {

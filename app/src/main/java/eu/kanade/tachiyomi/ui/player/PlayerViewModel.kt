@@ -165,6 +165,7 @@ import java.io.InputStream
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.ceil
 import kotlin.time.Duration.Companion.seconds
@@ -278,7 +279,7 @@ class PlayerViewModel @JvmOverloads constructor(
     @Volatile
     var playbackId = 0
         private set
-    private var failedPlaybackId = -1
+    private val failedPlaybackId = AtomicInteger(-1)
     private val videoSelectionMutex = Mutex()
     private val stallDetector = PlaybackStallDetector(STALL_TIMEOUT_SECONDS)
     private val earlyEndDetector = PlaybackEarlyEndDetector()
@@ -550,9 +551,14 @@ class PlayerViewModel @JvmOverloads constructor(
         }
 
         val rememberedAudio = remembered.audio?.findIn(audioTracks.value.filter { it.id != -1 })
-        val preferredAudio = rememberedAudio ?: trackSelect.getPreferredTrackIndex(audioTracks.value, subtitle = false)
-        (preferredAudio ?: audioTracks.value.getOrNull(1))?.let {
-            activity.player.aid = it.id
+        if (remembered.audio?.off == true) {
+            activity.player.aid = -1
+            updateAudio(-1)
+        } else {
+            val preferredAudio = rememberedAudio ?: trackSelect.getPreferredTrackIndex(audioTracks.value, subtitle = false)
+            (preferredAudio ?: audioTracks.value.getOrNull(1))?.let {
+                activity.player.aid = it.id
+            }
         }
 
         isLoadingTracks.update { _ -> true }
@@ -627,8 +633,12 @@ class PlayerViewModel @JvmOverloads constructor(
 
     fun selectAudio(id: Int) {
         activity.player.aid = id
-        audioTracks.value.firstOrNull { it.id == id }?.let { track ->
-            rememberTracks { it.copy(audio = RememberedTrack.of(track)) }
+        if (id == -1) {
+            rememberTracks { it.copy(audio = RememberedTrack.OFF) }
+        } else {
+            audioTracks.value.firstOrNull { it.id == id }?.let { track ->
+                rememberTracks { it.copy(audio = RememberedTrack.of(track)) }
+            }
         }
     }
 
@@ -783,13 +793,14 @@ class PlayerViewModel @JvmOverloads constructor(
         return lastSubId
     }
 
-    fun updatePlayBackPos(pos: Float) {
+    fun updatePlayBackPos(pos: Float): Boolean {
         stallDetector.onPosition(pos)
         // An unasked jump to the last frame is not watched time; ignore it for progress/history.
-        if (!earlyEndDetector.onPosition(pos)) return
+        if (!earlyEndDetector.onPosition(pos)) return false
         onSecondReached(pos.toInt(), duration.value.toInt())
         _pos.update { pos }
         maybePreloadNextEpisode(pos)
+        return true
     }
 
     /**
@@ -803,6 +814,8 @@ class PlayerViewModel @JvmOverloads constructor(
         // Before mpv gets the file, so its first playback restart is never missed
         stallDetector.start()
         earlyEndDetector.start()
+        failedPlaybackId.set(-1)
+        duration.update { 0f }
         ++playbackId
     }
 
@@ -878,6 +891,8 @@ class PlayerViewModel @JvmOverloads constructor(
      */
     fun onEndOfFile(playbackId: Int): Boolean {
         if (playbackId != this.playbackId || !playerPreferences.treatEarlyEndAsError().get()) return false
+        // mpv reports eof while a file is still loading or during a transition; those are not ends.
+        if (isLoadingEpisode.value || duration.value < 1f) return false
         if (!earlyEndDetector.endedEarly(duration.value)) return false
         // mpv pauses at the end of a file (keep-open), and the next video it loads would stay paused.
         if (playerPreferences.switchOnFailure().get()) unpause()
@@ -893,8 +908,8 @@ class PlayerViewModel @JvmOverloads constructor(
      * @return whether the error belonged to the current playback.
      */
     fun onPlaybackError(playbackId: Int, message: String): Boolean {
-        if (playbackId != this.playbackId || playbackId == failedPlaybackId) return false
-        failedPlaybackId = playbackId
+        if (playbackId != this.playbackId) return false
+        if (!failedPlaybackId.compareAndSet(-1, playbackId)) return failedPlaybackId.get() == playbackId
         stopStallWatchdog()
         activity.showToast(message)
 
@@ -926,17 +941,26 @@ class PlayerViewModel @JvmOverloads constructor(
             videoSelectionMutex.withLock {
                 _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
                 val currentState = _hosterState.value.getOrNull(hosterIdx) as? HosterState.Ready
-                if (failedVideo != null && currentState != null && HosterLoader.failsWholeHoster(message)) {
+                if (failedVideo != null &&
+                    currentState != null &&
+                    currentState.name != Hoster.NO_HOSTER_LIST &&
+                    HosterLoader.failsWholeHoster(message)
+                ) {
                     _hosterState.updateAt(hosterIdx, HosterLoader.withUntriedFailed(currentState))
                 }
                 val next = HosterLoader.selectNextInOrder(_hosterState.value)
-                if (next != null && next.first != -1) {
-                    val state = _hosterState.value[next.first] as HosterState.Ready
+                var candidate = next
+                var attempts = 0
+                while (candidate != null && candidate.first != -1 && attempts++ < 50) {
+                    val state = _hosterState.value[candidate.first] as HosterState.Ready
                     activity.showToast(
                         activity.stringResource(AYMR.strings.player_hoster_switching, state.name),
                     )
-                    loadVideo(currentSource.value, state.videoList[next.second], next.first, next.second)
-                    return@withLock
+                    if (loadVideo(currentSource.value, state.videoList[candidate.second], candidate.first, candidate.second)) {
+                        return@withLock
+                    }
+                    // loadVideo marks the failed video as ERROR; keep trying the next candidate.
+                    candidate = HosterLoader.selectNextInOrder(_hosterState.value)
                 }
 
                 val anime = currentAnime.value
@@ -973,7 +997,10 @@ class PlayerViewModel @JvmOverloads constructor(
                 hosters.take(PRELOAD_NEXT_EPISODE_HOSTERS).forEach { hoster ->
                     EpisodeLoader.loadHosterVideos(source, hoster, episodeUrl = nextDomain.url)
                 }
-            }.onFailure { logcat(LogPriority.WARN, it) { "Next episode preload failed" } }
+            }.onFailure {
+                if (it is CancellationException) throw it
+                logcat(LogPriority.WARN, it) { "Next episode preload failed" }
+            }
         }
     }
 
@@ -1938,11 +1965,9 @@ class PlayerViewModel @JvmOverloads constructor(
         reloadHostersFromSource(forceVideos = true)
     }
 
-    /** Forgets the saved order for this source and the global one, then applies the source order. */
+    /** Forgets the saved order for this source, then applies the global order. */
     fun clearHosterPriority() {
         val source = currentSource.value ?: return
-        playerPreferences.hosterPriority().set("")
-        playerPreferences.disabledHosters().set("")
         sourcePreferences.forgetHosterPriorityForSource(source.id)
         reloadHostersFromSource(forceVideos = false)
     }
