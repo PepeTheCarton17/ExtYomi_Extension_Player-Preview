@@ -360,6 +360,17 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   Asi un cambio de pines se aplica sin tener que cambiar la consulta.
 - Version 0.3.32 (116).
 
+## 0.3.33 (carrusel de Populares + categorias activas)
+- **Populares respeta el carrusel**: con “Tiras en carrusel” activo usa el mismo
+  `HorizontalMultiBrowseCarousel` que el resto del Home, conserva el ranking y al llegar a la
+  tarjeta final carga la página siguiente deslizando en horizontal; desactivado sigue la fila clásica.
+- **Explorar por género muestra todas las activas**: se elimina el recorte de 6/8 tarjetas. Solo se
+  usan las categorías activas de la configuración del feed, en una cuadrícula con scroll vertical
+  propio (3 filas en móvil, 4 en pantallas anchas) para llegar a las demás sin salir de la sección.
+- **Portadas completas**: cada categoría activa toma la portada de su fila; si aún no cargó, de una
+  tarjeta etiquetada con ese género o de una portada ya visible. Ninguna tarjeta activa queda vacía.
+- Version 0.3.33 (117).
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de

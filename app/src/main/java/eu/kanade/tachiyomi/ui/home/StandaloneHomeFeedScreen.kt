@@ -2291,13 +2291,14 @@ private val StripNestedScroll = object : NestedScrollConnection {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FeedCarouselRow(
+internal fun FeedCarouselRow(
     items: List<StandaloneFeedScreenModel.FeedItem>,
     hasMore: Boolean,
     isLoadingMore: Boolean,
     onLoadMore: () -> Unit,
     libraryKeys: Set<String>,
     onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
+    ranked: Boolean = false,
 ) {
     // The pager inside CarouselState keeps the item-count lambda from its first composition, so a
     // plain `{ items.size + 1 }` froze the count and stopped loading more. Reading a mutable state
@@ -2344,6 +2345,7 @@ private fun FeedCarouselRow(
                 item = item,
                 isInLibrary = item.isInLibrary(libraryKeys),
                 onClick = { onClick(item) },
+                rank = if (ranked) index + 1 else null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .maskClip(RoundedCornerShape(8.dp)),
