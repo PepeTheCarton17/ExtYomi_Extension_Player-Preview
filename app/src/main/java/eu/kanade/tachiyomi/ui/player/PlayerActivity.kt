@@ -122,6 +122,7 @@ class PlayerActivity : BaseActivity() {
 
     /** Second (in ms) the hero preview was at when the player opened; used once. */
     private var requestedStartPositionMs: Long? = null
+
     @Volatile
     private var currentPlaybackId = 0
     private val gesturePreferences: GesturePreferences by lazy { viewModel.gesturePreferences }

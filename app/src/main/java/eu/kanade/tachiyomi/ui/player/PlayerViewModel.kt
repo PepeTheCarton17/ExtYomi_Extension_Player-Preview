@@ -555,7 +555,8 @@ class PlayerViewModel @JvmOverloads constructor(
             activity.player.aid = -1
             updateAudio(-1)
         } else {
-            val preferredAudio = rememberedAudio ?: trackSelect.getPreferredTrackIndex(audioTracks.value, subtitle = false)
+            val preferredAudio =
+                rememberedAudio ?: trackSelect.getPreferredTrackIndex(audioTracks.value, subtitle = false)
             (preferredAudio ?: audioTracks.value.getOrNull(1))?.let {
                 activity.player.aid = it.id
             }
@@ -956,7 +957,14 @@ class PlayerViewModel @JvmOverloads constructor(
                     activity.showToast(
                         activity.stringResource(AYMR.strings.player_hoster_switching, state.name),
                     )
-                    if (loadVideo(currentSource.value, state.videoList[candidate.second], candidate.first, candidate.second)) {
+                    if (
+                        loadVideo(
+                            currentSource.value,
+                            state.videoList[candidate.second],
+                            candidate.first,
+                            candidate.second,
+                        )
+                    ) {
                         return@withLock
                     }
                     // loadVideo marks the failed video as ERROR; keep trying the next candidate.
