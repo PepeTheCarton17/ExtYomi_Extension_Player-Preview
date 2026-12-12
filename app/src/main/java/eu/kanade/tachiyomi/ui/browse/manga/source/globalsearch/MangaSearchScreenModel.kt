@@ -36,7 +36,7 @@ import java.util.concurrent.Executors
 
 abstract class MangaSearchScreenModel(
     initialState: State = State(),
-    sourcePreferences: SourcePreferences = Injekt.get(),
+    private val sourcePreferences: SourcePreferences = Injekt.get(),
     private val sourceManager: MangaSourceManager = Injekt.get(),
     private val extensionManager: MangaExtensionManager = Injekt.get(),
     private val networkToLocalManga: NetworkToLocalManga = Injekt.get(),
@@ -47,9 +47,14 @@ abstract class MangaSearchScreenModel(
     private val coroutineDispatcher = Executors.newFixedThreadPool(5).asCoroutineDispatcher()
     private var searchJob: Job? = null
 
-    private val enabledLanguages = sourcePreferences.enabledLanguages().get()
-    private val disabledSources = sourcePreferences.disabledMangaSources().get()
-    protected val pinnedSources = sourcePreferences.pinnedMangaSources().get()
+    // Read live so the in-place Home search (one model per app session) always honours the pins and
+    // enabled sources the user has right now, exactly like the standalone global search does.
+    private val enabledLanguages: Set<String>
+        get() = sourcePreferences.enabledLanguages().get()
+    private val disabledSources: Set<String>
+        get() = sourcePreferences.disabledMangaSources().get()
+    protected val pinnedSources: Set<String>
+        get() = sourcePreferences.pinnedMangaSources().get()
 
     private var lastQuery: String? = null
     private var lastSourceFilter: MangaSourceFilter? = null
@@ -126,6 +131,15 @@ abstract class MangaSearchScreenModel(
 
     open fun setSourceFilter(filter: MangaSourceFilter) {
         mutableState.update { it.copy(sourceFilter = filter) }
+        // See AnimeSearchScreenModel: always refresh so live pins/disabled sources are honoured.
+        lastQuery = null
+        search()
+    }
+
+    /** Re-runs the current query even when it did not change, e.g. after the pinned set changed. */
+    fun forceSearch() {
+        lastQuery = null
+        lastSourceFilter = null
         search()
     }
 

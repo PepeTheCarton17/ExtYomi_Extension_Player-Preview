@@ -99,6 +99,9 @@ fun TabbedScreen(
                     searchEnabled = searchEnabled,
                     searchQuery = if (searchEnabled) actualQuery else null,
                     onChangeSearchQuery = actualOnChange,
+                    // Reveal a keyboard-hide action when a focused field would otherwise cover the
+                    // tab content (the Home feed opts in; other tab searches keep their chrome).
+                    showHideKeyboardAction = tab.hideKeyboardAction,
                     actions = { AppBarActions(tab.actions) },
                     navigateUp = tab.navigateUp,
                     onSearch = { tab.onSearch?.invoke() },
@@ -175,6 +178,8 @@ data class TabContent(
     val onChangeSearchQuery: ((String?) -> Unit)? = null,
     /** Explicit Search action (IME/Enter), used by the feed to switch to extension search. */
     val onSearch: (() -> Unit)? = null,
+    /** Shows a "hide keyboard" action while the search field is open. */
+    val hideKeyboardAction: Boolean = false,
     // A tab that brings its own top app bar (e.g. the new Home feed) hides the shared one.
     val ownsAppBar: Boolean = false,
     // The improved home already has its own identity in the tab strip; avoid repeating "Home".

@@ -217,6 +217,7 @@ fun StandaloneHomeFeedScreen(
     onSearchQueryChange: (String?) -> Unit = {},
     searchExtensions: Boolean = false,
     onSearchExtensionsChange: (Boolean) -> Unit = {},
+    searchNonce: Int = 0,
 ) {
     // A generated app has one bundled extension: its Home is catalogue-backed and never shows the
     // global, multi-source feed. It has its own filter icon and extension settings action.
@@ -471,6 +472,7 @@ fun StandaloneHomeFeedScreen(
                 onQueryChange = onSearchQueryChange,
                 initialType = selectedFormat.toNekoyomiSearchType(),
                 isExplore = true,
+                searchNonce = searchNonce,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -486,6 +488,7 @@ fun StandaloneHomeFeedScreen(
                     },
                     titleContent = {},
                     searchEnabled = true,
+                    showHideKeyboardAction = true,
                 )
                 Box(modifier = Modifier.weight(1f)) {
                     extensionSearchContent()

@@ -541,6 +541,7 @@
     <string name="chapter_settings">Ajustes de capítulo</string>
     <string name="share_page_info">%1$s: %2$s, página %3$d</string>
     <string name="action_search_settings">Ajustes de búsqueda</string>
+    <string name="action_hide_keyboard">Ocultar teclado</string>
     <string name="downloaded_chapters">Capítulos descargados</string>
     <string name="manga_from_library">En la biblioteca</string>
     <string name="pref_incognito_mode_summary">Pausa el historial de lectura</string>

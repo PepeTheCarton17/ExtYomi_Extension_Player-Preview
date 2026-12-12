@@ -36,7 +36,7 @@ import java.util.concurrent.Executors
 
 abstract class AnimeSearchScreenModel(
     initialState: State = State(),
-    sourcePreferences: SourcePreferences = Injekt.get(),
+    private val sourcePreferences: SourcePreferences = Injekt.get(),
     private val sourceManager: AnimeSourceManager = Injekt.get(),
     private val extensionManager: AnimeExtensionManager = Injekt.get(),
     private val networkToLocalAnime: NetworkToLocalAnime = Injekt.get(),
@@ -47,9 +47,15 @@ abstract class AnimeSearchScreenModel(
     private val coroutineDispatcher = Executors.newFixedThreadPool(5).asCoroutineDispatcher()
     private var searchJob: Job? = null
 
-    private val enabledLanguages = sourcePreferences.enabledLanguages().get()
-    private val disabledSources = sourcePreferences.disabledAnimeSources().get()
-    protected val pinnedSources = sourcePreferences.pinnedAnimeSources().get()
+    // Read live: the global-search model can outlive the screen that opened it (the in-place Home
+    // search keeps one model for the whole app session), so a captured pin/enable snapshot would
+    // make "Ancladas" keep searching sources the user already unpinned.
+    private val enabledLanguages: Set<String>
+        get() = sourcePreferences.enabledLanguages().get()
+    private val disabledSources: Set<String>
+        get() = sourcePreferences.disabledAnimeSources().get()
+    protected val pinnedSources: Set<String>
+        get() = sourcePreferences.pinnedAnimeSources().get()
 
     private var lastQuery: String? = null
     private var lastSourceFilter: AnimeSourceFilter? = null
@@ -126,6 +132,16 @@ abstract class AnimeSearchScreenModel(
 
     open fun setSourceFilter(filter: AnimeSourceFilter) {
         mutableState.update { it.copy(sourceFilter = filter) }
+        // The pinned/enabled sources may have changed since the last run (the Home search keeps
+        // this model for the whole session), so a chip tap always re-runs the current query.
+        lastQuery = null
+        search()
+    }
+
+    /** Re-runs the current query even when it did not change, e.g. after the pinned set changed. */
+    fun forceSearch() {
+        lastQuery = null
+        lastSourceFilter = null
         search()
     }
 

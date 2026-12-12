@@ -20,6 +20,10 @@ data object HomeFeedTab : Tab {
     internal val feedSearchQuery = mutableStateOf<String?>(null)
     internal val feedSearchExtensions = mutableStateOf(false)
 
+    // Increments on every explicit Search so the source search re-runs even when the query did not
+    // change (e.g. the user just pinned/unpinned extensions and pressed Search again).
+    internal val feedSearchNonce = mutableStateOf(0)
+
     override val options: TabOptions
         @Composable
         get() {
@@ -42,7 +46,11 @@ data object HomeFeedTab : Tab {
             searchQuery = feedSearchQuery.value,
             onSearchQueryChange = { feedSearchQuery.value = it },
             searchExtensions = feedSearchExtensions.value,
-            onSearchExtensionsChange = { feedSearchExtensions.value = it },
+            onSearchExtensionsChange = {
+                feedSearchExtensions.value = it
+                if (it) feedSearchNonce.value++
+            },
+            searchNonce = feedSearchNonce.value,
         )
     }
 }
@@ -58,6 +66,7 @@ fun HomeFeedTabContent(
     onSearchQueryChange: (String?) -> Unit,
     searchExtensions: Boolean,
     onSearchExtensionsChange: (Boolean) -> Unit,
+    searchNonce: Int,
 ) {
     val screenModel = HomeFeedTab.rememberScreenModel("home-feed") { StandaloneFeedScreenModel() }
     StandaloneHomeFeedScreen(
@@ -70,5 +79,6 @@ fun HomeFeedTabContent(
         onSearchQueryChange = onSearchQueryChange,
         searchExtensions = searchExtensions,
         onSearchExtensionsChange = onSearchExtensionsChange,
+        searchNonce = searchNonce,
     )
 }
