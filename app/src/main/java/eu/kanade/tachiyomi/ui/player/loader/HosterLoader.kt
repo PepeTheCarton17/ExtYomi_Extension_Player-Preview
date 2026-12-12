@@ -69,6 +69,76 @@ class HosterLoader {
         class EarlyReturnException(val video: Video) : Exception()
 
         /**
+         * Picks the video to play next while hosters are still loading, honouring the hoster order.
+         *
+         * A `preferred` video is returned as soon as its hoster is ready. Otherwise the first
+         * playable video is taken from the first hoster that is ready, but only once every hoster
+         * before it has settled, so a fast hoster never jumps ahead of a higher priority one.
+         *
+         * @return the indices of the hoster & video, `null` when an earlier hoster is still
+         * loading, or `(-1, -1)` when every hoster settled without a playable video.
+         */
+        fun selectNextInOrder(hosterState: List<HosterState>): Pair<Int, Int>? {
+            hosterState.forEachIndexed { hosterIdx, state ->
+                if (state !is HosterState.Ready) return@forEachIndexed
+                val videoIdx = state.indexOfFirstPlayable { it.preferred }
+                if (videoIdx != -1) return hosterIdx to videoIdx
+            }
+
+            hosterState.forEachIndexed { hosterIdx, state ->
+                when (state) {
+                    is HosterState.Loading -> return null
+
+                    is HosterState.Ready -> {
+                        val videoIdx = state.indexOfFirstPlayable { it.canPlay() }
+                        if (videoIdx != -1) return hosterIdx to videoIdx
+                    }
+
+                    is HosterState.Idle, is HosterState.Error -> {}
+                }
+            }
+            return -1 to -1
+        }
+
+        // Links such as file downloads only get their url from resolveVideo, right before playing
+        private fun Video.canPlay(): Boolean = videoUrl.isNotEmpty() || !initialized
+
+        /**
+         * Whether mpv's [errorMessage] means the hoster sends something that isn't media, such as a
+         * playlist only an updated extension could decrypt, or that it is rate limiting. The
+         * hoster's other videos would fail the same way, so trying each one only sends the host a
+         * burst of requests that keeps it rate limiting.
+         */
+        fun failsWholeHoster(errorMessage: String): Boolean =
+            errorMessage.contains("unrecognized file format", ignoreCase = true) ||
+                isRateLimited(errorMessage)
+
+        /** Whether the host answered 429: asking it again for fresh links only extends the limit. */
+        fun isRateLimited(errorMessage: String): Boolean =
+            RATE_LIMITED.containsMatchIn(errorMessage) || errorMessage.contains("Too Many Requests", ignoreCase = true)
+
+        // A bare "429" also shows up in the ports and URLs of the failing link
+        private val RATE_LIMITED = Regex("""\bHTTP error 429\b""", RegexOption.IGNORE_CASE)
+
+        /** [state] with every video not tried yet marked as failed, so the next hoster is picked. */
+        fun withUntriedFailed(state: HosterState.Ready): HosterState.Ready = state.copy(
+            videoState = state.videoState.map { videoState ->
+                if (videoState == Video.State.QUEUE || videoState == Video.State.READY) {
+                    Video.State.ERROR
+                } else {
+                    videoState
+                }
+            },
+        )
+
+        private fun HosterState.Ready.indexOfFirstPlayable(predicate: (Video) -> Boolean): Int {
+            return videoList.indices.firstOrNull { idx ->
+                val state = videoState[idx]
+                (state == Video.State.QUEUE || state == Video.State.READY) && predicate(videoList[idx])
+            } ?: -1
+        }
+
+        /**
          * Return the first loaded and valid "best" video, based on the criteria in the function `selectBestVideo` above.
          *
          * @param source The source for the episode

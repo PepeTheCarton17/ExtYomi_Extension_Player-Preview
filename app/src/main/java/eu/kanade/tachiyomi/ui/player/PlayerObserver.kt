@@ -41,8 +41,11 @@ class PlayerObserver(val activity: PlayerActivity) :
             httpError = null
         }
         logcat(LogPriority.ERROR) { errorMessage }
-        activity.runOnUiThread {
-            activity.toast(errorMessage, Toast.LENGTH_LONG)
+        val handled = activity.handlePlaybackError(errorMessage)
+        if (!handled) {
+            activity.runOnUiThread {
+                activity.toast(errorMessage, Toast.LENGTH_LONG)
+            }
         }
     }
 
