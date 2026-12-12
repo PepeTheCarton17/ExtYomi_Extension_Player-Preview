@@ -112,7 +112,7 @@ class LogViewerScreen : Screen() {
                     placeholderText = stringResource(MR.strings.action_search_hint),
                     actions = {
                         AppBarActions(
-                            persistentListOf(
+                            persistentListOf<AppBar.AppBarAction>(
                                 AppBar.Action(
                                     title = stringResource(MR.strings.action_copy_to_clipboard),
                                     icon = Icons.Outlined.ContentCopy,
