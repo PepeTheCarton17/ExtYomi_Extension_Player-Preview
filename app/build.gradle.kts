@@ -274,6 +274,11 @@ dependencies {
     implementation(libs.nanohttpd)
     implementation(libs.conscrypt.android) // TLS 1.3 support for Android < 10
 
+    // Google Drive cloud sync
+    implementation(libs.google.api.services.drive)
+    implementation(libs.google.api.client.oauth)
+    implementation(libs.google.http.client.jackson2)
+
     // Data serialization (JSON, protobuf, xml)
     implementation(kotlinx.bundles.serialization)
 

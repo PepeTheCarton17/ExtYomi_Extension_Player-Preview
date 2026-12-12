@@ -26,6 +26,7 @@ import eu.kanade.domain.DomainModule
 import eu.kanade.domain.SYDomainModule
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
@@ -40,6 +41,7 @@ import eu.kanade.tachiyomi.data.coil.MangaCoverKeyer
 import eu.kanade.tachiyomi.data.coil.MangaKeyer
 import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.di.AppModule
 import eu.kanade.tachiyomi.di.PreferenceModule
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -119,6 +121,8 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
 
+    private var syncTriggersArmed = false
+
     @SuppressLint("LaunchActivityFromNotification")
     override fun onCreate() {
         super<Application>.onCreate()
@@ -163,6 +167,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
 
         val scope = ProcessLifecycleOwner.get().lifecycleScope
+
+        // Keep the periodic cloud sync in sync with the stored interval, including after a restore
+        // or an app update that happened while the job did not exist.
+        scope.launchIO { SyncDataJob.setupTask(this@App) }
 
         // Fallback only: real changes are pushed immediately by observeStandaloneChanges below.
         scope.launchIO {
@@ -535,6 +543,19 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     override fun onStart(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStart()
         DeviceSyncEngine.setForeground(true)
+
+        val syncPreferences = Injekt.get<SyncPreferences>()
+        val syncTriggers = syncPreferences.getSyncTriggerOptions()
+        val shouldTriggerSync = if (!syncTriggersArmed) {
+            syncTriggersArmed = true
+            syncTriggers.syncOnAppStart
+        } else {
+            syncTriggers.syncOnAppResume
+        }
+        if (shouldTriggerSync && syncPreferences.isSyncEnabled()) {
+            ProcessLifecycleOwner.get().lifecycleScope.launchIO { SyncDataJob.startNow(this@App) }
+        }
+
         ProcessLifecycleOwner.get().lifecycleScope.launchIO {
             StandaloneAutoSync.runIfEnabled(this@App)
             // Opening the app resumes a paused background chain and restarts the foreground loops.

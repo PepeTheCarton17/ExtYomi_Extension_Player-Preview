@@ -98,36 +98,7 @@ class BackupCreator(
                 throw IllegalStateException(context.stringResource(MR.strings.create_backup_file_error))
             }
 
-            val nonFavoriteAnime = if (options.readEntries) {
-                animeRepository.getWatchedAnimeNotInLibrary()
-            } else {
-                emptyList()
-            }
-            val backupAnime = backupAnimes(getAnimeFavorites.await() + nonFavoriteAnime, options)
-            val nonFavoriteManga = if (options.readEntries) {
-                mangaRepository.getReadMangaNotInLibrary()
-            } else {
-                emptyList()
-            }
-            val backupManga = backupMangas(getMangaFavorites.await() + nonFavoriteManga, options)
-
-            val backup = Backup(
-                backupManga = backupManga,
-                backupCategories = backupMangaCategories(options),
-                backupNovelCategories = backupNovelCategories(options),
-                backupSources = backupMangaSources(backupManga),
-                backupPreferences = backupAppPreferences(options),
-                backupSourcePreferences = backupSourcePreferences(options),
-                backupMangaExtensionRepo = backupMangaExtensionRepos(options),
-
-                isLegacy = false,
-                backupAnime = backupAnime,
-                backupAnimeCategories = backupAnimeCategories(options),
-                backupAnimeSources = backupAnimeSources(backupAnime),
-                backupExtensions = backupExtensions(options),
-                backupAnimeExtensionRepo = backupAnimeExtensionRepos(options),
-                backupCustomButton = backupCustomButtons(options),
-            )
+            val backup = createBackup(options)
 
             val byteArray = parser.encodeToByteArray(Backup.serializer(), backup)
             if (byteArray.isEmpty()) {
@@ -157,6 +128,43 @@ class BackupCreator(
             file?.delete()
             throw e
         }
+    }
+
+    /**
+     * Builds the same [Backup] that [backup] writes to disk, without touching the filesystem.
+     * Used by the cloud sync, which needs the in-memory model to merge before restoring.
+     */
+    suspend fun createBackup(options: BackupOptions): Backup {
+        val nonFavoriteAnime = if (options.readEntries) {
+            animeRepository.getWatchedAnimeNotInLibrary()
+        } else {
+            emptyList()
+        }
+        val backupAnime = backupAnimes(getAnimeFavorites.await() + nonFavoriteAnime, options)
+        val nonFavoriteManga = if (options.readEntries) {
+            mangaRepository.getReadMangaNotInLibrary()
+        } else {
+            emptyList()
+        }
+        val backupManga = backupMangas(getMangaFavorites.await() + nonFavoriteManga, options)
+
+        return Backup(
+            backupManga = backupManga,
+            backupCategories = backupMangaCategories(options),
+            backupNovelCategories = backupNovelCategories(options),
+            backupSources = backupMangaSources(backupManga),
+            backupPreferences = backupAppPreferences(options),
+            backupSourcePreferences = backupSourcePreferences(options),
+            backupMangaExtensionRepo = backupMangaExtensionRepos(options),
+
+            isLegacy = false,
+            backupAnime = backupAnime,
+            backupAnimeCategories = backupAnimeCategories(options),
+            backupAnimeSources = backupAnimeSources(backupAnime),
+            backupExtensions = backupExtensions(options),
+            backupAnimeExtensionRepo = backupAnimeExtensionRepos(options),
+            backupCustomButton = backupCustomButtons(options),
+        )
     }
 
     private suspend fun backupAnimeCategories(options: BackupOptions): List<BackupCategory> {
