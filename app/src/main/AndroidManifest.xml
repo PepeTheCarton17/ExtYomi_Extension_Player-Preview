@@ -436,6 +436,11 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <service
+            android:name=".util.LocalHttpServerService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <provider
             android:name=".util.standalone.sync.StandaloneDataProvider"
             android:authorities="${applicationId}.standalonesync"

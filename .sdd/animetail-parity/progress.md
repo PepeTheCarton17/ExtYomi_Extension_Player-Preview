@@ -118,6 +118,15 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Cache can be cleared per source/episode from the proxy API; seen/downloaded episodes are cleared
   when `clearVideoCacheWhenDone` is on.
 
+## 0.3.38 — cast server port (PR 5)
+
+- Local HTTP server (NanoHTTPD) that serves `content://` files to cast receivers and external
+  players, with Range support.
+- Player > Internal > "Cast server" group with the port (default 8181, validated 1024-65535) and
+  a foreground-service notification while it runs.
+- The service is idle until the cast/external path starts it; the Chromecast UI itself is not
+  included.
+
 ## Pending verification
 
 - PR build check on GitHub Actions (spotless, assembleRelease, testReleaseUnitTest).
