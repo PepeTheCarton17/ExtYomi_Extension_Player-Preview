@@ -18,9 +18,10 @@ fun matchesLogFilter(entry: AppLogEntry, filter: LogViewerFilter, query: String)
         LogViewerFilter.ALL -> true
         LogViewerFilter.ERRORS -> entry.priority == 'W' || entry.priority == 'E' || entry.priority == 'A'
         LogViewerFilter.DOWNLOADS -> entry.tag?.contains("Download", ignoreCase = true) == true
-        LogViewerFilter.CAST -> entry.tag == "Cast" ||
-            entry.tag?.startsWith("tachiyomi.ui.player.cast.") == true ||
-            entry.tag == "CastManager"
+        LogViewerFilter.CAST ->
+            entry.tag == "Cast" ||
+                entry.tag?.startsWith("tachiyomi.ui.player.cast.") == true ||
+                entry.tag == "CastManager"
         LogViewerFilter.PLAYER -> entry.tag?.let { tag ->
             tag.startsWith("Player") ||
                 tag.startsWith("mpv/") ||
