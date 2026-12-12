@@ -87,7 +87,10 @@ class GoogleDriveService(
                 e,
             )
         } catch (e: IOException) {
-            throw IllegalStateException(context.stringResource(MR.strings.sync_google_token_error, e.message), e)
+            throw IllegalStateException(
+                context.stringResource(MR.strings.sync_google_token_error, e.message.orEmpty()),
+                e,
+            )
         }
 
         val accessToken = credential.accessToken
