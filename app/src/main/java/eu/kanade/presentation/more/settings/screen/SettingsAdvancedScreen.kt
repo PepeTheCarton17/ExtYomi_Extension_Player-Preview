@@ -34,6 +34,7 @@ import eu.kanade.presentation.more.settings.screen.advanced.ClearAnimeDatabaseSc
 import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseScreen
 import eu.kanade.presentation.more.settings.screen.advanced.ClearNovelDatabaseScreen
 import eu.kanade.presentation.more.settings.screen.debug.DebugInfoScreen
+import eu.kanade.presentation.more.settings.screen.debug.LogViewerScreen
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
@@ -109,6 +110,11 @@ object SettingsAdvancedScreen : SearchableSettings {
                     }
                 },
             ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(MR.strings.pref_log_viewer),
+                subtitle = stringResource(MR.strings.pref_log_viewer_summary),
+                onClick = { navigator.push(LogViewerScreen()) },
+            ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = networkPreferences.verboseLogging(),
                 title = stringResource(MR.strings.pref_verbose_logging),
@@ -117,6 +123,11 @@ object SettingsAdvancedScreen : SearchableSettings {
                     context.toast(MR.strings.requires_app_restart)
                     true
                 },
+            ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = networkPreferences.redactSensitiveHeaders(),
+                title = stringResource(MR.strings.pref_redact_sensitive_headers),
+                subtitle = stringResource(MR.strings.pref_redact_sensitive_headers_summary),
             ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(MR.strings.pref_debug_info),

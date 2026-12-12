@@ -823,6 +823,19 @@
     <string name="pref_tablet_ui_mode">Tablet UI</string>
     <string name="pref_verbose_logging">Verbose logging</string>
     <string name="pref_verbose_logging_summary">Print verbose logs to system log (reduces app performance)</string>
+    <string name="pref_log_viewer">Log viewer</string>
+    <string name="pref_log_viewer_summary">Read the app log without leaving the app</string>
+    <string name="pref_redact_sensitive_headers">Redact sensitive data in logs</string>
+    <string name="pref_redact_sensitive_headers_summary">Hides authorization headers, cookies, tokens and other secrets before they are written to the log. Keep enabled when sharing logs.</string>
+    <string name="log_viewer_action_clear">Clear log</string>
+    <string name="log_viewer_clear_confirm">Delete all saved log messages?</string>
+    <string name="log_viewer_empty">No log messages yet</string>
+    <string name="log_viewer_filter_errors">Errors</string>
+    <string name="log_viewer_filter_downloads">Downloads</string>
+    <string name="log_viewer_filter_cast">Cast</string>
+    <string name="log_viewer_filter_player">Player</string>
+    <string name="log_viewer_filter_network">Network</string>
+    <string name="log_viewer_scroll_to_bottom">Scroll to the newest entry</string>
     <string name="pref_debug_info">Debug info</string>
 
       <!-- About section -->

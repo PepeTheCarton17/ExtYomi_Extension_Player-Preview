@@ -51,8 +51,11 @@ import eu.kanade.tachiyomi.util.devicesync.DeviceSyncEngine
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncStore
 import eu.kanade.tachiyomi.util.devicesync.normalizeRepoUrl
 import eu.kanade.tachiyomi.util.standalone.sync.StandaloneAutoSync
+import eu.kanade.tachiyomi.util.system.CompositeLogcatLogger
 import eu.kanade.tachiyomi.util.system.DeviceUtil
+import eu.kanade.tachiyomi.util.system.FileLogcatLogger
 import eu.kanade.tachiyomi.util.system.GLUtil
+import eu.kanade.tachiyomi.util.system.RedactingLogcatLogger
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.system.cancelNotification
@@ -259,8 +262,26 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             init(ProcessLifecycleOwner.get().lifecycleScope)
         }
 
-        if (!LogcatLogger.isInstalled && networkPreferences.verboseLogging().get()) {
-            LogcatLogger.install(AndroidLogcatLogger(LogPriority.VERBOSE))
+        if (!LogcatLogger.isInstalled) {
+            val minLogPriority = when {
+                networkPreferences.verboseLogging().get() -> LogPriority.VERBOSE
+                BuildConfig.DEBUG -> LogPriority.DEBUG
+                else -> LogPriority.INFO
+            }
+            LogcatLogger.install(
+                CompositeLogcatLogger(
+                    listOf(
+                        RedactingLogcatLogger(
+                            AndroidLogcatLogger(minLogPriority),
+                            { networkPreferences.redactSensitiveHeaders().get() },
+                        ),
+                        RedactingLogcatLogger(
+                            FileLogcatLogger(FileLogcatLogger.currentFile(this), minLogPriority),
+                            { networkPreferences.redactSensitiveHeaders().get() },
+                        ),
+                    ),
+                ),
+            )
         }
 
         initializeMigrator()

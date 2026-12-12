@@ -77,6 +77,18 @@ Versioning: stay on `0.3.x`; `versionCode` increases by one per release.
 - Tests: `RememberedTrackTest`, `RememberedTracksStoreTest`, `PlaybackStallDetectorTest`,
   `PlaybackEarlyEndDetectorTest`.
 
+## 0.3.36 — log viewer and sensitive data (PR 3)
+
+- File log (`filesDir/logs/app.log`, 2 MiB x 4 rotations) written by `FileLogcatLogger`, so the
+  in-app log survives process death and system logcat spam.
+- `LogViewerScreen` with filters (errors, downloads, cast, player, network), search, copy, share
+  and clear. Uses `AppLogTail` for incremental reads.
+- Central `LogRedactor` masks Authorization/Cookie headers, bearer/basic credentials, token query
+  parameters, JSON credentials and URL user info. The toggle is on by default and redacts both
+  the file log and the system log.
+- `CrashLogUtil` now shares the redacted app log instead of raw `logcat *:E`.
+- Tests: `LogRedactorTest`, `AppLogEntryParserTest`.
+
 ## Pending verification
 
 - PR build check on GitHub Actions (spotless, assembleRelease, testReleaseUnitTest).
