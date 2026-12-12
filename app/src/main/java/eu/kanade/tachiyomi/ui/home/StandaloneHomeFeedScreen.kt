@@ -215,6 +215,8 @@ fun StandaloneHomeFeedScreen(
     isExplore: Boolean = false,
     searchQuery: String? = null,
     onSearchQueryChange: (String?) -> Unit = {},
+    searchExtensions: Boolean = false,
+    onSearchExtensionsChange: (Boolean) -> Unit = {},
 ) {
     // A generated app has one bundled extension: its Home is catalogue-backed and never shows the
     // global, multi-source feed. It has its own filter icon and extension settings action.
@@ -431,8 +433,13 @@ fun StandaloneHomeFeedScreen(
         }
 
     val onSearch: () -> Unit = {
-        // Both Home styles use the same inline catalogue search; never jump to global search.
+        // Start in fuzzy mode; the explicit Search action switches to extension search.
+        onSearchExtensionsChange(false)
         onSearchQueryChange("")
+    }
+
+    LaunchedEffect(searchQuery) {
+        if (searchQuery == null) onSearchExtensionsChange(false)
     }
 
     if (showSettings) {
@@ -456,6 +463,40 @@ fun StandaloneHomeFeedScreen(
         )
     }
 
+    if (searchQuery != null && searchExtensions) {
+        val extensionSearchContent: @Composable () -> Unit = {
+            NekoyomiInlineSearchContent(
+                screen = screen,
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                initialType = selectedFormat.toNekoyomiSearchType(),
+                isExplore = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        // Nekoyomi Explore uses the shared TabbedScreen bar; every other case draws it here.
+        if (!isExplore || homeFeedStyle != HomeFeedStyle.NEKOYOMI) {
+            Column(modifier = modifier.fillMaxSize()) {
+                SearchToolbar(
+                    searchQuery = searchQuery,
+                    onChangeSearchQuery = onSearchQueryChange,
+                    navigateUp = {
+                        onSearchExtensionsChange(false)
+                        onSearchQueryChange(null)
+                    },
+                    titleContent = {},
+                    searchEnabled = true,
+                )
+                Box(modifier = Modifier.weight(1f)) {
+                    extensionSearchContent()
+                }
+            }
+        } else {
+            extensionSearchContent()
+        }
+        return
+    }
+
     if (homeFeedStyle == HomeFeedStyle.NEKOYOMI) {
         NekoyomiHomeFeedScreen(
             state = state,
@@ -468,6 +509,8 @@ fun StandaloneHomeFeedScreen(
             searchQuery = searchQuery,
             onSearchQueryChange = onSearchQueryChange,
             showSearchToolbar = !isExplore,
+            searchExtensions = searchExtensions,
+            onSearchExtensionsChange = onSearchExtensionsChange,
             onOpenSettings = { showSettings = true },
             heroPreviewAllowed = heroPreviewAllowed,
             resumeTick = resumeTick,
@@ -492,14 +535,16 @@ fun StandaloneHomeFeedScreen(
     Scaffold(
         topBar = {
             when {
-                // Explore already shows the shared search toolbar from TabbedScreen.
-                searchQuery != null && isExplore -> Unit
                 searchQuery != null -> SearchToolbar(
                     searchQuery = searchQuery,
                     onChangeSearchQuery = onSearchQueryChange,
-                    navigateUp = { onSearchQueryChange(null) },
+                    navigateUp = {
+                        onSearchExtensionsChange(false)
+                        onSearchQueryChange(null)
+                    },
                     titleContent = {},
                     searchEnabled = true,
+                    onSearch = { onSearchExtensionsChange(true) },
                 )
                 else -> TopAppBar(
                     title = {
@@ -780,7 +825,7 @@ fun StandaloneHomeFeedScreen(
                         )
                     }
                     else -> {
-                        if (state.showFeatured && visible.trending.isNotEmpty()) {
+                        if (searchQuery == null && state.showFeatured && visible.trending.isNotEmpty()) {
                             item {
                                 HeroCarousel(
                                     items = visible.trending.take(6),

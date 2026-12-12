@@ -101,6 +101,7 @@ fun TabbedScreen(
                     onChangeSearchQuery = actualOnChange,
                     actions = { AppBarActions(tab.actions) },
                     navigateUp = tab.navigateUp,
+                    onSearch = { tab.onSearch?.invoke() },
                 )
             }
         },
@@ -172,6 +173,8 @@ data class TabContent(
     // (currentPage % 2) selection, so a tab manages its own search regardless of its position.
     val searchQuery: String? = null,
     val onChangeSearchQuery: ((String?) -> Unit)? = null,
+    /** Explicit Search action (IME/Enter), used by the feed to switch to extension search. */
+    val onSearch: (() -> Unit)? = null,
     // A tab that brings its own top app bar (e.g. the new Home feed) hides the shared one.
     val ownsAppBar: Boolean = false,
     // The improved home already has its own identity in the tab strip; avoid repeating "Home".
