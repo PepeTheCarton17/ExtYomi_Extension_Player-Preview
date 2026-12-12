@@ -38,7 +38,7 @@ class LogRedactorTest {
         val redacted = LogRedactor.redact(json)
 
         assertFalse(redacted.contains("hunter2"))
-        assertFalse(redacted.contains("tok"))
+        assertFalse(redacted.contains("\"tok\""))
         assertTrue(redacted.contains("\"password\":\"***\""))
         assertTrue(redacted.contains("\"access_token\":\"***\""))
         assertTrue(redacted.contains("\"name\":\"Pepe\""))
