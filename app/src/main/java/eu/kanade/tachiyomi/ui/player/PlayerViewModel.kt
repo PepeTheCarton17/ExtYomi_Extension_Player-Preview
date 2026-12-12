@@ -958,16 +958,19 @@ class PlayerViewModel @JvmOverloads constructor(
                     activity.showToast(
                         activity.stringResource(AYMR.strings.player_hoster_switching, state.name),
                     )
-                    if (
+                    val loaded = try {
                         loadVideo(
                             currentSource.value,
                             state.videoList[candidate.second],
                             candidate.first,
                             candidate.second,
                         )
-                    ) {
-                        return@withLock
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        logcat(LogPriority.ERROR, e) { "Failed to load the next video" }
+                        false
                     }
+                    if (loaded) return@withLock
                     // loadVideo marks the failed video as ERROR; keep trying the next candidate.
                     candidate = HosterLoader.selectNextInOrder(_hosterState.value)
                 }
