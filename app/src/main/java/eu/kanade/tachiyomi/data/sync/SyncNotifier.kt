@@ -25,7 +25,7 @@ class SyncNotifier(
         Notifications.CHANNEL_BACKUP_RESTORE_PROGRESS,
     ) {
         setLargeIcon(BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher))
-        setSmallIcon(R.drawable.ic_ani)
+        setSmallIcon(R.drawable.ic_play_arrow_24dp)
         setAutoCancel(false)
         setOngoing(true)
         setOnlyAlertOnce(true)
@@ -35,7 +35,7 @@ class SyncNotifier(
         Notifications.CHANNEL_BACKUP_RESTORE_COMPLETE,
     ) {
         setLargeIcon(BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher))
-        setSmallIcon(R.drawable.ic_ani)
+        setSmallIcon(R.drawable.ic_play_arrow_24dp)
         setAutoCancel(false)
     }
 
@@ -51,7 +51,7 @@ class SyncNotifier(
         val builder = with(progressNotificationBuilder) {
             setContentTitle(context.stringResource(MR.strings.syncing_library))
 
-            if (!preferences.hideNotificationContent.get()) {
+            if (!preferences.hideNotificationContent().get()) {
                 setContentText(content)
             }
 
