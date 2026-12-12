@@ -46,12 +46,19 @@ jobs:
 
       - name: Check code format
         timeout-minutes: 10
-        # ktlint-cli is downloaded by Spotless at check time; a transient Maven Central error used
-        # to fail the whole PR. Retry the check instead of blocking the release.
+        # ktlint-cli is provisioned by Spotless at check time. A transient Maven Central error
+        # makes Gradle record the module as missing for 24h, so plain retries keep failing in
+        # seconds. Purge that module's cache and refresh dependencies before retrying.
         run: |
           for attempt in 1 2 3; do
-            ./gradlew spotlessCheck && exit 0
-            echo "spotlessCheck failed (attempt $attempt), retrying…"
+            if [ "$attempt" -eq 1 ]; then
+              ./gradlew spotlessCheck && exit 0
+            else
+              ./gradlew spotlessCheck --refresh-dependencies && exit 0
+            fi
+            echo "spotlessCheck failed (attempt $attempt), purging cached ktlint and retrying…"
+            rm -rf ~/.gradle/caches/modules-2/metadata-*/descriptors/com.pinterest.ktlint
+            rm -rf ~/.gradle/caches/modules-2/files-2.1/com.pinterest.ktlint
             sleep 20
           done
           exit 1
