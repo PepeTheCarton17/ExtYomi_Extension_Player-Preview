@@ -131,6 +131,15 @@ abstract class MangaSearchScreenModel(
 
     open fun setSourceFilter(filter: MangaSourceFilter) {
         mutableState.update { it.copy(sourceFilter = filter) }
+        // See AnimeSearchScreenModel: always refresh so live pins/disabled sources are honoured.
+        lastQuery = null
+        search()
+    }
+
+    /** Re-runs the current query even when it did not change, e.g. after the pinned set changed. */
+    fun forceSearch() {
+        lastQuery = null
+        lastSourceFilter = null
         search()
     }
 

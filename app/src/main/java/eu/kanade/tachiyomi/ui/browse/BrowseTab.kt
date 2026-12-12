@@ -157,7 +157,11 @@ data object BrowseTab : Tab {
                         searchQuery = HomeFeedTab.feedSearchQuery.value,
                         onChangeSearchQuery = { HomeFeedTab.feedSearchQuery.value = it },
                         searchExtensions = HomeFeedTab.feedSearchExtensions.value,
-                        onSearchExtensionsChange = { HomeFeedTab.feedSearchExtensions.value = it },
+                        onSearchExtensionsChange = {
+                            HomeFeedTab.feedSearchExtensions.value = it
+                            if (it) HomeFeedTab.feedSearchNonce.value++
+                        },
+                        searchNonce = HomeFeedTab.feedSearchNonce.value,
                     ),
                 )
             }
@@ -264,11 +268,13 @@ private fun homeFeedTab(
     onChangeSearchQuery: (String?) -> Unit,
     searchExtensions: Boolean,
     onSearchExtensionsChange: (Boolean) -> Unit,
+    searchNonce: Int,
 ): TabContent = TabContent(
     titleRes = MR.strings.label_home,
     ownsAppBar = !nekoyomi,
     hideAppBarTitle = nekoyomi,
     searchEnabled = nekoyomi,
+    hideKeyboardAction = true,
     searchQuery = searchQuery,
     onChangeSearchQuery = onChangeSearchQuery,
     onSearch = { onSearchExtensionsChange(true) },
@@ -292,6 +298,7 @@ private fun homeFeedTab(
                 onSearchQueryChange = onChangeSearchQuery,
                 searchExtensions = searchExtensions,
                 onSearchExtensionsChange = onSearchExtensionsChange,
+                searchNonce = searchNonce,
             )
         }
     },

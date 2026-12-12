@@ -67,6 +67,7 @@ internal fun NekoyomiInlineSearchContent(
     initialType: NekoyomiSearchType,
     isExplore: Boolean,
     modifier: Modifier = Modifier,
+    searchNonce: Int = 0,
 ) {
     val navigator = LocalNavigator.currentOrThrow
     val animeModel = screen.rememberScreenModel("nekoyomi-search-anime") {
@@ -84,6 +85,9 @@ internal fun NekoyomiInlineSearchContent(
     val novelState by novelModel.state.collectAsState()
 
     var type by remember { mutableStateOf(initialType) }
+    // The first composition already searches through the debounced effect below; only a later
+    // explicit Search (nonce bump) has to force a refresh, e.g. after changing the pinned set.
+    var lastNonce by remember { mutableStateOf(searchNonce) }
 
     LaunchedEffect(query, type) {
         delay(250)
@@ -99,6 +103,25 @@ internal fun NekoyomiInlineSearchContent(
             NekoyomiSearchType.NOVEL -> {
                 novelModel.updateSearchQuery(query)
                 novelModel.search()
+            }
+        }
+    }
+
+    LaunchedEffect(searchNonce) {
+        if (searchNonce == lastNonce) return@LaunchedEffect
+        lastNonce = searchNonce
+        when (type) {
+            NekoyomiSearchType.ANIME -> {
+                animeModel.updateSearchQuery(query)
+                animeModel.forceSearch()
+            }
+            NekoyomiSearchType.MANGA -> {
+                mangaModel.updateSearchQuery(query)
+                mangaModel.forceSearch()
+            }
+            NekoyomiSearchType.NOVEL -> {
+                novelModel.updateSearchQuery(query)
+                novelModel.forceSearch()
             }
         }
     }

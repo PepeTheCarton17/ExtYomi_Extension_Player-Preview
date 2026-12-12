@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -237,6 +238,12 @@ internal fun NekoyomiHomeFeedScreen(
     }
 
     val listState = rememberLazyListState()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    // On phones the keyboard must not stay open while the user browses the filtered feed. Hiding
+    // it only clears focus; the query and the fuzzy results stay (no search is committed).
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) keyboardController?.hide()
+    }
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
     val hasMoreRows = state.hasPendingRows ||
         state.continueList.size > state.continueVisibleCount ||
@@ -335,6 +342,7 @@ internal fun NekoyomiHomeFeedScreen(
                     },
                     titleContent = {},
                     searchEnabled = true,
+                    showHideKeyboardAction = true,
                     onSearch = { onSearchExtensionsChange(true) },
                 )
             }

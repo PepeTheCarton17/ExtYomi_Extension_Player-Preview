@@ -132,6 +132,16 @@ abstract class AnimeSearchScreenModel(
 
     open fun setSourceFilter(filter: AnimeSourceFilter) {
         mutableState.update { it.copy(sourceFilter = filter) }
+        // The pinned/enabled sources may have changed since the last run (the Home search keeps
+        // this model for the whole session), so a chip tap always re-runs the current query.
+        lastQuery = null
+        search()
+    }
+
+    /** Re-runs the current query even when it did not change, e.g. after the pinned set changed. */
+    fun forceSearch() {
+        lastQuery = null
+        lastSourceFilter = null
         search()
     }
 

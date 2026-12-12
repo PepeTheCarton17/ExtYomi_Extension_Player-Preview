@@ -352,6 +352,12 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
 - **La barra de busqueda ya no vive dentro del feed** en Inicio mejorado: pasa al `topBar` del
   Scaffold, fija. El campo enfocado dentro del `LazyColumn` se comia los swipes verticales; ahora
   el feed conserva toda el area de gesto y Destacados/titulo se ocultan durante la busqueda.
+- **Ocultar teclado sin buscar** (chevron junto a la X): en WSA el teclado virtual se come el
+  swipe y obligaba a pulsar Buscar. Ahora se oculta el IME/limpia el foco manteniendo la consulta
+  y el filtro difuso. Ademas, al hacer scroll en el feed se oculta el teclado solo.
+- **Reintentar Buscar refresca Ancladas**: cada accion explicita de Buscar incrementa un nonce que
+  fuerza `forceSearch()` en los modelos; tocar el chip Ancladas ya seleccionado tambien refresca.
+  Asi un cambio de pines se aplica sin tener que cambiar la consulta.
 - Version 0.3.32 (116).
 
 ## Pending
