@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -65,6 +66,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import coil3.compose.AsyncImage
+import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.HomeFeedStyle
 import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.ContinueItem
@@ -81,7 +83,10 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import tachiyomi.presentation.core.util.collectAsState as collectPreferenceState
 
 private data class NekoyomiVisibleFeed(
     val trending: List<FeedItem>,
@@ -190,6 +195,15 @@ internal fun NekoyomiHomeFeedScreen(
             visible.recent.isNotEmpty() ||
             visible.continueList.isNotEmpty() ||
             visible.feedRows.isNotEmpty()
+    }
+    // Only the categories enabled in the feed settings; the grid shows every one of them.
+    val activeGenres = remember(state.activeCategories, visible) {
+        state.activeCategories.ifEmpty {
+            visible.feedRows.mapNotNull { (row, _) -> row.category }.distinct()
+        }
+    }
+    val genreCovers = remember(activeGenres, visible) {
+        buildGenreCovers(activeGenres, visible)
     }
 
     NekoyomiImmersiveStatusBar()
@@ -485,9 +499,6 @@ internal fun NekoyomiHomeFeedScreen(
                         )
                     }
                     else -> {
-                        val activeGenres = state.activeCategories.ifEmpty {
-                            visible.feedRows.mapNotNull { (row, _) -> row.category }.distinct()
-                        }
                         val hasContinue = state.showContinue && visible.continueList.isNotEmpty()
                         val hasPopular = state.showPopular && visible.popular.isNotEmpty()
                         val hasGenres = activeGenres.isNotEmpty() && !searchActive
@@ -520,11 +531,7 @@ internal fun NekoyomiHomeFeedScreen(
                                                 if (hasGenres) {
                                                     NekoyomiGenreGrid(
                                                         genres = activeGenres,
-                                                        covers = visible.feedRows.mapNotNull { (row, items) ->
-                                                            row.category?.let { category ->
-                                                                category to items.firstOrNull()?.coverUrl
-                                                            }
-                                                        }.toMap(),
+                                                        covers = genreCovers,
                                                         onOpenGenre = onOpenGenre,
                                                     )
                                                 }
@@ -596,11 +603,7 @@ internal fun NekoyomiHomeFeedScreen(
                                 item(key = "genres") {
                                     NekoyomiGenreGrid(
                                         genres = activeGenres,
-                                        covers = visible.feedRows.mapNotNull { (row, items) ->
-                                            row.category?.let { category ->
-                                                category to items.firstOrNull()?.coverUrl
-                                            }
-                                        }.toMap(),
+                                        covers = genreCovers,
                                         onOpenGenre = onOpenGenre,
                                     )
                                 }
@@ -665,13 +668,18 @@ internal fun NekoyomiHomeFeedScreen(
     }
 }
 
+private val GenreTileHeight = 92.dp
+private val GenreTileSpacing = 8.dp
+private val GenreTileShape = RoundedCornerShape(12.dp)
+
 @Composable
 private fun NekoyomiGenreGrid(
     genres: List<String>,
     covers: Map<String, String?>,
     onOpenGenre: (String) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val tiles = genres.distinct()
+    Column(verticalArrangement = Arrangement.spacedBy(GenreTileSpacing)) {
         Text(
             text = stringResource(MR.strings.home_feed_explore_genres),
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -687,28 +695,77 @@ private fun NekoyomiGenreGrid(
                 maxWidth >= 600.dp -> 3
                 else -> 2
             }
-            val rows = if (columns == 4) 4 else 3
-            val tiles = genres.distinct().take(columns * rows)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                tiles.chunked(columns).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { genre ->
-                            NekoyomiGenreTile(
-                                genre = genre,
-                                coverUrl = covers[genre],
-                                onClick = { onOpenGenre(genre) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        repeat(columns - row.size) {
-                            Spacer(Modifier.weight(1f))
-                        }
-                    }
+            // Only the active categories are shown, but all of them. The grid keeps a compact
+            // window (3 rows on phones, 4 on wide layouts) and scrolls vertically inside it, so
+            // the remaining active categories are reachable without a nested infinite list.
+            val maxRows = if (columns == 4) 4 else 3
+            val rowCount = ((tiles.size + columns - 1) / columns).coerceAtLeast(1)
+            val visibleRows = minOf(rowCount, maxRows)
+            val gridHeight = GenreTileHeight * visibleRows.toFloat() +
+                GenreTileSpacing * (visibleRows - 1).toFloat()
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                state = rememberLazyGridState(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(gridHeight),
+                horizontalArrangement = Arrangement.spacedBy(GenreTileSpacing),
+                verticalArrangement = Arrangement.spacedBy(GenreTileSpacing),
+            ) {
+                gridItemsIndexed(items = tiles, key = { _, genre -> genre }) { _, genre ->
+                    NekoyomiGenreTile(
+                        genre = genre,
+                        coverUrl = covers[genre],
+                        onClick = { onOpenGenre(genre) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
     }
 }
+
+/**
+ * Genre tiles do not store their own artwork. Prefer the cover of the generated row for that
+ * category, then any loaded card tagged with the genre, and finally cycle through the covers that
+ * are already on screen so every active genre gets a picture while its row is still loading.
+ */
+private fun buildGenreCovers(
+    genres: List<String>,
+    visible: NekoyomiVisibleFeed,
+): Map<String, String?> {
+    val byCategory = mutableMapOf<String, String>()
+    val byGenre = mutableMapOf<String, String>()
+    val pool = LinkedHashSet<String>()
+
+    fun FeedItem.rememberCover() {
+        val cover = coverUrl?.takeIf { it.isNotBlank() } ?: return
+        pool.add(cover)
+        this.genres.forEach { genre -> byGenre.putIfAbsent(genreKey(genre), cover) }
+    }
+
+    visible.feedRows.forEach { (row, items) ->
+        row.category?.let { category ->
+            items.firstNotNullOfOrNull { it.coverUrl?.takeIf { cover -> cover.isNotBlank() } }
+                ?.let { byCategory.putIfAbsent(genreKey(category), it) }
+        }
+        items.forEach { it.rememberCover() }
+    }
+    (visible.popular + visible.recommended + visible.trending).forEach { it.rememberCover() }
+
+    val fallbackCovers = pool.toList()
+    var fallbackIndex = 0
+    return genres.distinct().associateWith { genre ->
+        val key = genreKey(genre)
+        byCategory[key] ?: byGenre[key] ?: if (fallbackCovers.isEmpty()) {
+            null
+        } else {
+            fallbackCovers[fallbackIndex++ % fallbackCovers.size]
+        }
+    }
+}
+
+private fun genreKey(value: String): String = value.lowercase().trim()
 
 @Composable
 private fun NekoyomiGenreTile(
@@ -719,8 +776,8 @@ private fun NekoyomiGenreTile(
 ) {
     Box(
         modifier = modifier
-            .height(92.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(GenreTileHeight)
+            .clip(GenreTileShape)
             .clickable(onClick = onClick),
     ) {
         if (coverUrl.isNullOrBlank()) {
@@ -951,6 +1008,8 @@ private fun NekoyomiPopularSection(
     onToggleFullScreen: (() -> Unit)? = null,
 ) {
     var gridMode by remember { mutableStateOf(false) }
+    val carouselRows by remember { Injekt.get<UiPreferences>() }.feedCarouselRows()
+        .collectPreferenceState()
 
     SectionTitle(
         title = stringResource(MR.strings.standalone_feed_popular),
@@ -991,6 +1050,18 @@ private fun NekoyomiPopularSection(
                 }
             }
         }
+    } else if (carouselRows) {
+        // Same Material 3 multi-browse carousel as the other Home strips; the rank stays visible
+        // and reaching the end card pulls the next Popular page horizontally.
+        FeedCarouselRow(
+            items = items,
+            hasMore = hasNextPage,
+            isLoadingMore = isLoadingMore,
+            onLoadMore = onLoadMore,
+            libraryKeys = libraryKeys,
+            onClick = onClick,
+            ranked = true,
+        )
     } else {
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
