@@ -127,6 +127,19 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - The service is idle until the cast/external path starts it; the Chromecast UI itself is not
   included.
 
+## 0.3.39 — cloud sync, SyncYomi and Google Drive (PR 6)
+
+- `SyncPreferences` with device-local app-state keys for service, host, API key, ETag, tokens and
+  device id; content flags remain ordinary preferences.
+- `SyncService` merge for manga/anime/categories/sources/preferences, including
+  `backupNovelCategories` and `BackupManga.novelCategories`.
+- SyncYomi backend: GET/PUT `/api/sync/content`, `X-API-Token`, ETag/If-Match/If-None-Match.
+- Google Drive backend: `appDataFolder`, gzip+protobuf, refresh token and delete.
+- `SyncManager`, `SyncDataJob`, `SyncNotifier`, OAuth login activity and Settings > Data section.
+- `BackupCreator.createBackup(options)` exposes the in-memory model; sync restores only when the
+  merged backup really changed.
+- Tests: `SyncMergeTest`, `SyncCodecTest`, `SyncPreferencesTest`.
+
 ## Pending verification
 
 - PR build check on GitHub Actions (spotless, assembleRelease, testReleaseUnitTest).

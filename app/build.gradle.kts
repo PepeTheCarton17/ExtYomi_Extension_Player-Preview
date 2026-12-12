@@ -21,8 +21,8 @@ android {
     defaultConfig {
         applicationId = "com.pepethecarton17.extyomi"
 
-        versionCode = 122
-        versionName = "0.3.38"
+        versionCode = 123
+        versionName = "0.3.39"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")
@@ -273,6 +273,11 @@ dependencies {
     implementation(libs.okio)
     implementation(libs.nanohttpd)
     implementation(libs.conscrypt.android) // TLS 1.3 support for Android < 10
+
+    // Google Drive cloud sync
+    implementation(libs.google.api.services.drive)
+    implementation(libs.google.api.client.oauth)
+    implementation(libs.google.http.client.jackson2)
 
     // Data serialization (JSON, protobuf, xml)
     implementation(kotlinx.bundles.serialization)

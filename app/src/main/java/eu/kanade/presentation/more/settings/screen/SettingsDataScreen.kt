@@ -43,6 +43,8 @@ import androidx.core.net.toUri
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.hippo.unifile.UniFile
+import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.domain.sync.models.SyncServiceType
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.data.CreateBackupScreen
 import eu.kanade.presentation.more.settings.screen.data.RestoreBackupScreen
@@ -59,11 +61,14 @@ import eu.kanade.tachiyomi.data.export.ExportEntry
 import eu.kanade.tachiyomi.data.export.ExportEntry.Companion.toExportEntry
 import eu.kanade.tachiyomi.data.export.LibraryExporter
 import eu.kanade.tachiyomi.data.export.LibraryExporter.ExportOptions
+import eu.kanade.tachiyomi.data.sync.SyncDataJob
+import eu.kanade.tachiyomi.data.sync.service.GoogleDriveService
 import eu.kanade.tachiyomi.ui.storage.StorageTab
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import logcat.LogPriority
@@ -117,6 +122,7 @@ object SettingsDataScreen : SearchableSettings {
             getRescanDownloadsPref(),
 
             getBackupAndRestoreGroup(backupPreferences = backupPreferences),
+            getCloudSyncGroup(),
             getDataGroup(),
             getExportGroup(),
         )
@@ -299,6 +305,180 @@ object SettingsDataScreen : SearchableSettings {
                         stringResource(MR.strings.last_auto_backup_info, relativeTimeSpanString(lastAutoBackup)),
                 ),
             ),
+        )
+    }
+
+    @Composable
+    private fun getCloudSyncGroup(): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        val syncPreferences = remember { Injekt.get<SyncPreferences>() }
+        val googleDrive = remember(context) { GoogleDriveService(context) }
+
+        val syncService by syncPreferences.syncService().collectAsState()
+        val refreshToken by syncPreferences.googleDriveRefreshToken().collectAsState()
+        val lastSync by syncPreferences.lastSyncTimestamp().collectAsState()
+        val clientSecrets by syncPreferences.googleDriveClientSecretsJson().collectAsState()
+
+        val serviceType = SyncServiceType.fromInt(syncService)
+        val signedIn = refreshToken.isNotBlank()
+        val lastSyncText = if (lastSync > 0L) {
+            relativeTimeSpanString(lastSync)
+        } else {
+            stringResource(MR.strings.sync_never)
+        }
+
+        val items = buildList<Preference.PreferenceItem<out Any>> {
+            add(
+                Preference.PreferenceItem.ListPreference(
+                    preference = syncPreferences.syncService(),
+                    entries = persistentMapOf(
+                        SyncServiceType.NONE.value to stringResource(MR.strings.sync_service_none),
+                        SyncServiceType.SYNCYOMI.value to stringResource(MR.strings.sync_service_syncyomi),
+                        SyncServiceType.GOOGLE_DRIVE.value to stringResource(MR.strings.sync_service_google_drive),
+                    ),
+                    title = stringResource(MR.strings.sync_service),
+                ),
+            )
+
+            if (serviceType == SyncServiceType.SYNCYOMI) {
+                add(
+                    Preference.PreferenceItem.EditTextPreference(
+                        preference = syncPreferences.clientHost(),
+                        title = stringResource(MR.strings.sync_yomi_host),
+                        subtitle = stringResource(MR.strings.sync_yomi_host_summary),
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.EditTextPreference(
+                        preference = syncPreferences.clientAPIKey(),
+                        title = stringResource(MR.strings.sync_yomi_api_key),
+                        subtitle = stringResource(MR.strings.sync_yomi_api_key_summary),
+                    ),
+                )
+            }
+
+            if (serviceType == SyncServiceType.GOOGLE_DRIVE) {
+                add(
+                    Preference.PreferenceItem.MultiLineEditTextPreference(
+                        preference = syncPreferences.googleDriveClientSecretsJson(),
+                        canBeBlank = true,
+                        title = stringResource(MR.strings.sync_google_client_json),
+                        subtitle = if (clientSecrets.isBlank()) {
+                            stringResource(MR.strings.sync_google_client_json_missing)
+                        } else {
+                            stringResource(MR.strings.sync_google_client_json_configured)
+                        },
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.TextPreference(
+                        title = if (signedIn) {
+                            stringResource(MR.strings.sync_google_sign_out)
+                        } else {
+                            stringResource(MR.strings.sync_google_sign_in)
+                        },
+                        subtitle = when {
+                            signedIn -> stringResource(MR.strings.sync_google_signed_in)
+                            googleDrive.isConfigured() -> stringResource(MR.strings.sync_google_signed_out)
+                            else -> stringResource(MR.strings.sync_google_not_configured)
+                        },
+                        onClick = {
+                            if (signedIn) {
+                                googleDrive.signOut()
+                                context.toast(MR.strings.sync_google_signed_out)
+                            } else {
+                                val intent = runCatching { googleDrive.getSignInIntent() }.getOrNull()
+                                if (intent == null) {
+                                    context.toast(MR.strings.sync_google_not_configured)
+                                } else {
+                                    context.startActivity(intent)
+                                }
+                            }
+                        },
+                    ),
+                )
+            }
+
+            if (serviceType != SyncServiceType.NONE) {
+                add(
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.sync_now),
+                        subtitle = stringResource(MR.strings.sync_now_summary),
+                        onClick = {
+                            if (SyncDataJob.isRunning(context)) {
+                                context.toast(MR.strings.sync_in_progress)
+                            } else {
+                                SyncDataJob.startNow(context)
+                            }
+                        },
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.ListPreference(
+                        preference = syncPreferences.syncInterval(),
+                        entries = persistentMapOf(
+                            0 to stringResource(MR.strings.off),
+                            6 to stringResource(MR.strings.update_6hour),
+                            12 to stringResource(MR.strings.update_12hour),
+                            24 to stringResource(MR.strings.update_24hour),
+                            48 to stringResource(MR.strings.update_48hour),
+                            168 to stringResource(MR.strings.update_weekly),
+                        ),
+                        title = stringResource(MR.strings.sync_interval),
+                        onValueChanged = {
+                            SyncDataJob.setupTask(context, it)
+                            true
+                        },
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.InfoPreference(
+                        stringResource(MR.strings.sync_last_time, lastSyncText),
+                    ),
+                )
+
+                add(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = syncPreferences.libraryEntries(),
+                        title = stringResource(MR.strings.sync_content_library),
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = syncPreferences.categories(),
+                        title = stringResource(MR.strings.sync_content_categories),
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = syncPreferences.chapters(),
+                        title = stringResource(MR.strings.sync_content_chapters),
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = syncPreferences.history(),
+                        title = stringResource(MR.strings.sync_content_history),
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = syncPreferences.appSettings(),
+                        title = stringResource(MR.strings.sync_content_app_settings),
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = syncPreferences.sourceSettings(),
+                        title = stringResource(MR.strings.sync_content_source_settings),
+                    ),
+                )
+            }
+        }.toPersistentList()
+
+        return Preference.PreferenceGroup(
+            title = stringResource(MR.strings.sync_cloud_title),
+            preferenceItems = items,
         )
     }
 

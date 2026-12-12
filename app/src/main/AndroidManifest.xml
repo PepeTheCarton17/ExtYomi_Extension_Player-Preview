@@ -400,6 +400,20 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.setting.track.GoogleDriveLoginActivity"
+            android:exported="true"
+            android:label="Google Drive">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="com.pepethecarton17.extyomi.oauth" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".data.notification.NotificationReceiver"
             android:exported="false" />

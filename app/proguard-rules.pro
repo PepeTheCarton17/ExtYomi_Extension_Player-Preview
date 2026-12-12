@@ -95,3 +95,11 @@
 
 # TorrServer: its native library calls back into TorrServer.onLogMessage, so R8 must not strip it.
 -keep class xyz.secozzi.torrserver.** { *; }
+
+# Google Drive cloud sync (reflective Jackson factories and Google API client models)
+-keep,allowoptimization class com.google.api.** { *; }
+-keep,allowoptimization class com.google.oauth.** { *; }
+-keep,allowoptimization class com.fasterxml.jackson.** { *; }
+-dontwarn com.google.api.**
+-dontwarn com.fasterxml.jackson.**
+-dontwarn org.joda.time.**
