@@ -40,14 +40,25 @@ class HosterCacheStore(private val file: File) {
         }
     }
 
-    // Written to a temporary file first so a crash mid-write never leaves a truncated cache.
+    // Written to a temporary file first so a crash mid-write never leaves a truncated cache. Every
+    // write gets its own temp file, so a clear and a delayed write cannot share (and corrupt) one.
     fun write(snapshot: HosterCacheSnapshot) {
         if (snapshot.hosters.isEmpty() && snapshot.videos.isEmpty()) {
             file.delete()
             return
         }
-        val tmpFile = File(file.parentFile, "${file.name}.tmp")
-        tmpFile.writeText(json.encodeToString(HosterCacheSnapshot.serializer(), snapshot))
-        tmpFile.renameTo(file)
+        var tmpFile: File? = null
+        try {
+            val temp = File.createTempFile("${file.name}.", ".tmp", file.parentFile)
+            tmpFile = temp
+            temp.writeText(json.encodeToString(HosterCacheSnapshot.serializer(), snapshot))
+            if (!temp.renameTo(file)) {
+                temp.copyTo(file, overwrite = true)
+            }
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Couldn't save the hoster cache" }
+        } finally {
+            tmpFile?.delete()
+        }
     }
 }

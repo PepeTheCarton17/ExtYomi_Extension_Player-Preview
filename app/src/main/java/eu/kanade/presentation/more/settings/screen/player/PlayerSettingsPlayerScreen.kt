@@ -1,10 +1,12 @@
 package eu.kanade.presentation.more.settings.screen.player
 
 import android.os.Build
+import android.text.format.Formatter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -162,6 +164,10 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
         var showSourcePicker by remember { mutableStateOf(false) }
         var pickedSource by remember { mutableStateOf<AnimeSource?>(null) }
         val hosterCache = remember { HosterCache.shared() }
+        var hosterCacheBytes by remember { mutableLongStateOf(0L) }
+        LaunchedEffect(Unit) {
+            hosterCacheBytes = withContext(Dispatchers.IO) { hosterCache.sizeBytes() }
+        }
         val offLabel = stringResource(MR.strings.off)
         val hosterListCacheEntries = HOSTER_LIST_CACHE_DURATIONS.associateWith {
             if (it == 0) offLabel else formatCacheDuration(it)
@@ -179,6 +185,10 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                     savedPriority.set(order.joinToString(", "))
                     savedDisabled.set(disabled.joinToString(", "))
                     showHosterPriority = false
+                },
+                onReset = {
+                    savedPriority.set("")
+                    savedDisabled.set("")
                 },
             )
         }
@@ -212,6 +222,9 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                         newDisabled.joinToString(", "),
                     )
                     pickedSource = null
+                },
+                onReset = {
+                    sourcePreferences.forgetHosterPriorityForSource(source.id)
                 },
             )
         }
@@ -258,10 +271,16 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(AYMR.strings.pref_hoster_cache_clear),
-                    subtitle = stringResource(AYMR.strings.pref_hoster_cache_clear_summary),
+                    subtitle = if (hosterCacheBytes > 0) {
+                        "${stringResource(AYMR.strings.pref_hoster_cache_clear_summary)} · " +
+                            Formatter.formatFileSize(context, hosterCacheBytes)
+                    } else {
+                        stringResource(AYMR.strings.pref_hoster_cache_clear_summary)
+                    },
                     onClick = {
                         scope.launch {
                             withContext(Dispatchers.IO) { hosterCache.clear() }
+                            hosterCacheBytes = 0L
                             context.toast(AYMR.strings.pref_hoster_cache_cleared)
                         }
                     },

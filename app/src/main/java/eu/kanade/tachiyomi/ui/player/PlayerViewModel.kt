@@ -1670,6 +1670,15 @@ class PlayerViewModel @JvmOverloads constructor(
         reloadHostersFromSource(forceVideos = true)
     }
 
+    /** Forgets the saved order for this source and the global one, then applies the source order. */
+    fun clearHosterPriority() {
+        val source = currentSource.value ?: return
+        playerPreferences.hosterPriority().set("")
+        playerPreferences.disabledHosters().set("")
+        sourcePreferences.forgetHosterPriorityForSource(source.id)
+        reloadHostersFromSource(forceVideos = false)
+    }
+
     /**
      * Fetches the hosters again so the saved priority and disabled servers are applied, forgets the
      * previously played video and lets the new first playable one start.
@@ -1681,7 +1690,8 @@ class PlayerViewModel @JvmOverloads constructor(
 
         if (forceVideos) {
             val cache = HosterCache.shared()
-            hosterList.value.forEach { cache.invalidateVideos(source.id, it) }
+            val episodeUrl = episode.url
+            hosterList.value.forEach { cache.invalidateVideos(source.id, it, episodeUrl) }
         }
         rememberedVideo = null
         cancelHosterVideoLinksJob()
