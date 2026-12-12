@@ -73,6 +73,7 @@ import eu.kanade.tachiyomi.databinding.PlayerLayoutBinding
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.home.HeroPreviewRegistry
+import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.controls.PlayerControls
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
@@ -1086,11 +1087,17 @@ class PlayerActivity : BaseActivity() {
                 torrentLinkHandler(video.videoUrl, video.videoTitle, videoOptions, playbackId)
             }
         } else {
+            var videoUrl = video.videoUrl
+            if (playerPreferences.videoCacheMaxMegabytes().get() > 0 && videoUrl.startsWith("http")) {
+                VideoCacheProxy.shared(applicationContext)
+                    ?.proxyUrl(videoUrl, viewModel.videoCacheKey(video))
+                    ?.let { videoUrl = it }
+            }
             viewModel.startStallWatchdog(currentPlaybackId)
             MPVLib.command(
                 arrayOf(
                     "loadfile",
-                    parseVideoUrl(video.videoUrl),
+                    parseVideoUrl(videoUrl),
                     "replace",
                     "0",
                     videoOptions,

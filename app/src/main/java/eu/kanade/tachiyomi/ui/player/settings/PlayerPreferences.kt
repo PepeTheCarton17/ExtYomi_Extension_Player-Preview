@@ -68,6 +68,24 @@ class PlayerPreferences(
     /** Near the end of an episode, resolve the next one so it opens faster. */
     fun preloadNextEpisode() = preferenceStore.getBoolean("pref_preload_next_episode", true)
 
+    /** Maximum size of the local video cache; 0 turns it off. */
+    fun videoCacheMaxMegabytes() = preferenceStore.getInt("pref_video_cache_max_megabytes", 512)
+
+    /** Downloads the next HLS segments ahead of playback. */
+    fun prefetchVideoSegments() = preferenceStore.getBoolean("pref_prefetch_video_segments", true)
+
+    /** mpv demuxer buffer in MiB; 0 keeps the automatic 64/32 MiB default. */
+    fun playerBufferMegabytes() = preferenceStore.getInt("pref_player_buffer_megabytes", 0)
+
+    /** Drops the cached bytes of an episode once it's seen or downloaded. */
+    fun clearVideoCacheWhenDone() = preferenceStore.getBoolean("pref_clear_video_cache_when_done", true)
+
+    /** Starts playback with a smaller demuxer probe. */
+    fun fastVideoStart() = preferenceStore.getBoolean("pref_fast_video_start", true)
+
+    /** Retries failed cache parts before giving up on a segment. */
+    fun retryFailedVideoParts() = preferenceStore.getBoolean("pref_retry_failed_video_parts", true)
+
     // Display
 
     fun playerFullscreen() = preferenceStore.getBoolean("player_fullscreen", true)

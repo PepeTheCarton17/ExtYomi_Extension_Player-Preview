@@ -77,7 +77,7 @@ Versioning: stay on `0.3.x`; `versionCode` increases by one per release.
 - Tests: `RememberedTrackTest`, `RememberedTracksStoreTest`, `PlaybackStallDetectorTest`,
   `PlaybackEarlyEndDetectorTest`.
 
-## 0.3.36 — log viewer and sensitive data (PR 3)
+## 0.3.36 - log viewer and sensitive data (PR 3)
 
 - File log (`filesDir/logs/app.log`, 2 MiB x 4 rotations) written by `FileLogcatLogger`, so the
   in-app log survives process death and system logcat spam.
@@ -107,6 +107,16 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 6. Google Drive sync: needs a user-owned `client_secrets.json`/OAuth client; blocked until provided.
 7. Cast: two backends (Google Cast SDK + direct CastV2) and a LAN media proxy; ~20 files. Needs a
    separate decision and a device to verify.
+## 0.3.37 - video cache proxy (PR 4)
+
+- Ported the NanoHTTPD local proxy from Animetail: disk blocks of 1 MiB, range requests, HLS
+  playlist rewriting, segment prefetch, retry of failed parts, LRU eviction by episode/source.
+- Added `org.nanohttpd:nanohttpd:2.3.1`.
+- Player settings: cache size (off/256/512/1/2/4 GiB), memory buffer, download ahead, fast start,
+  retry failed parts, clear cache when done, clear cache with current usage.
+- `PlayerActivity.setVideo` sends http(s) URLs through the proxy when the cache is enabled.
+- Cache can be cleared per source/episode from the proxy API; seen/downloaded episodes are cleared
+  when `clearVideoCacheWhenDone` is on.
 
 ## Pending verification
 
