@@ -10,7 +10,10 @@ class HosterPriorityTest {
 
     @Test
     fun `names are trimmed and empty entries dropped`() {
-        assertEquals(listOf("Voe", "Filemoon", "StreamWish"), HosterPriority.parseNames(" Voe, ,Filemoon , StreamWish "))
+        assertEquals(
+            listOf("Voe", "Filemoon", "StreamWish"),
+            HosterPriority.parseNames(" Voe, ,Filemoon , StreamWish "),
+        )
     }
 
     @Test

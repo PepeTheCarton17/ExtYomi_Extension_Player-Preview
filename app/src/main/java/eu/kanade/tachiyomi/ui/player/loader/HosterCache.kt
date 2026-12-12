@@ -58,6 +58,7 @@ class HosterCache(
     private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var writeJob: Job? = null
     private val writeLock = Any()
+
     @Volatile
     private var writeGeneration = 0L
 
