@@ -322,6 +322,23 @@ internal fun NekoyomiHomeFeedScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets.navigationBars,
+        topBar = {
+            // The in-place search bar lives in the Scaffold top bar, not inside the feed: a focused
+            // text field inside the LazyColumn swallowed the vertical swipes meant to scroll it.
+            if (showSearchToolbar && searchQuery != null) {
+                SearchToolbar(
+                    searchQuery = searchQuery,
+                    onChangeSearchQuery = onSearchQueryChange,
+                    navigateUp = {
+                        onSearchExtensionsChange(false)
+                        onSearchQueryChange(null)
+                    },
+                    titleContent = {},
+                    searchEnabled = true,
+                    onSearch = { onSearchExtensionsChange(true) },
+                )
+            }
+        },
     ) { padding ->
         val localNavPadding = navBarPadding.calculateBottomPadding()
         val scaffoldBottom = padding.calculateBottomPadding()
@@ -332,40 +349,24 @@ internal fun NekoyomiHomeFeedScreen(
             refreshing = state.isRefreshing,
             enabled = true,
             onRefresh = onRefresh,
-            indicatorPadding = padding,
+            modifier = Modifier.padding(top = padding.calculateTopPadding()),
+            indicatorPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
         ) {
             if (!hasContent) {
-                // Same empty state as before, but keep the search field visible while filtering.
-                Column(modifier = Modifier.fillMaxSize()) {
-                    if (showSearchToolbar && searchQuery != null) {
-                        SearchToolbar(
-                            searchQuery = searchQuery,
-                            onChangeSearchQuery = onSearchQueryChange,
-                            navigateUp = {
-                                onSearchExtensionsChange(false)
-                                onSearchQueryChange(null)
-                            },
-                            titleContent = {},
-                            searchEnabled = true,
-                            onSearch = { onSearchExtensionsChange(true) },
-                        )
-                    }
-                    Box(modifier = Modifier.weight(1f)) {
-                        EmptyScreen(
-                            stringRes = MR.strings.home_feed_no_content,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(navBarPadding),
-                            actions = persistentListOf(
-                                EmptyScreenAction(
-                                    stringRes = MR.strings.browse,
-                                    icon = Icons.Outlined.Explore,
-                                    onClick = onBrowse,
-                                ),
-                            ),
-                        )
-                    }
-                }
+                // The search field stays visible because it now lives in the Scaffold top bar.
+                EmptyScreen(
+                    stringRes = MR.strings.home_feed_no_content,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(navBarPadding),
+                    actions = persistentListOf(
+                        EmptyScreenAction(
+                            stringRes = MR.strings.browse,
+                            icon = Icons.Outlined.Explore,
+                            onClick = onBrowse,
+                        ),
+                    ),
+                )
                 return@PullRefresh
             }
 
@@ -376,55 +377,47 @@ internal fun NekoyomiHomeFeedScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 item(key = "top") {
-                    if (showSearchToolbar && searchQuery != null) {
-                        SearchToolbar(
-                            searchQuery = searchQuery,
-                            onChangeSearchQuery = onSearchQueryChange,
-                            navigateUp = {
-                                onSearchExtensionsChange(false)
-                                onSearchQueryChange(null)
-                            },
-                            titleContent = {},
-                            searchEnabled = true,
-                            onSearch = { onSearchExtensionsChange(true) },
-                        )
-                    } else if (topBarOverHero) {
-                        Box(Modifier.fillMaxWidth()) {
-                            HeroCarousel(
-                                items = visible.trending.take(6),
-                                autoScroll = state.autoScrollHero,
-                                rotationSeconds = state.heroPreviewRotationSeconds,
-                                preview = state.heroPreview,
-                                previewAllowed = heroPreviewAllowed,
-                                previewSound = state.heroPreviewSound,
-                                requestTick = resumeTick,
-                                listScrolling = listState.isScrollInProgress,
-                                onClick = onItemClick,
-                                onLongClick = onHeroLongClick,
-                                onRequestPreview = onRequestPreview,
-                                onStopPreview = onStopPreview,
-                                onRetryPreview = onRetryPreview,
-                                resumeState = heroResumeState,
-                                presentation = HomeFeedStyle.NEKOYOMI,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            if (!isExplore) {
-                                NekoyomiTopBar(
-                                    onSearch = onSearch,
-                                    onOpenSettings = onOpenSettings,
-                                    overlay = true,
-                                    showTitle = true,
-                                    modifier = Modifier.align(Alignment.TopCenter),
+                    // While the search is active the bar lives in the Scaffold top bar; the hero and
+                    // the feed title are hidden so the results start right under it.
+                    if (searchQuery == null) {
+                        if (topBarOverHero) {
+                            Box(Modifier.fillMaxWidth()) {
+                                HeroCarousel(
+                                    items = visible.trending.take(6),
+                                    autoScroll = state.autoScrollHero,
+                                    rotationSeconds = state.heroPreviewRotationSeconds,
+                                    preview = state.heroPreview,
+                                    previewAllowed = heroPreviewAllowed,
+                                    previewSound = state.heroPreviewSound,
+                                    requestTick = resumeTick,
+                                    listScrolling = listState.isScrollInProgress,
+                                    onClick = onItemClick,
+                                    onLongClick = onHeroLongClick,
+                                    onRequestPreview = onRequestPreview,
+                                    onStopPreview = onStopPreview,
+                                    onRetryPreview = onRetryPreview,
+                                    resumeState = heroResumeState,
+                                    presentation = HomeFeedStyle.NEKOYOMI,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
+                                if (!isExplore) {
+                                    NekoyomiTopBar(
+                                        onSearch = onSearch,
+                                        onOpenSettings = onOpenSettings,
+                                        overlay = true,
+                                        showTitle = true,
+                                        modifier = Modifier.align(Alignment.TopCenter),
+                                    )
+                                }
                             }
+                        } else if (!isExplore) {
+                            NekoyomiTopBar(
+                                onSearch = onSearch,
+                                onOpenSettings = onOpenSettings,
+                                overlay = false,
+                                showTitle = true,
+                            )
                         }
-                    } else if (!isExplore) {
-                        NekoyomiTopBar(
-                            onSearch = onSearch,
-                            onOpenSettings = onOpenSettings,
-                            overlay = false,
-                            showTitle = true,
-                        )
                     }
                 }
 

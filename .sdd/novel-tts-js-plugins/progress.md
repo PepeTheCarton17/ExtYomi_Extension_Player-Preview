@@ -344,6 +344,16 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   el modo difuso y el buscador funciona.
 - Version 0.3.31 (115).
 
+## 0.3.32 (ancladas reales + scroll con buscador abierto)
+- **Ancladas usa las extensiones ancladas de verdad**: los modelos de busqueda global capturaban
+  la lista de ancladas/fuentes deshabilitadas una sola vez al crearse. El buscador del Home reusa
+  ese modelo durante toda la sesion, asi que tras anclar/desanclar seguia con la foto vieja.
+  Ahora se leen en vivo en cada busqueda (`pinnedSources`, `enabledLanguages`, `disabledSources`).
+- **La barra de busqueda ya no vive dentro del feed** en Inicio mejorado: pasa al `topBar` del
+  Scaffold, fija. El campo enfocado dentro del `LazyColumn` se comia los swipes verticales; ahora
+  el feed conserva toda el area de gesto y Destacados/titulo se ocultan durante la busqueda.
+- Version 0.3.32 (116).
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de
