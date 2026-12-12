@@ -639,6 +639,10 @@ fun PlayerControls(
                     showHosterPriorityDialog = false
                     viewModel.updateHosterPriority(newOrder, newDisabled)
                 },
+                onReset = {
+                    showHosterPriorityDialog = false
+                    viewModel.clearHosterPriority()
+                },
             )
         }
         val showFailedHosters by playerPreferences.showFailedHosters().collectAsState()

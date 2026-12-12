@@ -42,7 +42,11 @@ class EpisodeLoader {
                 source is LocalAnimeSource -> getHostersOnLocal(episode)
                 else -> error("source not supported")
             }
-            return applyHosterPriority(hosters, source.id)
+            return applyHosterPriority(
+                hosters,
+                source.id,
+                recordNames = !isDownloaded && source is AnimeHttpSource,
+            )
         }
 
         /** Applies the global and per-source hoster priority to an already loaded list. */
@@ -56,14 +60,24 @@ class EpisodeLoader {
         private fun applyHosterPriority(
             hosters: List<Hoster>,
             sourceId: Long,
+            recordNames: Boolean = true,
         ): List<Hoster> {
             if (hosters.isEmpty()) return hosters
             val priority = priorityFor(sourceId)
 
-            val names = hosters.map { it.hosterName }
-                .filter { it.isNotBlank() && it != Hoster.NO_HOSTER_LIST }
-            if (names.isNotEmpty()) {
-                Injekt.get<PlayerPreferences>().knownHosters().getAndSet { it + names }
+            if (recordNames) {
+                val names = hosters.flatMap { hoster ->
+                    if (hoster.hosterName == Hoster.NO_HOSTER_LIST) {
+                        // Extensions without hosters put the server in the video title.
+                        hoster.videoList.orEmpty().map { HosterPriority.serverName(it.videoTitle) }
+                    } else {
+                        listOf(hoster.hosterName)
+                    }
+                }.filter { it.isNotBlank() && it != Hoster.NO_HOSTER_LIST }
+                    .distinctBy { it.lowercase() }
+                if (names.isNotEmpty()) {
+                    Injekt.get<PlayerPreferences>().knownHosters().getAndSet { it + names }
+                }
             }
 
             if (priority.isEmpty) return hosters

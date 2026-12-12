@@ -1,0 +1,71 @@
+# Animetail Nightly parity — progress ledger
+
+Preview only. Never push stable. Never merge to `main` without the user's confirmation.
+Versioning: stay on `0.3.x`; `versionCode` increases by one per release.
+
+## Source of truth
+
+- Animetail Nightly **r10049** is built from `Animetailapp/Animetail` `master`.
+  `Animetail-preview` only hosts the workflow.
+- Analysed commit: `b9881777ecd3108a37e5f8ea83488caf722d098a` (2026-12-11, `versionName 0.21.2.0`).
+- Licence: Apache-2.0. Keep the Animetail copyright header on ported files.
+
+## What ExtYomi already had
+
+| Feature | State | Notes |
+|---|---|---|
+| Hoster list cache | Yes | `HosterCache` + `HosterCacheStore`, 24 h default. |
+| Video link cache | Yes | keyed by source + hoster + episode; 2 h default. |
+| Cache durations UI | Yes | `pref_hoster_list_cache_minutes`, `pref_hoster_cache_minutes`. |
+| Clear link cache | Yes | `HosterCache.clear()`, global. |
+| Server priority | Yes | global + per-source, `HosterPriority`, dialog. |
+| Last played server/quality | Yes | `LastPlayedVideoStore`. |
+| Intro/outro skip | Yes | `ChapterSkipPlanner` (ported from Animetail r10013). |
+| Animetail-style Home feed | Yes | independent of the player. |
+
+## Missing / incomplete
+
+| Feature | State | PR |
+|---|---|---|
+| Cache correctness (loopback links, invalidation, write races) | Partial, fixed in 0.3.34 | 1 |
+| Reset server priority | Missing | 1 |
+| Priority editor names for sources without hosters | Missing | 1 |
+| Cache size in settings | Missing | 1 |
+| Remember subtitles/audio | Missing | 2 |
+| Switch server on playback failure | Missing | 2 |
+| Early end as error | Only fallback sessions | 2 |
+| Play finished download | Missing | 2 |
+| Preload next episode | Missing | 2 |
+| Video option/quality priority | Missing | 2 (optional) |
+| Video cache proxy + buffer/prefetch | Missing | 3 |
+| Log viewer + sensitive log redaction | Missing | 4 |
+| Cloud sync (SyncYomi) | Missing | 5 |
+| Google Drive sync | Missing | 6 (needs `client_secrets.json`) |
+| Cast | Missing; only Web Video Caster hand-off | 7 (large, needs decision) |
+
+## Decisions
+
+- Do not re-port the existing hoster cache; harden it and keep ExtYomi's per-episode video key
+  (ExtYomi already fixed an Animetail bug there).
+- Use ExtYomi's `Injekt` graph, not Animetail's Metro graph.
+- Keep `Backup` proto numbers unchanged. ExtYomi uses `107` for novel categories.
+- Cloud sync must not reuse `DeviceSyncStore`: P2P state stays isolated.
+- Google Drive needs a user-owned OAuth `client_secrets.json`; SyncYomi only needs host + API key.
+- Cast is the largest block (two backends, LAN proxy). Separate phase.
+
+## 0.3.34 — server cache and priority (PR 1)
+
+- Hoster cache no longer persists loopback links (TorrServer, Mega, local relays).
+- Cache writes are serialised with a generation guard and unique temp files; a clear can no longer
+  be resurrected by an older delayed write.
+- Reloading hosters invalidates only the current episode, not the whole source.
+- TTL 0 for video lists also skips hoster lists that embed videos.
+- Priority editor learns server names from video titles for extensions without hoster lists.
+- Reset priority from the settings, the per-source dialog and the player quality sheet.
+- Cache size shown in the clear-cache row.
+- Tests: `HosterCacheTest`, `HosterCacheStoreTest`, `HosterPriorityTest`.
+
+## Pending verification
+
+- PR build check on GitHub Actions (spotless, assembleRelease, testReleaseUnitTest).
+- No local compilation allowed.

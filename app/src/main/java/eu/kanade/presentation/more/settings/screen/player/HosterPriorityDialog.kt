@@ -1,6 +1,7 @@
 package eu.kanade.presentation.more.settings.screen.player
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -33,6 +34,7 @@ fun HosterPriorityDialog(
     disabled: Set<String>,
     onDismissRequest: () -> Unit,
     onConfirm: (order: List<String>, disabled: Set<String>) -> Unit,
+    onReset: (() -> Unit)? = null,
 ) {
     var currentOrder by remember { mutableStateOf(order) }
     var currentDisabled by remember { mutableStateOf(disabled) }
@@ -79,8 +81,20 @@ fun HosterPriorityDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text(text = stringResource(MR.strings.action_cancel))
+            Row {
+                if (onReset != null) {
+                    TextButton(
+                        onClick = {
+                            onReset()
+                            onDismissRequest()
+                        },
+                    ) {
+                        Text(text = stringResource(MR.strings.action_reset))
+                    }
+                }
+                TextButton(onClick = onDismissRequest) {
+                    Text(text = stringResource(MR.strings.action_cancel))
+                }
             }
         },
     )
