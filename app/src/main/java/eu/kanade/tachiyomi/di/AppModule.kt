@@ -36,6 +36,7 @@ import eu.kanade.tachiyomi.novelplugin.NovelPluginManager
 import eu.kanade.tachiyomi.source.anime.AndroidAnimeSourceManager
 import eu.kanade.tachiyomi.source.manga.AndroidMangaSourceManager
 import eu.kanade.tachiyomi.ui.player.ExternalIntents
+import eu.kanade.tachiyomi.util.LocalHttpServerHolder
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -198,6 +199,7 @@ class AppModule(val app: Application) : InjektModule {
         addSingletonFactory { AnimeBackgroundCache(app) }
 
         addSingletonFactory { NetworkHelper(app, get()) }
+        addSingletonFactory { LocalHttpServerHolder(get()) }
         addSingletonFactory { JavaScriptEngine(app) }
 
         addSingletonFactory { NovelPluginManager(app, get(), get()) }
