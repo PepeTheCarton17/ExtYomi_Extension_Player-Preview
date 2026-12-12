@@ -33,7 +33,8 @@ fun matchesLogFilter(entry: AppLogEntry, filter: LogViewerFilter, query: String)
             tag == "NetworkHelper" ||
                 tag.endsWith("Interceptor") ||
                 tag == "OkHttp"
-        } == true || entry.text.contains("java.net.", ignoreCase = true) ||
+        } == true ||
+            entry.text.contains("java.net.", ignoreCase = true) ||
             entry.text.contains("okhttp3.", ignoreCase = true)
     }
 }
