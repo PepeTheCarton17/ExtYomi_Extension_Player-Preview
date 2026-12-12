@@ -115,6 +115,8 @@ internal fun NekoyomiHomeFeedScreen(
     searchQuery: String?,
     onSearchQueryChange: (String?) -> Unit,
     showSearchToolbar: Boolean,
+    searchExtensions: Boolean,
+    onSearchExtensionsChange: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     heroPreviewAllowed: Boolean,
     resumeTick: Int,
@@ -311,7 +313,8 @@ internal fun NekoyomiHomeFeedScreen(
         return
     }
 
-    val topBarOverHero = selectedFormat != FeedFormat.POPULAR &&
+    val topBarOverHero = searchQuery == null &&
+        selectedFormat != FeedFormat.POPULAR &&
         selectedFormat != FeedFormat.RECENT &&
         state.showFeatured &&
         visible.trending.isNotEmpty()
@@ -338,9 +341,13 @@ internal fun NekoyomiHomeFeedScreen(
                         SearchToolbar(
                             searchQuery = searchQuery,
                             onChangeSearchQuery = onSearchQueryChange,
-                            navigateUp = { onSearchQueryChange(null) },
+                            navigateUp = {
+                                onSearchExtensionsChange(false)
+                                onSearchQueryChange(null)
+                            },
                             titleContent = {},
                             searchEnabled = true,
+                            onSearch = { onSearchExtensionsChange(true) },
                         )
                     }
                     Box(modifier = Modifier.weight(1f)) {
@@ -373,9 +380,13 @@ internal fun NekoyomiHomeFeedScreen(
                         SearchToolbar(
                             searchQuery = searchQuery,
                             onChangeSearchQuery = onSearchQueryChange,
-                            navigateUp = { onSearchQueryChange(null) },
+                            navigateUp = {
+                                onSearchExtensionsChange(false)
+                                onSearchQueryChange(null)
+                            },
                             titleContent = {},
                             searchEnabled = true,
+                            onSearch = { onSearchExtensionsChange(true) },
                         )
                     } else if (topBarOverHero) {
                         Box(Modifier.fillMaxWidth()) {

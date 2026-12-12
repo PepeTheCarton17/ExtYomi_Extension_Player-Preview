@@ -18,6 +18,7 @@ data object HomeFeedTab : Tab {
 
     internal val feedSettingsRequested = mutableStateOf(false)
     internal val feedSearchQuery = mutableStateOf<String?>(null)
+    internal val feedSearchExtensions = mutableStateOf(false)
 
     override val options: TabOptions
         @Composable
@@ -40,6 +41,8 @@ data object HomeFeedTab : Tab {
             isExplore = false,
             searchQuery = feedSearchQuery.value,
             onSearchQueryChange = { feedSearchQuery.value = it },
+            searchExtensions = feedSearchExtensions.value,
+            onSearchExtensionsChange = { feedSearchExtensions.value = it },
         )
     }
 }
@@ -53,6 +56,8 @@ fun HomeFeedTabContent(
     isExplore: Boolean,
     searchQuery: String?,
     onSearchQueryChange: (String?) -> Unit,
+    searchExtensions: Boolean,
+    onSearchExtensionsChange: (Boolean) -> Unit,
 ) {
     val screenModel = HomeFeedTab.rememberScreenModel("home-feed") { StandaloneFeedScreenModel() }
     StandaloneHomeFeedScreen(
@@ -63,5 +68,7 @@ fun HomeFeedTabContent(
         isExplore = isExplore,
         searchQuery = searchQuery,
         onSearchQueryChange = onSearchQueryChange,
+        searchExtensions = searchExtensions,
+        onSearchExtensionsChange = onSearchExtensionsChange,
     )
 }

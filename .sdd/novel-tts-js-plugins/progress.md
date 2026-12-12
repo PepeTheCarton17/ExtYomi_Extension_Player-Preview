@@ -333,6 +333,17 @@ Versioning rule: stay on `0.3.x` until `0.3.99`, then bump the minor to `0.4.0`;
   rueda de color/hex y Restablecer; aplicar recrea la actividad.
 - Versión 0.3.30 (114).
 
+## 0.3.31 (buscador difuso + busqueda por extensiones)
+- Modo difuso: al abrir el buscador (icono) se filtra el catalogo ya cargado al escribir; se oculta
+  Destacados y se mantienen las pestanas actuales del Home. Perder el foco o deslizar no cambia de modo.
+- Al pulsar Buscar (IME/Enter) se entra al modo extensiones EN EL SITIO: `NekoyomiInlineSearchContent`
+  con Ancladas/Todos/Con resultados y pestanas Anime/Manga/Novela; una sola barra (la del feed en
+  Inicio, la compartida de `TabbedScreen` en Explore).
+- Se cablea `TabContent.onSearch` para que la barra de Explore tambien cambie de modo.
+- El buscador del Home clasico ahora muestra la barra (antes se ocultaba en Explore); su icono abre
+  el modo difuso y el buscador funciona.
+- Version 0.3.31 (115).
+
 ## Pending
 - Auditoría, pendientes mayores para una fase posterior: refresh de repos fuera del mutex, evicción
   de runtimes QuickJS inactivos, preparar HTML/TTS fuera del hilo principal y estado de colisión de
