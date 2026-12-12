@@ -77,6 +77,37 @@ Versioning: stay on `0.3.x`; `versionCode` increases by one per release.
 - Tests: `RememberedTrackTest`, `RememberedTracksStoreTest`, `PlaybackStallDetectorTest`,
   `PlaybackEarlyEndDetectorTest`.
 
+## 0.3.36 — log viewer and sensitive data (PR 3)
+
+- File log (`filesDir/logs/app.log`, 2 MiB x 4 rotations) written by `FileLogcatLogger`, so the
+  in-app log survives process death and system logcat spam.
+- `LogViewerScreen` with filters (errors, downloads, cast, player, network), search, copy, share
+  and clear. Uses `AppLogTail` for incremental reads.
+- Central `LogRedactor` masks Authorization/Cookie headers, bearer/basic credentials, token query
+  parameters, JSON credentials and URL user info. The toggle is on by default and redacts both
+  the file log and the system log.
+- `CrashLogUtil` now shares the redacted app log instead of raw `logcat *:E`.
+- Tests: `LogRedactorTest`, `AppLogEntryParserTest`.
+
+## Pull requests (open, do not merge)
+
+- #123 `fix/animetail-cache-priority-0.3.34` → `main` — CI green.
+- #124 `feat/animetail-player-behavior-0.3.35` → #123 — CI pending.
+- #125 `feat/animetail-log-viewer-0.3.36` → #124 — CI pending.
+
+Merge only after the user confirms and in order (#123 → #124 → #125).
+
+## Remaining phases
+
+4. Video cache proxy (NanoHTTPD): `VideoCacheProxy`, `VideoCacheStore`, ranges, HLS rewrite,
+   segment prefetch, buffer/prefetch/fast-start settings and per-source clear. New dependency
+   `org.nanohttpd:nanohttpd:2.3.1`; needs cleartext localhost. Highest risk of the remaining work.
+5. SyncYomi cloud sync, adapted to ExtYomi's `Backup` (novel categories at proto 107). Do not
+   reuse `DeviceSyncStore`.
+6. Google Drive sync: needs a user-owned `client_secrets.json`/OAuth client; blocked until provided.
+7. Cast: two backends (Google Cast SDK + direct CastV2) and a LAN media proxy; ~20 files. Needs a
+   separate decision and a device to verify.
+
 ## Pending verification
 
 - PR build check on GitHub Actions (spotless, assembleRelease, testReleaseUnitTest).
