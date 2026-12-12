@@ -58,6 +58,7 @@ import eu.kanade.tachiyomi.network.PREF_DOH_QUAD9
 import eu.kanade.tachiyomi.network.PREF_DOH_SHECAN
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.util.CrashLogUtil
+import eu.kanade.tachiyomi.util.system.FileLogcatLogger
 import eu.kanade.tachiyomi.util.system.GLUtil
 import eu.kanade.tachiyomi.util.system.isReleaseBuildType
 import eu.kanade.tachiyomi.util.system.isShizukuInstalled
@@ -128,6 +129,13 @@ object SettingsAdvancedScreen : SearchableSettings {
                 preference = networkPreferences.redactSensitiveHeaders(),
                 title = stringResource(MR.strings.pref_redact_sensitive_headers),
                 subtitle = stringResource(MR.strings.pref_redact_sensitive_headers_summary),
+                onValueChanged = { enabled ->
+                    if (enabled) {
+                        // Rotated files may contain secrets written before this was turned on.
+                        FileLogcatLogger.clear(context)
+                    }
+                    true
+                },
             ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(MR.strings.pref_debug_info),

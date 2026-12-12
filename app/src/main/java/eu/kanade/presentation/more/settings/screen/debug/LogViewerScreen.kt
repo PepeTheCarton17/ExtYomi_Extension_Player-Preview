@@ -98,7 +98,9 @@ class LogViewerScreen : Screen() {
                 .collect { scrolling -> if (!scrolling) followTail = !listState.canScrollForward }
         }
         LaunchedEffect(visible) {
-            if (followTail && visible.isNotEmpty()) listState.scrollToItem(visible.lastIndex)
+            if (followTail && visible.isNotEmpty() && !listState.isScrollInProgress) {
+                listState.scrollToItem(visible.lastIndex)
+            }
         }
 
         Scaffold(

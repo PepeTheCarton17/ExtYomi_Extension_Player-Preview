@@ -13,14 +13,14 @@ object LogRedactor {
     private const val MASK = "***"
 
     private val HEADER = Regex(
-        """(?i)\b(authorization|proxy-authorization|cookie|set-cookie|x-api-token|x-auth-token|api-key|x-api-key)\s*[:=]\s*([^\r\n]+)""",
+        """(?i)(?<!")\b(authorization|proxy-authorization|cookie|set-cookie|token|access[-_]token|x[-_]token|x[-_]auth[-_]token|x[-_]api[-_]token|api[-_]?key|session|password|secret|signature|x[-_]csrf[-_]token|x[-_]xsrf[-_]token)\s*[:=]\s*([^\r\n]+)""",
     )
     private val BEARER = Regex("""(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+""")
     private val QUERY = Regex(
         """(?i)([?&](?:token|access_token|refresh_token|id_token|api_key|apikey|key|secret|password|pass|signature|sig|auth|code)=)([^&\s"']+)""",
     )
     private val JSON_FIELD = Regex(
-        """(?i)"(token|access_token|refresh_token|id_token|api_key|apikey|password|secret|client_secret)"\s*:\s*"[^"]*"""",
+        """(?i)"(token|access_token|refresh_token|id_token|api_key|apikey|password|secret|client_secret|session|signature)"\s*:\s*"[^"]*"""",
     )
     private val USER_INFO = Regex("""(?i)(https?://)[^/@\s]+@""")
 
@@ -58,5 +58,18 @@ class CompositeLogcatLogger(private val loggers: List<LogcatLogger>) : LogcatLog
         loggers.forEach { logger ->
             if (logger.isLoggable(priority)) logger.log(priority, tag, message)
         }
+    }
+}
+
+/** Drops messages while [enabled] is false, e.g. the persistent log during incognito mode. */
+class ConditionalLogcatLogger(
+    private val delegate: LogcatLogger,
+    private val enabled: () -> Boolean,
+) : LogcatLogger {
+
+    override fun isLoggable(priority: LogPriority): Boolean = enabled() && delegate.isLoggable(priority)
+
+    override fun log(priority: LogPriority, tag: String, message: String) {
+        if (enabled()) delegate.log(priority, tag, message)
     }
 }

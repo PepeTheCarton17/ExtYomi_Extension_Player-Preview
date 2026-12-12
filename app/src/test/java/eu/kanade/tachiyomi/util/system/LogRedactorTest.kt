@@ -45,6 +45,25 @@ class LogRedactorTest {
     }
 
     @Test
+    fun `bare tokens and csrf headers are masked`() {
+        val line = "token: abc123\nX-CSRF-Token: csrf456\napikey: key789"
+
+        val redacted = LogRedactor.redact(line)
+
+        assertFalse(redacted.contains("abc123"))
+        assertFalse(redacted.contains("csrf456"))
+        assertFalse(redacted.contains("key789"))
+    }
+
+    @Test
+    fun `json credentials with spaces are masked`() {
+        val redacted = LogRedactor.redact("""{ "secret": "value", "name": "Pepe" }""")
+
+        assertFalse(redacted.contains("value"))
+        assertTrue(redacted.contains("\"name\""))
+    }
+
+    @Test
     fun `user info in urls is masked`() {
         val redacted = LogRedactor.redact("https://user:pass@example.com/path")
 

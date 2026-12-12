@@ -7,10 +7,13 @@ import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.FileLogcatLogger
+import eu.kanade.tachiyomi.util.system.LogRedactor
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.lang.withUIContext
 import uy.kohesive.injekt.Injekt
@@ -27,19 +30,21 @@ class CrashLogUtil(
 
     suspend fun dumpLogs(exception: Throwable? = null) = withNonCancellableContext {
         try {
-            val file = context.createFileInCacheDir("extyomi_crash_logs.txt")
+            val uri = withContext(Dispatchers.IO) {
+                val file = context.createFileInCacheDir("extyomi_crash_logs.txt")
 
-            file.appendText(getDebugInfo() + "\n\n")
-            getMangaExtensionsInfo()?.let { file.appendText("$it\n\n") }
-            getAnimeExtensionsInfo()?.let { file.appendText("$it\n\n") }
-            exception?.let { file.appendText("$it\n\n") }
-            file.appendText("--- app log ---\n")
-            FileOutputStream(file, true).buffered().use { out ->
-                FileLogcatLogger.copyForSharing(context, out)
+                file.appendText(getDebugInfo() + "\n\n")
+                getMangaExtensionsInfo()?.let { file.appendText("$it\n\n") }
+                getAnimeExtensionsInfo()?.let { file.appendText("$it\n\n") }
+                exception?.let { file.appendText(LogRedactor.redact(it.stackTraceToString()) + "\n\n") }
+                file.appendText("--- app log ---\n")
+                FileOutputStream(file, true).buffered().use { out ->
+                    FileLogcatLogger.copyForSharing(context, out)
+                }
+
+                file.getUriCompat(context)
             }
-
-            val uri = file.getUriCompat(context)
-            context.startActivity(uri.toShareIntent(context, "text/plain"))
+            withUIContext { context.startActivity(uri.toShareIntent(context, "text/plain")) }
         } catch (e: Throwable) {
             withUIContext { context.toast("Failed to get logs") }
         }

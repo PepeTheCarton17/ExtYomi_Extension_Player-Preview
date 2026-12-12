@@ -52,6 +52,7 @@ import eu.kanade.tachiyomi.util.devicesync.DeviceSyncStore
 import eu.kanade.tachiyomi.util.devicesync.normalizeRepoUrl
 import eu.kanade.tachiyomi.util.standalone.sync.StandaloneAutoSync
 import eu.kanade.tachiyomi.util.system.CompositeLogcatLogger
+import eu.kanade.tachiyomi.util.system.ConditionalLogcatLogger
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.FileLogcatLogger
 import eu.kanade.tachiyomi.util.system.GLUtil
@@ -275,9 +276,12 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                             AndroidLogcatLogger(minLogPriority),
                             { networkPreferences.redactSensitiveHeaders().get() },
                         ),
-                        RedactingLogcatLogger(
-                            FileLogcatLogger(FileLogcatLogger.currentFile(this), minLogPriority),
-                            { networkPreferences.redactSensitiveHeaders().get() },
+                        ConditionalLogcatLogger(
+                            delegate = RedactingLogcatLogger(
+                                FileLogcatLogger(FileLogcatLogger.currentFile(this), minLogPriority),
+                                { networkPreferences.redactSensitiveHeaders().get() },
+                            ),
+                            enabled = { !basePreferences.incognitoMode().get() },
                         ),
                     ),
                 ),

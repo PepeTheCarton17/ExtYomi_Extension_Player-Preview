@@ -103,6 +103,8 @@ class FileLogcatLogger(
          */
         private const val SHARED_BYTES = 5L * 1024 * 1024
 
+        private const val COPY_BUFFER_BYTES = 8 * 1024
+
         fun currentFile(context: Context): File = File(context.filesDir, "logs/app.log")
 
         /** The [n]th most recent full file: app.log.1 is the newest. */
@@ -176,7 +178,16 @@ class FileLogcatLogger(
                             if (byte == -1 || byte == '\n'.code) break
                         }
                     }
-                    buffered.copyTo(out)
+                    // The current file keeps growing while it is copied: never read past the size
+                    // seen when the files were opened.
+                    var remaining = sizes[i] - starts[i]
+                    val buffer = ByteArray(COPY_BUFFER_BYTES)
+                    while (remaining > 0) {
+                        val read = buffered.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                        if (read <= 0) break
+                        out.write(buffer, 0, read)
+                        remaining -= read
+                    }
                 }
             } finally {
                 inputs.forEach { runCatching { it.close() } }
