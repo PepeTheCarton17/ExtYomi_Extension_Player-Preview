@@ -13,7 +13,7 @@ object LogRedactor {
     private const val MASK = "***"
 
     private val HEADER = Regex(
-        """(?i)(?<!")\b(authorization|proxy-authorization|cookie|set-cookie|token|access[-_]token|x[-_]token|x[-_]auth[-_]token|x[-_]api[-_]token|api[-_]?key|session|password|secret|signature|x[-_]csrf[-_]token|x[-_]xsrf[-_]token)\s*[:=]\s*([^\r\n]+)""",
+        """(?i)(?<![?&"])\b(authorization|proxy-authorization|cookie|set-cookie|token|access[-_]token|x[-_]token|x[-_]auth[-_]token|x[-_]api[-_]token|api[-_]?key|session|password|secret|signature|x[-_]csrf[-_]token|x[-_]xsrf[-_]token)\s*[:=]\s*([^\r\n]+)""",
     )
     private val BEARER = Regex("""(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+""")
     private val QUERY = Regex(
