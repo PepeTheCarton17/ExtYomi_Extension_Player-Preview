@@ -9,8 +9,6 @@ import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.tachiyomi.ui.player.external.ExternalResolverClient
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
-import eu.kanade.tachiyomi.util.system.toast
-import kotlinx.coroutines.launch
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
@@ -37,8 +35,6 @@ object PlayerSettingsAdvancedScreen : SearchableSettings {
         } else {
             stringResource(AYMR.strings.pref_external_resolver_missing)
         }
-        val downloadingModule = stringResource(AYMR.strings.pref_external_resolver_downloading)
-        val downloadFailed = stringResource(AYMR.strings.pref_external_resolver_download_failed)
 
         return listOf(
             Preference.PreferenceItem.SwitchPreference(
@@ -69,14 +65,7 @@ object PlayerSettingsAdvancedScreen : SearchableSettings {
                             ExternalResolverClient.openDownload(context)
                         }
                     } else {
-                        context.toast(downloadingModule)
-                        scope.launch {
-                            val apk = ExternalResolverClient.downloadModule(context)
-                            if (apk == null || !ExternalResolverClient.installModule(context, apk)) {
-                                context.toast(downloadFailed)
-                                ExternalResolverClient.openDownload(context)
-                            }
-                        }
+                        ExternalResolverClient.openDownload(context)
                     }
                 },
             ),

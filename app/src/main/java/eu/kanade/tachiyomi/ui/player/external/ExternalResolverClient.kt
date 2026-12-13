@@ -13,15 +13,9 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
-import androidx.core.content.FileProvider
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONObject
-import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
@@ -51,22 +45,14 @@ object ExternalResolverClient {
     const val PACKAGE = "com.pepethecarton17.extyomi.resolver"
     private const val ACTIVITY = "$PACKAGE.ResolverActivity"
     private const val ACTION = "$PACKAGE.RESOLVE"
-    private const val APK_MIME = "application/vnd.android.package-archive"
-    private val ABI = Build.SUPPORTED_ABIS.firstOrNull {
-        it == "arm64-v8a" || it == "armeabi-v7a" || it == "x86" || it == "x86_64"
-    } ?: "arm64-v8a"
-    private val APK_URL =
-        "https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases/download/" +
-            "resolver-v0.1.0/extyomi-resolver-$ABI-release.apk"
+    private const val RELEASE_URL =
+        "https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases/tag/resolver-v0.1.0"
 
     private const val MSG_RESOLVE = 1
     private const val MSG_RESULT = 2
     private const val KEY_URL = "url"
     private const val KEY_JSON = "json"
     private const val TIMEOUT_MS = 90_000L
-    private const val MAX_APK_BYTES = 200L * 1024 * 1024
-
-    private val client by lazy { OkHttpClient() }
 
     /** Installed module version, or null when the module is absent or not visible. */
     fun installedVersion(context: Context): String? = runCatching {
@@ -90,38 +76,15 @@ object ExternalResolverClient {
             ?: Result.failure(ResolverTimeoutException())
     }
 
-    /** Downloads the module APK so the normal Android package installer can open it. */
-    suspend fun downloadModule(context: Context): File? = withContext(Dispatchers.IO) {
-        runCatching {
-            val directory = File(context.cacheDir, "resolver").apply { mkdirs() }
-            val target = File(directory, "extyomi-resolver.apk")
-            client.newCall(Request.Builder().url(APK_URL).build()).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching null
-                val declaredSize = response.body.contentLength()
-                if (declaredSize > MAX_APK_BYTES) return@runCatching null
-                response.body.byteStream().use { input ->
-                    target.outputStream().use { output -> input.copyTo(output) }
-                }
-            }
-            target.takeIf { it.length() in 1..MAX_APK_BYTES }
-        }.getOrNull()
-    }
-
-    /** Opens the package installer for a downloaded module APK. */
-    fun installModule(context: Context, apk: File): Boolean = runCatching {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", apk)
-        val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, APK_MIME)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
-        true
-    }.getOrDefault(false)
-
-    /** Fallback for devices where the in-app download or installer is blocked. */
+    /**
+     * Opens the module release page. ExtYomi deliberately does not download or install the APK:
+     * using its own package-installer path triggers the "can install unknown apps" warning that
+     * extensions do not. The user installs the module manually like any other APK.
+     */
     fun openDownload(context: Context) {
         runCatching {
             context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(APK_URL))
+                Intent(Intent.ACTION_VIEW, Uri.parse(RELEASE_URL))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }

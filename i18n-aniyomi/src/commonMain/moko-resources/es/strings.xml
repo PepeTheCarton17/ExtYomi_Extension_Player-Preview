@@ -63,9 +63,7 @@
     <string name="url_player_module_install">Descargar módulo</string>
     <string name="pref_external_resolver">Módulo de resolución externa</string>
     <string name="pref_external_resolver_installed">Instalado: %s</string>
-    <string name="pref_external_resolver_missing">No instalado. Toca para descargar.</string>
-    <string name="pref_external_resolver_downloading">Descargando módulo…</string>
-    <string name="pref_external_resolver_download_failed">No se pudo descargar el módulo</string>
+    <string name="pref_external_resolver_missing">No instalado. Toca para abrir la página de descarga.</string>
     <string name="ytdlnis_not_installed">YTDLnis no está instalado</string>
     <string name="pref_category_castserver">Servidor de cast</string>
     <string name="pref_cast_server_port">Puerto para el servidor de cast</string>

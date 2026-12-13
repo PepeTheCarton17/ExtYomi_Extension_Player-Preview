@@ -199,6 +199,16 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.61 - Instalacion manual del modulo
+
+- Se elimina la descarga e instalacion del APK del modulo desde ExtYomi. Ese flujo usaba el
+  instalador de paquetes de la app y disparaba el aviso "puede instalar aplicaciones daninas"
+  (el mismo permiso que usan las extensiones, pero con un APK de otra app). Ahora Ajustes >
+  Reproductor > Avanzado y el dialogo de URL abren la pagina del release; el APK se instala
+  manualmente con el sistema.
+- El permiso REQUEST_INSTALL_PACKAGES se mantiene para las extensiones. El modulo no lo pide:
+  solo INTERNET y ACCESS_NETWORK_STATE, asi que el aviso no viene del modulo.
+
 ## 0.3.60 - Descargar el video externo con YTDLnis
 
 - Las entradas externas de Historial (URL reproducida o vídeo compartido) muestran un botón de

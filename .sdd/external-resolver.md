@@ -104,5 +104,7 @@ A user-configured Cobalt-compatible endpoint can be used as a service fallback:
   into `ExternalPlayback`, so History/downloads/cache-bypass keep working. If the module is absent
   the dialog offers the APK download; Settings > Player > Advanced shows its version and can
   install it in-app.
-- Release asset: `resolver-v0.1.0/extyomi-resolver-<abi>-release.apk` in the Preview repository;
-  the client picks the device's ABI from `Build.SUPPORTED_ABIS` to avoid a 200 MB universal APK.
+- Release asset: `resolver-v0.1.0/extyomi-resolver-<abi>-release.apk` in the Preview repository.
+  The app opens the release page; it no longer downloads or installs the APK itself, because
+  that path triggered Android's "can install unknown apps" warning. The module requests only
+  INTERNET and ACCESS_NETWORK_STATE, so the warning is not from the module.
