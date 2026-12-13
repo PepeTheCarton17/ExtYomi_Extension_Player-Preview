@@ -1,4 +1,4 @@
-# Generic external resolver (yt-dlp) — design
+# Generic external resolver (yt-dlp) â€” design
 
 ## Decision
 
@@ -58,10 +58,10 @@ and does not carry Python or GPL code.
   downloaded archive) under `Settings > Player > Advanced`, with install, update and delete.
 - The module exposes a local service/API. ExtYomi only talks to `ExternalResolver`; it never knows
   site names.
-- First share of a page link with no module: show one prompt (“Este enlace necesita el módulo”,
+- First share of a page link with no module: show one prompt (â€œEste enlace necesita el mÃ³duloâ€,
   install/cancel). Cancel must leave no partial state.
 - The module stays updateable independently from ExtYomi.
-- If the module cannot be built/signed here, the feature must remain “not installed” rather than
+- If the module cannot be built/signed here, the feature must remain â€œnot installedâ€ rather than
   emulate it with per-site hacks.
 
 ## Optional secondary backend: generic HTTP resolver
@@ -89,3 +89,20 @@ A user-configured Cobalt-compatible endpoint can be used as a service fallback:
 3. `resolve` may download/extract to cache; the player/reader still receives a normal direct URL
    plus headers, so history and downloads keep working.
 4. Settings entry with module state is the only UI that mentions the backend.
+
+## Implemented in 0.3.59
+
+- The module lives in the `resolver/` Gradle application module and is built as
+  `extyomi-resolver-release.apk` by the manual `Resolver module` workflow.
+- It embeds `io.github.junkfood02.youtubedl-android:library:0.18.1` and `:ffmpeg:0.18.1`
+  (GPL-3.0), not the YTDLnis packages listed above. The service uses `Messenger` instead of AIDL:
+  `MSG_RESOLVE` (1) carries `url`; `MSG_RESULT` (2) returns `{"status":"ok","url":...}`.
+- The service is signature-protected (`com.pepethecarton17.extyomi.resolver.BIND`). The module APK
+  must be signed with the same key as the ExtYomi build that uses it (the Preview key for
+  `com.pepethecarton17.extyomi.preview`).
+- `ExternalResolverClient` in the app binds, parses the response and feeds the URL + HTTP headers
+  into `ExternalPlayback`, so History/downloads/cache-bypass keep working. If the module is absent
+  the dialog offers the APK download; Settings > Player > Advanced shows its version and can
+  install it in-app.
+- Release asset: `resolver-v0.1.0/extyomi-resolver-<abi>-release.apk` in the Preview repository;
+  the client picks the device's ABI from `Build.SUPPORTED_ABIS` to avoid a 200 MB universal APK.
