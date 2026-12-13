@@ -35,6 +35,8 @@ data class ExternalPlaybackInfo(
     val positionSeconds: Long? = null,
     val mime: String? = null,
     val sharedAt: Long = 0L,
+    /** Original page URL, kept so YTDLnis can re-extract before downloading. */
+    val sourceUrl: String? = null,
 )
 
 /**

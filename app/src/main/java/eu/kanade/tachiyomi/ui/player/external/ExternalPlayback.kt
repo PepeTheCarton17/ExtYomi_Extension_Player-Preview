@@ -28,6 +28,7 @@ data class ExternalPlaybackRequest(
     val positionSeconds: Long?,
     val mime: String?,
     val returnResult: Boolean,
+    val sourceUrl: String? = null,
 )
 
 /** The normal-player ids created for a shared URL. */
@@ -96,6 +97,7 @@ object ExternalPlayback {
             // Aniyomi sets this explicitly; other senders may just launch us for result. Setting
             // it without a caller is harmless, so always return progress for external playback.
             returnResult = true,
+            sourceUrl = url,
         )
     }
 
@@ -104,6 +106,7 @@ object ExternalPlayback {
         url: String,
         title: String? = null,
         headers: Map<String, String> = emptyMap(),
+        sourceUrl: String? = null,
     ): PreparedExternalPlayback? {
         val normalized = ExternalUrlRouter.normalize(url) ?: return null
         return prepare(
@@ -116,6 +119,7 @@ object ExternalPlayback {
                 positionSeconds = null,
                 mime = null,
                 returnResult = false,
+                sourceUrl = sourceUrl ?: normalized,
             ),
         )
     }
@@ -141,6 +145,7 @@ object ExternalPlayback {
                 positionSeconds = request.positionSeconds,
                 mime = request.mime,
                 sharedAt = now,
+                sourceUrl = request.sourceUrl,
             ),
         )
 

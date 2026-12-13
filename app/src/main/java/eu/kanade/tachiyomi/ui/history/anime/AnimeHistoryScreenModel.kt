@@ -9,6 +9,7 @@ import eu.kanade.domain.entries.anime.interactor.UpdateAnime
 import eu.kanade.domain.track.anime.interactor.AddAnimeTracks
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.presentation.history.anime.AnimeHistoryUiModel
+import eu.kanade.tachiyomi.ui.player.external.ExternalPlaybackStore
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -56,6 +57,7 @@ class AnimeHistoryScreenModel(
     private val getHistory: GetAnimeHistory = Injekt.get(),
     private val getAnime: GetAnime = Injekt.get(),
     private val getEpisode: GetEpisode = Injekt.get(),
+    private val externalPlaybackStore: ExternalPlaybackStore = Injekt.get(),
     private val getNextEpisodes: GetNextEpisodes = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
     private val removeHistory: RemoveAnimeHistory = Injekt.get(),
@@ -136,11 +138,13 @@ class AnimeHistoryScreenModel(
      */
     fun downloadExternally(history: AnimeHistoryWithRelations) {
         screenModelScope.launchIO {
-            val url = getEpisode.await(history.episodeId)?.url?.takeIf { it.isNotBlank() }
+            val episode = getEpisode.await(history.episodeId)
+            val url = episode?.url?.takeIf { it.isNotBlank() }
             if (url == null) {
                 _events.send(Event.InternalError)
             } else {
-                _events.send(Event.DownloadExternally(url))
+                val sourceUrl = externalPlaybackStore.get(url)?.sourceUrl ?: url
+                _events.send(Event.DownloadExternally(sourceUrl))
             }
         }
     }
