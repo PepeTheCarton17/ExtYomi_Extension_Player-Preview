@@ -133,10 +133,12 @@
     <string name="url_player_hint">Paste a video or image URL</string>
     <string name="url_player_open">Open</string>
     <string name="url_player_invalid">The URL is not valid</string>
-    <string name="url_player_unsupported">For now only direct videos, YouTube and images are supported</string>
+    <string name="url_player_unsupported">For now only direct videos, YouTube, images and EPUB files are supported</string>
     <string name="url_player_fab">Play a URL</string>
     <string name="url_player_youtube_title">YouTube</string>
     <string name="url_player_error">Could not open this URL</string>
+    <string name="url_player_paste">Paste</string>
+    <string name="url_player_youtube_needs_module">YouTube still needs the yt-dlp module; this build cannot play it in the internal player.</string>
     <string name="pref_category_castserver">Cast server</string>
     <string name="pref_cast_server_port">Port for the cast server</string>
     <string name="server_local_notification_casting">Local cast server running</string>

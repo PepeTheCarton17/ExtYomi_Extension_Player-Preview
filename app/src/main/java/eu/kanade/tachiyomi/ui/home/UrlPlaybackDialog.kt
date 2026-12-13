@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.home
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -15,17 +16,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.player.external.ExternalEpubPlayback
 import eu.kanade.tachiyomi.ui.player.external.ExternalImagePlayback
 import eu.kanade.tachiyomi.ui.player.external.ExternalPlayback
 import eu.kanade.tachiyomi.ui.player.external.ExternalUrlKind
 import eu.kanade.tachiyomi.ui.player.external.ExternalUrlRouter
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
-import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
@@ -35,6 +37,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Composable
 fun UrlPlaybackDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -42,7 +45,7 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
     val invalidUrl = stringResource(AYMR.strings.url_player_invalid)
     val unsupported = stringResource(AYMR.strings.url_player_unsupported)
     val genericError = stringResource(AYMR.strings.url_player_error)
-    val youtubeTitle = stringResource(AYMR.strings.url_player_youtube_title)
+    val youtubeNeedsModule = stringResource(AYMR.strings.url_player_youtube_needs_module)
 
     fun open() {
         val normalized = ExternalUrlRouter.normalize(url)
@@ -51,21 +54,7 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
             return
         }
         when (ExternalUrlRouter.kind(normalized)) {
-            ExternalUrlKind.YOUTUBE -> {
-                val watch = ExternalUrlRouter.youtubeWatchUrl(normalized)
-                if (watch == null) {
-                    error = invalidUrl
-                    return
-                }
-                context.startActivity(
-                    WebViewActivity.newIntent(
-                        context,
-                        watch,
-                        title = youtubeTitle,
-                    ),
-                )
-                onDismiss()
-            }
+            ExternalUrlKind.YOUTUBE -> error = youtubeNeedsModule
             ExternalUrlKind.IMAGE -> {
                 loading = true
                 error = null
@@ -102,6 +91,22 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
                     )
                 }
             }
+            ExternalUrlKind.EPUB -> {
+                loading = true
+                error = null
+                scope.launch {
+                    val prepared = ExternalEpubPlayback.prepare(context, normalized)
+                    loading = false
+                    if (prepared == null) {
+                        error = genericError
+                        return@launch
+                    }
+                    onDismiss()
+                    context.startActivity(
+                        ReaderActivity.newIntent(context, prepared.mangaId, prepared.chapterId),
+                    )
+                }
+            }
             ExternalUrlKind.UNSUPPORTED -> error = unsupported
         }
     }
@@ -110,23 +115,32 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(stringResource(AYMR.strings.url_player_title)) },
         text = {
-            OutlinedTextField(
-                value = url,
-                onValueChange = {
-                    url = it
-                    error = null
-                },
-                modifier = Modifier,
-                label = { Text(stringResource(AYMR.strings.url_player_hint)) },
-                singleLine = true,
-                isError = error != null,
-                supportingText = error?.let { message -> { Text(message) } },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Go,
-                ),
-                keyboardActions = KeyboardActions(onGo = { open() }),
-            )
+            Column {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = {
+                        url = it
+                        error = null
+                    },
+                    label = { Text(stringResource(AYMR.strings.url_player_hint)) },
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { message -> { Text(message) } },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Go,
+                    ),
+                    keyboardActions = KeyboardActions(onGo = { open() }),
+                )
+                TextButton(
+                    onClick = {
+                        url = clipboard.getText()?.text.orEmpty()
+                        error = null
+                    },
+                ) {
+                    Text(stringResource(AYMR.strings.url_player_paste))
+                }
+            }
         },
         confirmButton = {
             TextButton(

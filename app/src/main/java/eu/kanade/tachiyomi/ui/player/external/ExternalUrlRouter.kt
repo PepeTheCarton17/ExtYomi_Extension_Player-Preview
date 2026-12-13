@@ -6,6 +6,7 @@ enum class ExternalUrlKind {
     YOUTUBE,
     VIDEO,
     IMAGE,
+    EPUB,
     UNSUPPORTED,
 }
 
@@ -45,22 +46,13 @@ object ExternalUrlRouter {
         val path = runCatching { url.toHttpUrlOrNull()?.encodedPath?.lowercase() }.getOrNull()
             ?: lower.substringBefore('?').substringBefore('#')
         return when {
+            path.endsWith(".epub") -> ExternalUrlKind.EPUB
             IMAGE_EXTENSIONS.any { path.endsWith(".$it") } -> ExternalUrlKind.IMAGE
             VIDEO_EXTENSIONS.any { path.endsWith(".$it") } ||
                 path.contains(".m3u8") ||
                 path.contains(".mpd") -> ExternalUrlKind.VIDEO
             else -> ExternalUrlKind.UNSUPPORTED
         }
-    }
-
-    /**
-     * The embed page answers Error 153 in the app's WebView (the player requires a verified
-     * embedding origin). The normal mobile watch page works without that restriction; it may show
-     * YouTube ads until the yt-dlp module replaces it.
-     */
-    fun youtubeWatchUrl(url: String): String? {
-        val id = youtubeId(url) ?: return null
-        return "https://m.youtube.com/watch?v=$id"
     }
 
     private fun youtubeId(url: String): String? {

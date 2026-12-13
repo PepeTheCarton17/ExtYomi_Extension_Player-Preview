@@ -199,6 +199,17 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.57 - EPUB al lector de novelas
+
+- Las URLs `.epub` se descargan al cachǸ, se importan a la fuente local de novelas ya existente y se
+  abren en el lector de novelas normal. As�� conservan el layout de texto, TTS, historial y la
+  biblioteca de novelas. La novela queda como entrada local reutilizable.
+- El di��logo ya enruta por contenido: v��deo → anime, imagen → manga, EPUB → novela; YouTube y
+  pǭginas no soportadas mantienen su aviso.
+- Se a��ade un bot��n "Pegar" al campo de URL (WSA no mostraba el men�� de pegado de Compose).
+- YouTube deja de abrir la WebView sin avisar: muestra que necesita el m��dulo yt-dlp. No se
+  presenta la WebView como si fuera el reproductor de anime.
+
 ## 0.3.56 - Reproducir URL desde Mǭs
 
 - Se quita el bot��n flotante de los inicios. La entrada vive ahora en Mǭs, debajo de

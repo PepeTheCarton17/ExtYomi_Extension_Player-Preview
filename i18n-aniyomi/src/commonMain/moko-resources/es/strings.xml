@@ -57,10 +57,12 @@
     <string name="url_player_hint">Pega una URL de vídeo o imagen</string>
     <string name="url_player_open">Abrir</string>
     <string name="url_player_invalid">La URL no es válida</string>
-    <string name="url_player_unsupported">Por ahora solo se admiten vídeos directos, YouTube e imágenes</string>
+    <string name="url_player_unsupported">Por ahora solo se admiten vídeos directos, YouTube, imágenes y archivos EPUB</string>
     <string name="url_player_fab">Reproducir una URL</string>
     <string name="url_player_youtube_title">YouTube</string>
     <string name="url_player_error">No se pudo abrir esta URL</string>
+    <string name="url_player_paste">Pegar</string>
+    <string name="url_player_youtube_needs_module">YouTube todavía necesita el módulo yt-dlp; esta compilación no puede reproducirlo en el reproductor interno.</string>
     <string name="pref_category_castserver">Servidor de cast</string>
     <string name="pref_cast_server_port">Puerto para el servidor de cast</string>
     <string name="server_local_notification_casting">Servidor local de cast activo</string>
