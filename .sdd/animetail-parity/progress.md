@@ -199,6 +199,17 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.53 - El hero no se expande mientras el reproductor carga
+
+- El reparto 50/50 del hero ancho se activa en cuanto mpv carga el primer fotograma y se mantiene
+  al pausar. Antes de cargar, la portada conserva todo el hero; en cuanto el reproductor empieza a
+  mostrar imagen, la portada se acopla a la mitad libre y ya no invade el area del reproductor.
+- La portada de esa mitad sigue con `ContentScale.Crop`, as�� que su altura coincide con la del
+  reproductor.
+- Incluye el reproductor externo de 0.3.52 y corrige la posici��n de reanudaci��n: los forks de
+  Aniyomi env��an segundos, tambiǸn en v��deos de mǭs de 2 h; antes se confund��an con milisegundos
+  y el v��deo empezaba cerca del minuto 10.
+
 ## 0.3.52 - ExtYomi como reproductor externo (URL directa)
 
 - `PlayerActivity` es exportado y acepta `ACTION_VIEW` con `video/*`, HLS/DASH, `http(s)`,

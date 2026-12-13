@@ -1752,7 +1752,7 @@ internal fun HeroCarousel(
                         },
                         onLongPress = handOffToPlayer,
                     )
-                    if (wide && videoVisible) {
+                    if (wide && loadedKey == itemKey) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(WIDE_TEXT_WIDTH)
@@ -1927,7 +1927,11 @@ private fun BoxScope.HeroVisual(
                     .fillMaxHeight(),
             )
         }
-        val bannerWidth = if (videoVisible) WIDE_TEXT_WIDTH else 1f
+        // Before the first frame the cover keeps the whole hero; once the player has something to
+        // show, the cover docks into the left half and the player takes the right half. `loadedKey`
+        // survives a pause, so pausing does not send the cover back over the player.
+        val playerStarted = loadedKey == contentKey
+        val bannerWidth = if (playerStarted) WIDE_TEXT_WIDTH else 1f
         val bannerModifier = Modifier
             .align(Alignment.CenterStart)
             .fillMaxWidth(bannerWidth)

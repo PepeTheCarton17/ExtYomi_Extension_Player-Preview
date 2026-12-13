@@ -79,9 +79,8 @@ object ExternalPlayback {
         val headers = readHeaders(extras, intent.getStringExtra("http-header-fields"))
         val subtitles = readTracks(extras, "subs", "subs.name")
         val audio = readTracks(extras, "audio", "audio.name")
-        val position = readLongExtra(extras, "position")
-            ?.takeIf { it > 0 }
-            ?.let { if (it > 10_000) it / 1_000 else it }
+        // Aniyomi and its forks send seconds here, including for multi-hour videos.
+        val position = readLongExtra(extras, "position")?.takeIf { it > 0 }
         val title = intent.getStringExtra("title")
             ?: intent.getStringExtra(Intent.EXTRA_TITLE)
             ?: stream?.lastPathSegment
