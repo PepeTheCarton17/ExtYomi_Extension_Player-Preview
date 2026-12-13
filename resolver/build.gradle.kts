@@ -13,10 +13,6 @@ android {
         applicationId = "com.pepethecarton17.extyomi.resolver"
         versionCode = 1
         versionName = "0.1.0"
-
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-        }
     }
 
     splits {
