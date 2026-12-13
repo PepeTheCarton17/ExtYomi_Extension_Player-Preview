@@ -811,6 +811,15 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     /**
+     * Some containers (animated AVIF, for example) report an integer time-pos one second short of
+     * the duration at EOF. Show the end at the full duration instead of 7/8 or 2/3.
+     */
+    fun snapPositionToDuration() {
+        val total = duration.value
+        if (total > 0f) _pos.update { total }
+    }
+
+    /**
      * Called by the activity right before it hands a video to mpv, so errors reported for the
      * previous file can be told apart from the new one.
      *

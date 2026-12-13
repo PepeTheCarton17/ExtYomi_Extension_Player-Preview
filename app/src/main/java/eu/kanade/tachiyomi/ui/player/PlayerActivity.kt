@@ -1483,6 +1483,12 @@ class PlayerActivity : BaseActivity() {
                 return
             }
         }
+        // Short/odd containers report integer time-pos a second short of the duration at EOF.
+        // Keep the end at the full duration so the timer doesn't end at 2/3 or 7/8.
+        val totalDuration = viewModel.duration.value
+        if (totalDuration >= 1f && viewModel.pos.value >= totalDuration - 2f) {
+            viewModel.snapPositionToDuration()
+        }
         // An end that came long before the duration is a broken stream, not a finished episode.
         if (viewModel.onEndOfFile(currentPlaybackId)) return
         if (!playerPreferences.autoplayEnabled().get()) return

@@ -214,6 +214,8 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
   horizontal del inicio mejorado sobre la portada a todo el ancho.
 - AVIF probado con una foto real y un AVIF animado convertido de un MP4 real (Big Buck Bunny):
   portada, capítulo de una página, capítulo en carpeta y episodio animado se reproducen.
+- Al llegar al final, el reproductor fija la posición en la duración completa (antes un AVIF de
+  3 s terminaba mostrando 2/3 y uno de 8 s mostraba 7/8 por el `time-pos` entero de mpv).
 
 ## 0.3.44 - AVIF en la fuente local, hero y colores
 
