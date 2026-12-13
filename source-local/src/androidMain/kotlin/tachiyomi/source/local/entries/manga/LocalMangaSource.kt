@@ -256,12 +256,15 @@ actual class LocalMangaSource(
             // Only keep supported formats
             .filterNot { it.name.orEmpty().startsWith('.') }
             .filter {
-                it.isDirectory || ArchiveManga.isSupported(it) || it.extension.equals("epub", true) ||
+                it.isDirectory ||
+                    ArchiveManga.isSupported(it) ||
+                    it.extension.equals("epub", true) ||
                     (!it.isDirectory && ImageUtil.isImage(it.name) { it.openInputStream() })
             }
             // The cover/backdrop/thumbnail images live in the same folder but are not chapters.
             .filterNot {
-                it.isFile && it.nameWithoutExtension?.lowercase()?.let { name -> name in NON_CHAPTER_IMAGE_NAMES } == true
+                it.isFile &&
+                    it.nameWithoutExtension?.lowercase()?.let { name -> name in NON_CHAPTER_IMAGE_NAMES } == true
             }
             .map { chapterFile ->
                 SChapter.create().apply {

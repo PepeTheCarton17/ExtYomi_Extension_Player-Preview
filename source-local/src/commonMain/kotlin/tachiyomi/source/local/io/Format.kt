@@ -17,7 +17,14 @@ sealed interface Format {
     companion object {
 
         private val IMAGE_EXTENSIONS = setOf(
-            "avif", "gif", "heif", "jpeg", "jpg", "jxl", "png", "webp",
+            "avif",
+            "gif",
+            "heif",
+            "jpeg",
+            "jpg",
+            "jxl",
+            "png",
+            "webp",
         )
 
         fun valueOf(file: UniFile) = when {
