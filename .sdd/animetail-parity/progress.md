@@ -199,6 +199,16 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.50 - Banner en la mitad libre y audio externo seleccionado
+
+- Se revierte la tarjeta de 0.3.49: el reproductor vuelve a su mitad de altura completa a la
+  derecha (50/50). El banner se mueve a la mitad izquierda con `ContentScale.Fit`, así se ve
+  entero dentro del área libre en vez de recortarse.
+- El alto del hero vuelve a calcularse para que la mitad libre sea 16:9; con solo el banner se
+  mantiene a todo el ancho.
+- Audio del hero: las pistas externas se añaden con `select` (la primera), no `auto`; antes se
+  añadían pero mpv seguía usando la pista embebida vacía (`audio=eof`), por eso no sonaba.
+
 ## 0.3.49 - Banner completo y vídeo como tarjeta
 
 - El banner ya no se divide ni se recorta: ocupa siempre todo el hero. El preview del reproductor

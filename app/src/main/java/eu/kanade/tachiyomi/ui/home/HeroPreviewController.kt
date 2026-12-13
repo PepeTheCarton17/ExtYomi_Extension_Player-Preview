@@ -121,8 +121,11 @@ class HeroPreviewController(
                     if (addedAudioFor != key) {
                         addedAudioFor = key
                         synchronized(mpvLock) {
-                            currentPreview?.audioTracks?.forEach { track ->
-                                MPVLib.command(arrayOf("audio-add", track.url, "auto", track.lang))
+                            currentPreview?.audioTracks?.forEachIndexed { index, track ->
+                                // `auto` leaves the silent embedded track selected when the hoster
+                                // serves video-only; force the first external track to play.
+                                val mode = if (index == 0) "select" else "auto"
+                                MPVLib.command(arrayOf("audio-add", track.url, mode, track.lang))
                             }
                         }
                     }

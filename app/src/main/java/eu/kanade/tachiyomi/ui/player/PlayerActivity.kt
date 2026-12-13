@@ -1378,8 +1378,11 @@ class PlayerActivity : BaseActivity() {
             return
         }
 
-        audioTracks?.forEach { audio ->
-            executeMPVCommand(arrayOf("audio-add", audio.url, "auto", audio.lang))
+        audioTracks?.forEachIndexed { index, audio ->
+            // Force the first external track: after a quality switch the video can come back
+            // with a silent embedded track and `auto` leaves it selected for a few seconds.
+            val mode = if (index == 0) "select" else "auto"
+            executeMPVCommand(arrayOf("audio-add", audio.url, mode, audio.lang))
         }
         subtitleTracks?.forEach { sub ->
             executeMPVCommand(arrayOf("sub-add", sub.url, "auto", sub.lang))

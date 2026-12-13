@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1608,9 +1607,9 @@ internal fun HeroCarousel(
         // TV / tablet: title and metadata on the left over a gradient; compact keeps the bottom bar.
         val wide = maxWidth >= 600.dp
         val heroHeight = when {
-            presentation == HomeFeedStyle.NEKOYOMI && wide -> 360.dp
+            // The free half is 16:9 so the banner fits there without being cut.
+            wide -> (maxWidth * WIDE_TEXT_WIDTH) * 9f / 16f
             presentation == HomeFeedStyle.NEKOYOMI -> 260.dp
-            wide -> 280.dp
             else -> 210.dp
         }
         HorizontalPager(
@@ -1893,38 +1892,37 @@ private fun BoxScope.HeroVisual(
     onResume: () -> Unit,
     onLongPress: () -> Unit,
 ) {
-    AsyncImage(
-        model = heroBannerUrl(item, wide),
-        contentDescription = item.title,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize(),
-    )
-    HeroCoverGradient(
-        videoVisible = videoVisible,
-        modifier = Modifier.fillMaxSize(),
-    )
-    if (canPreparePreview) {
-        Box(
-            modifier = Modifier
-                .align(if (wide) Alignment.CenterEnd else Alignment.TopEnd)
-                .padding(end = 16.dp, top = if (wide) 0.dp else 12.dp)
-                .fillMaxWidth(if (wide) 0.38f else 0.52f)
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.Black),
-        ) {
+    if (wide) {
+        // The player keeps its full-height half; the banner moves to the other half and is shown
+        // complete (Fit), never resized into a cropped copy.
+        if (canPreparePreview) {
             HeroPreviewSurface(
                 controller = controller,
                 preview = preview,
                 contentKey = contentKey,
                 resumeSeconds = resumeSeconds,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxWidth(WIDE_MEDIA_WIDTH)
+                    .fillMaxHeight(),
             )
         }
-    }
-    if (!videoVisible) {
-        // The card stays attached behind this copy; the same full-width banner covers its frozen
-        // frame and restores the left-to-right fade of the normal hero.
+        val bannerWidth = if (videoVisible) WIDE_TEXT_WIDTH else 1f
+        val bannerModifier = Modifier
+            .align(Alignment.CenterStart)
+            .fillMaxWidth(bannerWidth)
+            .fillMaxHeight()
+        AsyncImage(
+            model = heroBannerUrl(item, wide),
+            contentDescription = item.title,
+            contentScale = if (videoVisible) ContentScale.Fit else ContentScale.Crop,
+            modifier = bannerModifier,
+        )
+        HeroCoverGradient(
+            videoVisible = videoVisible,
+            modifier = bannerModifier,
+        )
+    } else {
         AsyncImage(
             model = heroBannerUrl(item, wide),
             contentDescription = item.title,
@@ -1932,9 +1930,33 @@ private fun BoxScope.HeroVisual(
             modifier = Modifier.fillMaxSize(),
         )
         HeroCoverGradient(
-            videoVisible = false,
+            videoVisible = videoVisible,
             modifier = Modifier.fillMaxSize(),
         )
+        if (canPreparePreview) {
+            HeroPreviewSurface(
+                controller = controller,
+                preview = preview,
+                contentKey = contentKey,
+                resumeSeconds = resumeSeconds,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxWidth(WIDE_MEDIA_WIDTH)
+                    .fillMaxHeight(),
+            )
+        }
+        if (!videoVisible) {
+            AsyncImage(
+                model = heroBannerUrl(item, wide),
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            HeroCoverGradient(
+                videoVisible = false,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
     if (canPreparePreview) {
         // SurfaceView can swallow taps; this layer keeps pause/resume and hand-off usable.
