@@ -47,6 +47,7 @@ class AndroidAnimeSourceManager(
 
     override val catalogueSources: Flow<List<AnimeCatalogueSource>> = sourcesMapFlow.map {
         it.values.filterIsInstance<AnimeCatalogueSource>()
+            .filterNot { source -> source.id == ExternalVideoSource.ID }
     }
 
     init {
@@ -64,6 +65,9 @@ class AndroidAnimeSourceManager(
                                 Injekt.get(),
                             ),
                             DownloadedSourceIds.ANIME to DownloadedAnimeSource(),
+                            // Not an extension: backs videos shared to ExtYomi with a real source
+                            // so History and Downloads work. It is filtered out of every list.
+                            ExternalVideoSource.ID to ExternalVideoSource(),
                         ),
                     )
                     extensions.forEach { extension ->
@@ -98,9 +102,13 @@ class AndroidAnimeSourceManager(
         }
     }
 
-    override fun getOnlineSources() = sourcesMapFlow.value.values.filterIsInstance<AnimeHttpSource>()
+    override fun getOnlineSources() = sourcesMapFlow.value.values
+        .filterIsInstance<AnimeHttpSource>()
+        .filterNot { it.id == ExternalVideoSource.ID }
 
-    override fun getCatalogueSources() = sourcesMapFlow.value.values.filterIsInstance<AnimeCatalogueSource>()
+    override fun getCatalogueSources() = sourcesMapFlow.value.values
+        .filterIsInstance<AnimeCatalogueSource>()
+        .filterNot { it.id == ExternalVideoSource.ID }
 
     override fun getStubSources(): List<StubAnimeSource> {
         val onlineSourceIds = getOnlineSources().map { it.id }

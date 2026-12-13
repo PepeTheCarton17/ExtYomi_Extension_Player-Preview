@@ -127,6 +127,8 @@
     <string name="pref_pip_on_exit">Automatically switch to PiP mode on exiting the player</string>
     <string name="pref_pip_replace_with_previous">Replaces the "Skip 10 seconds" option with "Previous episode"</string>
     <string name="pref_category_external_player">External player</string>
+    <string name="external_player_unsupported_link">This link needs the external playback module, which is not installed yet. Share a direct video URL for now.</string>
+    <string name="external_player_media_not_supported">Images and EPUB files will open in their readers in a future update. The external player currently handles video only.</string>
     <string name="pref_category_castserver">Cast server</string>
     <string name="pref_cast_server_port">Port for the cast server</string>
     <string name="server_local_notification_casting">Local cast server running</string>

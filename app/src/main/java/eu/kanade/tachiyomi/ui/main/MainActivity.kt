@@ -508,6 +508,18 @@ class MainActivity : BaseActivity() {
                 // If the intent match the "standard" Android search intent
                 // or the Google-specific search intent (triggered by saying or typing "search *query* on *Tachiyomi*" in Google Search/Google Assistant)
 
+                // A shared video URL is playback, not a search. Let the player parse and turn it
+                // into a history entry; non-video text keeps the old global-search behaviour.
+                if (intent.action == Intent.ACTION_SEND &&
+                    eu.kanade.tachiyomi.ui.player.external.ExternalPlayback.fromIntent(intent) != null
+                ) {
+                    startActivity(
+                        Intent(intent).setClass(this, PlayerActivity::class.java),
+                    )
+                    ready = true
+                    return true
+                }
+
                 // Get the search query provided in extras, and if not null, perform a global search with it.
                 val query = intent.getStringExtra(SearchManager.QUERY)
                     ?: intent.getStringExtra(Intent.EXTRA_TEXT)

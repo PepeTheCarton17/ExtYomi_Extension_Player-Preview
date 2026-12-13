@@ -76,6 +76,7 @@ import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.home.HeroPreviewRegistry
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.controls.PlayerControls
+import eu.kanade.tachiyomi.ui.player.external.ExternalPlayback
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
@@ -124,6 +125,11 @@ class PlayerActivity : BaseActivity() {
 
     /** Second (in ms) the hero preview was at when the player opened; used once. */
     private var requestedStartPositionMs: Long? = null
+
+    /** This instance was opened by another app with a shared video URL. */
+    private var externalPlayback = false
+    private var externalReturnResult = false
+    private var externalResultSent = false
 
     @Volatile
     private var currentPlaybackId = 0
@@ -205,7 +211,37 @@ class PlayerActivity : BaseActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
 
+        // Another app (Aniyomi and its forks, a browser, a file manager) shared a video. Turn it
+        // into a hidden Anime+Episode pair first, so the normal player path keeps History,
+        // subtitles and downloads working.
+        val external = ExternalPlayback.fromIntent(intent)
+        if (external != null) {
+            externalPlayback = true
+            externalReturnResult = external.returnResult
+            lifecycleScope.launch {
+                val prepared = ExternalPlayback.prepare(external)
+                if (prepared == null) {
+                    externalPlayback = false
+                    toast("No se pudo abrir el video externo")
+                    finish()
+                    return@launch
+                }
+                if (isFinishing || isDestroyed) return@launch
+                intent.putExtra("animeId", prepared.animeId)
+                intent.putExtra("episodeId", prepared.episodeId)
+                prepared.positionMs?.let { intent.putExtra("position", it) }
+                setIntent(intent)
+                handlePlayerIntent(intent)
+            }
+            return
+        }
+
+        handlePlayerIntent(intent)
+    }
+
+    private fun handlePlayerIntent(intent: Intent) {
         val animeId = intent.extras?.getLong("animeId") ?: -1
         val episodeId = intent.extras?.getLong("episodeId") ?: -1
         val hostList = intent.extras?.getString("hostList") ?: ""
@@ -250,8 +286,6 @@ class PlayerActivity : BaseActivity() {
                 )
             }
         }
-
-        setIntent(intent)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -325,7 +359,35 @@ class PlayerActivity : BaseActivity() {
         onNewIntent(this.intent)
     }
 
+    override fun finish() {
+        sendExternalResult()
+        super.finish()
+    }
+
+    /**
+     * Aniyomi expects position/duration back from its external player. Send them before the
+     * activity disappears, whether the user backed out or playback completed.
+     */
+    private fun sendExternalResult() {
+        if (!externalPlayback || !externalReturnResult || externalResultSent) return
+        externalResultSent = true
+        val position = runCatching { (player.timePos ?: 0).coerceAtLeast(0).toLong() }.getOrDefault(0L)
+        val duration = runCatching { (player.duration ?: 0).coerceAtLeast(0).toLong() }.getOrDefault(0L)
+        val ended = duration > 0 && position >= duration - 2
+        setResult(
+            RESULT_OK,
+            Intent().apply {
+                putExtra("end_by", if (ended) "playback_completion" else "")
+                putExtra("position", position)
+                putExtra("duration", duration)
+                putExtra("extra_position", position)
+                putExtra("extra_duration", duration)
+            },
+        )
+    }
+
     override fun onDestroy() {
+        sendExternalResult()
         player.isExiting = true
 
         audioFocusRequest?.let {

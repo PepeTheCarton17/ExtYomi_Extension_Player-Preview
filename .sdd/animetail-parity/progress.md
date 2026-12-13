@@ -199,6 +199,26 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.52 - ExtYomi como reproductor externo (URL directa)
+
+- `PlayerActivity` es exportado y acepta `ACTION_VIEW` con `video/*`, HLS/DASH, `http(s)`,
+  `content://` y `file://`. Tambi��n hay una entrada clara en el men�� Compartir de Android
+  ("ExtYomi") para enlaces `text/plain` y archivos de v��deo.
+- El contrato es el de Aniyomi y sus forks (Animiru, Nekoyomi, Animetail, AniZen): URL + `title`,
+  `position`, `headers`, `subs`, `subs.name`, `return_result`. Se guardan las cabeceras y los
+  subt��tulos para que el mismo enlace siga funcionando al reabrirlo desde el historial.
+- Cada URL compartida crea o reutiliza una entrada oculta con la fuente interna `ExtYomi externo`
+  y un episodio. As�� el reproductor normal, el historial de anime y la cola de descargas existentes
+  funcionan sin un segundo reproductor. La entrada se puede abrir desde Historial para descargar
+  el v��deo con el bot��n normal de la pantalla de detalle.
+- Al terminar, el reproductor devuelve `position`, `duration` y `end_by` a la app de origen.
+- L��mite de esta fase: solo URL directas de v��deo/HLS. Los enlaces de p��ginas (YouTube, etc.)
+  necesitan el m��dulo yt-dlp, que se har�� en una fase aparte con su descarga opcional desde
+  Ajustes > Reproductor > Avanzado.
+- Para que aparezca en Animiru/Nekoyomi/Animetail/AniZen hay que elegir "Ninguno" como reproductor
+  externo en esa app y escoger ExtYomi en el selector de Android; sus listas de paquetes son
+  cerradas y no se pueden modificar desde ExtYomi.
+
 ## 0.3.51 - Buscar desde Inicio y portada a toda la altura
 
 - Re-tocar Explorar mientras se ve el Inicio abre el buscador del propio feed; en Fuentes,

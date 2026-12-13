@@ -51,6 +51,8 @@
     <string name="pref_pip_on_exit">Automáticamente cambiar al modo PIP al salir del reproductor</string>
     <string name="pref_pip_replace_with_previous">Sustituir la opción saltar 10 segundos por episodio anterior</string>
     <string name="pref_category_external_player">Reproductor externo</string>
+    <string name="external_player_unsupported_link">Este enlace necesita el módulo de reproducción externa, que aún no está instalado. Por ahora comparte una URL directa de vídeo.</string>
+    <string name="external_player_media_not_supported">Las imágenes y los EPUB se abrirán en su lector en una próxima actualización. Por ahora el reproductor externo solo maneja vídeo.</string>
     <string name="pref_category_castserver">Servidor de cast</string>
     <string name="pref_cast_server_port">Puerto para el servidor de cast</string>
     <string name="server_local_notification_casting">Servidor local de cast activo</string>
