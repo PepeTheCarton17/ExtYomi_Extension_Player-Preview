@@ -20,6 +20,36 @@ sealed interface ResolveResult {
 }
 ```
 
+## Reuse from YTDLnis (accepted route)
+
+YTDLnis is GPL-3.0 and is an app, not a library. Do not merge its UI or downloader into
+ExtYomi. Reuse its runtime stack in a separate, clearly GPL-3.0 module APK:
+
+- `io.github.deniscerri:ytdlnis_packages.python:3.14.10`
+- `io.github.deniscerri:ytdlnis_packages.ffmpeg:9.0.2`
+- `io.github.deniscerri:ytdlnis_packages.bash:1.0.0`
+- `io.github.deniscerri:ytdlnis_packages.aria2c:3.1.0`
+- The same package update logic as YTDLnis (`deniscerri/ytdlnis-packages`).
+- The same yt-dlp update channels (stable/beta/nightly) and user-selectable yt-dlp source.
+- JS runtimes / PO-token providers where a site needs them; no site-specific code in ExtYomi.
+
+Proposed component layout (separate Gradle application module, package
+`com.pepethecarton17.extyomi.resolver`):
+
+```text
+resolver/
+  AndroidManifest.xml          # exported bound service, signature-protected
+  aidl/IResolver.aidl          # resolve(url, options) -> JSON
+  ResolverService.kt           # binds AIDL to YtDlpRunner
+  YtDlpRunner.kt               # extracts Python/packages, runs: python yt-dlp -J -g ...
+  PackageUpdater.kt            # ytdlnis-packages + yt-dlp update channels
+  ResolverActivity.kt          # version, packages, update/delete, licenses
+```
+
+ExtYomi calls `bindService(Intent("...ResolverService"))`; if it is missing, it shows the
+install prompt. The module is installed/updated as an APK, so the base app stays Apache-2.0
+and does not carry Python or GPL code.
+
 ## Primary backend: optional yt-dlp module
 
 - yt-dlp supports the broad catalogue (currently >1700 extractors), including YouTube and the
