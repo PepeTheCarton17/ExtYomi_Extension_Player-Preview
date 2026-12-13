@@ -1607,9 +1607,9 @@ internal fun HeroCarousel(
         // TV / tablet: title and metadata on the left over a gradient; compact keeps the bottom bar.
         val wide = maxWidth >= 600.dp
         val heroHeight = when {
-            presentation == HomeFeedStyle.NEKOYOMI && wide -> 360.dp
+            // The free half must be 16:9 for the banner and the video to fill it without cropping.
+            wide -> (maxWidth * WIDE_TEXT_WIDTH) * 9f / 16f
             presentation == HomeFeedStyle.NEKOYOMI -> 260.dp
-            wide -> 280.dp
             else -> 210.dp
         }
         HorizontalPager(
@@ -1705,20 +1705,8 @@ internal fun HeroCarousel(
                         onLongPress = handOffToPlayer,
                     )
                 } else if (wide) {
-                    // The banner keeps its full width behind the player. The player covers the
-                    // right side, so the visible left part is the same artwork in both states.
-                    AsyncImage(
-                        model = heroBannerUrl(item, wide = true),
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    HeroCoverGradient(
-                        videoVisible = videoVisible,
-                        modifier = Modifier
-                            .fillMaxWidth(WIDE_TEXT_WIDTH)
-                            .fillMaxHeight(),
-                    )
+                    // The half left after the player is 16:9, so the banner fills it with its
+                    // whole image instead of being cropped into a narrow strip.
                     if (canPreparePreview) {
                         HeroPreviewSurface(
                             controller = controller,
@@ -1737,20 +1725,21 @@ internal fun HeroCarousel(
                                 .fillMaxHeight(),
                         )
                     }
-                    if (!videoVisible) {
-                        // Hide the frozen player with the same full-width banner and restore the
-                        // left-to-right fade; the surface stays attached behind it.
-                        AsyncImage(
-                            model = heroBannerUrl(item, wide = true),
-                            contentDescription = item.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        HeroCoverGradient(
-                            videoVisible = false,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+                    val coverWidth = if (videoVisible) WIDE_TEXT_WIDTH else 1f
+                    val coverModifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxWidth(coverWidth)
+                        .fillMaxHeight()
+                    AsyncImage(
+                        model = heroBannerUrl(item, wide = true),
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = coverModifier,
+                    )
+                    HeroCoverGradient(
+                        videoVisible = videoVisible,
+                        modifier = coverModifier,
+                    )
                     if (canPreparePreview) {
                         // SurfaceView can swallow taps; this Compose layer above it keeps the
                         // player side usable (pause/resume and long-press hand-off).
@@ -1952,35 +1941,38 @@ private fun NekoyomiHeroPage(
     onLongPress: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
-        // The banner always keeps its full width behind the player. While the player is active it
-        // covers the right side, so the left part is the same artwork, not a resized/cropped copy.
-        AsyncImage(
-            model = heroBannerUrl(item, wide),
-            contentDescription = item.title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        HeroCoverGradient(
-            videoVisible = videoVisible,
-            modifier = Modifier
-                .fillMaxWidth(WIDE_TEXT_WIDTH)
-                .fillMaxHeight(),
-        )
-        if (canPreparePreview) {
-            HeroPreviewSurface(
-                controller = controller,
-                preview = preview,
-                contentKey = contentKey,
-                resumeSeconds = resumeSeconds,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxWidth(WIDE_MEDIA_WIDTH)
-                    .fillMaxHeight(),
+        if (wide) {
+            // The half left after the player is 16:9, so the banner fills it with its whole image.
+            if (canPreparePreview) {
+                HeroPreviewSurface(
+                    controller = controller,
+                    preview = preview,
+                    contentKey = contentKey,
+                    resumeSeconds = resumeSeconds,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxWidth(WIDE_MEDIA_WIDTH)
+                        .fillMaxHeight(),
+                )
+            }
+            val coverWidth = if (videoVisible) WIDE_TEXT_WIDTH else 1f
+            val coverModifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxWidth(coverWidth)
+                .fillMaxHeight()
+            AsyncImage(
+                model = heroBannerUrl(item, wide),
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = coverModifier,
             )
-        }
-        if (!videoVisible) {
-            // The player stays attached behind the cover; the same full-width banner hides its
-            // frozen frame and restores the left-to-right fade of the normal hero.
+            HeroCoverGradient(
+                videoVisible = videoVisible,
+                modifier = coverModifier,
+            )
+        } else {
+            // On phones the banner keeps its full width behind the player instead of shrinking
+            // into a narrow crop.
             AsyncImage(
                 model = heroBannerUrl(item, wide),
                 contentDescription = item.title,
@@ -1988,9 +1980,35 @@ private fun NekoyomiHeroPage(
                 modifier = Modifier.fillMaxSize(),
             )
             HeroCoverGradient(
-                videoVisible = false,
-                modifier = Modifier.fillMaxSize(),
+                videoVisible = videoVisible,
+                modifier = Modifier
+                    .fillMaxWidth(WIDE_TEXT_WIDTH)
+                    .fillMaxHeight(),
             )
+            if (canPreparePreview) {
+                HeroPreviewSurface(
+                    controller = controller,
+                    preview = preview,
+                    contentKey = contentKey,
+                    resumeSeconds = resumeSeconds,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxWidth(WIDE_MEDIA_WIDTH)
+                        .fillMaxHeight(),
+                )
+            }
+            if (!videoVisible) {
+                AsyncImage(
+                    model = heroBannerUrl(item, wide),
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                HeroCoverGradient(
+                    videoVisible = false,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
         // Keep the bottom title readable on the artwork in both the compact and wide hero.

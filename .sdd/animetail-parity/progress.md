@@ -199,6 +199,16 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.48 - Banner 16:9 y audio externo en el hero
+
+- La mitad libre del hero (50%) ahora mide 16:9: el banner se ve completo dentro de ella y el
+  vídeo 16:9 ocupa la otra mitad sin recortes. El alto del hero se calcula desde el ancho, no es
+  fijo.
+- El hero añade las pistas de audio externas del vídeo (`audio-add`) que antes solo usaba el
+  reproductor completo; debería recuperar el sonido en fuentes con audio separado (TioAnime,
+  StreamWish/Voe, etc.).
+- La portada sola sigue a todo el ancho con el degradado izquierda→derecha.
+
 ## 0.3.47 - El banner no se recorta en el hero
 
 - El banner se dibuja a todo el ancho detrás del reproductor, sin reducirse a una copia

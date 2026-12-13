@@ -20,6 +20,7 @@ import eu.kanade.tachiyomi.animesource.model.AnimeFilter
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SAnime
+import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.home.HomeFeedDataSource
@@ -1453,6 +1454,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val videoUrl: String,
         val httpHeaders: String?,
         val mpvArgs: List<Pair<String, String>>,
+        /** External audio tracks some hosters ship separately from the video. */
+        val audioTracks: List<Track> = emptyList(),
         val startSeconds: Long,
         /** Same hoster list the player will use, so long-press opens it without loading again. */
         val hosters: List<Hoster> = emptyList(),
@@ -2045,6 +2048,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 videoUrl = url,
                 httpHeaders = previewHeaders(video, source),
                 mpvArgs = video.mpvArgs,
+                audioTracks = video.audioTracks,
                 startSeconds = startSeconds,
                 hosters = playerHosters,
                 hosterIndex = hosterIndex,
