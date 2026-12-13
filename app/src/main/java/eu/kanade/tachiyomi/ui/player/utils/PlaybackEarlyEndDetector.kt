@@ -39,6 +39,9 @@ class PlaybackEarlyEndDetector(
     @Synchronized
     fun onSeekRequested() {
         seekRequested = true
+        // A false unasked jump must not poison every later seek: the user may have dragged the
+        // seekbar before the request was registered.
+        jumpedFrom = null
     }
 
     /** mpv is ready to play from [position], after loading the file or a seek. */

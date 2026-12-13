@@ -417,9 +417,12 @@ fun PlayerControls(
                             // and onValueChangeFinished fire in the same frame, so the composed
                             // `seekPosition` local is still stale and would seek to the old spot.
                             val target = viewModel.seekPosition.value
+                            // Register the seek before moving the UI position: otherwise the
+                            // early-end detector sees a large jump as an unasked one and the
+                            // seekbar thumb snaps back to the old position.
+                            viewModel.seekTo(target.toInt(), preciseSeeking)
                             viewModel.updatePlayBackPos(target)
                             viewModel.updateIsSeeking(false)
-                            viewModel.seekTo(target.toInt(), preciseSeeking)
                         },
                         timersInverted = Pair(false, invertDuration),
                         durationTimerOnCLick = { playerPreferences.invertDuration().set(!invertDuration) },
