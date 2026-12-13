@@ -199,6 +199,18 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.46 - Hero de una sola portada
+
+- Portada única: con el reproductor activo, el vídeo queda pegado a la derecha (55%) y la
+  portada ocupa todo el ancho/alto restante (45%) con `ContentScale.Crop`, sin fondo desenfocado
+  ni segunda portada. Sin reproductor, la misma portada ocupa el hero completo.
+- El degradado cambia de dirección: con solo la portada, izquierda a derecha (oscuro a
+  transparente, como la primera versión del inicio mejorado). Con el reproductor, derecha a
+  izquierda sobre la portada, hacia el vídeo.
+- Mismo diseño en inicio mejorado y en el feed clásico.
+- Portada del hero: en pantallas grandes se usa la de AniList y como respaldo la del extension
+  (normalmente TMDB); en móvil se usa primero la del extension y AniList como respaldo.
+
 ## 0.3.45 - Inicio: categorías, búsqueda y fuentes
 
 - Las categorías (Todo/Anime/Manga/Películas/Series/Populares/Recientes) usan `FilterChip` en

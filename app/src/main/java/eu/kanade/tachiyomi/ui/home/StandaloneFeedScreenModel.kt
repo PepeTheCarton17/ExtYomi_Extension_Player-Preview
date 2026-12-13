@@ -461,6 +461,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 nativeTitle = o.optString("nativeTitle").ifBlank { null },
                 bannerUrl = o.optString("bannerUrl").ifBlank { null },
                 coverUrl = o.optString("coverUrl"),
+                sourceCoverUrl = o.optString("sourceCoverUrl").ifBlank { null },
                 isAnime = o.optBoolean("isAnime"),
                 rating = o.optString("rating"),
                 ratingValue = o.optDouble("ratingValue").takeIf { !it.isNaN() },
@@ -580,6 +581,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 put("nativeTitle", o.nativeTitle ?: "")
                 put("bannerUrl", o.bannerUrl ?: "")
                 put("coverUrl", o.coverUrl)
+                put("sourceCoverUrl", o.sourceCoverUrl ?: "")
                 put("isAnime", o.isAnime)
                 put("rating", o.rating)
                 o.ratingValue?.let { put("ratingValue", it) }
@@ -1402,6 +1404,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                                     localId = resolved?.id,
                                     sourceId = resolved?.sourceId,
                                     sourceKind = resolved?.kind,
+                                    sourceCoverUrl = resolved?.coverUrl,
                                     contentFormats = HomeFeedFormatMetadata.detect(
                                         source = null,
                                         genres = suggestion.genres,
@@ -1428,6 +1431,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val isAnime: Boolean,
         val sourceId: Long? = null,
         val kind: String? = null,
+        /** Cover returned by the extension (usually TMDB-hosted), used on phones first. */
+        val coverUrl: String? = null,
     )
 
     /** A resolved, playable preview for one hero card (already ordered by server priority). */
@@ -1466,13 +1471,25 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     val match = source.getSearchAnime(1, title, source.safeFilterList()).animes
                         .firstOrNull { normalized(it.title) == target } ?: return@withTimeout null
                     val local = networkToLocalAnime.await(match.toDomainAnime(ref.id))
-                    ResolvedFeedEntry(local.id, true, ref.id, ref.kind)
+                    ResolvedFeedEntry(
+                        local.id,
+                        true,
+                        ref.id,
+                        ref.kind,
+                        match.thumbnail_url?.ifBlank { null },
+                    )
                 } else {
                     val source = mangaSourceFor(ref.id) ?: return@withTimeout null
                     val match = source.getSearchManga(1, title, source.safeFilterList()).mangas
                         .firstOrNull { normalized(it.title) == target } ?: return@withTimeout null
                     val local = networkToLocalManga.await(match.toDomainManga(ref.id))
-                    ResolvedFeedEntry(local.id, false, ref.id, ref.kind)
+                    ResolvedFeedEntry(
+                        local.id,
+                        false,
+                        ref.id,
+                        ref.kind,
+                        match.thumbnail_url?.ifBlank { null },
+                    )
                 }
             }
         }.onFailure { error ->
@@ -3200,6 +3217,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val nativeTitle: String? = null,
         val bannerUrl: String? = null,
         val coverUrl: String?,
+        /** Extension cover (usually TMDB-hosted); primary on phones, fallback on large screens. */
+        val sourceCoverUrl: String? = null,
         val isAnime: Boolean,
         val rating: String,
         /** Numeric rating for sorting; null for source-only cards without a score. */
