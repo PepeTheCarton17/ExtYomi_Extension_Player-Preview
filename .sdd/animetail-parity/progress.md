@@ -199,6 +199,18 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.45 - Inicio: categorías, búsqueda y fuentes
+
+- Las categorías (Todo/Anime/Manga/Películas/Series/Populares/Recientes) usan `FilterChip` en
+  ambos estilos y quedan debajo de Destacados; en RECIENTES/POPULARES, que no tienen hero, siguen
+  arriba. Se eliminó el divisor del estilo Nekoyomi (la línea blanca bajo las pestañas).
+- Las categorías se ocultan mientras la búsqueda está activa en el inicio mejorado.
+- El botón Atrás cierra la búsqueda en lugar de salir a Biblioteca/Anime, tanto en el feed clásico
+  como en el mejorado y en la búsqueda de extensiones.
+- El inicio muestra el cargador mientras la primera actualización sigue en curso; el mensaje de
+  "sin fuentes" solo aparece cuando ya terminó. Si los gestores de extensiones terminan de cargar
+  después de ese primer intento, se reintenta una vez automáticamente.
+
 ## 0.3.44 - AVIF en la fuente local, hero y colores
 
 - Hero: con el preview reproduciendo, la portada ocupa el panel izquierdo completa

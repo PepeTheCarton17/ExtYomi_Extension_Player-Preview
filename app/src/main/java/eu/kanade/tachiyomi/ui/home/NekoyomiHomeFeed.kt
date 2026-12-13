@@ -6,7 +6,6 @@ import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,14 +29,11 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -376,20 +372,38 @@ internal fun NekoyomiHomeFeedScreen(
             indicatorPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
         ) {
             if (!hasContent) {
-                // The search field stays visible because it now lives in the Scaffold top bar.
-                EmptyScreen(
-                    stringRes = MR.strings.home_feed_no_content,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(navBarPadding),
-                    actions = persistentListOf(
-                        EmptyScreenAction(
-                            stringRes = MR.strings.browse,
-                            icon = Icons.Outlined.Explore,
-                            onClick = onBrowse,
+                // The feed resolves extensions and enabled sources in several passes. Until the
+                // first refresh finishes, an empty screen would wrongly claim there are no
+                // extensions even when they are installed.
+                if (state.isRefreshing) {
+                    LoadingScreen(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(navBarPadding),
+                    )
+                } else if (!searchQuery.isNullOrBlank()) {
+                    // The search field stays visible because it now lives in the Scaffold top bar.
+                    EmptyScreen(
+                        stringRes = MR.strings.no_results_found,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(navBarPadding),
+                    )
+                } else {
+                    EmptyScreen(
+                        stringRes = MR.strings.home_feed_no_sources,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(navBarPadding),
+                        actions = persistentListOf(
+                            EmptyScreenAction(
+                                stringRes = MR.strings.browse,
+                                icon = Icons.Outlined.Explore,
+                                onClick = onBrowse,
+                            ),
                         ),
-                    ),
-                )
+                    )
+                }
                 return@PullRefresh
             }
 
@@ -444,11 +458,10 @@ internal fun NekoyomiHomeFeedScreen(
                     }
                 }
 
-                item(key = "tabs") {
-                    NekoyomiFormatTabs(
-                        selected = selectedFormat,
-                        onSelect = onFormatSelected,
-                    )
+                if (searchQuery == null) {
+                    item(key = "tabs") {
+                        FormatFilterChips(selectedFormat, onFormatSelected)
+                    }
                 }
 
                 when (selectedFormat) {
@@ -907,63 +920,6 @@ private fun NekoyomiTopBar(
             )
         }
     }
-}
-
-@Composable
-private fun NekoyomiFormatTabs(
-    selected: FeedFormat,
-    onSelect: (FeedFormat) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(22.dp),
-        ) {
-            FeedFormat.entries.forEach { format ->
-                val active = format == selected
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.clickable { onSelect(format) },
-                ) {
-                    Text(
-                        text = formatLabel(format),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (active) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(if (active) 26.dp else 0.dp)
-                            .height(2.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape),
-                    )
-                }
-            }
-        }
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-        )
-    }
-}
-
-@Composable
-private fun formatLabel(format: FeedFormat): String = when (format) {
-    FeedFormat.ALL -> stringResource(MR.strings.standalone_feed_all)
-    FeedFormat.ANIME -> stringResource(AYMR.strings.label_anime)
-    FeedFormat.MANGA -> stringResource(AYMR.strings.label_manga)
-    FeedFormat.MOVIE -> stringResource(MR.strings.standalone_feed_movies)
-    FeedFormat.SERIES -> stringResource(MR.strings.standalone_feed_series)
-    FeedFormat.POPULAR -> stringResource(MR.strings.standalone_feed_popular)
-    FeedFormat.RECENT -> stringResource(MR.strings.standalone_feed_recent)
 }
 
 @Composable

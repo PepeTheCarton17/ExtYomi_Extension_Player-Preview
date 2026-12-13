@@ -193,6 +193,42 @@ internal fun StandaloneFeedScreenModel.ContinueItem.matches(format: FeedFormat):
     else -> false
 }
 
+/** Category chips shared by the classic and Nekoyomi Home presentations. */
+@Composable
+internal fun FormatFilterChips(
+    selected: FeedFormat,
+    onSelect: (FeedFormat) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .nestedScroll(StripNestedScroll)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FeedFormat.entries.forEach { format ->
+            FilterChip(
+                selected = selected == format,
+                onClick = { onSelect(format) },
+                label = { Text(text = formatLabel(format)) },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun formatLabel(format: FeedFormat): String = when (format) {
+    FeedFormat.ALL -> stringResource(MR.strings.standalone_feed_all)
+    FeedFormat.ANIME -> stringResource(AYMR.strings.label_anime)
+    FeedFormat.MANGA -> stringResource(AYMR.strings.label_manga)
+    FeedFormat.MOVIE -> stringResource(MR.strings.standalone_feed_movies)
+    FeedFormat.SERIES -> stringResource(MR.strings.standalone_feed_series)
+    FeedFormat.POPULAR -> stringResource(MR.strings.standalone_feed_popular)
+    FeedFormat.RECENT -> stringResource(MR.strings.standalone_feed_recent)
+}
+
 internal fun homeFeedComparator(sort: HomeFeedSort): Comparator<StandaloneFeedScreenModel.FeedItem> =
     when (sort) {
         HomeFeedSort.NONE -> Comparator { _, _ -> 0 }
@@ -257,6 +293,13 @@ fun StandaloneHomeFeedScreen(
         }
     }
 
+    // Search is an in-place state, not a screen: back must clear it instead of leaving Home.
+    BackHandler(
+        enabled = searchQuery != null && fullScreenSection == null && gridSections.isEmpty(),
+    ) {
+        onSearchExtensionsChange(false)
+        onSearchQueryChange(null)
+    }
     BackHandler(enabled = fullScreenSection != null) {
         fullScreenSection = null
     }
@@ -649,21 +692,37 @@ fun StandaloneHomeFeedScreen(
                         "previewAllowed=$heroPreviewAllowed"
                 }
             }
-            // A user without enabled extensions used to get a blank feed with no explanation.
+            // The feed resolves extensions and enabled sources in several passes. Show the loader
+            // until the first refresh ends instead of claiming there are no extensions.
             if (!hasContent) {
-                EmptyScreen(
-                    stringRes = MR.strings.home_feed_no_content,
-                    modifier = modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                    actions = persistentListOf(
-                        EmptyScreenAction(
-                            stringRes = MR.strings.browse,
-                            icon = Icons.Outlined.Explore,
-                            onClick = { navigator.push(BrowseTab) },
+                if (state.isRefreshing) {
+                    LoadingScreen(
+                        modifier = modifier
+                            .fillMaxSize()
+                            .padding(padding),
+                    )
+                } else if (!searchQuery.isNullOrBlank()) {
+                    EmptyScreen(
+                        stringRes = MR.strings.no_results_found,
+                        modifier = modifier
+                            .fillMaxSize()
+                            .padding(padding),
+                    )
+                } else {
+                    EmptyScreen(
+                        stringRes = MR.strings.home_feed_no_sources,
+                        modifier = modifier
+                            .fillMaxSize()
+                            .padding(padding),
+                        actions = persistentListOf(
+                            EmptyScreenAction(
+                                stringRes = MR.strings.browse,
+                                icon = Icons.Outlined.Explore,
+                                onClick = { navigator.push(BrowseTab) },
+                            ),
                         ),
-                    ),
-                )
+                    )
+                }
                 return@PullRefresh
             }
 
@@ -736,51 +795,10 @@ fun StandaloneHomeFeedScreen(
                 contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .nestedScroll(StripNestedScroll)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilterChip(
-                            selected = selectedFormat == FeedFormat.ALL,
-                            onClick = { selectedFormat = FeedFormat.ALL },
-                            label = { Text(stringResource(MR.strings.standalone_feed_all)) },
-                        )
-                        // This composable is the host feed: anime, manga and novel all exist here.
-                        FilterChip(
-                            selected = selectedFormat == FeedFormat.ANIME,
-                            onClick = { selectedFormat = FeedFormat.ANIME },
-                            label = { Text(stringResource(AYMR.strings.label_anime)) },
-                        )
-                        FilterChip(
-                            selected = selectedFormat == FeedFormat.MANGA,
-                            onClick = { selectedFormat = FeedFormat.MANGA },
-                            label = { Text(stringResource(AYMR.strings.label_manga)) },
-                        )
-                        FilterChip(
-                            selected = selectedFormat == FeedFormat.MOVIE,
-                            onClick = { selectedFormat = FeedFormat.MOVIE },
-                            label = { Text(stringResource(MR.strings.standalone_feed_movies)) },
-                        )
-                        FilterChip(
-                            selected = selectedFormat == FeedFormat.SERIES,
-                            onClick = { selectedFormat = FeedFormat.SERIES },
-                            label = { Text(stringResource(MR.strings.standalone_feed_series)) },
-                        )
-                        FilterChip(
-                            selected = selectedFormat == FeedFormat.POPULAR,
-                            onClick = { selectedFormat = FeedFormat.POPULAR },
-                            label = { Text(stringResource(MR.strings.standalone_feed_popular)) },
-                        )
-                        FilterChip(
-                            selected = selectedFormat == FeedFormat.RECENT,
-                            onClick = { selectedFormat = FeedFormat.RECENT },
-                            label = { Text(stringResource(MR.strings.standalone_feed_recent)) },
-                        )
-                    }
+                // The main formats put the chips under Destacados; RECENT and POPULAR have no
+                // hero, so they keep the chips at the top.
+                if (selectedFormat == FeedFormat.RECENT || selectedFormat == FeedFormat.POPULAR) {
+                    item { FormatFilterChips(selectedFormat, { selectedFormat = it }) }
                 }
 
                 when (selectedFormat) {
@@ -856,6 +874,8 @@ fun StandaloneHomeFeedScreen(
                                 )
                             }
                         }
+
+                        item { FormatFilterChips(selectedFormat, { selectedFormat = it }) }
 
                         if (state.showContinue && visible.continueList.isNotEmpty()) {
                             item {

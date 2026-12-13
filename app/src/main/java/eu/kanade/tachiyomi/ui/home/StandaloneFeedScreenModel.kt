@@ -208,6 +208,30 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }
         refresh()
         observeFeedSourcePreferences()
+        // On a cold start the first refresh can time out before the extension managers finish
+        // loading. Once they are ready, retry once if the feed is still empty instead of leaving
+        // the "no sources" screen until the user refreshes manually.
+        screenModelScope.launchIO {
+            withTimeoutOrNull(SOURCE_INIT_TIMEOUT) {
+                coroutineScope {
+                    launch { animeSourceManager.isInitialized.first { it } }
+                    launch { mangaSourceManager.isInitialized.first { it } }
+                }
+            }
+            val settled = mutableState.first { !it.isLoading && !it.isRefreshing }
+            val empty = settled.trending.isEmpty() &&
+                settled.recommended.isEmpty() &&
+                settled.popular.isEmpty() &&
+                settled.recent.isEmpty() &&
+                settled.continueList.isEmpty() &&
+                settled.feedRows.isEmpty()
+            if (empty) {
+                logcat(LogPriority.ERROR) {
+                    "HomeDiag: source managers are ready but the feed is empty; retrying once"
+                }
+                refresh()
+            }
+        }
     }
 
     fun refresh() {
