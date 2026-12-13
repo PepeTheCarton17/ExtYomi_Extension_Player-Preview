@@ -23,11 +23,14 @@ class ResolverService : Service() {
     private val worker = Executors.newSingleThreadExecutor()
     private val replyHandler = Handler(Looper.getMainLooper()) { message ->
         if (message.what == MSG_RESOLVE) {
+            // Capture replyTo before the Looper recycles this Message; reading it inside the
+            // worker would see null and the client would wait until its timeout.
+            val replyTo = message.replyTo
             val url = message.data?.getString(KEY_URL).orEmpty()
             if (url.isBlank()) {
-                reply(message.replyTo, error("URL vacía"))
+                reply(replyTo, error("URL vacía"))
             } else {
-                worker.execute { resolve(message.replyTo, url) }
+                worker.execute { resolve(replyTo, url) }
             }
         }
         true
@@ -83,11 +86,17 @@ class ResolverService : Service() {
     }
 
     private fun reply(replyTo: Messenger?, json: JSONObject) {
-        replyTo ?: return
+        if (replyTo == null) {
+            Log.w(TAG, "reply dropped: no messenger")
+            return
+        }
+        val payload = json.toString()
         val message = Message.obtain(null, MSG_RESULT).apply {
-            data = Bundle().apply { putString(KEY_JSON, json.toString()) }
+            data = Bundle().apply { putString(KEY_JSON, payload) }
         }
         runCatching { replyTo.send(message) }
+            .onFailure { Log.e(TAG, "reply send failed", it) }
+        Log.d(TAG, "reply sent: ${payload.length} bytes")
     }
 
     companion object {
