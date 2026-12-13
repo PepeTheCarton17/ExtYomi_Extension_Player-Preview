@@ -460,6 +460,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 title = o.optString("title"),
                 nativeTitle = o.optString("nativeTitle").ifBlank { null },
                 bannerUrl = o.optString("bannerUrl").ifBlank { null },
+                sourceBannerUrl = o.optString("sourceBannerUrl").ifBlank { null },
                 coverUrl = o.optString("coverUrl"),
                 sourceCoverUrl = o.optString("sourceCoverUrl").ifBlank { null },
                 isAnime = o.optBoolean("isAnime"),
@@ -580,6 +581,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 put("title", o.title)
                 put("nativeTitle", o.nativeTitle ?: "")
                 put("bannerUrl", o.bannerUrl ?: "")
+                put("sourceBannerUrl", o.sourceBannerUrl ?: "")
                 put("coverUrl", o.coverUrl)
                 put("sourceCoverUrl", o.sourceCoverUrl ?: "")
                 put("isAnime", o.isAnime)
@@ -770,6 +772,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                                 FeedItem(
                                     id = source.id * 31L + anime.url.hashCode().toLong(),
                                     title = anime.title,
+                                    sourceBannerUrl = anime.background_url,
                                     coverUrl = anime.thumbnail_url,
                                     isAnime = true,
                                     rating = "",
@@ -1405,6 +1408,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                                     sourceId = resolved?.sourceId,
                                     sourceKind = resolved?.kind,
                                     sourceCoverUrl = resolved?.coverUrl,
+                                    sourceBannerUrl = resolved?.bannerUrl,
                                     contentFormats = HomeFeedFormatMetadata.detect(
                                         source = null,
                                         genres = suggestion.genres,
@@ -1433,6 +1437,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val kind: String? = null,
         /** Cover returned by the extension (usually TMDB-hosted), used on phones first. */
         val coverUrl: String? = null,
+        /** Wide backdrop returned by the extension (usually the TMDB banner). */
+        val bannerUrl: String? = null,
     )
 
     /** A resolved, playable preview for one hero card (already ordered by server priority). */
@@ -1477,6 +1483,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                         ref.id,
                         ref.kind,
                         match.thumbnail_url?.ifBlank { null },
+                        match.background_url?.ifBlank { null },
                     )
                 } else {
                     val source = mangaSourceFor(ref.id) ?: return@withTimeout null
@@ -3091,6 +3098,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             FeedItem(
                 id = local.id,
                 title = match.title,
+                sourceBannerUrl = match.background_url,
                 coverUrl = match.thumbnail_url,
                 isAnime = true,
                 rating = media.rating,
@@ -3216,6 +3224,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val title: String,
         val nativeTitle: String? = null,
         val bannerUrl: String? = null,
+        /** Wide artwork returned by the extension (usually the TMDB backdrop). */
+        val sourceBannerUrl: String? = null,
         val coverUrl: String?,
         /** Extension cover (usually TMDB-hosted); primary on phones, fallback on large screens. */
         val sourceCoverUrl: String? = null,
@@ -3368,6 +3378,7 @@ private fun SAnime.toSourceFeedItem(
 ) = StandaloneFeedScreenModel.FeedItem(
     id = localId,
     title = title,
+    sourceBannerUrl = background_url,
     coverUrl = thumbnail_url,
     isAnime = true,
     rating = "",

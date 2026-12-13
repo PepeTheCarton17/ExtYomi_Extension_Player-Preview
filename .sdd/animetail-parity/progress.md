@@ -199,17 +199,18 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
-## 0.3.46 - Hero de una sola portada
+## 0.3.46 - Hero de un solo banner
 
-- Portada única: con el reproductor activo, el vídeo queda pegado a la derecha (55%) y la
-  portada ocupa todo el ancho/alto restante (45%) con `ContentScale.Crop`, sin fondo desenfocado
-  ni segunda portada. Sin reproductor, la misma portada ocupa el hero completo.
-- El degradado cambia de dirección: con solo la portada, izquierda a derecha (oscuro a
+- Banner único (arte ancho, no póster): con el reproductor activo, el vídeo queda pegado a la
+  derecha (55%) y el banner ocupa todo el ancho/alto restante (45%) con `ContentScale.Crop`, sin
+  fondo desenfocado ni segunda imagen. Sin reproductor, el mismo banner ocupa el hero completo.
+- El degradado cambia de dirección: con solo el banner, izquierda a derecha (oscuro a
   transparente, como la primera versión del inicio mejorado). Con el reproductor, derecha a
-  izquierda sobre la portada, hacia el vídeo.
+  izquierda sobre el banner, hacia el vídeo.
 - Mismo diseño en inicio mejorado y en el feed clásico.
-- Portada del hero: en pantallas grandes se usa la de AniList y como respaldo la del extension
-  (normalmente TMDB); en móvil se usa primero la del extension y AniList como respaldo.
+- Banner del hero: en pantallas grandes se usa el de AniList y como respaldo el del extension
+  (normalmente el backdrop de TMDB); en móvil se usa primero el del extension y AniList como
+  respaldo. El póster queda solo como último recurso si no hay ningún banner.
 
 ## 0.3.45 - Inicio: categorías, búsqueda y fuentes
 

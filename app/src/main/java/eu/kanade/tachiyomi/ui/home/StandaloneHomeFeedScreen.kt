@@ -229,16 +229,16 @@ internal fun formatLabel(format: FeedFormat): String = when (format) {
 }
 
 /**
- * Large screens prefer the AniList artwork; phones prefer the extension cover (usually TMDB),
- * falling back to AniList when the source has no artwork.
+ * Wide artwork for the hero: AniList banner on large screens, extension/TMDB backdrop on
+ * phones; the other banner is the fallback, and the poster is the last resort.
  */
-private fun heroCoverUrl(
+private fun heroBannerUrl(
     item: StandaloneFeedScreenModel.FeedItem,
     wide: Boolean,
 ): String? = if (wide) {
-    item.coverUrl ?: item.sourceCoverUrl
+    item.bannerUrl ?: item.sourceBannerUrl ?: item.coverUrl ?: item.sourceCoverUrl
 } else {
-    item.sourceCoverUrl ?: item.coverUrl
+    item.sourceBannerUrl ?: item.bannerUrl ?: item.sourceCoverUrl ?: item.coverUrl
 }
 
 /** Left-to-right fade when only the cover is shown; right-to-left while the player is active. */
@@ -1755,7 +1755,7 @@ internal fun HeroCarousel(
                         .fillMaxWidth(coverWidth)
                         .fillMaxHeight()
                     AsyncImage(
-                        model = heroCoverUrl(item, wide = true),
+                        model = heroBannerUrl(item, wide = true),
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,
                         modifier = coverModifier,
@@ -1884,7 +1884,7 @@ internal fun HeroCarousel(
                         .fillMaxWidth(coverWidth)
                         .fillMaxHeight()
                     AsyncImage(
-                        model = heroCoverUrl(item, wide = false),
+                        model = heroBannerUrl(item, wide = false),
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,
                         modifier = coverModifier,
@@ -1948,7 +1948,7 @@ private fun NekoyomiHeroPage(
             .fillMaxWidth(coverWidth)
             .fillMaxHeight()
         AsyncImage(
-            model = heroCoverUrl(item, wide),
+            model = heroBannerUrl(item, wide),
             contentDescription = item.title,
             contentScale = ContentScale.Crop,
             modifier = coverModifier,
