@@ -199,6 +199,16 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.49 - Banner completo y vídeo como tarjeta
+
+- El banner ya no se divide ni se recorta: ocupa siempre todo el hero. El preview del reproductor
+  es una tarjeta 16:9 en la esquina derecha (38% del ancho en pantallas grandes, 52% arriba en
+  móvil), superpuesta sin tocar el resto del arte.
+- Al pausar, la misma copia a pantalla completa tapa el fotograma congelado; la tarjeta sigue
+  adjunta para reanudar sin recrear mpv.
+- Mismo `HeroVisual` para inicio mejorado y feed clásico, y para ambos tamaños de pantalla.
+- Se mantiene el arreglo de la bolita del seekbar (0.3.48) y las pistas de audio externas.
+
 ## 0.3.48 - Banner 16:9 y audio externo en el hero
 
 - La mitad libre del hero (50%) ahora mide 16:9: el banner se ve completo dentro de ella y el

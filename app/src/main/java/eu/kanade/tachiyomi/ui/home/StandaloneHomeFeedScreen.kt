@@ -1607,9 +1607,9 @@ internal fun HeroCarousel(
         // TV / tablet: title and metadata on the left over a gradient; compact keeps the bottom bar.
         val wide = maxWidth >= 600.dp
         val heroHeight = when {
-            // The free half must be 16:9 for the banner and the video to fill it without cropping.
-            wide -> (maxWidth * WIDE_TEXT_WIDTH) * 9f / 16f
+            presentation == HomeFeedStyle.NEKOYOMI && wide -> 360.dp
             presentation == HomeFeedStyle.NEKOYOMI -> 260.dp
+            wide -> 280.dp
             else -> 210.dp
         }
         HorizontalPager(
@@ -1704,73 +1704,35 @@ internal fun HeroCarousel(
                         },
                         onLongPress = handOffToPlayer,
                     )
-                } else if (wide) {
-                    // The half left after the player is 16:9, so the banner fills it with its
-                    // whole image instead of being cropped into a narrow strip.
-                    if (canPreparePreview) {
-                        HeroPreviewSurface(
-                            controller = controller,
-                            preview = activePreview,
-                            contentKey = itemKey,
-                            resumeSeconds = activePreview?.let { shown ->
-                                if (resumeState.previewKey == shown.key) {
-                                    resumeState.seconds.takeIf { it > 0 }
-                                } else {
-                                    null
-                                }
-                            },
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .fillMaxWidth(WIDE_MEDIA_WIDTH)
-                                .fillMaxHeight(),
-                        )
-                    }
-                    val coverWidth = if (videoVisible) WIDE_TEXT_WIDTH else 1f
-                    val coverModifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxWidth(coverWidth)
-                        .fillMaxHeight()
-                    AsyncImage(
-                        model = heroBannerUrl(item, wide = true),
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = coverModifier,
-                    )
-                    HeroCoverGradient(
+                } else {
+                    HeroVisual(
+                        item = item,
+                        preview = activePreview,
+                        canPreparePreview = canPreparePreview,
                         videoVisible = videoVisible,
-                        modifier = coverModifier,
+                        loadedKey = loadedKey,
+                        controller = controller,
+                        contentKey = itemKey,
+                        resumeSeconds = activePreview?.let { shown ->
+                            if (resumeState.previewKey == shown.key) {
+                                resumeState.seconds.takeIf { it > 0 }
+                            } else {
+                                null
+                            }
+                        },
+                        wide = wide,
+                        onClick = { onClick(item) },
+                        onPause = {
+                            controller.pause()
+                            paused = true
+                        },
+                        onResume = {
+                            controller.resume()
+                            paused = false
+                        },
+                        onLongPress = handOffToPlayer,
                     )
-                    if (canPreparePreview) {
-                        // SurfaceView can swallow taps; this Compose layer above it keeps the
-                        // player side usable (pause/resume and long-press hand-off).
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .fillMaxWidth(WIDE_MEDIA_WIDTH)
-                                .fillMaxHeight()
-                                .pointerInput(itemKey, videoVisible, loadedKey, paused) {
-                                    detectTapGestures(
-                                        onTap = {
-                                            when {
-                                                videoVisible -> {
-                                                    controller.pause()
-                                                    paused = true
-                                                }
-                                                loadedKey == itemKey -> {
-                                                    controller.resume()
-                                                    paused = false
-                                                }
-                                                else -> onClick(item)
-                                            }
-                                        },
-                                        onLongPress = { handOffToPlayer() },
-                                    )
-                                },
-                        )
-                    }
-
-                    if (videoVisible) {
-                        // Text sits over the banner; a bottom scrim keeps it readable.
+                    if (wide && videoVisible) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(WIDE_TEXT_WIDTH)
@@ -1832,91 +1794,11 @@ internal fun HeroCarousel(
                             presentation = presentation,
                             videoVisible = videoVisible,
                             previewSound = previewSound,
-                            wide = true,
+                            wide = wide,
                             onClick = { onClick(item) },
                             onWatchNow = handOffToPlayer,
                         )
                     }
-                } else {
-                    AsyncImage(
-                        model = heroBannerUrl(item, wide = false),
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    HeroCoverGradient(
-                        videoVisible = videoVisible,
-                        modifier = Modifier
-                            .fillMaxWidth(WIDE_TEXT_WIDTH)
-                            .fillMaxHeight(),
-                    )
-                    if (canPreparePreview) {
-                        HeroPreviewSurface(
-                            controller = controller,
-                            preview = activePreview,
-                            contentKey = itemKey,
-                            resumeSeconds = activePreview?.let { shown ->
-                                if (resumeState.previewKey == shown.key) {
-                                    resumeState.seconds.takeIf { it > 0 }
-                                } else {
-                                    null
-                                }
-                            },
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .fillMaxWidth(WIDE_MEDIA_WIDTH)
-                                .fillMaxHeight(),
-                        )
-                    }
-                    if (!videoVisible) {
-                        AsyncImage(
-                            model = heroBannerUrl(item, wide = false),
-                            contentDescription = item.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        HeroCoverGradient(
-                            videoVisible = false,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    if (canPreparePreview) {
-                        // The native surface consumes taps; keep the player area tappable.
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .fillMaxWidth(WIDE_MEDIA_WIDTH)
-                                .fillMaxHeight()
-                                .pointerInput(itemKey, videoVisible, loadedKey, paused) {
-                                    detectTapGestures(
-                                        onTap = {
-                                            when {
-                                                videoVisible -> {
-                                                    controller.pause()
-                                                    paused = true
-                                                }
-                                                loadedKey == itemKey -> {
-                                                    controller.resume()
-                                                    paused = false
-                                                }
-                                                else -> onClick(item)
-                                            }
-                                        },
-                                        onLongPress = { handOffToPlayer() },
-                                    )
-                                },
-                        )
-                    }
-                    HeroBottomOverlay(
-                        item = item,
-                        episodeLabel = preview?.takeIf { isPreviewPage }?.episodeLabel,
-                        presentation = presentation,
-                        videoVisible = videoVisible,
-                        previewSound = previewSound,
-                        wide = false,
-                        onClick = { onClick(item) },
-                        onWatchNow = handOffToPlayer,
-                    )
                 }
             }
         }
@@ -1941,75 +1823,21 @@ private fun NekoyomiHeroPage(
     onLongPress: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
-        if (wide) {
-            // The half left after the player is 16:9, so the banner fills it with its whole image.
-            if (canPreparePreview) {
-                HeroPreviewSurface(
-                    controller = controller,
-                    preview = preview,
-                    contentKey = contentKey,
-                    resumeSeconds = resumeSeconds,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxWidth(WIDE_MEDIA_WIDTH)
-                        .fillMaxHeight(),
-                )
-            }
-            val coverWidth = if (videoVisible) WIDE_TEXT_WIDTH else 1f
-            val coverModifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxWidth(coverWidth)
-                .fillMaxHeight()
-            AsyncImage(
-                model = heroBannerUrl(item, wide),
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = coverModifier,
-            )
-            HeroCoverGradient(
-                videoVisible = videoVisible,
-                modifier = coverModifier,
-            )
-        } else {
-            // On phones the banner keeps its full width behind the player instead of shrinking
-            // into a narrow crop.
-            AsyncImage(
-                model = heroBannerUrl(item, wide),
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            HeroCoverGradient(
-                videoVisible = videoVisible,
-                modifier = Modifier
-                    .fillMaxWidth(WIDE_TEXT_WIDTH)
-                    .fillMaxHeight(),
-            )
-            if (canPreparePreview) {
-                HeroPreviewSurface(
-                    controller = controller,
-                    preview = preview,
-                    contentKey = contentKey,
-                    resumeSeconds = resumeSeconds,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxWidth(WIDE_MEDIA_WIDTH)
-                        .fillMaxHeight(),
-                )
-            }
-            if (!videoVisible) {
-                AsyncImage(
-                    model = heroBannerUrl(item, wide),
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                HeroCoverGradient(
-                    videoVisible = false,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
+        HeroVisual(
+            item = item,
+            preview = preview,
+            canPreparePreview = canPreparePreview,
+            videoVisible = videoVisible,
+            loadedKey = loadedKey,
+            controller = controller,
+            contentKey = contentKey,
+            resumeSeconds = resumeSeconds,
+            wide = wide,
+            onClick = onClick,
+            onPause = onPause,
+            onResume = onResume,
+            onLongPress = onLongPress,
+        )
 
         // Keep the bottom title readable on the artwork in both the compact and wide hero.
         Box(
@@ -2023,26 +1851,6 @@ private fun NekoyomiHeroPage(
                     ),
                 ),
         )
-
-        if (canPreparePreview) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(contentKey, videoVisible, loadedKey) {
-                        detectTapGestures(
-                            onTap = {
-                                when {
-                                    videoVisible -> onPause()
-                                    loadedKey == contentKey -> onResume()
-                                    else -> onClick()
-                                }
-                            },
-                            onLongPress = { onLongPress() },
-                        )
-                    },
-            )
-        }
-
         NekoyomiHeroInfo(
             item = item,
             episodeLabel = preview?.episodeLabel,
@@ -2060,6 +1868,91 @@ private fun NekoyomiHeroPage(
                     end = 16.dp,
                     bottom = if (wide) 24.dp else 14.dp,
                 ),
+        )
+    }
+}
+
+/**
+ * Full-width banner and the video preview as a card on the right. The banner is never resized or
+ * cropped to make room: the card overlays a small part and the rest of the artwork stays visible.
+ */
+@Composable
+private fun BoxScope.HeroVisual(
+    item: StandaloneFeedScreenModel.FeedItem,
+    preview: StandaloneFeedScreenModel.HeroPreview?,
+    canPreparePreview: Boolean,
+    videoVisible: Boolean,
+    loadedKey: String?,
+    controller: HeroPreviewController,
+    contentKey: String,
+    resumeSeconds: Double?,
+    wide: Boolean,
+    onClick: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onLongPress: () -> Unit,
+) {
+    AsyncImage(
+        model = heroBannerUrl(item, wide),
+        contentDescription = item.title,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize(),
+    )
+    HeroCoverGradient(
+        videoVisible = videoVisible,
+        modifier = Modifier.fillMaxSize(),
+    )
+    if (canPreparePreview) {
+        Box(
+            modifier = Modifier
+                .align(if (wide) Alignment.CenterEnd else Alignment.TopEnd)
+                .padding(end = 16.dp, top = if (wide) 0.dp else 12.dp)
+                .fillMaxWidth(if (wide) 0.38f else 0.52f)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.Black),
+        ) {
+            HeroPreviewSurface(
+                controller = controller,
+                preview = preview,
+                contentKey = contentKey,
+                resumeSeconds = resumeSeconds,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+    if (!videoVisible) {
+        // The card stays attached behind this copy; the same full-width banner covers its frozen
+        // frame and restores the left-to-right fade of the normal hero.
+        AsyncImage(
+            model = heroBannerUrl(item, wide),
+            contentDescription = item.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        HeroCoverGradient(
+            videoVisible = false,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+    if (canPreparePreview) {
+        // SurfaceView can swallow taps; this layer keeps pause/resume and hand-off usable.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(contentKey, videoVisible, loadedKey) {
+                    detectTapGestures(
+                        onTap = { offset ->
+                            val onMediaSide = offset.x > size.width * 0.5f
+                            when {
+                                videoVisible && onMediaSide -> onPause()
+                                !videoVisible && loadedKey == contentKey && onMediaSide -> onResume()
+                                else -> onClick()
+                            }
+                        },
+                        onLongPress = { onLongPress() },
+                    )
+                },
         )
     }
 }
