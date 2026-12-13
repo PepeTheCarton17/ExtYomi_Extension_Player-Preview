@@ -268,11 +268,13 @@ private fun HeroCoverGradient(
     Box(
         modifier = modifier.background(
             if (videoVisible) {
+                // The title panel sits on the left, next to the player: darken that side for
+                // readability and let the artwork meet the player unaltered on the right.
                 Brush.horizontalGradient(
-                    0f to Color.Transparent,
-                    0.22f to Color.Transparent,
-                    0.58f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.62f),
-                    1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.92f),
+                    0f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.90f),
+                    0.38f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+                    0.72f to Color.Transparent,
+                    1f to Color.Transparent,
                 )
             } else {
                 Brush.horizontalGradient(
@@ -1930,10 +1932,12 @@ private fun BoxScope.HeroVisual(
             .align(Alignment.CenterStart)
             .fillMaxWidth(bannerWidth)
             .fillMaxHeight()
+        // AniList banners are very wide strips (about 4.75:1). Fit left thick empty bands above
+        // and below them beside the 16:9 player; Crop fills the full height of the free half.
         AsyncImage(
             model = heroBannerUrl(item, wide),
             contentDescription = item.title,
-            contentScale = if (videoVisible) ContentScale.Fit else ContentScale.Crop,
+            contentScale = ContentScale.Crop,
             modifier = bannerModifier,
         )
         HeroCoverGradient(
@@ -1952,15 +1956,15 @@ private fun BoxScope.HeroVisual(
             modifier = Modifier.fillMaxSize(),
         )
         if (canPreparePreview) {
+            // There is no free half on a phone: once the preview starts, let the video use the
+            // whole hero instead of squeezing it into the right half between the cover and the
+            // title. The banner still covers it until the first frame is ready.
             HeroPreviewSurface(
                 controller = controller,
                 preview = preview,
                 contentKey = contentKey,
                 resumeSeconds = resumeSeconds,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxWidth(WIDE_MEDIA_WIDTH)
-                    .fillMaxHeight(),
+                modifier = Modifier.fillMaxSize(),
             )
         }
         if (!videoVisible) {

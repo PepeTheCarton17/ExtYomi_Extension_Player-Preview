@@ -199,6 +199,20 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.51 - Buscar desde Inicio y portada a toda la altura
+
+- Re-tocar Explorar mientras se ve el Inicio abre el buscador del propio feed; en Fuentes,
+  Extensiones y Migrar abre la búsqueda global del medio actual (anime, manga o novela) en vez de
+  abrir siempre la de anime. En modo agrupado, la selección anime/manga/novela se comparte entre
+  los tres grupos.
+- Re-tocar el Inicio (icono de casa) abre igualmente el buscador del feed. Los ajustes del feed
+  siguen en el icono de rueda de la barra superior.
+- El banner del hero usa `ContentScale.Crop` en la mitad libre: los banners de AniList son tiras
+  de ~4.75:1 y con `Fit` dejaban franjas vacías arriba y abajo junto al reproductor 16:9. Al
+  ocupar toda la altura, el arte y el vídeo quedan alineados.
+- El degradado del hero con vídeo oscurece el lado del título (izquierda) y deja limpio el borde
+  que toca el reproductor, en vez de fundir el banner hacia el vídeo.
+
 ## 0.3.50 - Banner en la mitad libre y audio externo seleccionado
 
 - Se revierte la tarjeta de 0.3.49: el reproductor vuelve a su mitad de altura completa a la

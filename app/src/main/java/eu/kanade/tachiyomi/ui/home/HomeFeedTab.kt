@@ -36,7 +36,11 @@ data object HomeFeedTab : Tab {
         }
 
     override suspend fun onReselect(navigator: Navigator) {
-        feedSettingsRequested.value = true
+        // Re-tapping the selected Home opens its in-place search, like Explore does. The feed
+        // settings stay one tap away on the toolbar's tune icon.
+        if (feedSearchQuery.value == null) {
+            feedSearchQuery.value = ""
+        }
     }
 
     @Composable
