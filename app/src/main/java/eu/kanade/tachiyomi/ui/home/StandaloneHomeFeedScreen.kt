@@ -1961,19 +1961,18 @@ private fun NekoyomiHeroPage(
             modifier = coverModifier,
         )
 
-        if (wide) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.55f to Color.Transparent,
-                            1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.9f),
-                        ),
+        // Keep the bottom title readable on the artwork in both the compact and wide hero.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.55f to Color.Transparent,
+                        1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.9f),
                     ),
-            )
-        }
+                ),
+        )
 
         if (canPreparePreview) {
             Box(
