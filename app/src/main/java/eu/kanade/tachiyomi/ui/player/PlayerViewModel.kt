@@ -73,6 +73,7 @@ import eu.kanade.tachiyomi.data.saver.Location
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
+import eu.kanade.tachiyomi.source.anime.ExternalVideoSource
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.controls.components.IndexedSegment
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
@@ -1762,6 +1763,9 @@ class PlayerViewModel @JvmOverloads constructor(
         episode: tachiyomi.domain.items.episode.model.Episode,
     ): Boolean {
         if (!playerPreferences.autoSourceFallback().get()) return false
+        // A shared external URL is not an anime title to search for; falling back to extensions
+        // only opens an unrelated episode.
+        if (anime.source == ExternalVideoSource.ID) return false
         if (fallbackQueue == null) {
             fallbackAnime = anime
             fallbackEpisode = episode

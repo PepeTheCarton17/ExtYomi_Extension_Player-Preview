@@ -72,6 +72,7 @@ import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.databinding.PlayerLayoutBinding
 import eu.kanade.tachiyomi.network.NetworkPreferences
+import eu.kanade.tachiyomi.source.anime.ExternalVideoSource
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.home.HeroPreviewRegistry
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
@@ -1180,7 +1181,13 @@ class PlayerActivity : BaseActivity() {
                 videoUrl = playVideo.videoUrl
                 viewModel.updateVideo(playVideo)
             }
-            if (playerPreferences.videoCacheMaxMegabytes().get() > 0 && videoUrl.startsWith("http")) {
+            // The cache proxy is built for extension streams. Direct links shared to ExtYomi can
+            // reject the loopback request (Google Storage answered 403), so let mpv fetch them.
+            val isExternalVideo = viewModel.currentAnime.value?.source == ExternalVideoSource.ID
+            if (!isExternalVideo &&
+                playerPreferences.videoCacheMaxMegabytes().get() > 0 &&
+                videoUrl.startsWith("http")
+            ) {
                 VideoCacheProxy.shared(applicationContext)
                     ?.proxyUrl(videoUrl, viewModel.videoCacheKey(playVideo))
                     ?.let { videoUrl = it }

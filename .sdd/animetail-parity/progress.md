@@ -199,6 +199,14 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.54 - El v��deo externo no pasa por la cach�� local
+
+- El proxy de cachǸ de v��deo se salta para la fuente `ExtYomi externo`. Google Storage (y otros
+  hosts) respond��an 403 a la petici��n loopback del proxy, as�� que el reproductor se quedaba en
+  00:00 con un spinner. Ahora mpv abre la URL compartida directamente.
+- Si un v��deo externo falla, ya no se busca el mismo t��tulo en las extensiones: antes abr��a un
+  episodio no relacionado. El fallback entre fuentes solo aplica a fuentes de anime reales.
+
 ## 0.3.53 - El hero no se expande mientras el reproductor carga
 
 - El reparto 50/50 del hero ancho se activa en cuanto mpv carga el primer fotograma y se mantiene
