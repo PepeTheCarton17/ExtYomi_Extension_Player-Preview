@@ -199,8 +199,15 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
-## 0.3.44 — AVIF en la fuente local
+## 0.3.44 - AVIF en la fuente local, hero y colores
 
+- Hero: con el preview reproduciendo, la portada ocupa el panel izquierdo completa
+  (`ContentScale.Fit`) sobre su propio fondo desenfocado y el reproductor queda a la derecha. Al
+  pausar o sin preview vuelve la portada normal a todo el hero y la portada tapa el fotograma
+  congelado, que ya no se superpone.
+- Apariencia: "Color de iconos" y "Color de texto" son dos ajustes independientes, ambos con
+  rueda de color y campo hex (`#FF00FF`). El color de texto sobrescribe `onSurface`,
+  `onBackground` y `onSurfaceVariant`.
 - `ImageUtil.isImage` compara la extensión sin distinguir mayúsculas; AVIF ya estaba en
   `ImageType` y en el decodificador de Coil.
 - Manga local: un archivo de imagen suelto (AVIF, JPG, PNG, WebP…) se acepta como capítulo de una

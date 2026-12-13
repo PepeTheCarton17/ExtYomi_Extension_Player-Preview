@@ -84,13 +84,25 @@ private fun getThemeColorScheme(
         isSystemInDarkTheme(),
         isAmoled,
     )
+    var themed = scheme
     val customPrimary = uiPreferences.appCustomPrimaryColor().get()
-    if (customPrimary == 0L) return scheme
-    val color = Color(customPrimary.toInt())
-    return scheme.copy(
-        primary = color,
-        onPrimary = if (color.luminance() > 0.5f) Color.Black else Color.White,
-    )
+    if (customPrimary != 0L) {
+        val color = Color(customPrimary.toInt())
+        themed = themed.copy(
+            primary = color,
+            onPrimary = if (color.luminance() > 0.5f) Color.Black else Color.White,
+        )
+    }
+    val customText = uiPreferences.appCustomTextColor().get()
+    if (customText != 0L) {
+        val color = Color(customText.toInt())
+        themed = themed.copy(
+            onSurface = color,
+            onBackground = color,
+            onSurfaceVariant = color.copy(alpha = 0.82f),
+        )
+    }
+    return themed
 }
 
 private const val RIPPLE_DRAGGED_ALPHA = .1f

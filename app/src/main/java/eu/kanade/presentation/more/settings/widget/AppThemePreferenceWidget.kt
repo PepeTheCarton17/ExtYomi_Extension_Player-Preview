@@ -52,7 +52,7 @@ import androidx.core.app.ActivityCompat
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.entries.components.ItemCover
-import eu.kanade.presentation.reader.settings.NovelColorPalette
+import eu.kanade.presentation.reader.settings.HexColorField
 import eu.kanade.presentation.reader.settings.NovelColorWheel
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.util.system.DeviceUtil
@@ -72,6 +72,9 @@ internal fun AppThemePreferenceWidget(
     onItemClick: (AppTheme) -> Unit,
     customColor: Long = 0L,
     onCustomColorChange: (Long) -> Unit = {},
+    customTextColor: Long = 0L,
+    onCustomTextColorChange: (Long) -> Unit = {},
+    showCustomColors: Boolean = true,
 ) {
     BasePreferenceWidget(
         subcomponent = {
@@ -81,6 +84,9 @@ internal fun AppThemePreferenceWidget(
                 onItemClick = onItemClick,
                 customColor = customColor,
                 onCustomColorChange = onCustomColorChange,
+                customTextColor = customTextColor,
+                onCustomTextColorChange = onCustomTextColorChange,
+                showCustomColors = showCustomColors,
             )
         },
     )
@@ -93,6 +99,9 @@ private fun AppThemesList(
     onItemClick: (AppTheme) -> Unit,
     customColor: Long,
     onCustomColorChange: (Long) -> Unit,
+    customTextColor: Long,
+    onCustomTextColorChange: (Long) -> Unit,
+    showCustomColors: Boolean,
 ) {
     val context = LocalContext.current
     val appThemes = remember {
@@ -141,17 +150,28 @@ private fun AppThemesList(
                 }
             }
         }
-        CustomThemeColorRow(
-            customColor = customColor,
-            onCustomColorChange = onCustomColorChange,
-        )
+        if (showCustomColors) {
+            CustomThemeColorRow(
+                title = stringResource(MR.strings.theme_custom_primary_color),
+                customColor = customColor,
+                onCustomColorChange = onCustomColorChange,
+            )
+            CustomThemeColorRow(
+                title = stringResource(MR.strings.theme_custom_text_color),
+                customColor = customTextColor,
+                onCustomColorChange = onCustomTextColorChange,
+                defaultColor = MaterialTheme.colorScheme.onSurface.toArgb(),
+            )
+        }
     }
 }
 
 @Composable
 private fun CustomThemeColorRow(
+    title: String,
     customColor: Long,
     onCustomColorChange: (Long) -> Unit,
+    defaultColor: Int? = null,
 ) {
     var showDialog by remember { mutableStateOf(false) }
     val color = customColor.takeIf { it != 0L }?.let { Color(it.toInt()) }
@@ -162,7 +182,7 @@ private fun CustomThemeColorRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(MR.strings.theme_custom_color),
+            text = title,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -181,13 +201,15 @@ private fun CustomThemeColorRow(
         IconButton(onClick = { showDialog = true }) {
             Icon(
                 imageVector = Icons.Filled.Add,
-                contentDescription = stringResource(MR.strings.theme_custom_color),
+                contentDescription = title,
             )
         }
     }
     if (showDialog) {
         CustomThemeColorDialog(
+            title = title,
             initial = customColor,
+            defaultColor = defaultColor,
             onConfirm = {
                 onCustomColorChange(it)
                 showDialog = false
@@ -199,15 +221,21 @@ private fun CustomThemeColorRow(
 
 @Composable
 private fun CustomThemeColorDialog(
+    title: String,
     initial: Long,
+    defaultColor: Int?,
     onConfirm: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val initialColor = if (initial != 0L) initial.toInt() else MaterialTheme.colorScheme.primary.toArgb()
+    val initialColor = if (initial != 0L) {
+        initial.toInt()
+    } else {
+        defaultColor ?: MaterialTheme.colorScheme.primary.toArgb()
+    }
     var selected by remember { mutableIntStateOf(initialColor) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(MR.strings.theme_custom_color_title)) },
+        title = { Text(text = title) },
         text = {
             Column {
                 NovelColorWheel(
@@ -219,10 +247,12 @@ private fun CustomThemeColorDialog(
                         .aspectRatio(1f)
                         .padding(MaterialTheme.padding.medium),
                 )
-                Text(
-                    text = NovelColorPalette.toHex(selected),
-                    modifier = Modifier.padding(top = MaterialTheme.padding.small),
-                    style = MaterialTheme.typography.bodyMedium,
+                HexColorField(
+                    color = selected,
+                    onColorChange = { selected = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = MaterialTheme.padding.small),
                 )
             }
         },
@@ -384,6 +414,9 @@ private fun AppThemesListPreview() {
                 onItemClick = { appTheme = it },
                 customColor = 0L,
                 onCustomColorChange = {},
+                customTextColor = 0L,
+                onCustomTextColorChange = {},
+                showCustomColors = true,
             )
         }
     }

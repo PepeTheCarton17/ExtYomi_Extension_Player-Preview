@@ -456,7 +456,7 @@ private fun ColorSwatch(
 }
 
 @Composable
-private fun HexColorField(
+internal fun HexColorField(
     color: Int,
     onColorChange: (Int) -> Unit,
     modifier: Modifier = Modifier,

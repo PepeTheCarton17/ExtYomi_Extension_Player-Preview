@@ -147,6 +147,9 @@ object SettingsAppearanceScreen : SearchableSettings {
         val customColorPref = uiPreferences.appCustomPrimaryColor()
         val customColor by customColorPref.collectAsState()
 
+        val customTextColorPref = uiPreferences.appCustomTextColor()
+        val customTextColor by customTextColorPref.collectAsState()
+
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_category_theme),
             preferenceItems = persistentListOf(
@@ -169,6 +172,11 @@ object SettingsAppearanceScreen : SearchableSettings {
                             customColor = customColor,
                             onCustomColorChange = { value ->
                                 customColorPref.set(value)
+                                (context as? Activity)?.let { ActivityCompat.recreate(it) }
+                            },
+                            customTextColor = customTextColor,
+                            onCustomTextColorChange = { value ->
+                                customTextColorPref.set(value)
                                 (context as? Activity)?.let { ActivityCompat.recreate(it) }
                             },
                         )

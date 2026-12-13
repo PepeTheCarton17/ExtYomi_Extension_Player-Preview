@@ -357,6 +357,8 @@
     <string name="theme_custom_color">Custom color</string>
     <string name="theme_custom_color_title">Appearance color</string>
     <string name="theme_custom_color_none">Use the theme color</string>
+    <string name="theme_custom_primary_color">Icon color</string>
+    <string name="theme_custom_text_color">Text color</string>
     <string name="theme_nord">Nord</string>
     <string name="theme_strawberrydaiquiri">Strawberry Daiquiri</string>
     <string name="theme_tako">Tako</string>

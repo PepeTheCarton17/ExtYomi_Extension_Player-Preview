@@ -44,6 +44,9 @@ class UiPreferences(
     /** Custom accent (ARGB) overriding the selected theme's primary; 0 means the theme color. */
     fun appCustomPrimaryColor() = preferenceStore.getLong("pref_app_custom_primary_color", 0L)
 
+    /** Custom text color (ARGB) overriding the selected theme's onSurface; 0 means the theme color. */
+    fun appCustomTextColor() = preferenceStore.getLong("pref_app_custom_text_color", 0L)
+
     fun relativeTime() = preferenceStore.getBoolean("relative_time_v2", true)
 
     fun dateFormat() = preferenceStore.getString("app_date_format", "")

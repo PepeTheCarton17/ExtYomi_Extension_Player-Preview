@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -1625,7 +1626,6 @@ internal fun HeroCarousel(
                         canPreparePreview = canPreparePreview,
                         previewSound = previewSound,
                         videoVisible = videoVisible,
-                        coverAlpha = coverAlpha,
                         controller = controller,
                         contentKey = itemKey,
                         resumeSeconds = activePreview?.let { shown ->
@@ -1649,8 +1649,13 @@ internal fun HeroCarousel(
                         onLongPress = handOffToPlayer,
                     )
                 } else if (wide) {
-                    // Cover on the left next to the player, which now sits fully on the right.
-                    HeroWideScrim()
+                    // While the preview plays, the cover takes the left space next to the player
+                    // and the title sits over it. Paused or without a preview, the normal
+                    // full-bleed cover comes back on top of the player, so the frozen frame never
+                    // stays over the artwork.
+                    if (videoVisible) {
+                        HeroWideScrim()
+                    }
                     if (canPreparePreview) {
                         HeroPreviewSurface(
                             controller = controller,
@@ -1695,96 +1700,113 @@ internal fun HeroCarousel(
                                 },
                         )
                     }
-                    AsyncImage(
-                        model = item.coverUrl,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .fillMaxWidth(WIDE_TEXT_WIDTH)
-                            .fillMaxHeight()
-                            .alpha(coverAlpha),
-                    )
                     if (videoVisible) {
                         // While the player is active the cover fills the left panel only (never the
-                        // video) with the appearance backdrop, fading towards the player.
+                        // video) and is shown complete over its own blurred backdrop.
                         HeroCoverBackdrop(
                             coverUrl = item.coverUrl,
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(WIDE_TEXT_WIDTH),
                         )
-                    }
-                    // Text sits over the cover; a bottom scrim keeps it readable on bright art.
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(WIDE_TEXT_WIDTH)
-                            .fillMaxHeight()
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    0.45f to Color.Transparent,
-                                    1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.88f),
-                                ),
-                            ),
-                    )
-                    if (presentation == HomeFeedStyle.NEKOYOMI) {
-                        NekoyomiHeroInfo(
-                            item = item,
-                            episodeLabel = preview?.takeIf { isPreviewPage }?.episodeLabel,
-                            videoVisible = videoVisible,
-                            previewSound = previewSound,
-                            onTitleClick = { onClick(item) },
-                            onWatchNow = handOffToPlayer,
-                            onPanel = true,
+                        AsyncImage(
+                            model = item.coverUrl,
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier
+                                .align(Alignment.CenterStart)
                                 .fillMaxWidth(WIDE_TEXT_WIDTH)
-                                .fillMaxHeight()
-                                .padding(horizontal = 24.dp, vertical = 20.dp),
+                                .fillMaxHeight(),
                         )
-                    } else {
-                        Column(
+                        // Text sits over the cover; a bottom scrim keeps it readable on bright art.
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth(WIDE_TEXT_WIDTH)
                                 .fillMaxHeight()
-                                .padding(horizontal = 24.dp, vertical = 20.dp),
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(
-                                text = item.title,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.headlineSmall,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        0.45f to Color.Transparent,
+                                        1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.88f),
+                                    ),
+                                ),
+                        )
+                        if (presentation == HomeFeedStyle.NEKOYOMI) {
+                            NekoyomiHeroInfo(
+                                item = item,
+                                episodeLabel = preview?.takeIf { isPreviewPage }?.episodeLabel,
+                                videoVisible = videoVisible,
+                                previewSound = previewSound,
+                                onTitleClick = { onClick(item) },
+                                onWatchNow = handOffToPlayer,
+                                onPanel = true,
+                                modifier = Modifier
+                                    .fillMaxWidth(WIDE_TEXT_WIDTH)
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 24.dp, vertical = 20.dp),
                             )
-                            if (isPreviewPage && preview != null) {
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth(WIDE_TEXT_WIDTH)
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                                verticalArrangement = Arrangement.Center,
+                            ) {
                                 Text(
-                                    text = preview.episodeLabel,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (item.genres.isNotEmpty()) {
-                                Text(
-                                    text = item.genres.take(3).joinToString(" • "),
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (item.rating.isNotBlank()) {
-                                Text(
-                                    text = "★ ${item.rating}",
+                                    text = item.title,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
+                                if (isPreviewPage && preview != null) {
+                                    Text(
+                                        text = preview.episodeLabel,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (item.genres.isNotEmpty()) {
+                                    Text(
+                                        text = item.genres.take(3).joinToString(" • "),
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (item.rating.isNotBlank()) {
+                                    Text(
+                                        text = "★ ${item.rating}",
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                             }
                         }
+                    } else {
+                        // Normal hero: full cover with the bottom information bar.
+                        AsyncImage(
+                            model = item.coverUrl,
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        HeroBottomOverlay(
+                            item = item,
+                            episodeLabel = preview?.takeIf { isPreviewPage }?.episodeLabel,
+                            presentation = presentation,
+                            videoVisible = videoVisible,
+                            previewSound = previewSound,
+                            wide = wide,
+                            onClick = { onClick(item) },
+                            onWatchNow = handOffToPlayer,
+                        )
                     }
                 } else {
                     if (canPreparePreview) {
@@ -1835,68 +1857,16 @@ internal fun HeroCarousel(
                             .fillMaxSize()
                             .alpha(coverAlpha),
                     )
-                    if (presentation == HomeFeedStyle.NEKOYOMI) {
-                        NekoyomiHeroInfo(
-                            item = item,
-                            episodeLabel = preview?.takeIf { isPreviewPage }?.episodeLabel,
-                            videoVisible = videoVisible,
-                            previewSound = previewSound,
-                            onTitleClick = { onClick(item) },
-                            onWatchNow = handOffToPlayer,
-                            onPanel = false,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color.Transparent,
-                                            MaterialTheme.colorScheme.scrim.copy(alpha = 0.85f),
-                                        ),
-                                    ),
-                                )
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f))
-                                .padding(12.dp),
-                        ) {
-                            Text(
-                                text = item.title,
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (isPreviewPage && preview != null) {
-                                Text(
-                                    text = preview.episodeLabel,
-                                    color = Color.White.copy(alpha = 0.9f),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (item.rating.isNotBlank()) {
-                                Text(
-                                    text = "★ ${item.rating}",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                            Text(
-                                text = item.genres.take(3).joinToString(" • "),
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    HeroBottomOverlay(
+                        item = item,
+                        episodeLabel = preview?.takeIf { isPreviewPage }?.episodeLabel,
+                        presentation = presentation,
+                        videoVisible = videoVisible,
+                        previewSound = previewSound,
+                        wide = false,
+                        onClick = { onClick(item) },
+                        onWatchNow = handOffToPlayer,
+                    )
 
                     if (presentation == HomeFeedStyle.NEKOYOMI && item.rating.isNotBlank()) {
                         NekoyomiRatingBadge(
@@ -1919,7 +1889,6 @@ private fun NekoyomiHeroPage(
     canPreparePreview: Boolean,
     previewSound: Boolean,
     videoVisible: Boolean,
-    coverAlpha: Float,
     controller: HeroPreviewController,
     contentKey: String,
     resumeSeconds: Double?,
@@ -1967,30 +1936,30 @@ private fun NekoyomiHeroPage(
         }
 
         val banner = item.bannerUrl
-        val coverModifier = Modifier
-            .align(Alignment.CenterStart)
-            .fillMaxWidth(WIDE_TEXT_WIDTH)
-            .fillMaxHeight()
-        if (banner.isNullOrBlank() && !videoVisible) {
-            // No wide artwork: keep the cover unzoomed over its own blurred backdrop.
+        // Only while the preview is actually playing does the cover share the hero with the
+        // player. Paused or without a preview, the normal full-bleed cover takes the whole hero.
+        val coverModifier = if (!videoVisible) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxWidth(WIDE_TEXT_WIDTH)
+                .fillMaxHeight()
+        }
+        if (videoVisible) {
+            // The player gets the right side; the cover keeps the left and is shown complete over
+            // its own blurred backdrop instead of disappearing behind the player.
             HeroCoverBackdrop(
                 coverUrl = item.coverUrl,
                 modifier = coverModifier,
             )
-            AsyncImage(
-                model = item.coverUrl,
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = coverModifier.alpha(coverAlpha),
-            )
-        } else {
-            AsyncImage(
-                model = banner ?: item.coverUrl,
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = coverModifier.alpha(coverAlpha),
-            )
         }
+        AsyncImage(
+            model = if (videoVisible) item.coverUrl else banner ?: item.coverUrl,
+            contentDescription = item.title,
+            contentScale = if (videoVisible) ContentScale.Fit else ContentScale.Crop,
+            modifier = coverModifier,
+        )
 
         if (wide) {
             Box(
@@ -2043,6 +2012,88 @@ private fun NekoyomiHeroPage(
                     bottom = if (wide) 24.dp else 14.dp,
                 ),
         )
+    }
+}
+
+/** Bottom information of the normal hero: used by the compact layout and the wide paused state. */
+@Composable
+private fun BoxScope.HeroBottomOverlay(
+    item: StandaloneFeedScreenModel.FeedItem,
+    episodeLabel: String?,
+    presentation: HomeFeedStyle,
+    videoVisible: Boolean,
+    previewSound: Boolean,
+    wide: Boolean,
+    onClick: () -> Unit,
+    onWatchNow: () -> Unit,
+) {
+    if (presentation == HomeFeedStyle.NEKOYOMI) {
+        NekoyomiHeroInfo(
+            item = item,
+            episodeLabel = episodeLabel,
+            videoVisible = videoVisible,
+            previewSound = previewSound,
+            onTitleClick = onClick,
+            onWatchNow = onWatchNow,
+            onPanel = false,
+            wide = wide,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.scrim.copy(alpha = 0.85f),
+                        ),
+                    ),
+                )
+                .padding(
+                    horizontal = if (wide) 24.dp else 16.dp,
+                    vertical = if (wide) 16.dp else 12.dp,
+                ),
+        )
+    } else {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f))
+                .padding(12.dp),
+        ) {
+            Text(
+                text = item.title,
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!episodeLabel.isNullOrBlank()) {
+                Text(
+                    text = episodeLabel,
+                    color = Color.White.copy(alpha = 0.9f),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (item.rating.isNotBlank()) {
+                Text(
+                    text = "★ ${item.rating}",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            if (item.genres.isNotEmpty()) {
+                Text(
+                    text = item.genres.take(3).joinToString(" • "),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

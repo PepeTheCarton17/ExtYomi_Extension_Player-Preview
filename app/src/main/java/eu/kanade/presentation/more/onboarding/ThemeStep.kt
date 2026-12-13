@@ -41,6 +41,8 @@ internal class ThemeStep : OnboardingStep {
                 value = appTheme,
                 amoled = amoled,
                 onItemClick = { appThemePref.set(it) },
+                // The onboarding theme has no persistence wiring for the custom colors.
+                showCustomColors = false,
             )
         }
     }
