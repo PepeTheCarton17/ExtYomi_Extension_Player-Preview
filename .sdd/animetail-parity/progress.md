@@ -199,6 +199,16 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.47 - El banner no se recorta en el hero
+
+- El banner se dibuja a todo el ancho detrás del reproductor, sin reducirse a una copia
+  recortada al 45%. Con el reproductor activo, éste cubre el lado derecho y se ve la parte
+  izquierda del mismo banner; al pausar, una copia del mismo banner tapa el fotograma congelado.
+- Reparto 50/50: el vídeo 16:9 a altura completa y el banner conservan su proporción sin
+  convertirse en una tira estrecha.
+- El degradado sigue siendo izquierda→derecha con solo el banner y derecha→izquierda con el
+  reproductor, en inicio mejorado y en el feed clásico.
+
 ## 0.3.46 - Hero de un solo banner
 
 - Banner único (arte ancho, no póster): con el reproductor activo, el vídeo queda pegado a la

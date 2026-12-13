@@ -1417,9 +1417,12 @@ internal fun feedRowTitle(row: StandaloneFeedScreenModel.FeedRow): String {
     }
 }
 
-/** Cover width and media width of the hero when the player is active; they fill the row. */
-private const val WIDE_TEXT_WIDTH = 0.45f
-private const val WIDE_MEDIA_WIDTH = 0.55f
+/**
+ * 50/50 keeps the banner and a 16:9 player at the same full-height width on the wide hero,
+ * so the banner is not cropped into a narrow strip.
+ */
+private const val WIDE_TEXT_WIDTH = 0.50f
+private const val WIDE_MEDIA_WIDTH = 0.50f
 
 /**
  * libmpv is process-wide. Destroy the hero instance and give the surface one frame to detach before
@@ -1702,8 +1705,20 @@ internal fun HeroCarousel(
                         onLongPress = handOffToPlayer,
                     )
                 } else if (wide) {
-                    // Player on the far right. The cover fills the width left over, or the whole
-                    // hero when it is alone; the gradient direction follows that layout.
+                    // The banner keeps its full width behind the player. The player covers the
+                    // right side, so the visible left part is the same artwork in both states.
+                    AsyncImage(
+                        model = heroBannerUrl(item, wide = true),
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    HeroCoverGradient(
+                        videoVisible = videoVisible,
+                        modifier = Modifier
+                            .fillMaxWidth(WIDE_TEXT_WIDTH)
+                            .fillMaxHeight(),
+                    )
                     if (canPreparePreview) {
                         HeroPreviewSurface(
                             controller = controller,
@@ -1721,6 +1736,22 @@ internal fun HeroCarousel(
                                 .fillMaxWidth(WIDE_MEDIA_WIDTH)
                                 .fillMaxHeight(),
                         )
+                    }
+                    if (!videoVisible) {
+                        // Hide the frozen player with the same full-width banner and restore the
+                        // left-to-right fade; the surface stays attached behind it.
+                        AsyncImage(
+                            model = heroBannerUrl(item, wide = true),
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        HeroCoverGradient(
+                            videoVisible = false,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    if (canPreparePreview) {
                         // SurfaceView can swallow taps; this Compose layer above it keeps the
                         // player side usable (pause/resume and long-press hand-off).
                         Box(
@@ -1749,27 +1780,11 @@ internal fun HeroCarousel(
                         )
                     }
 
-                    val coverWidth = if (videoVisible) WIDE_TEXT_WIDTH else 1f
-                    val coverModifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxWidth(coverWidth)
-                        .fillMaxHeight()
-                    AsyncImage(
-                        model = heroBannerUrl(item, wide = true),
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = coverModifier,
-                    )
-                    HeroCoverGradient(
-                        videoVisible = videoVisible,
-                        modifier = coverModifier,
-                    )
-
                     if (videoVisible) {
-                        // Text sits over the cover; a bottom scrim keeps it readable on bright art.
+                        // Text sits over the banner; a bottom scrim keeps it readable.
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(coverWidth)
+                                .fillMaxWidth(WIDE_TEXT_WIDTH)
                                 .fillMaxHeight()
                                 .background(
                                     Brush.verticalGradient(
@@ -1781,7 +1796,7 @@ internal fun HeroCarousel(
                         )
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth(coverWidth)
+                                .fillMaxWidth(WIDE_TEXT_WIDTH)
                                 .fillMaxHeight()
                                 .padding(horizontal = 24.dp, vertical = 20.dp),
                             verticalArrangement = Arrangement.Center,
@@ -1834,6 +1849,18 @@ internal fun HeroCarousel(
                         )
                     }
                 } else {
+                    AsyncImage(
+                        model = heroBannerUrl(item, wide = false),
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    HeroCoverGradient(
+                        videoVisible = videoVisible,
+                        modifier = Modifier
+                            .fillMaxWidth(WIDE_TEXT_WIDTH)
+                            .fillMaxHeight(),
+                    )
                     if (canPreparePreview) {
                         HeroPreviewSurface(
                             controller = controller,
@@ -1851,6 +1878,20 @@ internal fun HeroCarousel(
                                 .fillMaxWidth(WIDE_MEDIA_WIDTH)
                                 .fillMaxHeight(),
                         )
+                    }
+                    if (!videoVisible) {
+                        AsyncImage(
+                            model = heroBannerUrl(item, wide = false),
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        HeroCoverGradient(
+                            videoVisible = false,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    if (canPreparePreview) {
                         // The native surface consumes taps; keep the player area tappable.
                         Box(
                             modifier = Modifier
@@ -1877,22 +1918,6 @@ internal fun HeroCarousel(
                                 },
                         )
                     }
-
-                    val coverWidth = if (videoVisible) WIDE_TEXT_WIDTH else 1f
-                    val coverModifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxWidth(coverWidth)
-                        .fillMaxHeight()
-                    AsyncImage(
-                        model = heroBannerUrl(item, wide = false),
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = coverModifier,
-                    )
-                    HeroCoverGradient(
-                        videoVisible = videoVisible,
-                        modifier = coverModifier,
-                    )
                     HeroBottomOverlay(
                         item = item,
                         episodeLabel = preview?.takeIf { isPreviewPage }?.episodeLabel,
@@ -1927,6 +1952,20 @@ private fun NekoyomiHeroPage(
     onLongPress: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
+        // The banner always keeps its full width behind the player. While the player is active it
+        // covers the right side, so the left part is the same artwork, not a resized/cropped copy.
+        AsyncImage(
+            model = heroBannerUrl(item, wide),
+            contentDescription = item.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        HeroCoverGradient(
+            videoVisible = videoVisible,
+            modifier = Modifier
+                .fillMaxWidth(WIDE_TEXT_WIDTH)
+                .fillMaxHeight(),
+        )
         if (canPreparePreview) {
             HeroPreviewSurface(
                 controller = controller,
@@ -1939,27 +1978,20 @@ private fun NekoyomiHeroPage(
                     .fillMaxHeight(),
             )
         }
-
-        // One cover for both states. With the player active it fills the width left over on the
-        // right; alone it takes the whole hero. The gradient flips direction with the layout.
-        val coverWidth = if (videoVisible) WIDE_TEXT_WIDTH else 1f
-        val coverModifier = Modifier
-            .align(Alignment.CenterStart)
-            .fillMaxWidth(coverWidth)
-            .fillMaxHeight()
-        AsyncImage(
-            model = heroBannerUrl(item, wide),
-            contentDescription = item.title,
-            contentScale = ContentScale.Crop,
-            modifier = coverModifier,
-        )
-        HeroCoverGradient(
-            videoVisible = videoVisible,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxWidth(coverWidth)
-                .fillMaxHeight(),
-        )
+        if (!videoVisible) {
+            // The player stays attached behind the cover; the same full-width banner hides its
+            // frozen frame and restores the left-to-right fade of the normal hero.
+            AsyncImage(
+                model = heroBannerUrl(item, wide),
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            HeroCoverGradient(
+                videoVisible = false,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         // Keep the bottom title readable on the artwork in both the compact and wide hero.
         Box(
