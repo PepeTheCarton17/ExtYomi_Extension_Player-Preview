@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -51,7 +52,6 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -192,9 +192,9 @@ internal fun StandaloneFeedScreenModel.ContinueItem.matches(format: FeedFormat):
     else -> false
 }
 
-/** Category chips shared by the classic and Nekoyomi Home presentations. */
+/** Text tabs shared by the classic and Nekoyomi Home presentations. */
 @Composable
-internal fun FormatFilterChips(
+internal fun FormatTabs(
     selected: FeedFormat,
     onSelect: (FeedFormat) -> Unit,
     modifier: Modifier = Modifier,
@@ -202,17 +202,35 @@ internal fun FormatFilterChips(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
             .nestedScroll(StripNestedScroll)
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         FeedFormat.entries.forEach { format ->
-            FilterChip(
-                selected = selected == format,
-                onClick = { onSelect(format) },
-                label = { Text(text = formatLabel(format)) },
-            )
+            val active = format == selected
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.clickable { onSelect(format) },
+            ) {
+                Text(
+                    text = formatLabel(format),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (active) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(if (active) 26.dp else 0.dp)
+                        .height(2.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                )
+            }
         }
     }
 }
@@ -836,7 +854,7 @@ fun StandaloneHomeFeedScreen(
                 // The main formats put the chips under Destacados; RECENT and POPULAR have no
                 // hero, so they keep the chips at the top.
                 if (selectedFormat == FeedFormat.RECENT || selectedFormat == FeedFormat.POPULAR) {
-                    item { FormatFilterChips(selectedFormat, { selectedFormat = it }) }
+                    item { FormatTabs(selectedFormat, { selectedFormat = it }) }
                 }
 
                 when (selectedFormat) {
@@ -913,7 +931,7 @@ fun StandaloneHomeFeedScreen(
                             }
                         }
 
-                        item { FormatFilterChips(selectedFormat, { selectedFormat = it }) }
+                        item { FormatTabs(selectedFormat, { selectedFormat = it }) }
 
                         if (state.showContinue && visible.continueList.isNotEmpty()) {
                             item {

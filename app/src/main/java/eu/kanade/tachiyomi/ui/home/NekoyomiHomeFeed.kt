@@ -459,7 +459,7 @@ internal fun NekoyomiHomeFeedScreen(
 
                 if (searchQuery == null) {
                     item(key = "tabs") {
-                        FormatFilterChips(selectedFormat, onFormatSelected)
+                        FormatTabs(selectedFormat, onFormatSelected)
                     }
                 }
 
