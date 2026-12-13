@@ -100,13 +100,17 @@ object ExternalPlayback {
     }
 
     /** Same pipeline as a shared URL, but for a link typed in Home. */
-    suspend fun prepareUrl(url: String, title: String? = null): PreparedExternalPlayback? {
+    suspend fun prepareUrl(
+        url: String,
+        title: String? = null,
+        headers: Map<String, String> = emptyMap(),
+    ): PreparedExternalPlayback? {
         val normalized = ExternalUrlRouter.normalize(url) ?: return null
         return prepare(
             ExternalPlaybackRequest(
                 url = normalized,
                 title = title,
-                headers = emptyList(),
+                headers = headers.map { ExternalHeader(it.key, it.value) },
                 subtitles = emptyList(),
                 audio = emptyList(),
                 positionSeconds = null,

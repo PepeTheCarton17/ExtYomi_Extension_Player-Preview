@@ -25,6 +25,7 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.player.external.ExternalEpubPlayback
 import eu.kanade.tachiyomi.ui.player.external.ExternalImagePlayback
 import eu.kanade.tachiyomi.ui.player.external.ExternalPlayback
+import eu.kanade.tachiyomi.ui.player.external.ExternalResolverClient
 import eu.kanade.tachiyomi.ui.player.external.ExternalUrlKind
 import eu.kanade.tachiyomi.ui.player.external.ExternalUrlRouter
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
@@ -42,6 +43,7 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
     var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var resolverMissing by remember { mutableStateOf(false) }
     val invalidUrl = stringResource(AYMR.strings.url_player_invalid)
     val unsupported = stringResource(AYMR.strings.url_player_unsupported)
     val genericError = stringResource(AYMR.strings.url_player_error)
@@ -105,7 +107,42 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
                     )
                 }
             }
-            ExternalUrlKind.UNSUPPORTED -> error = unsupported
+            ExternalUrlKind.UNSUPPORTED -> {
+                if (!ExternalResolverClient.isInstalled(context)) {
+                    resolverMissing = true
+                    error = unsupported
+                } else {
+                    resolverMissing = false
+                    loading = true
+                    error = null
+                    scope.launch {
+                        val resolved = ExternalResolverClient.resolve(context, normalized)
+                        loading = false
+                        val media = resolved.getOrNull()
+                        if (media == null) {
+                            error = resolved.exceptionOrNull()?.message ?: genericError
+                            return@launch
+                        }
+                        val prepared = ExternalPlayback.prepareUrl(
+                            url = media.url,
+                            title = media.title,
+                            headers = media.headers,
+                        )
+                        if (prepared == null) {
+                            error = genericError
+                            return@launch
+                        }
+                        onDismiss()
+                        MainActivity.startPlayerActivity(
+                            context = context,
+                            animeId = prepared.animeId,
+                            episodeId = prepared.episodeId,
+                            extPlayer = false,
+                            position = prepared.positionMs,
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -119,6 +156,7 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
                     onValueChange = {
                         url = it
                         error = null
+                        resolverMissing = false
                     },
                     label = { Text(stringResource(AYMR.strings.url_player_hint)) },
                     singleLine = true,
@@ -134,9 +172,17 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
                     onClick = {
                         url = clipboard.getText()?.text.orEmpty()
                         error = null
+                        resolverMissing = false
                     },
                 ) {
                     Text(stringResource(AYMR.strings.url_player_paste))
+                }
+                if (resolverMissing) {
+                    TextButton(
+                        onClick = { ExternalResolverClient.openDownload(context) },
+                    ) {
+                        Text(stringResource(AYMR.strings.url_player_module_install))
+                    }
                 }
             }
         },

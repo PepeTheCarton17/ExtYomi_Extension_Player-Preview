@@ -37,11 +37,16 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
+    <!-- Optional resolver module. Signature-level: it only binds to a module signed like this app. -->
+    <uses-permission android:name="com.pepethecarton17.extyomi.resolver.BIND" />
+
     <!-- Android 11+ package visibility for installed TTS engines (novel read-aloud). -->
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- Optional external resolver module, bound explicitly by package. -->
+        <package android:name="com.pepethecarton17.extyomi.resolver" />
     </queries>
 
     <application

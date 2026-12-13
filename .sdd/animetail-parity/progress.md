@@ -199,6 +199,19 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.59 - Cliente del modulo de resolucion externa
+
+- ExtYomi bindea al servicio de `ExtYomi Resolver` (APK GPL-3.0 separado) cuando la URL no es
+  video/imagen/EPUB directo. El modulo usa yt-dlp y devuelve una URL reproducible con cabeceras;
+  ExtYomi la mete en el mismo reproductor e historial que los videos externos.
+- El dialogo Reproducir URL muestra "Descargar modulo" si no esta instalado y abre el instalador
+  del sistema; el modulo se puede descargar e instalar desde Ajustes > Reproductor > Avanzado,
+  donde tambien se ve la version instalada.
+- El modulo se distribuye aparte para no mezclar GPL-3.0 (yt-dlp/Python/FFmpeg) con el codigo
+  Apache-2.0 de ExtYomi. Sin modulo, la app mantiene el aviso generico, sin reglas por sitio.
+- Se declara visibilidad del paquete y el permiso de firma del servicio; el APK del modulo debe
+  estar firmado con la misma clave que ExtYomi Preview.
+
 ## 0.3.58 - Sin l��gica por sitio en Reproducir URL
 
 - Se elimina todo el c��digo y los textos espec��ficos de YouTube (y la WebView). Cualquier enlace
