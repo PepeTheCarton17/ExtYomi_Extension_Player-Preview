@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:label="ExtYomi Resolver"
+        android:largeHeap="true"
+        android:requestLegacyExternalStorage="true"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name=".ResolverActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <permission
+            android:name="com.pepethecarton17.extyomi.resolver.BIND"
+            android:protectionLevel="signature" />
+
+        <service
+            android:name=".ResolverService"
+            android:exported="true"
+            android:permission="com.pepethecarton17.extyomi.resolver.BIND">
+            <intent-filter>
+                <action android:name="com.pepethecarton17.extyomi.resolver.RESOLVE" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
