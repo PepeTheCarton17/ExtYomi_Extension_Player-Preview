@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.ui.player.external
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 enum class ExternalUrlKind {
-    YOUTUBE,
     VIDEO,
     IMAGE,
     EPUB,
@@ -12,8 +11,8 @@ enum class ExternalUrlKind {
 
 /**
  * Classifies a URL typed or pasted into Home. It intentionally keeps the first version simple:
- * direct media is played/downloaded, YouTube uses the WebView embed until the yt-dlp module exists,
- * and anything else asks for a direct link.
+ * direct media is played/downloaded. Everything else is left to the generic resolver module; this
+ * class never contains per-site names or rules.
  */
 object ExternalUrlRouter {
 
@@ -42,7 +41,6 @@ object ExternalUrlRouter {
 
     fun kind(url: String): ExternalUrlKind {
         val lower = url.lowercase()
-        if (youtubeId(url) != null) return ExternalUrlKind.YOUTUBE
         val path = runCatching { url.toHttpUrlOrNull()?.encodedPath?.lowercase() }.getOrNull()
             ?: lower.substringBefore('?').substringBefore('#')
         return when {
@@ -52,21 +50,6 @@ object ExternalUrlRouter {
                 path.contains(".m3u8") ||
                 path.contains(".mpd") -> ExternalUrlKind.VIDEO
             else -> ExternalUrlKind.UNSUPPORTED
-        }
-    }
-
-    private fun youtubeId(url: String): String? {
-        val uri = runCatching { url.toHttpUrlOrNull() }.getOrNull() ?: return null
-        return when (uri.host.lowercase()) {
-            "youtu.be" -> uri.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() }
-            "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com" -> {
-                when (uri.pathSegments.firstOrNull()) {
-                    "watch" -> uri.queryParameter("v")?.takeIf { it.isNotBlank() }
-                    "shorts", "embed", "live" -> uri.pathSegments.getOrNull(1)?.takeIf { it.isNotBlank() }
-                    else -> null
-                }
-            }
-            else -> null
         }
     }
 }

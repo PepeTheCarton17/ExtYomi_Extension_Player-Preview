@@ -71,8 +71,8 @@ object ExternalPlayback {
         }?.trim()?.takeIf { it.isNotBlank() } ?: return null
 
         if (!isSupportedUrl(url)) return null
-        // A shared article/YouTube link is not a direct stream (that needs the future yt-dlp
-        // module). Only take text shares that point at a video file or manifest.
+        // A shared page link is not a direct stream (that needs the generic resolver module).
+        // Only take text shares that point at a video file or manifest.
         if (urlFromText && !looksLikeDirectMedia(url)) return null
 
         val extras = intent.extras

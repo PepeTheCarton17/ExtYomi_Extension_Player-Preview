@@ -45,7 +45,6 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
     val invalidUrl = stringResource(AYMR.strings.url_player_invalid)
     val unsupported = stringResource(AYMR.strings.url_player_unsupported)
     val genericError = stringResource(AYMR.strings.url_player_error)
-    val youtubeNeedsModule = stringResource(AYMR.strings.url_player_youtube_needs_module)
 
     fun open() {
         val normalized = ExternalUrlRouter.normalize(url)
@@ -54,7 +53,6 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
             return
         }
         when (ExternalUrlRouter.kind(normalized)) {
-            ExternalUrlKind.YOUTUBE -> error = youtubeNeedsModule
             ExternalUrlKind.IMAGE -> {
                 loading = true
                 error = null

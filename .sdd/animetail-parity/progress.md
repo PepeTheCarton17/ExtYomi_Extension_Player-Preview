@@ -199,6 +199,15 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.58 - Sin l��gica por sitio en Reproducir URL
+
+- Se elimina todo el c��digo y los textos espec��ficos de YouTube (y la WebView). Cualquier enlace
+  que no sea v��deo/imagen/EPUB directo se trata igual: necesita el m��dulo gen��rico de resoluci��n.
+  No hay nombres de redes ni reglas por dominio en la app.
+- Se a��ade `.sdd/external-player-support.md` con el parche exacto que deben llevar Nekoyomi,
+  Animiru, Animetail, AniZen y Aniyomi para listar ExtYomi en su preferencia de reproductor
+  externo: esas listas son cerradas y no se pueden modificar desde el APK de ExtYomi.
+
 ## 0.3.57 - EPUB al lector de novelas
 
 - Las URLs `.epub` se descargan al cachǸ, se importan a la fuente local de novelas ya existente y se
