@@ -115,6 +115,7 @@ class ChapterLoader(
     private fun Format.toLocalPageLoader(): PageLoader = when (this) {
         is Format.Directory -> DirectoryPageLoader(file)
         is Format.Archive -> ArchivePageLoader(file.archiveReader(context))
+        is Format.Image -> SinglePageLoader(file)
         is Format.Epub -> {
             val reader = file.epubReader(context)
             // A text novel carries prose in its spine (even if each chapter also has a decorative

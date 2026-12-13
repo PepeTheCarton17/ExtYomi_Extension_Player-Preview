@@ -255,7 +255,14 @@ actual class LocalMangaSource(
         val chapters = fileSystem.getFilesInMangaDirectory(manga.url)
             // Only keep supported formats
             .filterNot { it.name.orEmpty().startsWith('.') }
-            .filter { it.isDirectory || ArchiveManga.isSupported(it) || it.extension.equals("epub", true) }
+            .filter {
+                it.isDirectory || ArchiveManga.isSupported(it) || it.extension.equals("epub", true) ||
+                    (!it.isDirectory && ImageUtil.isImage(it.name) { it.openInputStream() })
+            }
+            // The cover/backdrop/thumbnail images live in the same folder but are not chapters.
+            .filterNot {
+                it.isFile && it.nameWithoutExtension?.lowercase()?.let { name -> name in NON_CHAPTER_IMAGE_NAMES } == true
+            }
             .map { chapterFile ->
                 SChapter.create().apply {
                     url = "${manga.url}/${chapterFile.name}"
@@ -368,6 +375,9 @@ actual class LocalMangaSource(
                         entry?.let { coverManager.update(manga, epub.getInputStream(it)!!) }
                     }
                 }
+                is Format.Image -> {
+                    format.file.openInputStream()?.use { coverManager.update(manga, it) }
+                }
             }
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Error updating cover for ${manga.title}" }
@@ -380,6 +390,7 @@ actual class LocalMangaSource(
         const val HELP_URL = "https://aniyomi.org/help/guides/local-manga/"
 
         private val LATEST_THRESHOLD = TimeUnit.MILLISECONDS.convert(7, TimeUnit.DAYS)
+        private val NON_CHAPTER_IMAGE_NAMES = setOf("cover", "background", "thumbnail")
     }
 }
 

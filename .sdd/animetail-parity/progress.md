@@ -199,6 +199,18 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.44 — AVIF en la fuente local
+
+- `ImageUtil.isImage` compara la extensión sin distinguir mayúsculas; AVIF ya estaba en
+  `ImageType` y en el decodificador de Coil.
+- Manga local: un archivo de imagen suelto (AVIF, JPG, PNG, WebP…) se acepta como capítulo de una
+  página (`Format.Image` + `SinglePageLoader`). Se excluyen `cover`, `background` y `thumbnail`.
+- Anime local: los `.avif` se listan como episodios (AVIF animado = secuencia AV1); se excluyen
+  las imágenes de portada/fondo/miniatura. Un AVIF estático como episodio será un vídeo de un
+  frame, así que se recomienda usar AVIF animado para episodios.
+- Portadas de anime, manga y novelas: el mismo camino `ImageUtil`/Coil ya reconoce AVIF; se
+  mantiene sin cambios.
+
 ## Verificado en WSA (0.3.42)
 
 - StreamWish/Voe HLS y MP4 directo reproducen con video y audio con mpv-android-lib 0.1.16 /
