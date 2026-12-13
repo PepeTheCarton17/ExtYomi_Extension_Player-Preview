@@ -1920,28 +1920,6 @@ private fun NekoyomiHeroPage(
     onLongPress: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
-        // Inverted gradient: the cover sits on the left and the player on the right, so the scrim
-        // now grows towards the player instead of towards the cover.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    if (wide) {
-                        Brush.horizontalGradient(
-                            0f to Color.Transparent,
-                            0.22f to Color.Transparent,
-                            0.58f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.62f),
-                            1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.92f),
-                        )
-                    } else {
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.35f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.35f),
-                            1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.92f),
-                        )
-                    },
-                ),
-        )
         if (canPreparePreview) {
             HeroPreviewSurface(
                 controller = controller,
@@ -1955,9 +1933,8 @@ private fun NekoyomiHeroPage(
             )
         }
 
-        val banner = item.bannerUrl
-        // Only while the preview is actually playing does the cover share the hero with the
-        // player. Paused or without a preview, the normal full-bleed cover takes the whole hero.
+        // The same artwork must stay when the preview is paused: switching to the wide banner made
+        // the hero appear to change image. Only while playing does the cover share the hero.
         val coverModifier = if (!videoVisible) {
             Modifier.fillMaxSize()
         } else {
@@ -1975,11 +1952,36 @@ private fun NekoyomiHeroPage(
             )
         }
         AsyncImage(
-            model = if (videoVisible) item.coverUrl else banner ?: item.coverUrl,
+            model = item.coverUrl,
             contentDescription = item.title,
             contentScale = if (videoVisible) ContentScale.Fit else ContentScale.Crop,
             modifier = coverModifier,
         )
+
+        if (!videoVisible) {
+            // Restore the fade of the normal hero over the full-bleed cover. It was hidden while
+            // the player was active because the surface already covered that side.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        if (wide) {
+                            Brush.horizontalGradient(
+                                0f to Color.Transparent,
+                                0.22f to Color.Transparent,
+                                0.58f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.62f),
+                                1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.92f),
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.35f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.35f),
+                                1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.92f),
+                            )
+                        },
+                    ),
+            )
+        }
 
         // Keep the bottom title readable on the artwork in both the compact and wide hero.
         Box(

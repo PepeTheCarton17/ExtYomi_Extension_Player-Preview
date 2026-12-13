@@ -210,6 +210,10 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El inicio muestra el cargador mientras la primera actualización sigue en curso; el mensaje de
   "sin fuentes" solo aparece cuando ya terminó. Si los gestores de extensiones terminan de cargar
   después de ese primer intento, se reintenta una vez automáticamente.
+- Hero: al pausar se conserva la misma portada (ya no cambia al banner) y vuelve el desvanecido
+  horizontal del inicio mejorado sobre la portada a todo el ancho.
+- AVIF probado con una foto real y un AVIF animado convertido de un MP4 real (Big Buck Bunny):
+  portada, capítulo de una página, capítulo en carpeta y episodio animado se reproducen.
 
 ## 0.3.44 - AVIF en la fuente local, hero y colores
 
