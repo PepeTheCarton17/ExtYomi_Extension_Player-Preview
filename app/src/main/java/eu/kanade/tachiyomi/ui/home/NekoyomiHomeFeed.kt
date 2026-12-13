@@ -196,6 +196,7 @@ internal fun NekoyomiHomeFeedScreen(
             visible.continueList.isNotEmpty() ||
             visible.feedRows.isNotEmpty()
     }
+    val heroItems = rememberStableHeroItems(visible.trending, selectedFormat)
     // Only the categories enabled in the feed settings; the grid shows every one of them.
     val activeGenres = remember(state.activeCategories, visible) {
         state.activeCategories.ifEmpty {
@@ -338,7 +339,7 @@ internal fun NekoyomiHomeFeedScreen(
         selectedFormat != FeedFormat.POPULAR &&
         selectedFormat != FeedFormat.RECENT &&
         state.showFeatured &&
-        visible.trending.isNotEmpty()
+        heroItems.isNotEmpty()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -405,7 +406,7 @@ internal fun NekoyomiHomeFeedScreen(
                         if (topBarOverHero) {
                             Box(Modifier.fillMaxWidth()) {
                                 HeroCarousel(
-                                    items = visible.trending.take(6),
+                                    items = heroItems,
                                     autoScroll = state.autoScrollHero,
                                     rotationSeconds = state.heroPreviewRotationSeconds,
                                     preview = state.heroPreview,

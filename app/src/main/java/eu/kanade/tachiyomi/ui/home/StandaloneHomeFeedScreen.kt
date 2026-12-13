@@ -72,6 +72,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -632,6 +633,8 @@ fun StandaloneHomeFeedScreen(
                 visible.recent.isNotEmpty() ||
                 visible.continueList.isNotEmpty()
 
+            val heroItems = rememberStableHeroItems(visible.trending, selectedFormat)
+
             LaunchedEffect(
                 selectedFormat,
                 state.isRefreshing,
@@ -827,10 +830,10 @@ fun StandaloneHomeFeedScreen(
                         )
                     }
                     else -> {
-                        if (searchQuery == null && state.showFeatured && visible.trending.isNotEmpty()) {
+                        if (searchQuery == null && state.showFeatured && heroItems.isNotEmpty()) {
                             item {
                                 HeroCarousel(
-                                    items = visible.trending.take(6),
+                                    items = heroItems,
                                     autoScroll = state.autoScrollHero,
                                     rotationSeconds = state.heroPreviewRotationSeconds,
                                     preview = state.heroPreview,
@@ -1379,6 +1382,33 @@ internal class HeroResumeState {
     var previewKey: String? = null
     var seconds: Double = -1.0
 }
+
+/**
+ * Keeps the first hero items in the order they arrived. The feed resolves sources and sections in
+ * several passes, so using [items] directly reorders the pager under the player, recreating the
+ * MPV surface and cutting the audio. New items are appended up to [MAX_STABLE_HERO_ITEMS].
+ */
+@Composable
+internal fun rememberStableHeroItems(
+    items: List<StandaloneFeedScreenModel.FeedItem>,
+    resetKey: Any?,
+): List<StandaloneFeedScreenModel.FeedItem> {
+    val stable = remember(resetKey) { mutableStateListOf<StandaloneFeedScreenModel.FeedItem>() }
+    LaunchedEffect(items, resetKey) {
+        if (stable.size >= MAX_STABLE_HERO_ITEMS) return@LaunchedEffect
+        val known = stable.mapTo(HashSet()) { StandaloneFeedScreenModel.heroKey(it) }
+        items.forEach { item ->
+            if (stable.size < MAX_STABLE_HERO_ITEMS &&
+                known.add(StandaloneFeedScreenModel.heroKey(item))
+            ) {
+                stable.add(item)
+            }
+        }
+    }
+    return stable
+}
+
+private const val MAX_STABLE_HERO_ITEMS = 6
 
 @Composable
 internal fun HeroCarousel(
