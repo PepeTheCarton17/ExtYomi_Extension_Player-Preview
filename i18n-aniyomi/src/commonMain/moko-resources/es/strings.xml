@@ -66,6 +66,7 @@
     <string name="pref_external_resolver_missing">No instalado. Toca para descargar.</string>
     <string name="pref_external_resolver_downloading">Descargando módulo…</string>
     <string name="pref_external_resolver_download_failed">No se pudo descargar el módulo</string>
+    <string name="ytdlnis_not_installed">YTDLnis no está instalado</string>
     <string name="pref_category_castserver">Servidor de cast</string>
     <string name="pref_cast_server_port">Puerto para el servidor de cast</string>
     <string name="server_local_notification_casting">Servidor local de cast activo</string>

@@ -142,6 +142,7 @@
     <string name="pref_external_resolver_missing">Not installed. Tap to download.</string>
     <string name="pref_external_resolver_downloading">Downloading module…</string>
     <string name="pref_external_resolver_download_failed">Could not download the module</string>
+    <string name="ytdlnis_not_installed">YTDLnis is not installed</string>
     <string name="pref_category_castserver">Cast server</string>
     <string name="pref_cast_server_port">Port for the cast server</string>
     <string name="server_local_notification_casting">Local cast server running</string>

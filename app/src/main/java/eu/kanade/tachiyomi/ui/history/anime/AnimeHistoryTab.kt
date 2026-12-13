@@ -1,9 +1,12 @@
 package eu.kanade.tachiyomi.ui.history.anime
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -76,6 +79,7 @@ fun Screen.animeHistoryTab(
                 onClickResume = screenModel::getNextEpisodeForAnime,
                 onDialogChange = screenModel::setDialog,
                 onClickFavorite = screenModel::addFavorite,
+                onClickDownload = screenModel::downloadExternally,
             )
 
             val onDismissRequest = { screenModel.setDialog(null) }
@@ -146,11 +150,13 @@ fun Screen.animeHistoryTab(
             LaunchedEffect(Unit) {
                 screenModel.events.collectLatest { e ->
                     when (e) {
+                        is AnimeHistoryScreenModel.Event.OpenEpisode -> openEpisode(context, e.episode)
+                        is AnimeHistoryScreenModel.Event.DownloadExternally ->
+                            downloadWithYtdlnis(context, snackbarHostState, e.url)
                         AnimeHistoryScreenModel.Event.InternalError ->
                             snackbarHostState.showSnackbar(context.stringResource(MR.strings.internal_error))
                         AnimeHistoryScreenModel.Event.HistoryCleared ->
                             snackbarHostState.showSnackbar(context.stringResource(MR.strings.clear_history_completed))
-                        is AnimeHistoryScreenModel.Event.OpenEpisode -> openEpisode(context, e.episode)
                     }
                 }
             }
@@ -171,4 +177,34 @@ fun Screen.animeHistoryTab(
         ),
         navigateUp = navigateUp,
     )
+}
+
+private const val YTDLNIS_PACKAGE = "com.deniscerri.ytdl"
+private const val YTDLNIS_RELEASES_URL = "https://github.com/deniscerri/ytdlnis/releases/latest"
+
+/**
+ * Downloads stay in YTDLnis: ExtYomi only hands it the URL and keeps its own player for playback.
+ */
+private suspend fun downloadWithYtdlnis(
+    context: Context,
+    snackbarHostState: SnackbarHostState,
+    url: String,
+) {
+    val share = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, url)
+        setPackage(YTDLNIS_PACKAGE)
+    }
+    if (runCatching { context.startActivity(share) }.isSuccess) return
+
+    val result = snackbarHostState.showSnackbar(
+        message = context.stringResource(AYMR.strings.ytdlnis_not_installed),
+        actionLabel = context.stringResource(MR.strings.action_install),
+        withDismissAction = true,
+    )
+    if (result == SnackbarResult.ActionPerformed) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(YTDLNIS_RELEASES_URL)))
+        }
+    }
 }

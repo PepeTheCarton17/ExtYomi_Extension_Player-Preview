@@ -199,6 +199,16 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.60 - Descargar el video externo con YTDLnis
+
+- Las entradas externas de Historial (URL reproducida o vídeo compartido) muestran un botón de
+  descarga. ExtYomi no descarga con FFmpeg: entrega la URL a YTDLnis (`com.deniscerri.ytdl`), que
+  sigue siendo el único responsable de las descargas.
+- Si YTDLnis no está instalado, se ofrece instalarlo desde su release de GitHub. La reproducción
+  sigue siendo de ExtYomi; el módulo de resolución solo extrae la URL.
+- Se corrige el reply del módulo (`replyTo` se leía después de reciclar el `Message`), por lo que
+  los errores de resolución ya llegan al diálogo en vez de esperar 90 s.
+
 ## 0.3.59 - Cliente del modulo de resolucion externa
 
 - ExtYomi bindea al servicio de `ExtYomi Resolver` (APK GPL-3.0 separado) cuando la URL no es

@@ -47,6 +47,8 @@
         </intent>
         <!-- Optional external resolver module, bound explicitly by package. -->
         <package android:name="com.pepethecarton17.extyomi.resolver" />
+        <!-- Downloads are handed to YTDLnis. -->
+        <package android:name="com.deniscerri.ytdl" />
     </queries>
 
     <application
