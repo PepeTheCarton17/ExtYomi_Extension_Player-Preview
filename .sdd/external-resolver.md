@@ -104,4 +104,5 @@ A user-configured Cobalt-compatible endpoint can be used as a service fallback:
   into `ExternalPlayback`, so History/downloads/cache-bypass keep working. If the module is absent
   the dialog offers the APK download; Settings > Player > Advanced shows its version and can
   install it in-app.
-- Release asset: `resolver-v0.1.0/extyomi-resolver-release.apk` in the Preview repository.
+- Release asset: `resolver-v0.1.0/extyomi-resolver-<abi>-release.apk` in the Preview repository;
+  the client picks the device's ABI from `Build.SUPPORTED_ABIS` to avoid a 200 MB universal APK.

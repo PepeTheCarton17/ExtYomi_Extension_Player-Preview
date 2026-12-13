@@ -52,9 +52,12 @@ object ExternalResolverClient {
     private const val ACTIVITY = "$PACKAGE.ResolverActivity"
     private const val ACTION = "$PACKAGE.RESOLVE"
     private const val APK_MIME = "application/vnd.android.package-archive"
-    private const val APK_URL =
+    private val ABI = Build.SUPPORTED_ABIS.firstOrNull {
+        it == "arm64-v8a" || it == "armeabi-v7a" || it == "x86" || it == "x86_64"
+    } ?: "arm64-v8a"
+    private val APK_URL =
         "https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases/download/" +
-            "resolver-v0.1.0/extyomi-resolver-release.apk"
+            "resolver-v0.1.0/extyomi-resolver-$ABI-release.apk"
 
     private const val MSG_RESOLVE = 1
     private const val MSG_RESULT = 2
