@@ -199,6 +199,16 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.55 - Pegar una URL desde Inicio
+
+- Bot��n flotante de enlace en el inicio mejorado, el feed cl��sico, la pǭgina Inicio de Explorar y
+  el inicio de las apps generadas. Abre un di��logo para pegar una URL.
+- V��deo directo: crea/reutiliza la entrada oculta de `ExtYomi externo`, la abre en el reproductor
+  normal y queda en el historial de anime. Imagen: visor a pantalla completa con zoom. YouTube:
+  se abre el reproductor embebido en WebView (provisional; el m��dulo yt-dlp sigue pendiente).
+  Otras pǭginas muestran el aviso de enlace no soportado.
+- El di��logo no aparece si no se usa; el bot��n queda por encima de la barra de navegaci��n.
+
 ## 0.3.54 - El v��deo externo no pasa por la cach�� local
 
 - El proxy de cachǸ de v��deo se salta para la fuente `ExtYomi externo`. Google Storage (y otros

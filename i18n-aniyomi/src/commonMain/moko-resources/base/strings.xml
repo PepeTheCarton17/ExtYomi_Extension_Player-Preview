@@ -129,6 +129,14 @@
     <string name="pref_category_external_player">External player</string>
     <string name="external_player_unsupported_link">This link needs the external playback module, which is not installed yet. Share a direct video URL for now.</string>
     <string name="external_player_media_not_supported">Images and EPUB files will open in their readers in a future update. The external player currently handles video only.</string>
+    <string name="url_player_title">Play URL</string>
+    <string name="url_player_hint">Paste a video or image URL</string>
+    <string name="url_player_open">Open</string>
+    <string name="url_player_invalid">The URL is not valid</string>
+    <string name="url_player_unsupported">For now only direct videos, YouTube and images are supported</string>
+    <string name="url_player_fab">Play a URL</string>
+    <string name="url_player_youtube_title">YouTube</string>
+    <string name="url_player_error">Could not open this URL</string>
     <string name="pref_category_castserver">Cast server</string>
     <string name="pref_cast_server_port">Port for the cast server</string>
     <string name="server_local_notification_casting">Local cast server running</string>

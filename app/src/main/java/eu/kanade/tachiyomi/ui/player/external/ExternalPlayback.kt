@@ -99,6 +99,23 @@ object ExternalPlayback {
         )
     }
 
+    /** Same pipeline as a shared URL, but for a link typed in Home. */
+    suspend fun prepareUrl(url: String, title: String? = null): PreparedExternalPlayback? {
+        val normalized = ExternalUrlRouter.normalize(url) ?: return null
+        return prepare(
+            ExternalPlaybackRequest(
+                url = normalized,
+                title = title,
+                headers = emptyList(),
+                subtitles = emptyList(),
+                audio = emptyList(),
+                positionSeconds = null,
+                mime = null,
+                returnResult = false,
+            ),
+        )
+    }
+
     /**
      * Stores the metadata and creates/reuses the hidden history entry. Runs on the caller's
      * coroutine; the DB interactors suspend on their own dispatchers.
