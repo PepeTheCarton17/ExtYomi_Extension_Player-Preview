@@ -50,20 +50,25 @@ class ResolverService : Service() {
             request.addOption("--no-playlist")
             request.addOption("--quiet")
             val info = YoutubeDL.getInstance().getInfo(request)
-            val mediaUrl = info.url
+            val selectedFormat = info.requestedFormats?.firstOrNull { !it.url.isNullOrBlank() }
+                ?: info.formats?.lastOrNull {
+                    !it.url.isNullOrBlank() && it.vcodec != "none" && it.acodec != "none"
+                }
+                ?: info.formats?.lastOrNull { !it.url.isNullOrBlank() }
+            val mediaUrl = info.url?.takeIf { it.isNotBlank() }
+                ?: selectedFormat?.url
             if (mediaUrl.isNullOrBlank()) {
                 reply(replyTo, error("yt-dlp no devolvió una URL reproducible"))
                 return
             }
+            val headers = info.httpHeaders ?: selectedFormat?.httpHeaders
             val json = JSONObject().apply {
                 put("status", "ok")
                 put("url", mediaUrl)
                 put("title", info.title ?: info.fulltitle ?: "")
-                put("ext", info.ext ?: "")
+                put("ext", info.ext ?: selectedFormat?.ext ?: "")
                 put("duration", info.duration)
-                info.httpHeaders?.let { headers ->
-                    put("headers", JSONObject(headers as Map<*, *>))
-                }
+                headers?.let { put("headers", JSONObject(it as Map<*, *>)) }
             }
             reply(replyTo, json)
         } catch (e: Throwable) {

@@ -39,7 +39,8 @@ class ResolverActivity : Activity() {
         )
         root.addView(
             TextView(this).apply {
-                text = "Módulo de resolución externa (yt-dlp). ExtYomi lo usa para enlaces que no son vídeo, imagen o EPUB directos."
+                text =
+                    "Módulo de resolución externa (yt-dlp). ExtYomi lo usa para enlaces que no son vídeo, imagen o EPUB directos."
                 textSize = 15f
                 gravity = Gravity.CENTER
                 setPadding(0, dp(16), 0, dp(16))
