@@ -57,6 +57,7 @@ class AndroidMangaSourceManager(
 
     override val catalogueSources: Flow<List<CatalogueSource>> = sourcesMapFlow.map {
         it.values.filterIsInstance<CatalogueSource>()
+            .filterNot { source -> source.id == ExternalImageSource.ID }
     }
 
     init {
@@ -85,6 +86,9 @@ class AndroidMangaSourceManager(
                             ),
                             DownloadedSourceIds.MANGA to DownloadedMangaSource(),
                             DownloadedSourceIds.NOVEL to DownloadedNovelSource(),
+                            // Backs image URLs opened from More > Play URL as one-page manga
+                            // chapters. It is filtered out of every catalogue/source list.
+                            ExternalImageSource.ID to ExternalImageSource(),
                         ),
                     )
                     // Sources changed: drop cached novel/manga classifications so they re-evaluate
@@ -148,9 +152,13 @@ class AndroidMangaSourceManager(
         }
     }
 
-    override fun getOnlineSources() = sourcesMapFlow.value.values.filterIsInstance<HttpSource>()
+    override fun getOnlineSources() = sourcesMapFlow.value.values
+        .filterIsInstance<HttpSource>()
+        .filterNot { it.id == ExternalImageSource.ID }
 
-    override fun getCatalogueSources() = sourcesMapFlow.value.values.filterIsInstance<CatalogueSource>()
+    override fun getCatalogueSources() = sourcesMapFlow.value.values
+        .filterIsInstance<CatalogueSource>()
+        .filterNot { it.id == ExternalImageSource.ID }
 
     override fun getStubSources(): List<StubMangaSource> {
         // All active sources, not only HttpSource: JavaScript novel plugins are active catalogue

@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.GetApp
 import androidx.compose.material.icons.outlined.Info
@@ -44,6 +45,7 @@ fun MoreScreen(
     onClickStorage: () -> Unit,
     onClickDataAndStorage: () -> Unit,
     onClickPlayerSettings: () -> Unit,
+    onClickUrlPlayback: () -> Unit,
     showPlayerSettings: Boolean = true,
     onClickSettings: () -> Unit,
     onClickAbout: () -> Unit,
@@ -159,6 +161,13 @@ fun MoreScreen(
                         onPreferenceClick = onClickPlayerSettings,
                     )
                 }
+            }
+            item {
+                TextPreferenceWidget(
+                    title = stringResource(AYMR.strings.url_player_title),
+                    icon = Icons.Filled.PlayArrow,
+                    onPreferenceClick = onClickUrlPlayback,
+                )
             }
             item {
                 TextPreferenceWidget(

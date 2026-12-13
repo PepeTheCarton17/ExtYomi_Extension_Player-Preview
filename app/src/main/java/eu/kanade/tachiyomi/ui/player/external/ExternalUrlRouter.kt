@@ -53,10 +53,14 @@ object ExternalUrlRouter {
         }
     }
 
-    /** Returns a self-contained embed URL, or null when the link is not a YouTube video. */
-    fun youtubeEmbedUrl(url: String): String? {
+    /**
+     * The embed page answers Error 153 in the app's WebView (the player requires a verified
+     * embedding origin). The normal mobile watch page works without that restriction; it may show
+     * YouTube ads until the yt-dlp module replaces it.
+     */
+    fun youtubeWatchUrl(url: String): String? {
         val id = youtubeId(url) ?: return null
-        return "https://www.youtube.com/embed/$id?autoplay=1&playsinline=1&rel=0"
+        return "https://m.youtube.com/watch?v=$id"
     }
 
     private fun youtubeId(url: String): String? {

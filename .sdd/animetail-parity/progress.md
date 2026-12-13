@@ -199,6 +199,17 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El texto del hero clásico se mantiene sobre la portada con un scrim inferior para legibilidad.
 - Solo se reutilizan tokens/componentes existentes; no se añaden colores ni tipografías nuevas.
 
+## 0.3.56 - Reproducir URL desde Mǭs
+
+- Se quita el bot��n flotante de los inicios. La entrada vive ahora en Mǭs, debajo de
+  "Ajustes del reproductor" ("Reproducir URL"), como el resto de apartados.
+- V��deo → reproductor de anime con entrada en Historial. Imagen → fuente interna de una pǭgina
+  y lector de manga real (zoom, historial, compartir y descarga). La entrada se reutiliza al
+  repetir la misma URL.
+- YouTube: el embed `youtube.com/embed/...` devolv��a el Error 153 dentro del WebView. El di��logo
+  abre ahora la pǭgina m��vil normal de YouTube como puente; puede mostrar anuncios. La ruta sin
+  anuncios sigue siendo el m��dulo yt-dlp. EPUB todav��a no se enruta al lector de novelas.
+
 ## 0.3.55 - Pegar una URL desde Inicio
 
 - Bot��n flotante de enlace en el inicio mejorado, el feed cl��sico, la pǭgina Inicio de Explorar y

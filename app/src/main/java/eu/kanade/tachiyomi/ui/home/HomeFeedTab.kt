@@ -73,18 +73,16 @@ fun HomeFeedTabContent(
     searchNonce: Int,
 ) {
     val screenModel = HomeFeedTab.rememberScreenModel("home-feed") { StandaloneFeedScreenModel() }
-    UrlPlaybackOverlay {
-        StandaloneHomeFeedScreen(
-            screen = HomeFeedTab,
-            screenModel = screenModel,
-            requestSettings = HomeFeedTab.feedSettingsRequested.value,
-            onSettingsHandled = { HomeFeedTab.feedSettingsRequested.value = false },
-            isExplore = isExplore,
-            searchQuery = searchQuery,
-            onSearchQueryChange = onSearchQueryChange,
-            searchExtensions = searchExtensions,
-            onSearchExtensionsChange = onSearchExtensionsChange,
-            searchNonce = searchNonce,
-        )
-    }
+    StandaloneHomeFeedScreen(
+        screen = HomeFeedTab,
+        screenModel = screenModel,
+        requestSettings = HomeFeedTab.feedSettingsRequested.value,
+        onSettingsHandled = { HomeFeedTab.feedSettingsRequested.value = false },
+        isExplore = isExplore,
+        searchQuery = searchQuery,
+        onSearchQueryChange = onSearchQueryChange,
+        searchExtensions = searchExtensions,
+        onSearchExtensionsChange = onSearchExtensionsChange,
+        searchNonce = searchNonce,
+    )
 }

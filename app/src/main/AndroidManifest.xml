@@ -344,11 +344,6 @@
                 android:name="com.samsung.android.support.REMOTE_ACTION"
                 android:resource="@xml/s_pen_actions" />
         </activity>
-        <activity
-            android:name=".ui.player.external.ExternalImageActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Tachiyomi" />
-
         <!-- Share sheet: a clear "ExtYomi" target for links and video files. -->
         <activity
             android:name=".ui.player.external.ExternalShareActivity"

@@ -37,13 +37,11 @@ data object StandaloneFeedTab : Tab {
     @Composable
     override fun Content() {
         val screenModel = rememberScreenModel { StandaloneFeedScreenModel() }
-        UrlPlaybackOverlay {
-            StandaloneHomeFeedScreen(
-                screen = this,
-                screenModel = screenModel,
-                requestSettings = feedSettingsRequested.value,
-                onSettingsHandled = { feedSettingsRequested.value = false },
-            )
-        }
+        StandaloneHomeFeedScreen(
+            screen = this,
+            screenModel = screenModel,
+            requestSettings = feedSettingsRequested.value,
+            onSettingsHandled = { feedSettingsRequested.value = false },
+        )
     }
 }

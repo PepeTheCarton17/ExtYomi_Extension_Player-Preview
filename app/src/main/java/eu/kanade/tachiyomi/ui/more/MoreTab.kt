@@ -6,6 +6,7 @@ import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +30,7 @@ import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.ui.category.CategoriesTab
 import eu.kanade.tachiyomi.ui.download.DownloadsTab
+import eu.kanade.tachiyomi.ui.home.UrlPlaybackDialog
 import eu.kanade.tachiyomi.ui.setting.PlayerSettingsScreen
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import eu.kanade.tachiyomi.ui.stats.StatsTab
@@ -76,6 +78,7 @@ data object MoreTab : Tab {
         val uiPreferences: UiPreferences = remember { Injekt.get<UiPreferences>() }
         val unifiedLibrary by uiPreferences.unifiedLibrary().collectPreferenceAsState()
         val exploreShowNewHome by uiPreferences.exploreShowNewHome().collectPreferenceAsState()
+        var showUrlDialog by remember { mutableStateOf(false) }
         val unifiedActive = unifiedLibrary && !StandaloneScope.isActive
         val navTabKeys = currentBottomNavTabs()
         val hiddenNavTabs = buildList {
@@ -107,11 +110,15 @@ data object MoreTab : Tab {
             onClickStorage = { navigator.push(StorageTab) },
             onClickDataAndStorage = { navigator.push(SettingsScreen(SettingsScreen.Destination.DataAndStorage)) },
             onClickPlayerSettings = { navigator.push(PlayerSettingsScreen(mainSettings = false)) },
+            onClickUrlPlayback = { showUrlDialog = true },
             showPlayerSettings = !StandaloneScope.appliesTo(StandaloneScope.KIND_MANGA) &&
                 !StandaloneScope.appliesTo(StandaloneScope.KIND_NOVEL),
             onClickSettings = { navigator.push(SettingsScreen()) },
             onClickAbout = { navigator.push(SettingsScreen(SettingsScreen.Destination.About)) },
         )
+        if (showUrlDialog) {
+            UrlPlaybackDialog(onDismiss = { showUrlDialog = false })
+        }
     }
 }
 
