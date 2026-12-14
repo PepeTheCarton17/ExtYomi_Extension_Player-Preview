@@ -40,26 +40,15 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :resolver:assembleRelease --no-daemon --stacktrace
 
-      # The app links to one stable asset per ABI.
-      - name: Normalize APK names
-        run: |
-          mkdir -p "$RUNNER_TEMP/resolver-apks"
-          for apk in resolver/build/outputs/apk/release/*.apk; do
-            name="$(basename "$apk")"
-            abi="$(echo "$name" | grep -oE 'arm64-v8a|armeabi-v7a|x86_64|x86' | head -n1)"
-            if [ -z "$abi" ]; then
-              echo "Cannot detect ABI in $name" >&2
-              exit 1
-            fi
-            cp "$apk" "$RUNNER_TEMP/resolver-apks/extyomi-resolver-$abi-release.apk"
-          done
-          ls -l "$RUNNER_TEMP/resolver-apks"
+      # The resolver is an extension and needs one universal APK (all ABIs).
+      - name: Normalize APK name
+        run: cp resolver/build/outputs/apk/release/*.apk "$RUNNER_TEMP/extyomi-resolver-universal-release.apk"
 
-      - name: Upload resolver APKs
+      - name: Upload resolver APK
         uses: actions/upload-artifact@v4
         with:
           name: extyomi-resolver
-          path: ${{ runner.temp }}/resolver-apks/*.apk
+          path: ${{ runner.temp }}/extyomi-resolver-universal-release.apk
 
       - name: Publish tagged release
         if: startsWith(github.ref, 'refs/tags/resolver-v')
@@ -67,8 +56,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/resolver-apks/*.apk --clobber
+            gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/extyomi-resolver-universal-release.apk" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/resolver-apks/*.apk \
+            gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/extyomi-resolver-universal-release.apk" \
               --title "ExtYomi Resolver ${GITHUB_REF_NAME#resolver-}" --generate-notes
           fi

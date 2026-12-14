@@ -11,17 +11,8 @@ android {
 
     defaultConfig {
         applicationId = "com.pepethecarton17.extyomi.resolver"
-        versionCode = 2
-        versionName = "0.1.0"
-    }
-
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-            isUniversalApk = false
-        }
+        versionCode = 1401002
+        versionName = "14.1.0"
     }
 
     signingConfigs {
@@ -55,6 +46,6 @@ android {
 
 dependencies {
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
-    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
+    compileOnly(project(":source-api"))
     implementation("androidx.core:core-ktx:1.15.0")
 }
