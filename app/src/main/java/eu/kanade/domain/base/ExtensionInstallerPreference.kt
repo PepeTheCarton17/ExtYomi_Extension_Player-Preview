@@ -18,12 +18,11 @@ class ExtensionInstallerPreference(
 
     override fun key() = "extension_installer"
 
-    val entries get() = ExtensionInstaller.entries.run {
-        if (context.hasMiuiPackageInstaller) {
-            filter { it != ExtensionInstaller.PACKAGEINSTALLER }
-        } else {
-            toList()
-        }
+    val entries get() = ExtensionInstaller.entries.filter {
+        // PRIVATE loads an APK without the system install prompt. Every extension install must be
+        // authorized by the user in the system installer, so it is not offered.
+        it != ExtensionInstaller.PRIVATE &&
+            !(context.hasMiuiPackageInstaller && it == ExtensionInstaller.PACKAGEINSTALLER)
     }
 
     override fun defaultValue() = if (context.hasMiuiPackageInstaller) {
@@ -39,6 +38,10 @@ class ExtensionInstallerPreference(
             }
             ExtensionInstaller.SHIZUKU -> {
                 if (!context.isShizukuInstalled) return defaultValue()
+            }
+            ExtensionInstaller.PRIVATE -> {
+                // A stored PRIVATE preference must not keep installing extension APKs silently.
+                return defaultValue()
             }
             else -> {}
         }

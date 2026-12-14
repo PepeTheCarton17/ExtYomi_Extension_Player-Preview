@@ -82,6 +82,7 @@ import eu.kanade.tachiyomi.ui.library.UnifiedLibraryTab
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryTab
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryTab
 import eu.kanade.tachiyomi.ui.library.manga.NovelLibraryTab
+import eu.kanade.tachiyomi.ui.main.MainNavigation
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
 import kotlinx.coroutines.channels.Channel
@@ -234,6 +235,13 @@ object HomeScreen : Screen() {
                 activeTab = current
                 if (tabHistory.lastOrNull() != current) {
                     tabHistory.add(current)
+                }
+            }
+            // Settings and the URL dialog ask for the extensions tab through this channel.
+            LaunchedEffect(Unit) {
+                MainNavigation.openAnimeExtensions.receiveAsFlow().collect {
+                    tabNavigator.current = BrowseTab
+                    BrowseTab.showAnimeExtension()
                 }
             }
             // Apply a live start-screen preference change only while this composition is alive.

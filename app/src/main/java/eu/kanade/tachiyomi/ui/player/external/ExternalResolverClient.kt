@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -19,7 +18,7 @@ import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
-/** A playable URL returned by the optional resolver module. */
+/** A playable URL returned by the optional resolver extension. */
 data class ResolvedMedia(
     val url: String,
     val title: String?,
@@ -28,26 +27,26 @@ data class ResolvedMedia(
 )
 
 class ResolverUnavailableException :
-    IllegalStateException("El módulo de resolución no está instalado")
+    IllegalStateException("La extensión de resolución no está instalada")
 
 class ResolverTimeoutException :
-    IllegalStateException("El módulo tardó demasiado en resolver el enlace")
+    IllegalStateException("La extensión tardó demasiado en resolver el enlace")
 
 class ResolverProtocolException(message: String) : IllegalStateException(message)
 
 /**
- * Client for the optional GPL-3.0 `ExtYomi Resolver` APK. ExtYomi never runs yt-dlp itself: it
- * binds to the module's small Messenger service and receives one media URL. Keeping this behind a
- * process boundary is what lets the base app stay Apache-2.0 and free of Python/FFmpeg.
+ * Client for the optional GPL-3.0 `ExtYomi Resolver` extension. ExtYomi never runs yt-dlp itself:
+ * it binds to the extension's small Messenger service and receives one media URL. Keeping this
+ * behind a process boundary is what lets the base app stay Apache-2.0 and free of Python/FFmpeg.
  */
 object ExternalResolverClient {
 
     const val PACKAGE = "com.pepethecarton17.extyomi.resolver"
+    const val REPO_URL =
+        "https://raw.githubusercontent.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/" +
+            "main/resolver-repo"
     private const val ACTIVITY = "$PACKAGE.ResolverActivity"
     private const val ACTION = "$PACKAGE.RESOLVE"
-    private const val APK_URL =
-        "https://raw.githubusercontent.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/" +
-            "main/resolver-repo/apk/extyomi-resolver-universal-release.apk"
 
     private const val MSG_RESOLVE = 1
     private const val MSG_RESULT = 2
@@ -55,7 +54,7 @@ object ExternalResolverClient {
     private const val KEY_JSON = "json"
     private const val TIMEOUT_MS = 90_000L
 
-    /** Installed module version, or null when the module is absent or not visible. */
+    /** Installed extension version, or null when the extension is absent or not visible. */
     fun installedVersion(context: Context): String? = runCatching {
         val manager = context.packageManager
         val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -69,7 +68,7 @@ object ExternalResolverClient {
 
     fun isInstalled(context: Context): Boolean = installedVersion(context) != null
 
-    /** Resolves [url] in the module. The caller shows loading UI; this can take several seconds. */
+    /** Resolves [url] in the extension. The caller shows loading UI; this can take several seconds. */
     suspend fun resolve(context: Context, url: String): Result<ResolvedMedia> {
         if (!isInstalled(context)) return Result.failure(ResolverUnavailableException())
         val appContext = context.applicationContext
@@ -77,21 +76,7 @@ object ExternalResolverClient {
             ?: Result.failure(ResolverTimeoutException())
     }
 
-    /**
-     * Opens the universal APK in the browser. The module is installed outside ExtYomi like any
-     * sideloaded APK; the extension manager then recognizes the package. ExtYomi does not run its
-     * own module-install flow.
-     */
-    fun openDownload(context: Context) {
-        runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(APK_URL))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
-    }
-
-    /** Opens the module's small maintenance screen (yt-dlp version, update, uninstall). */
+    /** Opens the extension's small maintenance screen (yt-dlp version, update, uninstall). */
     fun openModule(context: Context): Boolean = runCatching {
         context.startActivity(
             Intent().setClassName(PACKAGE, ACTIVITY)

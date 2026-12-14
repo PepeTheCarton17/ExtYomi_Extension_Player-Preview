@@ -22,6 +22,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.main.MainNavigation
 import eu.kanade.tachiyomi.ui.player.external.ExternalEpubPlayback
 import eu.kanade.tachiyomi.ui.player.external.ExternalImagePlayback
 import eu.kanade.tachiyomi.ui.player.external.ExternalPlayback
@@ -30,9 +31,12 @@ import eu.kanade.tachiyomi.ui.player.external.ExternalUrlKind
 import eu.kanade.tachiyomi.ui.player.external.ExternalUrlRouter
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.coroutines.launch
+import mihon.domain.extensionrepo.anime.interactor.CreateAnimeExtensionRepo
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 /** Dialog opened from More > Play URL. */
 @Composable
@@ -40,6 +44,7 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    val createAnimeExtensionRepo = remember { Injekt.get<CreateAnimeExtensionRepo>() }
     var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -180,7 +185,15 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
                 }
                 if (resolverMissing) {
                     TextButton(
-                        onClick = { ExternalResolverClient.openDownload(context) },
+                        onClick = {
+                            scope.launch {
+                                runCatching {
+                                    createAnimeExtensionRepo.await(ExternalResolverClient.REPO_URL)
+                                }
+                                MainNavigation.openAnimeExtensions.trySend(Unit)
+                                onDismiss()
+                            }
+                        },
                     ) {
                         Text(stringResource(AYMR.strings.url_player_module_install))
                     }
