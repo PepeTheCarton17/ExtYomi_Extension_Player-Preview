@@ -14,7 +14,11 @@ import android.os.Message
 import android.os.Messenger
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import mihon.domain.extensionrepo.anime.interactor.CreateAnimeExtensionRepo
+import mihon.domain.extensionrepo.anime.interactor.DeleteAnimeExtensionRepo
 import org.json.JSONObject
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
@@ -44,6 +48,9 @@ object ExternalResolverClient {
     const val PACKAGE = "com.pepethecarton17.extyomi.resolver"
     const val REPO_URL =
         "https://raw.githubusercontent.com/PepeTheCarton17/Module_Extension/main"
+    private const val OLD_REPO_URL =
+        "https://raw.githubusercontent.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/" +
+            "main/resolver-repo"
     private const val ACTIVITY = "$PACKAGE.ResolverActivity"
     private const val ACTION = "$PACKAGE.RESOLVE"
 
@@ -66,6 +73,18 @@ object ExternalResolverClient {
     }.getOrNull()
 
     fun isInstalled(context: Context): Boolean = installedVersion(context) != null
+
+    /**
+     * Adds the URL Module repo, replacing the old resolver-repo with the same signing key.
+     * Both repos share the Preview key, so keeping the old one makes the new one a duplicate
+     * fingerprint and the extension manager keeps serving the stale index/APK.
+     */
+    suspend fun ensureExtensionRepo() {
+        val deleteRepo = Injekt.get<DeleteAnimeExtensionRepo>()
+        val createRepo = Injekt.get<CreateAnimeExtensionRepo>()
+        runCatching { deleteRepo.await(OLD_REPO_URL) }
+        createRepo.await(REPO_URL)
+    }
 
     /** Resolves [url] in the extension. The caller shows loading UI; this can take several seconds. */
     suspend fun resolve(context: Context, url: String): Result<ResolvedMedia> {

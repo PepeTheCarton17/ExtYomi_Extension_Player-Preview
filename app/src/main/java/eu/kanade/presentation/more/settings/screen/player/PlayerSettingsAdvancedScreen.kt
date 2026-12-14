@@ -13,7 +13,6 @@ import eu.kanade.tachiyomi.ui.main.MainNavigation
 import eu.kanade.tachiyomi.ui.player.external.ExternalResolverClient
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import kotlinx.coroutines.launch
-import mihon.domain.extensionrepo.anime.interactor.CreateAnimeExtensionRepo
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
@@ -31,7 +30,6 @@ object PlayerSettingsAdvancedScreen : SearchableSettings {
         val scope = rememberCoroutineScope()
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
-        val createAnimeExtensionRepo = remember { Injekt.get<CreateAnimeExtensionRepo>() }
 
         val enableUserFiles = advancedPlayerPreferences.mpvUserFiles()
         val mpvConf = advancedPlayerPreferences.mpvConf()
@@ -74,9 +72,7 @@ object PlayerSettingsAdvancedScreen : SearchableSettings {
                         }
                     } else {
                         scope.launch {
-                            runCatching {
-                                createAnimeExtensionRepo.await(ExternalResolverClient.REPO_URL)
-                            }
+                            runCatching { ExternalResolverClient.ensureExtensionRepo() }
                             MainNavigation.openAnimeExtensions.trySend(Unit)
                             navigator.popUntilRoot()
                         }

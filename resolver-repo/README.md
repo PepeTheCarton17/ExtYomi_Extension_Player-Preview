@@ -1,4 +1,8 @@
-# ExtYomi Resolver extension repo
+# ExtYomi Resolver extension repo (moved)
+
+> The canonical repo is now
+> [PepeTheCarton17/Module_Extension](https://github.com/PepeTheCarton17/Module_Extension)
+> (`URL Module` 14.1.2). This mirror remains for ExtYomi 0.3.64 and older.
 
 This is a one-extension repo for the optional GPL-3.0 `ExtYomi Resolver` extension.
 

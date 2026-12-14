@@ -31,12 +31,9 @@ import eu.kanade.tachiyomi.ui.player.external.ExternalUrlKind
 import eu.kanade.tachiyomi.ui.player.external.ExternalUrlRouter
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.coroutines.launch
-import mihon.domain.extensionrepo.anime.interactor.CreateAnimeExtensionRepo
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 
 /** Dialog opened from More > Play URL. */
 @Composable
@@ -44,7 +41,6 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val createAnimeExtensionRepo = remember { Injekt.get<CreateAnimeExtensionRepo>() }
     var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -187,9 +183,7 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
                     TextButton(
                         onClick = {
                             scope.launch {
-                                runCatching {
-                                    createAnimeExtensionRepo.await(ExternalResolverClient.REPO_URL)
-                                }
+                                runCatching { ExternalResolverClient.ensureExtensionRepo() }
                                 MainNavigation.openAnimeExtensions.trySend(Unit)
                                 onDismiss()
                             }

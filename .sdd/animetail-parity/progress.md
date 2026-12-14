@@ -231,6 +231,9 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Si el instalador de extensiones esta en PRIVATE, el resolutor se fuerza al instalador del
   sistema: es una extension con servicio bound y no puede cargarse en privado. PRIVATE sigue
   disponible para las demas extensiones.
+- La distribucion pasa a `PepeTheCarton17/Module_Extension` como `URL Module` 14.1.2. Antes de
+  anadir el repo nuevo se borra el viejo `resolver-repo`; ambos usan la misma firma y el gestor
+  rechazaria el nuevo por fingerprint duplicado.
 - El manifest no cambia; no tiene componentes del instalador de modulo.
 
 ## 0.3.64 - Resolver como extension, sin instalador propio
