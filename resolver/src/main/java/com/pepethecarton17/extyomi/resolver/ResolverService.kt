@@ -53,6 +53,9 @@ class ResolverService : Service() {
             request.addOption("-f", "best[acodec!=none][vcodec!=none]/best")
             request.addOption("--no-playlist")
             request.addOption("--quiet")
+            // The module does not bundle FFmpeg; the app's downloader handles merging. Do not
+            // surface the cosmetic ffmpeg-location warning as if it were the resolve error.
+            request.addOption("--no-warnings")
             val info = YoutubeDL.getInstance().getInfo(request)
             val selectedFormat = info.requestedFormats?.firstOrNull { !it.url.isNullOrBlank() }
                 ?: info.formats?.lastOrNull {
@@ -77,7 +80,14 @@ class ResolverService : Service() {
             reply(replyTo, json)
         } catch (e: Throwable) {
             Log.e(TAG, "resolve failed", e)
-            reply(replyTo, error(e.message ?: "Error de resolución"))
+            val message = e.message
+                ?.lineSequence()
+                ?.filterNot { it.startsWith("WARNING: ffmpeg-location", ignoreCase = true) }
+                ?.joinToString("\n")
+                ?.trim()
+                .orEmpty()
+                .ifBlank { "Error de resolución" }
+            reply(replyTo, error(message))
         }
     }
 

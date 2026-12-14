@@ -11,8 +11,8 @@ android {
 
     defaultConfig {
         applicationId = "com.pepethecarton17.extyomi.resolver"
-        versionCode = 1401004
-        versionName = "14.1.2"
+        versionCode = 1401005
+        versionName = "14.1.3"
     }
 
     signingConfigs {
