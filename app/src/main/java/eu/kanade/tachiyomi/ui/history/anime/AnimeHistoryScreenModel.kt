@@ -9,7 +9,6 @@ import eu.kanade.domain.entries.anime.interactor.UpdateAnime
 import eu.kanade.domain.track.anime.interactor.AddAnimeTracks
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.presentation.history.anime.AnimeHistoryUiModel
-import eu.kanade.tachiyomi.ui.player.external.ExternalPlaybackStore
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -43,7 +42,6 @@ import tachiyomi.domain.history.anime.interactor.GetAnimeHistory
 import tachiyomi.domain.history.anime.interactor.GetNextEpisodes
 import tachiyomi.domain.history.anime.interactor.RemoveAnimeHistory
 import tachiyomi.domain.history.anime.model.AnimeHistoryWithRelations
-import tachiyomi.domain.items.episode.interactor.GetEpisode
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
@@ -56,8 +54,6 @@ class AnimeHistoryScreenModel(
     private val getDuplicateLibraryAnime: GetDuplicateLibraryAnime = Injekt.get(),
     private val getHistory: GetAnimeHistory = Injekt.get(),
     private val getAnime: GetAnime = Injekt.get(),
-    private val getEpisode: GetEpisode = Injekt.get(),
-    private val externalPlaybackStore: ExternalPlaybackStore = Injekt.get(),
     private val getNextEpisodes: GetNextEpisodes = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
     private val removeHistory: RemoveAnimeHistory = Injekt.get(),
@@ -129,23 +125,6 @@ class AnimeHistoryScreenModel(
     fun removeFromHistory(history: AnimeHistoryWithRelations) {
         screenModelScope.launchIO {
             removeHistory.await(history)
-        }
-    }
-
-    /**
-     * Sends the external video URL to YTDLnis, which owns downloads. Playback stays in ExtYomi;
-     * this action deliberately does not use the in-app FFmpeg downloader.
-     */
-    fun downloadExternally(history: AnimeHistoryWithRelations) {
-        screenModelScope.launchIO {
-            val episode = getEpisode.await(history.episodeId)
-            val url = episode?.url?.takeIf { it.isNotBlank() }
-            if (url == null) {
-                _events.send(Event.InternalError)
-            } else {
-                val sourceUrl = externalPlaybackStore.get(url)?.sourceUrl ?: url
-                _events.send(Event.DownloadExternally(sourceUrl))
-            }
         }
     }
 
@@ -287,7 +266,6 @@ class AnimeHistoryScreenModel(
 
     sealed interface Event {
         data class OpenEpisode(val episode: Episode?) : Event
-        data class DownloadExternally(val url: String) : Event
         data object InternalError : Event
         data object HistoryCleared : Event
     }

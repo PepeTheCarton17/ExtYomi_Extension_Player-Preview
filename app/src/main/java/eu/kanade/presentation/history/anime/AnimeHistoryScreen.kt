@@ -13,7 +13,6 @@ import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.history.anime.components.AnimeHistoryItem
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.presentation.util.animateItemFastScroll
-import eu.kanade.tachiyomi.source.anime.ExternalVideoSource
 import eu.kanade.tachiyomi.ui.history.anime.AnimeHistoryScreenModel
 import tachiyomi.domain.history.anime.model.AnimeHistoryWithRelations
 import tachiyomi.i18n.MR
@@ -33,7 +32,6 @@ fun AnimeHistoryScreen(
     onClickResume: (animeId: Long, episodeId: Long) -> Unit,
     onClickFavorite: (animeId: Long) -> Unit,
     onDialogChange: (AnimeHistoryScreenModel.Dialog?) -> Unit,
-    onClickDownload: (AnimeHistoryWithRelations) -> Unit,
     searchQuery: String? = null,
 ) {
     Scaffold(
@@ -60,7 +58,6 @@ fun AnimeHistoryScreen(
                     onClickResume = { history -> onClickResume(history.animeId, history.episodeId) },
                     onClickDelete = { item -> onDialogChange(AnimeHistoryScreenModel.Dialog.Delete(item)) },
                     onClickFavorite = { history -> onClickFavorite(history.animeId) },
-                    onClickDownload = onClickDownload,
                 )
             }
         }
@@ -75,7 +72,6 @@ private fun AnimeHistoryScreenContent(
     onClickResume: (AnimeHistoryWithRelations) -> Unit,
     onClickDelete: (AnimeHistoryWithRelations) -> Unit,
     onClickFavorite: (AnimeHistoryWithRelations) -> Unit,
-    onClickDownload: (AnimeHistoryWithRelations) -> Unit,
 ) {
     FastScrollLazyColumn(
         contentPadding = contentPadding,
@@ -106,11 +102,6 @@ private fun AnimeHistoryScreenContent(
                         onClickResume = { onClickResume(value) },
                         onClickDelete = { onClickDelete(value) },
                         onClickFavorite = { onClickFavorite(value) },
-                        onClickDownload = if (value.coverData.sourceId == ExternalVideoSource.ID) {
-                            { onClickDownload(value) }
-                        } else {
-                            null
-                        },
                     )
                 }
             }
@@ -138,7 +129,6 @@ internal fun HistoryScreenPreviews(
             onClickResume = { _, _ -> run {} },
             onDialogChange = {},
             onClickFavorite = {},
-            onClickDownload = {},
         )
     }
 }

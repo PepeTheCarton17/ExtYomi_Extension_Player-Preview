@@ -209,6 +209,20 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - El permiso REQUEST_INSTALL_PACKAGES se mantiene para las extensiones. El modulo no lo pide:
   solo INTERNET y ACCESS_NETWORK_STATE, asi que el aviso no viene del modulo.
 
+## 0.3.62 - Quitar el boton de descarga de Historial y corregir el crash externo
+
+- Se elimina el boton de descarga que se habia anadido a las entradas de Historial y todo el
+  handoff a YTDLnis. La descarga sigue siendo la del boton existente del anime/episodio, con su
+  dialogo de calidades, subtitulos y pistas de audio. No se anade UI nueva para descargar.
+- Se corrige el `NullPointerException` de `isSourceForTorrents` al abrir una entrada externa
+  desde Historial: las fuentes que no son extensiones (ExtYomi externo) ya no usan `!!`.
+- Se quita la visibilidad del paquete YTDLnis y el texto asociado, que ya no se usan.
+- El enlace del modulo abre directamente el APK universal en el navegador/gestor, no el
+  instalador de ExtYomi: Android cancelaba esa instalacion por el permiso de instalar apps.
+  El APK se instala manualmente y el gestor de extensiones lo reconoce.
+- Se retira el permiso privilegiado UPDATE_PACKAGES_WITHOUT_USER_ACTION del manifest; no era
+  utilizable por una app normal y solo anadia avisos de instalacion.
+
 ## 0.3.60 - Descargar el video externo con YTDLnis
 
 - Las entradas externas de Historial (URL reproducida o vídeo compartido) muestran un botón de

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,7 +42,6 @@ fun AnimeHistoryItem(
     onClickResume: () -> Unit,
     onClickDelete: () -> Unit,
     onClickFavorite: () -> Unit,
-    onClickDownload: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -95,16 +93,6 @@ fun AnimeHistoryItem(
                 Icon(
                     imageVector = Icons.Outlined.FavoriteBorder,
                     contentDescription = stringResource(MR.strings.add_to_library),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
-
-        onClickDownload?.let { download ->
-            IconButton(onClick = download) {
-                Icon(
-                    imageVector = Icons.Outlined.Download,
-                    contentDescription = stringResource(MR.strings.action_download),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
