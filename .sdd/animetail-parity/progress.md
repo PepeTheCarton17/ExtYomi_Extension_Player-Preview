@@ -222,12 +222,12 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Se retira el permiso privilegiado UPDATE_PACKAGES_WITHOUT_USER_ACTION del manifest; no era
   utilizable por una app normal y solo anadia avisos de instalacion.
 
-## 0.3.64 - Instalador privado retirado
+## 0.3.64 - Resolver como extension, sin instalador propio
 
-- El instalador privado de extensiones cargaba el APK sin pasar por el dialogo del sistema.
-  Se retira de Ajustes y una preferencia PRIVATE guardada se migra al instalador estandar.
-  Toda instalacion de extension pasa ahora por el permiso/dialogo del sistema. Shizuku queda
-  solo como opcion explicita del usuario.
+- Se mantiene el instalador privado tal como estaba. No era la causa: ya existia antes del
+  resolutor y no daba el aviso. Retirarlo fue un error; se revierte.
+- La regresion era el flujo del resolutor: ExtYomi descargaba el APK y lo instalaba como
+  modulo. Ahora no hay ninguna instalacion de APK del resolutor desde la app.
 - El repo del resolutor servia un APK corrupto: `* text eol=lf` normalizaba el APK como texto
   al hacer `git add`. `.gitattributes` marca `*.apk`, `*.p12`, `*.jks` y `*.keystore` como
   binarios, y se repone el APK universal 14.1.1 valido.
