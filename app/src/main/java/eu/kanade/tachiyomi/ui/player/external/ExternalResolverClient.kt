@@ -43,8 +43,7 @@ object ExternalResolverClient {
 
     const val PACKAGE = "com.pepethecarton17.extyomi.resolver"
     const val REPO_URL =
-        "https://raw.githubusercontent.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/" +
-            "main/resolver-repo"
+        "https://raw.githubusercontent.com/PepeTheCarton17/Module_Extension/main"
     private const val ACTIVITY = "$PACKAGE.ResolverActivity"
     private const val ACTION = "$PACKAGE.RESOLVE"
 

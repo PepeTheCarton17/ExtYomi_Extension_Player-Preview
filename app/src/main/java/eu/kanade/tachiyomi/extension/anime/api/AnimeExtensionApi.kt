@@ -58,8 +58,9 @@ internal class AnimeExtensionApi {
     private suspend fun getExtensions(extRepo: ExtensionRepo): List<AnimeExtension.Available> {
         val repoBaseUrl = extRepo.baseUrl
         val jsonExtensions = try {
+            // Bust the HTTP cache: a stale index keeps serving an old resolver version/APK.
             val response = networkService.client
-                .newCall(GET("$repoBaseUrl/index.min.json"))
+                .newCall(GET("$repoBaseUrl/index.min.json?ts=${System.currentTimeMillis()}"))
                 .awaitSuccess()
 
             with(json) {
@@ -81,7 +82,7 @@ internal class AnimeExtensionApi {
     private suspend fun getProtoBufExtensions(repoBaseUrl: String): List<AnimeExtension.Available> {
         return try {
             val response = networkService.client
-                .newCall(GET("$repoBaseUrl/index.pb"))
+                .newCall(GET("$repoBaseUrl/index.pb?ts=${System.currentTimeMillis()}"))
                 .awaitSuccess()
             val bytes = response.body!!.source().decompressIfGzipped().use { it.readByteArray() }
             val index = protoBuf.decodeFromByteArray(ExtensionIndexPbDto.serializer(), bytes)

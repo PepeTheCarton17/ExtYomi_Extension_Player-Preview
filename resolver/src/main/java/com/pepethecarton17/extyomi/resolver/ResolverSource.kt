@@ -14,7 +14,7 @@ class ResolverSourceFactory : AnimeSourceFactory {
 
 class ResolverSource : AnimeSource {
     override val id: Long = 8881530599269080700L
-    override val name: String = "ExtYomi Resolver"
+    override val name: String = "URL Module"
     override val lang: String = "other"
 
     override suspend fun getSeasonList(anime: SAnime): List<SAnime> = emptyList()

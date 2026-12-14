@@ -222,6 +222,17 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Se retira el permiso privilegiado UPDATE_PACKAGES_WITHOUT_USER_ACTION del manifest; no era
   utilizable por una app normal y solo anadia avisos de instalacion.
 
+## 0.3.65 - Instalacion real del resolutor
+
+- El indice del repo de anime se pedia con cache HTTP y seguia sirviendo 14.1.0; el APK
+  descargado era el viejo/corrupto y el instalador del sistema fallaba con "Invalid offset".
+  El indice se pide con cache-buster y el APK del resolutor lleva nombre versionado
+  (`extyomi-resolver-14.1.1.apk`) para no reutilizar la descarga vieja.
+- Si el instalador de extensiones esta en PRIVATE, el resolutor se fuerza al instalador del
+  sistema: es una extension con servicio bound y no puede cargarse en privado. PRIVATE sigue
+  disponible para las demas extensiones.
+- El manifest no cambia; no tiene componentes del instalador de modulo.
+
 ## 0.3.64 - Resolver como extension, sin instalador propio
 
 - Se mantiene el instalador privado tal como estaba. No era la causa: ya existia antes del

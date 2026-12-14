@@ -17,7 +17,7 @@
     <application
         android:allowBackup="false"
         android:extractNativeLibs="true"
-        android:label="ExtYomi Resolver"
+        android:label="URL Module"
         android:largeHeap="true"
         android:requestLegacyExternalStorage="true"
         android:usesCleartextTraffic="true">

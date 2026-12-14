@@ -32,7 +32,7 @@ class ResolverActivity : Activity() {
         }
         root.addView(
             TextView(this).apply {
-                text = "ExtYomi Resolver"
+                text = "URL Module"
                 textSize = 24f
                 gravity = Gravity.CENTER
             },

@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.anime.installer.InstallerAnime
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.util.storage.getUriCompat
+import eu.kanade.tachiyomi.util.system.hasMiuiPackageInstaller
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -155,8 +156,23 @@ internal class AnimeExtensionInstaller(private val context: Context) {
      *
      * @param uri The uri of the extension to install.
      */
-    fun installApk(downloadId: Long, uri: Uri) {
-        when (val installer = extensionInstaller.get()) {
+    fun installApk(downloadId: Long, uri: Uri, pkgName: String? = null) {
+        val preferred = extensionInstaller.get()
+        // The resolver extension exposes a bound service; a private extension is not a package and
+        // can never provide it. Force the system installer for that package only.
+        val installer = if (
+            preferred == BasePreferences.ExtensionInstaller.PRIVATE &&
+            pkgName == RESOLVER_PACKAGE
+        ) {
+            if (context.hasMiuiPackageInstaller) {
+                BasePreferences.ExtensionInstaller.LEGACY
+            } else {
+                BasePreferences.ExtensionInstaller.PACKAGEINSTALLER
+            }
+        } else {
+            preferred
+        }
+        when (installer) {
             BasePreferences.ExtensionInstaller.PRIVATE -> {
                 val extensionManager = Injekt.get<AnimeExtensionManager>()
                 val tempFile = File(context.cacheDir, "temp_$downloadId")
@@ -303,7 +319,8 @@ internal class AnimeExtensionInstaller(private val context: Context) {
                         cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI),
                     ).removePrefix(FILE_SCHEME)
 
-                    installApk(id, File(localUri).getUriCompat(context))
+                    val pkgName = activeDownloads.entries.firstOrNull { it.value == id }?.key
+                    installApk(id, File(localUri).getUriCompat(context), pkgName)
                 }
             }
         }
@@ -313,5 +330,6 @@ internal class AnimeExtensionInstaller(private val context: Context) {
         const val APK_MIME = "application/vnd.android.package-archive"
         const val EXTRA_DOWNLOAD_ID = "AnimeExtensionInstaller.extra.DOWNLOAD_ID"
         const val FILE_SCHEME = "file://"
+        private const val RESOLVER_PACKAGE = "com.pepethecarton17.extyomi.resolver"
     }
 }
