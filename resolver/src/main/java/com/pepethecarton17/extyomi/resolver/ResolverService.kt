@@ -47,6 +47,7 @@ class ResolverService : Service() {
     private fun resolve(replyTo: Messenger?, url: String) {
         try {
             YoutubeDL.getInstance().init(applicationContext)
+            YtDlpMaintenance.ensureFresh(applicationContext)
             val request = YoutubeDLRequest(url)
             // A progressive stream is required to hand it to a player without a second download.
             request.addOption("-f", "best[acodec!=none][vcodec!=none]/best")

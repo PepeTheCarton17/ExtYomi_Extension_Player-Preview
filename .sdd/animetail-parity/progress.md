@@ -218,10 +218,25 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
   desde Historial: las fuentes que no son extensiones (ExtYomi externo) ya no usan `!!`.
 - Se quita la visibilidad del paquete YTDLnis y el texto asociado, que ya no se usan.
 - El enlace del modulo abre directamente el APK universal en el navegador/gestor, no el
-  instalador de ExtYomi: Android cancelaba esa instalacion por el permiso de instalar apps.
-  El APK se instala manualmente y el gestor de extensiones lo reconoce.
+  instalador de ExtYomi. El APK se instala fuera de la app y el gestor de extensiones lo reconoce.
 - Se retira el permiso privilegiado UPDATE_PACKAGES_WITHOUT_USER_ACTION del manifest; no era
   utilizable por una app normal y solo anadia avisos de instalacion.
+
+## 0.3.63 - Play Protect y autoactualizacion de yt-dlp
+
+- Correccion del diagnostico anterior: el bloqueo de Play Protect al instalar ExtYomi 0.3.61
+  ("puede instalar aplicaciones daninas sin tu permiso") no era el permiso de extensiones ya
+  concedido ni una diferencia de manifest con el otro fork. 0.3.61 declaraba
+  UPDATE_PACKAGES_WITHOUT_USER_ACTION; 0.3.62 lo elimino y el APK final ya no lo lleva. Play
+  Protect decide en la nube por paquete y firma, asi que puede mantener el veredicto aunque el
+  permiso desaparezca; no es el sistema de extensiones.
+- Los instaladores de extensiones de manga y anime ya no piden USER_ACTION_NOT_REQUIRED. Una app
+  normal no puede instalar en silencio de todos modos, y esa peticion refuerza la descripcion de
+  "instalar sin tu permiso". Se mantiene REQUEST_INSTALL_PACKAGES, necesario para las extensiones.
+- El resolutor 14.1.1 actualiza yt-dlp automaticamente cuando la version instalada falta o tiene
+  mas de 30 dias; los fallos se reintentan cada 6 h. Antes solo se actualizaba con el boton del
+  modulo, por eso los enlaces fallaban por version antigua de yt-dlp.
+- El enlace de descarga del modulo apunta al APK universal de `resolver-repo` en `main`.
 
 ## 0.3.60 - Descargar el video externo con YTDLnis
 

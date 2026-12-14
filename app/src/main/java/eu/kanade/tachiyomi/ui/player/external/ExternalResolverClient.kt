@@ -46,8 +46,8 @@ object ExternalResolverClient {
     private const val ACTIVITY = "$PACKAGE.ResolverActivity"
     private const val ACTION = "$PACKAGE.RESOLVE"
     private const val APK_URL =
-        "https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases/download/" +
-            "resolver-v0.1.0/extyomi-resolver-universal-release.apk"
+        "https://raw.githubusercontent.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/" +
+            "main/resolver-repo/apk/extyomi-resolver-universal-release.apk"
 
     private const val MSG_RESOLVE = 1
     private const val MSG_RESULT = 2
@@ -78,10 +78,9 @@ object ExternalResolverClient {
     }
 
     /**
-     * Opens the universal APK in the browser. ExtYomi deliberately does not feed the APK to its
-     * own package installer: Android cancels that path for this app because it is not the
-     * extension installer. The browser/file manager installs the APK; the extension manager then
-     * recognizes the package.
+     * Opens the universal APK in the browser. The module is installed outside ExtYomi like any
+     * sideloaded APK; the extension manager then recognizes the package. ExtYomi does not run its
+     * own module-install flow.
      */
     fun openDownload(context: Context) {
         runCatching {

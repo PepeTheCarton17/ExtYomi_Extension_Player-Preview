@@ -94,8 +94,14 @@ class ResolverActivity : Activity() {
 
     private fun refreshVersion() {
         val module = "Módulo ${BuildConfig.VERSION_NAME}"
-        val ytdlp = runCatching { YoutubeDL.version(this) }.getOrNull()
-        versionView.text = if (ytdlp.isNullOrBlank()) module else "$module\n yt-dlp $ytdlp"
+        versionView.text = module
+        worker.execute {
+            YtDlpMaintenance.ensureFresh(applicationContext)
+            val ytdlp = runCatching { YoutubeDL.version(this) }.getOrNull()
+            runOnUiThread {
+                versionView.text = if (ytdlp.isNullOrBlank()) module else "$module\n yt-dlp $ytdlp"
+            }
+        }
     }
 
     private fun updateYtDlp() {
