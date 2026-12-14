@@ -361,6 +361,7 @@
 
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="video/*" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
 

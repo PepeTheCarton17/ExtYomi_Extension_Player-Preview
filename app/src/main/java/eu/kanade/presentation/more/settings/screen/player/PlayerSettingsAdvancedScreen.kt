@@ -72,7 +72,7 @@ object PlayerSettingsAdvancedScreen : SearchableSettings {
                         }
                     } else {
                         scope.launch {
-                            runCatching { ExternalResolverClient.ensureExtensionRepo() }
+                            runCatching { ExternalResolverClient.ensureExtensionRepo(context) }
                             MainNavigation.openAnimeExtensions.trySend(Unit)
                             navigator.popUntilRoot()
                         }

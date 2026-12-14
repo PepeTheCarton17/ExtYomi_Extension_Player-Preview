@@ -183,7 +183,7 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
                     TextButton(
                         onClick = {
                             scope.launch {
-                                runCatching { ExternalResolverClient.ensureExtensionRepo() }
+                                runCatching { ExternalResolverClient.ensureExtensionRepo(context) }
                                 MainNavigation.openAnimeExtensions.trySend(Unit)
                                 onDismiss()
                             }

@@ -12,6 +12,8 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionInstallReceiver
+import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionLoader
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import mihon.domain.extensionrepo.anime.interactor.CreateAnimeExtensionRepo
@@ -79,7 +81,15 @@ object ExternalResolverClient {
      * Both repos share the Preview key, so keeping the old one makes the new one a duplicate
      * fingerprint and the extension manager keeps serving the stale index/APK.
      */
-    suspend fun ensureExtensionRepo() {
+    suspend fun ensureExtensionRepo(context: Context) {
+        // A resolver installed with the private installer is not a package, so the bound service
+        // can never start. Remove that stale private copy and let the user install the package.
+        if (!isInstalled(context)) {
+            runCatching {
+                AnimeExtensionLoader.uninstallPrivateExtension(context, PACKAGE)
+                AnimeExtensionInstallReceiver.notifyRemoved(context, PACKAGE)
+            }
+        }
         val deleteRepo = Injekt.get<DeleteAnimeExtensionRepo>()
         val createRepo = Injekt.get<CreateAnimeExtensionRepo>()
         runCatching { deleteRepo.await(OLD_REPO_URL) }
