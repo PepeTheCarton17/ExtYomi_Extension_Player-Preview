@@ -230,6 +230,10 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Si el resolutor no existe como paquete (se instalo en privado), el flujo de Ajustes/URL borra
   la copia privada y refresca el gestor; al abrir Extensiones se instala como paquete con el
   instalador del sistema. PRIVATE sigue intacto para las demas extensiones.
+- El boton de descarga existente de un episodio externo envia la URL al modulo URL; el modulo
+  arranca YTDLnis con `BACKGROUND`/`quick_download`, que descarga con su yt-dlp/FFmpeg y se
+  cierra sin dialogo. No hay UI nueva en ExtYomi ni se abre la UI de YTDLnis. Si YTDLnis no
+  esta o el handoff falla, se usa el descargador normal de ExtYomi.
 
 ## 0.3.65 - Instalacion real del resolutor
 

@@ -22,15 +22,24 @@ class ResolverService : Service() {
 
     private val worker = Executors.newSingleThreadExecutor()
     private val replyHandler = Handler(Looper.getMainLooper()) { message ->
-        if (message.what == MSG_RESOLVE) {
-            // Capture replyTo before the Looper recycles this Message; reading it inside the
-            // worker would see null and the client would wait until its timeout.
-            val replyTo = message.replyTo
-            val url = message.data?.getString(KEY_URL).orEmpty()
-            if (url.isBlank()) {
-                reply(replyTo, error("URL vacía"))
-            } else {
-                worker.execute { resolve(replyTo, url) }
+        // Capture replyTo before the Looper recycles this Message; reading it inside the
+        // worker would see null and the client would wait until its timeout.
+        val replyTo = message.replyTo
+        val url = message.data?.getString(KEY_URL).orEmpty()
+        when (message.what) {
+            MSG_RESOLVE -> {
+                if (url.isBlank()) {
+                    reply(replyTo, error("URL vacía"))
+                } else {
+                    worker.execute { resolve(replyTo, url) }
+                }
+            }
+            MSG_DOWNLOAD -> {
+                if (url.isBlank()) {
+                    reply(replyTo, error("URL vacía"))
+                } else {
+                    worker.execute { download(replyTo, url) }
+                }
             }
         }
         true
@@ -42,6 +51,31 @@ class ResolverService : Service() {
     override fun onDestroy() {
         worker.shutdownNow()
         super.onDestroy()
+    }
+
+    /**
+     * Hands the URL to YTDLnis' share activity with its background/quick-download extras. YTDLnis
+     * skips its download card, queues the download with its own yt-dlp/FFmpeg and closes; the
+     * user never sees a YTDLnis dialog. There is no headless service/API in YTDLnis, this is the
+     * only supported no-UI entry.
+     */
+    private fun download(replyTo: Messenger?, url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, url)
+                putExtra("BACKGROUND", true)
+                putExtra("quick_download", true)
+                putExtra("TYPE", "video")
+                setClassName(YTDLNIS_PACKAGE, YTDLNIS_SHARE_ACTIVITY)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            reply(replyTo, JSONObject().put("status", "ok"))
+        } catch (e: Throwable) {
+            Log.e(TAG, "download handoff failed", e)
+            reply(replyTo, error("No se pudo abrir YTDLnis"))
+        }
     }
 
     private fun resolve(replyTo: Messenger?, url: String) {
@@ -114,8 +148,11 @@ class ResolverService : Service() {
         const val ACTION = "com.pepethecarton17.extyomi.resolver.RESOLVE"
         const val MSG_RESOLVE = 1
         const val MSG_RESULT = 2
+        const val MSG_DOWNLOAD = 3
         const val KEY_URL = "url"
         const val KEY_JSON = "json"
+        private const val YTDLNIS_PACKAGE = "com.deniscerri.ytdl"
+        private const val YTDLNIS_SHARE_ACTIVITY = "$YTDLNIS_PACKAGE.receiver.ShareActivity"
         private const val TAG = "ExtYomiResolver"
     }
 }

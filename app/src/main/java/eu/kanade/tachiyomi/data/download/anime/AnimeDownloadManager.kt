@@ -4,6 +4,8 @@ import android.content.Context
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
+import eu.kanade.tachiyomi.source.anime.ExternalVideoSource
+import eu.kanade.tachiyomi.ui.player.external.ExternalResolverClient
 import eu.kanade.tachiyomi.util.size
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
@@ -17,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.anime.interactor.GetAnimeCategories
 import tachiyomi.domain.download.service.DownloadPreferences
@@ -154,6 +157,27 @@ class AnimeDownloadManager(
         video: Video? = null,
     ) {
         val filteredEpisodes = getEpisodesToDownload(episodes)
+        if (anime.source == ExternalVideoSource.ID && ExternalResolverClient.isInstalled(context)) {
+            // External URL episodes: the existing download button hands each page URL to the
+            // resolver extension, which starts YTDLnis' background/quick-download entry. There is
+            // no YTDLnis dialog and no new ExtYomi UI. Episodes that cannot be handed off fall
+            // back to the normal ExtYomi downloader.
+            launchIO {
+                val fallback = mutableListOf<Episode>()
+                episodes.forEach { episode ->
+                    val handedOff = runCatching {
+                        ExternalResolverClient.download(context, episode.url)
+                    }.getOrDefault(false)
+                    if (!handedOff) fallback += episode
+                }
+                if (fallback.isNotEmpty()) {
+                    withUIContext {
+                        downloader.queueEpisodes(anime, fallback, autoStart, alt, video)
+                    }
+                }
+            }
+            return
+        }
         downloader.queueEpisodes(anime, filteredEpisodes, autoStart, alt, video)
     }
 

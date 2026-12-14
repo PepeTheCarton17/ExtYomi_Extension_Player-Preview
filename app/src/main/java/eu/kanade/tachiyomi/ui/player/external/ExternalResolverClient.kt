@@ -58,9 +58,11 @@ object ExternalResolverClient {
 
     private const val MSG_RESOLVE = 1
     private const val MSG_RESULT = 2
+    private const val MSG_DOWNLOAD = 3
     private const val KEY_URL = "url"
     private const val KEY_JSON = "json"
     private const val TIMEOUT_MS = 90_000L
+    private const val DOWNLOAD_TIMEOUT_MS = 15_000L
 
     /** Installed extension version, or null when the extension is absent or not visible. */
     fun installedVersion(context: Context): String? = runCatching {
@@ -104,6 +106,16 @@ object ExternalResolverClient {
             ?: Result.failure(ResolverTimeoutException())
     }
 
+    /**
+     * Sends a headless download request to the extension, which forwards it to YTDLnis with
+     * background/quick-download extras. No YTDLnis dialog is opened.
+     */
+    suspend fun download(context: Context, url: String): Boolean {
+        if (!isInstalled(context)) return false
+        val appContext = context.applicationContext
+        return withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS) { bindAndDownload(appContext, url) } ?: false
+    }
+
     /** Opens the extension's small maintenance screen (yt-dlp version, update, uninstall). */
     fun openModule(context: Context): Boolean = runCatching {
         context.startActivity(
@@ -112,6 +124,69 @@ object ExternalResolverClient {
         )
         true
     }.getOrDefault(false)
+
+    private suspend fun bindAndDownload(context: Context, url: String): Boolean {
+        return suspendCancellableCoroutine { continuation ->
+            val finished = AtomicBoolean(false)
+            lateinit var connection: ServiceConnection
+
+            fun finish(ok: Boolean) {
+                if (!finished.compareAndSet(false, true)) return
+                runCatching { context.unbindService(connection) }
+                if (continuation.isActive) continuation.resume(ok)
+            }
+
+            val reply = Messenger(
+                Handler(Looper.getMainLooper()) { message ->
+                    if (message.what == MSG_RESULT) {
+                        val json = runCatching {
+                            JSONObject(message.data?.getString(KEY_JSON).orEmpty())
+                        }.getOrNull()
+                        finish(json?.optString("status") == "ok")
+                    }
+                    true
+                },
+            )
+
+            connection = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                    if (service == null) {
+                        finish(false)
+                        return
+                    }
+                    val request = Message.obtain(null, MSG_DOWNLOAD).apply {
+                        data = Bundle().apply { putString(KEY_URL, url) }
+                        replyTo = reply
+                    }
+                    runCatching { Messenger(service).send(request) }
+                        .onFailure { finish(false) }
+                }
+
+                override fun onServiceDisconnected(name: ComponentName?) {
+                    finish(false)
+                }
+
+                override fun onBindingDied(name: ComponentName?) {
+                    finish(false)
+                }
+            }
+
+            val bound = runCatching {
+                context.bindService(
+                    Intent(ACTION).setPackage(PACKAGE),
+                    connection,
+                    Context.BIND_AUTO_CREATE,
+                )
+            }.getOrDefault(false)
+            if (!bound) finish(false)
+
+            continuation.invokeOnCancellation {
+                if (finished.compareAndSet(false, true)) {
+                    runCatching { context.unbindService(connection) }
+                }
+            }
+        }
+    }
 
     private suspend fun bindAndResolve(context: Context, url: String): Result<ResolvedMedia> {
         return suspendCancellableCoroutine { continuation ->
