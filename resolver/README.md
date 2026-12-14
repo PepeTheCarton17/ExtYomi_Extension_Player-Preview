@@ -13,6 +13,9 @@ exported service.
   `{"status":"error","message":"..."}`.
 - Format selection prefers a progressive stream (video + audio in one URL) so ExoPlayer/mpv
   can play it immediately. The URL is resolved, not downloaded.
+- yt-dlp is refreshed automatically by the service when the installed version is missing or
+  older than 30 days; failed updates retry every 6 h. The button in `ResolverActivity` forces
+  an update immediately.
 
 ## Licensing
 
