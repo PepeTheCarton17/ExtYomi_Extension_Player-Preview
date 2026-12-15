@@ -280,6 +280,7 @@
     <string name="standalone_choose_folder">Elegir carpeta</string>
     <string name="standalone_change_folder">Cambiar carpeta</string>
     <string name="standalone_output_folder_value">Salida: %1$s</string>
+    <string name="standalone_install_manual">Abre el APK desde la carpeta de salida para instalarlo manualmente.</string>
     <string name="standalone_suggested_folder">Carpeta sugerida: standalone/anime, standalone/manga o standalone/novelas según el tipo</string>
     <string name="standalone_use_suggested_folder">Usar esta ruta</string>
     <string name="standalone_create_app">Crear app</string>

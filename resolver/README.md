@@ -9,10 +9,13 @@ exported service.
 - Action: `com.pepethecarton17.extyomi.resolver.RESOLVE`
 - Protocol: `Messenger`; send `MSG_RESOLVE` (1) with the URL in the `url` extra and a
   `replyTo` messenger. The reply is `MSG_RESULT` (2) with a JSON string in the `json` extra:
-  `{"status":"ok","url":"...","title":"...","ext":"mp4","duration":0,"headers":{...}}` or
-  `{"status":"error","message":"..."}`.
-- Format selection prefers a progressive stream (video + audio in one URL) so ExoPlayer/mpv
-  can play it immediately. The URL is resolved, not downloaded.
+  `{"status":"ok","url":"...","title":"...","ext":"mp4","duration":0,"headers":{...},"audio":[{"url":"...","lang":"Audio"}]}`
+  or `{"status":"error","message":"..."}`. `audio` is optional and is only sent when yt-dlp
+  returns a video-only + audio-only pair; ExtYomi adds it as an external audio track.
+- Format selection mirrors YTDLnis' in-app player (`-S res:720,+proto:m3u8`), so Meta links use
+  their DASH video/audio pair instead of the progressive MP4 that returns HTTP 500. The URL is
+  resolved, not downloaded. Cookies from yt-dlp's session are forwarded in the `Cookie` header
+  when the media host matches, which is required by TikTok's CDN.
 - yt-dlp is refreshed automatically by the service when the installed version is missing or
   older than 30 days; failed updates retry every 6 h. The button in `ResolverActivity` forces
   an update immediately.

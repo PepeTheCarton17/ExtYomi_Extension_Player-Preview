@@ -128,6 +128,7 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
                             url = media.url,
                             title = media.title,
                             headers = media.headers,
+                            audio = media.audio,
                             sourceUrl = normalized,
                         )
                         if (prepared == null) {

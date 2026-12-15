@@ -5,9 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
-import androidx.core.content.FileProvider
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -40,7 +40,6 @@ object NovelTtsRuntime {
     private const val VOXSHERPA_PLAY_STORE =
         "https://play.google.com/store/apps/details?id=com.CodeBySonu.VoxSherpa"
     private const val VOXSHERPA_INSTALL_DATA = "android.speech.tts.engine.INSTALL_TTS_DATA"
-    private const val APK_MIME = "application/vnd.android.package-archive"
     private const val MAX_HAYAI_APK_BYTES = 300L * 1024 * 1024
 
     /** Explicit "use the Android default engine" choice; blank means "prefer HayaiTTS". */
@@ -204,13 +203,16 @@ object NovelTtsRuntime {
         }.getOrNull()
     }
 
-    /** Launches the package installer for a downloaded APK. */
+    /**
+     * Copies the downloaded APK to the public Downloads folder and opens the HayaiTTS releases
+     * page. ExtYomi no longer declares REQUEST_INSTALL_PACKAGES, so the install is confirmed
+     * outside the app (browser or the user's file manager).
+     */
     fun installHayaiTts(context: Context, apk: File): Boolean = runCatching {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", apk)
-        val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, APK_MIME)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        downloads.mkdirs()
+        apk.copyTo(File(downloads, apk.name), overwrite = true)
+        openHayaiTts(context)
         true
     }.getOrDefault(false)
 

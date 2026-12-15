@@ -12,6 +12,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import androidx.core.net.toUri
 import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionInstallReceiver
 import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionLoader
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -30,6 +31,7 @@ data class ResolvedMedia(
     val title: String?,
     val headers: Map<String, String>,
     val ext: String?,
+    val audio: List<ExternalTrack> = emptyList(),
 )
 
 class ResolverUnavailableException :
@@ -50,6 +52,8 @@ object ExternalResolverClient {
     const val PACKAGE = "com.pepethecarton17.extyomi.resolver"
     const val REPO_URL =
         "https://raw.githubusercontent.com/PepeTheCarton17/Module_Extension/main"
+    const val MODULE_APK_URL =
+        "https://github.com/PepeTheCarton17/Module_Extension/raw/main/apk/url-module-14.1.5.apk"
     private const val OLD_REPO_URL =
         "https://raw.githubusercontent.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/" +
             "main/resolver-repo"
@@ -120,6 +124,18 @@ object ExternalResolverClient {
     fun openModule(context: Context): Boolean = runCatching {
         context.startActivity(
             Intent().setClassName(PACKAGE, ACTIVITY)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }.getOrDefault(false)
+
+    /**
+     * ExtYomi does not request REQUEST_INSTALL_PACKAGES. When Shizuku is unavailable, the module
+     * APK is downloaded and installed by the browser, which owns its own install permission.
+     */
+    fun openModuleDownload(context: Context, url: String = MODULE_APK_URL): Boolean = runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, url.toUri())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
         true
@@ -273,11 +289,23 @@ object ExternalResolverClient {
                     }
                 }
             } ?: emptyMap()
+            val audio = json.optJSONArray("audio")?.let { array ->
+                buildList {
+                    for (index in 0 until array.length()) {
+                        val item = array.optJSONObject(index) ?: continue
+                        val audioUrl = item.optString("url")
+                        if (audioUrl.isNotBlank()) {
+                            add(ExternalTrack(audioUrl, item.optString("lang")))
+                        }
+                    }
+                }
+            } ?: emptyList()
             ResolvedMedia(
                 url = mediaUrl,
                 title = json.optString("title").takeIf { it.isNotBlank() },
                 headers = headers,
                 ext = json.optString("ext").takeIf { it.isNotBlank() },
+                audio = audio,
             )
         }
     }

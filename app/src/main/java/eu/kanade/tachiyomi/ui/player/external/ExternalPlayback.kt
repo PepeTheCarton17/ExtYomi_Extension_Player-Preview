@@ -106,6 +106,7 @@ object ExternalPlayback {
         url: String,
         title: String? = null,
         headers: Map<String, String> = emptyMap(),
+        audio: List<ExternalTrack> = emptyList(),
         sourceUrl: String? = null,
     ): PreparedExternalPlayback? {
         val normalized = ExternalUrlRouter.normalize(url) ?: return null
@@ -115,7 +116,7 @@ object ExternalPlayback {
                 title = title,
                 headers = headers.map { ExternalHeader(it.key, it.value) },
                 subtitles = emptyList(),
-                audio = emptyList(),
+                audio = audio,
                 positionSeconds = null,
                 mime = null,
                 returnResult = false,

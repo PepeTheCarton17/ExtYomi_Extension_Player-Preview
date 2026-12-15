@@ -11,7 +11,10 @@ import android.os.Messenger
 import android.util.Log
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.net.URI
 import java.util.concurrent.Executors
 
 /**
@@ -79,37 +82,78 @@ class ResolverService : Service() {
     }
 
     private fun resolve(replyTo: Messenger?, url: String) {
+        val cookieFile = File(cacheDir, "resolve-cookies.txt")
         try {
             YoutubeDL.getInstance().init(applicationContext)
             YtDlpMaintenance.ensureFresh(applicationContext)
+            runCatching { cookieFile.delete() }
             val request = YoutubeDLRequest(url)
-            // A progressive stream is required to hand it to a player without a second download.
-            request.addOption("-f", "best[acodec!=none][vcodec!=none]/best")
+            // Same format selection as YTDLnis' in-app player: prefer HLS at up to 720p. On sites
+            // such as Facebook/Instagram yt-dlp returns a video-only + audio-only pair; the app
+            // adds the second URL as an external audio track. The progressive MP4s on Meta's CDN
+            // answer HTTP 500, so they must not be selected as the only stream.
+            request.addOption("-S", "res:720,+proto:m3u8")
+            request.addOption("--cookies", cookieFile.absolutePath)
             request.addOption("--no-playlist")
             request.addOption("--quiet")
             // The module does not bundle FFmpeg; the app's downloader handles merging. Do not
             // surface the cosmetic ffmpeg-location warning as if it were the resolve error.
             request.addOption("--no-warnings")
             val info = YoutubeDL.getInstance().getInfo(request)
-            val selectedFormat = info.requestedFormats?.firstOrNull { !it.url.isNullOrBlank() }
-                ?: info.formats?.lastOrNull {
-                    !it.url.isNullOrBlank() && it.vcodec != "none" && it.acodec != "none"
-                }
-                ?: info.formats?.lastOrNull { !it.url.isNullOrBlank() }
-            val mediaUrl = info.url?.takeIf { it.isNotBlank() }
-                ?: selectedFormat?.url
+            val requestedFormats = info.requestedFormats.orEmpty().filter { !it.url.isNullOrBlank() }
+            val selectedVideo = requestedFormats.firstOrNull {
+                !it.vcodec.isNullOrBlank() && it.vcodec != "none"
+            } ?: requestedFormats.firstOrNull()
+            val selectedAudio = requestedFormats.firstOrNull {
+                (it.vcodec.isNullOrBlank() || it.vcodec == "none") &&
+                    !it.acodec.isNullOrBlank() &&
+                    it.acodec != "none"
+            } ?: requestedFormats.drop(1).firstOrNull {
+                it.vcodec.isNullOrBlank() || it.vcodec == "none"
+            }
+            val combined = info.formats.orEmpty().lastOrNull {
+                !it.url.isNullOrBlank() && it.vcodec != "none" && it.acodec != "none"
+            }
+            val mediaUrl = selectedVideo?.url?.takeIf { it.isNotBlank() }
+                ?: info.url?.takeIf { it.isNotBlank() }
+                ?: combined?.url
+                ?: info.formats.orEmpty().lastOrNull { !it.url.isNullOrBlank() }?.url
             if (mediaUrl.isNullOrBlank()) {
                 reply(replyTo, error("yt-dlp no devolvió una URL reproducible"))
                 return
             }
-            val headers = info.httpHeaders ?: selectedFormat?.httpHeaders
+            val headers = LinkedHashMap<String, String>()
+            (selectedVideo?.httpHeaders?.takeIf { it.isNotEmpty() } ?: info.httpHeaders)
+                ?.forEach { (key, value) -> headers[key] = value }
+            cookieHeaderFor(cookieFile, mediaUrl)?.let { cookie ->
+                if (headers.keys.none { it.equals("Cookie", ignoreCase = true) }) {
+                    headers["Cookie"] = cookie
+                }
+            }
+            val videoIsSilent = selectedVideo?.acodec.isNullOrBlank() || selectedVideo?.acodec == "none"
+            val audioUrl = selectedAudio?.url?.takeIf {
+                videoIsSilent && it.isNotBlank() && it != mediaUrl
+            }
             val json = JSONObject().apply {
                 put("status", "ok")
                 put("url", mediaUrl)
                 put("title", info.title ?: info.fulltitle ?: "")
-                put("ext", info.ext ?: selectedFormat?.ext ?: "")
+                put("ext", selectedVideo?.ext ?: info.ext ?: "")
                 put("duration", info.duration)
-                headers?.let { put("headers", JSONObject(it as Map<*, *>)) }
+                if (headers.isNotEmpty()) {
+                    put("headers", JSONObject(headers as Map<*, *>))
+                }
+                if (audioUrl != null) {
+                    put(
+                        "audio",
+                        JSONArray().put(
+                            JSONObject().apply {
+                                put("url", audioUrl)
+                                put("lang", "Audio")
+                            },
+                        ),
+                    )
+                }
             }
             reply(replyTo, json)
         } catch (e: Throwable) {
@@ -122,7 +166,52 @@ class ResolverService : Service() {
                 .orEmpty()
                 .ifBlank { "Error de resolución" }
             reply(replyTo, error(message))
+        } finally {
+            runCatching { cookieFile.delete() }
         }
+    }
+
+    /**
+     * Builds the Cookie header for [targetUrl] from yt-dlp's Netscape cookie jar. Some CDNs
+     * (TikTok) bind the extracted media URL to the extractor session; without those cookies the
+     * player gets HTTP 403 even though the URL was just extracted.
+     */
+    private fun cookieHeaderFor(cookieFile: File, targetUrl: String): String? {
+        if (!cookieFile.isFile) return null
+        val uri = runCatching { URI(targetUrl) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        val path = uri.path?.takeIf { it.isNotEmpty() } ?: "/"
+        val secureUrl = uri.scheme.equals("https", ignoreCase = true)
+        val now = System.currentTimeMillis() / 1000
+        val cookies = mutableListOf<String>()
+        cookieFile.forEachLine { raw ->
+            var line = raw
+            if (line.startsWith("#HttpOnly_")) {
+                line = line.removePrefix("#HttpOnly_")
+            } else if (line.isBlank() || line.startsWith("#")) {
+                return@forEachLine
+            }
+            val parts = line.split('\t')
+            if (parts.size < 7) return@forEachLine
+            val domain = parts[0].trim().trimStart('.').lowercase()
+            if (domain.isEmpty()) return@forEachLine
+            val includeSubdomains = parts[1].equals("TRUE", ignoreCase = true)
+            val cookiePath = parts[2].ifEmpty { "/" }
+            val secure = parts[3].equals("TRUE", ignoreCase = true)
+            val expires = parts[4].toLongOrNull() ?: 0L
+            if (expires > 0 && expires < now) return@forEachLine
+            if (secure && !secureUrl) return@forEachLine
+            val hostMatches = host == domain || (includeSubdomains && host.endsWith(".$domain"))
+            if (!hostMatches) return@forEachLine
+            val pathMatches = cookiePath == "/" ||
+                path == cookiePath ||
+                path.startsWith(cookiePath.trimEnd('/') + "/")
+            if (!pathMatches) return@forEachLine
+            val name = parts[5]
+            val value = parts[6]
+            if (name.isNotBlank()) cookies += "$name=$value"
+        }
+        return cookies.takeIf { it.isNotEmpty() }?.joinToString("; ")
     }
 
     private fun error(message: String): JSONObject = JSONObject().apply {

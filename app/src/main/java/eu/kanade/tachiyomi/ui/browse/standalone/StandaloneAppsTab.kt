@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -58,13 +56,12 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.presentation.more.settings.widget.BasePreferenceWidget
-import eu.kanade.presentation.util.rememberRequestPackageInstallsPermissionState
 import eu.kanade.tachiyomi.ui.browse.anime.source.AnimeSourcesFilterScreen
 import eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch.GlobalAnimeSearchScreen
 import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesFilterScreen
 import eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.GlobalMangaSearchScreen
 import eu.kanade.tachiyomi.util.system.LocaleHelper
-import eu.kanade.tachiyomi.util.system.launchRequestPackageInstallsPermission
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.core.common.storage.displayablePath
 import tachiyomi.domain.storage.service.StorageManager
@@ -87,32 +84,6 @@ fun Screen.standaloneAppsTab(): TabContent {
     val state by screenModel.state.collectAsState()
     val uiPreferences = remember { Injekt.get<UiPreferences>() }
     val configuredOutputUri by uiPreferences.standaloneOutputUri().collectPreferenceAsState()
-    val installGranted = rememberRequestPackageInstallsPermissionState(initialValue = true)
-
-    val installLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult(),
-    ) {
-        screenModel.state.value.pendingInstall?.let { app ->
-            screenModel.onInstallFinished(app)
-        }
-    }
-
-    // "Instalar", "Actualizar" and "Reinstalar" all end here: one prompt, then back to the list.
-    val pendingInstall = state.pendingInstall
-    LaunchedEffect(pendingInstall, installGranted) {
-        val app = pendingInstall ?: return@LaunchedEffect
-        if (!installGranted) {
-            context.launchRequestPackageInstallsPermission()
-            screenModel.cancelPendingInstall()
-            return@LaunchedEffect
-        }
-        val intent = screenModel.prepareInstall(context, app)
-        if (intent != null) {
-            installLauncher.launch(intent)
-        } else {
-            screenModel.onInstallFinished(app)
-        }
-    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -202,19 +173,10 @@ fun Screen.standaloneAppsTab(): TabContent {
     fun handleRowAction(row: AppRow, action: RowAction) {
         when (action) {
             RowAction.OPEN -> screenModel.open(context, row.app)
-            RowAction.INSTALL -> {
-                if (installGranted) {
-                    screenModel.requestInstall(row.app)
-                } else {
-                    context.launchRequestPackageInstallsPermission()
-                }
-            }
-            RowAction.UPDATE, RowAction.REINSTALL -> {
-                if (installGranted) {
-                    screenModel.update(context, row.app)
-                } else {
-                    context.launchRequestPackageInstallsPermission()
-                }
+            RowAction.INSTALL, RowAction.UPDATE, RowAction.REINSTALL -> {
+                // APK installation requires REQUEST_INSTALL_PACKAGES, which ExtYomi no longer
+                // declares. The generated APK is already in the output folder for manual install.
+                context.toast(MR.strings.standalone_install_manual)
             }
         }
     }
@@ -303,15 +265,8 @@ fun Screen.standaloneAppsTab(): TabContent {
                             )
                         }
 
-                        if (!installGranted) {
-                            Spacer(Modifier.height(12.dp))
-                            WarningBanner(
-                                textRes = MR.strings.ext_permission_install_apps_warning,
-                                modifier = Modifier.clickable {
-                                    context.launchRequestPackageInstallsPermission()
-                                },
-                            )
-                        }
+                        Spacer(Modifier.height(12.dp))
+                        WarningBanner(textRes = MR.strings.standalone_install_manual)
 
                         if (state.error) {
                             Spacer(Modifier.height(12.dp))
