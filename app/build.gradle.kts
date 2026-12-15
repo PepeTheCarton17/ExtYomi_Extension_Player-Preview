@@ -21,8 +21,8 @@ android {
     defaultConfig {
         applicationId = "com.pepethecarton17.extyomi"
 
-        versionCode = 151
-        versionName = "0.3.67"
+        versionCode = 152
+        versionName = "0.3.68"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")
@@ -85,7 +85,7 @@ android {
         create("preview") {
             initWith(release)
 
-            applicationIdSuffix = ".preview"
+            applicationIdSuffix = ".preview2"
 
             signingConfig = signingConfigs.getByName("preview")
 

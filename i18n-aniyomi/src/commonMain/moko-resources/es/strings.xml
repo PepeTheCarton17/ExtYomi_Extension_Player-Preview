@@ -61,7 +61,6 @@
     <string name="url_player_error">No se pudo abrir esta URL</string>
     <string name="url_player_paste">Pegar</string>
     <string name="url_player_module_install">Abrir Extensiones</string>
-    <string name="ext_resolver_browser_install">URL Module se instala desde el navegador; abre el APK descargado.</string>
     <string name="pref_external_resolver">Extensión de resolución externa</string>
     <string name="pref_external_resolver_installed">Instalada: %s</string>
     <string name="pref_external_resolver_missing">No instalada. Toca para abrir Extensiones.</string>

@@ -12,7 +12,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
-import androidx.core.net.toUri
 import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionInstallReceiver
 import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionLoader
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -52,8 +51,6 @@ object ExternalResolverClient {
     const val PACKAGE = "com.pepethecarton17.extyomi.resolver"
     const val REPO_URL =
         "https://raw.githubusercontent.com/PepeTheCarton17/Module_Extension/main"
-    const val MODULE_APK_URL =
-        "https://github.com/PepeTheCarton17/Module_Extension/raw/main/apk/url-module-14.1.5.apk"
     private const val OLD_REPO_URL =
         "https://raw.githubusercontent.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/" +
             "main/resolver-repo"
@@ -124,18 +121,6 @@ object ExternalResolverClient {
     fun openModule(context: Context): Boolean = runCatching {
         context.startActivity(
             Intent().setClassName(PACKAGE, ACTIVITY)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        true
-    }.getOrDefault(false)
-
-    /**
-     * The URL Module is installed manually from the browser (or through Shizuku) so ExtYomi's
-     * package installer never installs the module APK itself.
-     */
-    fun openModuleDownload(context: Context, url: String = MODULE_APK_URL): Boolean = runCatching {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW, url.toUri())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
         true
