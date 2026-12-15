@@ -130,8 +130,8 @@ object ExternalResolverClient {
     }.getOrDefault(false)
 
     /**
-     * ExtYomi does not request REQUEST_INSTALL_PACKAGES. When Shizuku is unavailable, the module
-     * APK is downloaded and installed by the browser, which owns its own install permission.
+     * The URL Module is installed manually from the browser (or through Shizuku) so ExtYomi's
+     * package installer never installs the module APK itself.
      */
     fun openModuleDownload(context: Context, url: String = MODULE_APK_URL): Boolean = runCatching {
         context.startActivity(

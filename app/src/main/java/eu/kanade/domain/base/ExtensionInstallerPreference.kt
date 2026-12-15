@@ -2,6 +2,7 @@ package eu.kanade.domain.base
 
 import android.content.Context
 import eu.kanade.domain.base.BasePreferences.ExtensionInstaller
+import eu.kanade.tachiyomi.util.system.hasMiuiPackageInstaller
 import eu.kanade.tachiyomi.util.system.isShizukuInstalled
 import kotlinx.coroutines.CoroutineScope
 import tachiyomi.core.common.preference.Preference
@@ -17,24 +18,31 @@ class ExtensionInstallerPreference(
 
     override fun key() = "extension_installer"
 
-    // The app no longer declares REQUEST_INSTALL_PACKAGES, so the system installers cannot be
-    // offered. Private .ext files and Shizuku both work without that permission.
-    val entries get() = ExtensionInstaller.entries.filter {
-        it == ExtensionInstaller.PRIVATE || it == ExtensionInstaller.SHIZUKU
+    val entries get() = ExtensionInstaller.entries.run {
+        if (context.hasMiuiPackageInstaller) {
+            filter { it != ExtensionInstaller.PACKAGEINSTALLER }
+        } else {
+            toList()
+        }
     }
 
-    override fun defaultValue() = ExtensionInstaller.PRIVATE
+    override fun defaultValue() = if (context.hasMiuiPackageInstaller) {
+        ExtensionInstaller.LEGACY
+    } else {
+        ExtensionInstaller.PACKAGEINSTALLER
+    }
 
     private fun check(value: ExtensionInstaller): ExtensionInstaller {
-        return when (value) {
-            ExtensionInstaller.PRIVATE -> value
-            ExtensionInstaller.SHIZUKU -> {
-                if (context.isShizukuInstalled) value else ExtensionInstaller.PRIVATE
+        when (value) {
+            ExtensionInstaller.PACKAGEINSTALLER -> {
+                if (context.hasMiuiPackageInstaller) return ExtensionInstaller.LEGACY
             }
-            ExtensionInstaller.LEGACY,
-            ExtensionInstaller.PACKAGEINSTALLER,
-            -> ExtensionInstaller.PRIVATE
+            ExtensionInstaller.SHIZUKU -> {
+                if (!context.isShizukuInstalled) return defaultValue()
+            }
+            else -> {}
         }
+        return value
     }
 
     override fun get(): ExtensionInstaller {

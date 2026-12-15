@@ -48,7 +48,6 @@
     <string name="standalone_choose_folder">Choose folder</string>
     <string name="standalone_change_folder">Change folder</string>
     <string name="standalone_output_folder_value">Output: %1$s</string>
-    <string name="standalone_install_manual">Open the APK from the output folder to install it manually.</string>
     <string name="standalone_suggested_folder">Suggested folder: standalone/anime, standalone/manga or standalone/novelas depending on the kind</string>
     <string name="standalone_use_suggested_folder">Use this folder</string>
     <string name="standalone_create_app">Create app</string>

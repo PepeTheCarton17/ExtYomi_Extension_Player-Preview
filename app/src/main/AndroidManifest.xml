@@ -20,11 +20,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
-    <!--
-      No REQUEST_INSTALL_PACKAGES: extensions install as private .ext files or through Shizuku.
-      The URL Module is installed from the browser or Shizuku. Declaring the permission makes
-      Play Protect label the app as able to install unknown apps even when never used.
-    -->
+    <!-- Extension manager; every APK install is confirmed in the system installer. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- To view extension packages in API 30+ -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
