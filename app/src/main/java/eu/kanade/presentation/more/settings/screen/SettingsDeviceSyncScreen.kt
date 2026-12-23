@@ -19,6 +19,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,18 +45,28 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.util.devicesync.DevicePairing
 import eu.kanade.tachiyomi.util.devicesync.DevicePairingQr
+import eu.kanade.tachiyomi.util.devicesync.DeviceSyncCrossVersionDirection
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncEngine
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncLinkCheck
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncPhase
+import eu.kanade.tachiyomi.util.devicesync.DeviceSyncUiState
+import eu.kanade.tachiyomi.util.devicesync.crossVersionPolicyConflict
+import eu.kanade.tachiyomi.util.devicesync.isCrossVersionPair
 import eu.kanade.tachiyomi.util.devicesync.isVerifiedFor
+import eu.kanade.tachiyomi.util.devicesync.localDeviceSyncVariant
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 /** Lives under Más → Ajustes → Seguimiento, as a nested settings screen. */
 object SettingsDeviceSyncScreen : SearchableSettings {
@@ -71,6 +82,8 @@ object SettingsDeviceSyncScreen : SearchableSettings {
         val scope = rememberCoroutineScope()
         val clipboard: ClipboardManager = LocalClipboardManager.current
         val state by DeviceSyncEngine.state.collectAsState()
+        val basePreferences = remember { Injekt.get<BasePreferences>() }
+        val showCrossVersionOptions by basePreferences.showDeviceSyncCrossVersionOptions().collectAsState()
 
         var relay by rememberSaveable { mutableStateOf("") }
         var inviteInput by rememberSaveable { mutableStateOf("") }
@@ -84,6 +97,11 @@ object SettingsDeviceSyncScreen : SearchableSettings {
         // a restart the host must still be able to show its QR and password again.
         val isHost = state.hosting
         val showInvite = isHost && state.code.length == 8 && state.endpoint.isNotBlank()
+        val localVariant = state.variant.ifBlank { localDeviceSyncVariant() }
+        val crossVersionPeers = state.peers.filter { isCrossVersionPair(localVariant, it.variant) }
+        val crossVersionConflict = crossVersionPeers.any {
+            crossVersionPolicyConflict(localVariant, state.crossVersionDirection, it.variant, it.crossPolicy)
+        }
         val pairingQr = remember(
             showInvite,
             state.code,
@@ -91,6 +109,8 @@ object SettingsDeviceSyncScreen : SearchableSettings {
             state.endpoint,
             state.endpoints,
             state.relayUrl,
+            localVariant,
+            state.crossVersionDirection,
         ) {
             if (!showInvite) {
                 null
@@ -100,6 +120,8 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                     deviceId = state.deviceId,
                     name = state.deviceName,
                     model = state.deviceModel,
+                    variant = localVariant,
+                    crossPolicy = state.crossVersionDirection.name,
                     endpoint = state.endpoint,
                     endpoints = state.endpoints,
                     relayUrl = state.relayUrl,
@@ -219,7 +241,7 @@ object SettingsDeviceSyncScreen : SearchableSettings {
             )
         }
 
-        return listOf(
+        val preferences = mutableListOf<Preference>(
             Preference.PreferenceItem.CustomPreference(
                 title = stringResource(MR.strings.pref_device_sync),
                 content = {
@@ -364,7 +386,12 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                                                 DeviceSyncEngine.confirmCandidates(next)
                                             },
                                         )
-                                        Text("${candidate.deviceName} (${candidate.from.take(8)})")
+                                        val variantLabel = if (candidate.variant.isNotBlank()) {
+                                            " · ${deviceSyncVariantLabel(candidate.variant)}"
+                                        } else {
+                                            ""
+                                        }
+                                        Text("${candidate.deviceName}$variantLabel (${candidate.from.take(8)})")
                                     }
                                 }
                                 Button(
@@ -470,7 +497,12 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                                         .distinct()
                                         .joinToString(" · ")
                                         .ifBlank { "Dispositivo sin nombre" }
-                                    Text("$label (${peer.deviceId.take(8)})", Modifier.weight(1f))
+                                    val variantLabel = if (peer.variant.isNotBlank()) {
+                                        " · ${deviceSyncVariantLabel(peer.variant)}"
+                                    } else {
+                                        ""
+                                    }
+                                    Text("$label$variantLabel (${peer.deviceId.take(8)})", Modifier.weight(1f))
                                     OutlinedButton(onClick = {
                                         scope.launch { DeviceSyncEngine.forgetPeer(peer.deviceId) }
                                     }) {
@@ -531,6 +563,118 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                 },
             ),
         )
+        if (showCrossVersionOptions) {
+            preferences += Preference.PreferenceGroup(
+                title = stringResource(MR.strings.pref_device_sync_cross_version_section),
+                preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.CustomPreference(
+                        title = stringResource(MR.strings.device_sync_cross_version_section),
+                        content = {
+                            CrossVersionSyncOptions(
+                                state = state,
+                                localVariant = localVariant,
+                                crossPeerCount = crossVersionPeers.size,
+                                policyConflict = crossVersionConflict,
+                                onAutoSyncChange = { enabled ->
+                                    scope.launch {
+                                        DeviceSyncEngine.setCrossVersionAutoSync(context, enabled)
+                                    }
+                                },
+                                onDirectionChange = { direction ->
+                                    scope.launch {
+                                        DeviceSyncEngine.setCrossVersionDirection(context, direction)
+                                    }
+                                },
+                                onSyncNow = { scope.launch { DeviceSyncEngine.syncNowManually() } },
+                            )
+                        },
+                    ),
+                ),
+            )
+        }
+        return preferences
+    }
+
+    @Composable
+    private fun CrossVersionSyncOptions(
+        state: DeviceSyncUiState,
+        localVariant: String,
+        crossPeerCount: Int,
+        policyConflict: Boolean,
+        onAutoSyncChange: (Boolean) -> Unit,
+        onDirectionChange: (DeviceSyncCrossVersionDirection) -> Unit,
+        onSyncNow: () -> Unit,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MaterialTheme.padding.medium),
+        ) {
+            Text(stringResource(MR.strings.device_sync_cross_version_info))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(
+                    MR.strings.device_sync_cross_version_this_app,
+                    deviceSyncVariantLabel(localVariant),
+                ),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = state.crossVersionAutoSync,
+                    onCheckedChange = onAutoSyncChange,
+                )
+                Text(stringResource(MR.strings.device_sync_cross_version_auto))
+            }
+            Text(stringResource(MR.strings.device_sync_cross_version_direction))
+            DeviceSyncCrossVersionDirection.entries.forEach { direction ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = state.crossVersionDirection == direction,
+                        onClick = { onDirectionChange(direction) },
+                    )
+                    Text(stringResource(crossVersionDirectionLabel(direction)))
+                }
+            }
+            Text(stringResource(MR.strings.device_sync_cross_version_direction_hint))
+            if (policyConflict) {
+                Text(
+                    text = stringResource(MR.strings.device_sync_cross_version_conflict),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Text(stringResource(MR.strings.device_sync_cross_version_peers, crossPeerCount))
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = onSyncNow,
+                enabled = !state.syncBusy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (state.syncBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(MR.strings.device_sync_sync_working))
+                } else {
+                    Text(stringResource(MR.strings.device_sync_cross_version_sync_now))
+                }
+            }
+        }
+    }
+
+    private fun crossVersionDirectionLabel(direction: DeviceSyncCrossVersionDirection) = when (direction) {
+        DeviceSyncCrossVersionDirection.BOTH -> MR.strings.device_sync_cross_version_both
+        DeviceSyncCrossVersionDirection.STABLE_TO_PREVIEW -> MR.strings.device_sync_cross_version_stable_to_preview
+        DeviceSyncCrossVersionDirection.PREVIEW_TO_STABLE -> MR.strings.device_sync_cross_version_preview_to_stable
+    }
+
+    @Composable
+    private fun deviceSyncVariantLabel(variant: String): String = when (variant) {
+        "stable" -> stringResource(MR.strings.device_sync_variant_stable)
+        "preview" -> stringResource(MR.strings.device_sync_variant_preview)
+        "debug" -> stringResource(MR.strings.device_sync_variant_debug)
+        else -> stringResource(MR.strings.device_sync_variant_unknown)
     }
 
     private fun renderQr(text: String) = runCatching {

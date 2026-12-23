@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.util.devicesync
 
+import eu.kanade.tachiyomi.util.system.isPreviewBuildType
+import eu.kanade.tachiyomi.util.system.isReleaseBuildType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -9,6 +11,74 @@ import java.util.UUID
 internal val deviceSyncJson = Json {
     ignoreUnknownKeys = true
     encodeDefaults = true
+}
+
+/** Sync direction between the Stable and Preview apps. Same-version peers are always bidirectional. */
+enum class DeviceSyncCrossVersionDirection {
+    BOTH,
+    STABLE_TO_PREVIEW,
+    PREVIEW_TO_STABLE,
+}
+
+internal fun localDeviceSyncVariant(): String = when {
+    isPreviewBuildType -> "preview"
+    isReleaseBuildType -> "stable"
+    else -> "debug"
+}
+
+internal fun parseCrossVersionDirection(value: String): DeviceSyncCrossVersionDirection =
+    DeviceSyncCrossVersionDirection.entries.firstOrNull { it.name == value }
+        ?: DeviceSyncCrossVersionDirection.BOTH
+
+/** The direction data would take from [fromVariant] to [toVariant], or null for same-version peers. */
+internal fun crossVersionFlowDirection(
+    fromVariant: String,
+    toVariant: String,
+): DeviceSyncCrossVersionDirection? = when {
+    fromVariant == "stable" && toVariant == "preview" ->
+        DeviceSyncCrossVersionDirection.STABLE_TO_PREVIEW
+    fromVariant == "preview" && toVariant == "stable" ->
+        DeviceSyncCrossVersionDirection.PREVIEW_TO_STABLE
+    else -> null
+}
+
+internal fun DeviceSyncCrossVersionDirection.allows(direction: DeviceSyncCrossVersionDirection): Boolean =
+    this == DeviceSyncCrossVersionDirection.BOTH || this == direction
+
+internal fun isCrossVersionPair(localVariant: String, peerVariant: String): Boolean =
+    localVariant.isNotBlank() &&
+        peerVariant.isNotBlank() &&
+        crossVersionFlowDirection(localVariant, peerVariant) != null
+
+/**
+ * Incoming data is accepted only when both devices allow that direction. With one side left on
+ * BOTH the other side decides; conflicting one-way policies block data instead of looping. Peers
+ * from older builds carry no variant/policy and stay unaffected.
+ */
+internal fun crossVersionIncomingAllowed(
+    localVariant: String,
+    localPolicy: DeviceSyncCrossVersionDirection,
+    peerVariant: String,
+    peerPolicyValue: String,
+): Boolean {
+    val direction = crossVersionFlowDirection(peerVariant, localVariant) ?: return true
+    val peerPolicy = parseCrossVersionDirection(peerPolicyValue)
+    return localPolicy.allows(direction) && peerPolicy.allows(direction)
+}
+
+internal fun crossVersionPolicyConflict(
+    localVariant: String,
+    localPolicy: DeviceSyncCrossVersionDirection,
+    peerVariant: String,
+    peerPolicyValue: String,
+): Boolean {
+    if (!isCrossVersionPair(localVariant, peerVariant)) return false
+    val peerPolicy = parseCrossVersionDirection(peerPolicyValue)
+    val forward = DeviceSyncCrossVersionDirection.STABLE_TO_PREVIEW
+    val backward = DeviceSyncCrossVersionDirection.PREVIEW_TO_STABLE
+    val forwardAllowed = localPolicy.allows(forward) && peerPolicy.allows(forward)
+    val backwardAllowed = localPolicy.allows(backward) && peerPolicy.allows(backward)
+    return !forwardAllowed && !backwardAllowed
 }
 
 /** Stable key for an entry across devices, independent of local database ids. */
@@ -341,6 +411,10 @@ data class DevicePairingMessage(
     val from: String,
     val deviceName: String = "",
     val deviceModel: String = "",
+    /** "stable", "preview" or "debug"; blank for peers from older builds. */
+    val variant: String = "",
+    /** The sender's [DeviceSyncCrossVersionDirection] name. */
+    val crossPolicy: String = "",
     val endpoint: String = "",
     val endpoints: List<String> = emptyList(),
     val code: String = "",
@@ -370,6 +444,8 @@ data class DeviceSyncMessage(
     val to: String = "",
     val deviceName: String = "",
     val deviceModel: String = "",
+    val variant: String = "",
+    val crossPolicy: String = "",
     val endpoint: String = "",
     /** All LAN addresses of the sender, so replies can skip an unreachable adapter. */
     val endpoints: List<String> = emptyList(),
@@ -407,6 +483,8 @@ data class DeviceSyncPeer(
     /** Kept alongside [endpoint] so later syncs can try every known address. */
     val endpoints: List<String> = emptyList(),
     val code: String,
+    val variant: String = "",
+    val crossPolicy: String = "",
     val trustedAt: Long = 0L,
     val lastSeen: Long = 0L,
     /**
@@ -434,6 +512,10 @@ data class DeviceSyncConfig(
      * The password stays local and is never part of a job request or QR.
      */
     val backgroundSync: Boolean = false,
+    /** Whether Stable/Preview peers sync automatically; manual sync and the section toggle override it. */
+    val crossVersionAutoSync: Boolean = true,
+    /** Direction policy for peers from the other app variant. Same-version peers ignore it. */
+    val crossVersionDirection: DeviceSyncCrossVersionDirection = DeviceSyncCrossVersionDirection.BOTH,
     /**
      * On by default: sync traffic (including the relay) uses only Wi-Fi/Ethernet. A device on
      * mobile data keeps its changes locally until an unmetered network is available. Pairing is

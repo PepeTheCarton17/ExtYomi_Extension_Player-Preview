@@ -28,6 +28,14 @@ data class AppChangelogEntry(
 object AppChangelog {
     val entries: List<AppChangelogEntry> = listOf(
         AppChangelogEntry(
+            versionCode = 201,
+            versionName = "0.4.16",
+            changes = listOf(
+                MR.strings.changelog_0_4_16_1,
+                MR.strings.changelog_0_4_16_2,
+            ),
+        ),
+        AppChangelogEntry(
             versionCode = 200,
             versionName = "0.4.15",
             changes = listOf(
@@ -356,6 +364,12 @@ object AppChangelog {
     )
 
     fun changesSince(lastShownVersionCode: Int): List<AppChangelogEntry> {
+        // Zero/negative means "never tracked" (fresh install): that is not an update, so there are
+        // no release notes to show. Only versions strictly between the stored and installed
+        // versionCode are part of an update.
+        if (lastShownVersionCode <= 0 || lastShownVersionCode >= BuildConfig.VERSION_CODE) {
+            return emptyList()
+        }
         return entries
             .filter { it.versionCode > lastShownVersionCode && it.versionCode <= BuildConfig.VERSION_CODE }
             .sortedByDescending { it.versionCode }

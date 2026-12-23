@@ -165,6 +165,23 @@ object SettingsAdvancedScreen : SearchableSettings {
             // SY -->
             getDataSaverGroup(),
             // SY <--
+            getDeviceSyncCrossVersionGroup(basePreferences = basePreferences),
+        )
+    }
+
+    @Composable
+    private fun getDeviceSyncCrossVersionGroup(
+        basePreferences: BasePreferences,
+    ): Preference.PreferenceGroup {
+        return Preference.PreferenceGroup(
+            title = stringResource(MR.strings.pref_device_sync_cross_version_section),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = basePreferences.showDeviceSyncCrossVersionOptions(),
+                    title = stringResource(MR.strings.pref_show_device_sync_cross_version),
+                    subtitle = stringResource(MR.strings.pref_show_device_sync_cross_version_summary),
+                ),
+            ),
         )
     }
 

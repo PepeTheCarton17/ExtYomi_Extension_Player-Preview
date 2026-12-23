@@ -424,6 +424,56 @@ class DeviceSyncFoundationTest {
     }
 
     @Test
+    fun `cross version policy only accepts a direction both devices allow`() {
+        val both = DeviceSyncCrossVersionDirection.BOTH
+        val stableToPreview = DeviceSyncCrossVersionDirection.STABLE_TO_PREVIEW
+        val previewToStable = DeviceSyncCrossVersionDirection.PREVIEW_TO_STABLE
+
+        assertTrue(crossVersionIncomingAllowed("preview", both, "stable", both.name))
+        assertTrue(crossVersionIncomingAllowed("preview", stableToPreview, "stable", both.name))
+        assertTrue(crossVersionIncomingAllowed("preview", both, "stable", stableToPreview.name))
+        assertTrue(crossVersionIncomingAllowed("preview", stableToPreview, "stable", stableToPreview.name))
+        assertFalse(crossVersionIncomingAllowed("stable", stableToPreview, "preview", both.name))
+        assertFalse(crossVersionIncomingAllowed("preview", previewToStable, "stable", stableToPreview.name))
+        // Same-version and legacy peers are untouched by the direction policy.
+        assertTrue(crossVersionIncomingAllowed("stable", stableToPreview, "stable", previewToStable.name))
+        assertTrue(crossVersionIncomingAllowed("stable", stableToPreview, "", ""))
+        assertTrue(
+            crossVersionPolicyConflict("stable", stableToPreview, "preview", previewToStable.name),
+        )
+        assertFalse(crossVersionPolicyConflict("stable", stableToPreview, "preview", both.name))
+    }
+
+    @Test
+    fun `cross version pairing fields survive qr and config serialization`() {
+        val qr = DevicePairingQr(
+            code = "12345678",
+            deviceId = "preview-device",
+            variant = "preview",
+            crossPolicy = DeviceSyncCrossVersionDirection.STABLE_TO_PREVIEW.name,
+        )
+        assertEquals(qr, DevicePairing.decodeQr(DevicePairing.encodeQr(qr)))
+        val config = DeviceSyncConfig(
+            deviceId = "stable-device",
+            code = "12345678",
+            crossVersionAutoSync = false,
+            crossVersionDirection = DeviceSyncCrossVersionDirection.PREVIEW_TO_STABLE,
+            peers = listOf(
+                DeviceSyncPeer(
+                    deviceId = "preview-device",
+                    name = "Phone",
+                    model = "Phone",
+                    endpoint = "192.168.1.20:51828",
+                    code = "12345678",
+                    variant = "preview",
+                    crossPolicy = DeviceSyncCrossVersionDirection.BOTH.name,
+                ),
+            ),
+        )
+        assertEquals(config, config.toJson().toDeviceSyncConfig())
+    }
+
+    @Test
     fun `virtual android is detected without treating a phone as one`() {
         assertTrue(DeviceSyncNat.isVirtualAndroid("Microsoft", "Subsystem for Android", ""))
         assertTrue(DeviceSyncNat.isVirtualAndroid("unknown", "WSA", "Microsoft"))

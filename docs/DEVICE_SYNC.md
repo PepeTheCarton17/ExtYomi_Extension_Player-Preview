@@ -4,6 +4,34 @@ Está en **Más → Ajustes → Seguimiento → Sincronización entre dispositiv
 biblioteca (favoritos, categorías, progreso e historial) entre dos o más instalaciones de ExtYomi.
 Los archivos descargados **no** se sincronizan.
 
+## Estable ↔ Preview
+
+Estable y Preview son apps independientes (distinto `applicationId` y firma), pero hablan el mismo
+protocolo de sincronización. Cada una guarda su propio `deviceId` aleatorio, así que se detecta
+como un **dispositivo aparte** aunque estén en el mismo teléfono o en dos equipos; en la lista se
+muestra la etiqueta `Estable`, `Preview` o `Desarrollo` junto al modelo. Se pueden enlazar con el
+mismo QR/enlace y contraseña de siempre. Para que las dos apps puedan escuchar a la vez en el mismo
+equipo, Estable usa el puerto 51827 y Preview el 51828.
+
+El apartado de opciones entre versiones está oculto por defecto. Se activa en **Más → Ajustes →
+Avanzado → Sincronización Estable–Preview → Mostrar apartado de sincronización Estable–Preview**.
+Al activarlo aparece un grupo al final de la pantalla de sincronización con:
+
+- **Sincronizar automáticamente con la otra versión**: desactívalo para que las sesiones
+  automáticas y en segundo plano ignoren a los dispositivos de la otra versión; el botón
+  **Sincronizar ahora** (y el del propio grupo) sigue haciendo la sincronización manual.
+- **Dirección**: `Ambas direcciones` (por defecto), `Solo Estable → Preview` o
+  `Solo Preview → Estable`. Solo afecta a peers de la otra versión; los de la misma versión siguen
+  siendo bidireccionales. La dirección efectiva es la intersección de la configurada en ambos
+  dispositivos: con uno en `Ambas` manda el otro; si uno elige `Estable → Preview` y el otro
+  `Preview → Estable`, el vínculo bloquea los eventos en ambos sentidos y la pantalla avisa del
+  conflicto. En una dirección bloqueada los eventos se confirman sin aplicarse para que la cola
+  del emisor no se quede pendiente.
+- Contador de dispositivos de la otra versión vinculados.
+
+La política viaja en el QR y en los mensajes autenticados; los peers de versiones anteriores sin
+esos campos se siguen tratando como bidireccionales.
+
 ## Qué se sincroniza
 
 - Títulos de la biblioteca (con fuente y URL estables), carátula, favoritos y fecha de alta.

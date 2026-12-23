@@ -28,6 +28,12 @@ class BasePreferences(
 
     fun shownOnboardingFlow() = preferenceStore.getBoolean(Preference.appStateKey("onboarding_complete"), false)
 
+    /** Local-only Advanced switch: reveals the Stable <-> Preview sync section in device sync. */
+    fun showDeviceSyncCrossVersionOptions() = preferenceStore.getBoolean(
+        Preference.appStateKey("show_device_sync_cross_version_options"),
+        false,
+    )
+
     enum class ExtensionInstaller(val titleRes: StringResource, val requiresSystemPermission: Boolean) {
         LEGACY(MR.strings.ext_installer_legacy, true),
         PACKAGEINSTALLER(MR.strings.ext_installer_packageinstaller, true),

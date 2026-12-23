@@ -843,6 +843,25 @@
     <string name="device_sync_peer_never_seen">Never contacted</string>
     <string name="device_sync_check_link">Check link</string>
     <string name="device_sync_check_link_working">Checking link…</string>
+    <string name="pref_device_sync_cross_version_section">Stable–Preview sync</string>
+    <string name="pref_show_device_sync_cross_version">Show Stable–Preview sync options section</string>
+    <string name="pref_show_device_sync_cross_version_summary">Reveals the options to link and sync the Stable and Preview apps in Settings > Tracking > Sync between devices.</string>
+    <string name="device_sync_cross_version_section">Stable ↔ Preview sync</string>
+    <string name="device_sync_cross_version_info">Stable and Preview are independent apps: each has its own identifier and is detected as a separate device. You can link them with the same QR code or pairing link.</string>
+    <string name="device_sync_cross_version_this_app">This app: %1$s</string>
+    <string name="device_sync_variant_stable">Stable</string>
+    <string name="device_sync_variant_preview">Preview</string>
+    <string name="device_sync_variant_debug">Development</string>
+    <string name="device_sync_variant_unknown">ExtYomi</string>
+    <string name="device_sync_cross_version_auto">Sync with the other version automatically (off: only when tapping Sync now)</string>
+    <string name="device_sync_cross_version_direction">Sync direction between versions</string>
+    <string name="device_sync_cross_version_both">Both directions (recommended)</string>
+    <string name="device_sync_cross_version_stable_to_preview">Stable → Preview only</string>
+    <string name="device_sync_cross_version_preview_to_stable">Preview → Stable only</string>
+    <string name="device_sync_cross_version_direction_hint">Applies only to devices on the other version; devices on the same version keep syncing both ways. Use the same direction on both devices.</string>
+    <string name="device_sync_cross_version_conflict">A device on the other version has an incompatible direction. Change it on both devices or choose “Both directions”.</string>
+    <string name="device_sync_cross_version_peers">Linked devices on the other version: %1$d</string>
+    <string name="device_sync_cross_version_sync_now">Sync with the other version now</string>
 
       <!-- Advanced section -->
     <string name="label_network">Networking</string>
@@ -1426,6 +1445,8 @@
     <string name="changelog_0_4_14_2">Update all: extensions now install one at a time and finish settling correctly, even if you cancel one of them.</string>
     <string name="changelog_0_4_15_1">Extensions: the system install prompt shows up again and installs no longer stay stuck on “Installing”.</string>
     <string name="changelog_0_4_15_2">Player: reaching the end of an episode and moving to the next one no longer closes the player, and unexpected errors show a message instead of an empty toast.</string>
+    <string name="changelog_0_4_16_1">What’s new: a fresh install no longer shows release notes; after an update, only the changes between the version you had and the installed version are listed.</string>
+    <string name="changelog_0_4_16_2">Device sync: Stable and Preview can be linked and recognized as separate devices; Advanced now has an option to show the Stable–Preview sync section with direction and automatic sync controls.</string>
     <string name="changelog_0_4_10_1">Device sync: unmarking episodes/chapters as seen or read, removing bookmarks/filler marks, resetting progress and deleting history now sync to the other device instead of being ignored or restored.</string>
     <string name="changelog_0_4_10_2">Device sync: local changes to library settings, reading/watching progress and chapter details are now detected and sent immediately instead of waiting for another change.</string>
     <string name="changelog_0_4_9_1">Downloads: the storage card now shows the real total and free space for both regular and SAF folders instead of “size unavailable”.</string>

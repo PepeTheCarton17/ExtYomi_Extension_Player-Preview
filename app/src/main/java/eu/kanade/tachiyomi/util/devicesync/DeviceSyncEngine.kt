@@ -59,6 +59,7 @@ data class DeviceSyncUiState(
     val deviceId: String = "",
     val deviceName: String = "",
     val deviceModel: String = "",
+    val variant: String = "",
     val code: String = "",
     val password: String = "",
     val passwordVisible: Boolean = false,
@@ -71,6 +72,8 @@ data class DeviceSyncUiState(
     val peers: List<DeviceSyncPeer> = emptyList(),
     val syncDeviceSettings: Boolean = false,
     val backgroundSync: Boolean = false,
+    val crossVersionAutoSync: Boolean = true,
+    val crossVersionDirection: DeviceSyncCrossVersionDirection = DeviceSyncCrossVersionDirection.BOTH,
     val wifiOnly: Boolean = true,
     val natHint: Boolean = false,
     /** This device still owns the published session, even after it became PAIRED. */
@@ -282,10 +285,13 @@ object DeviceSyncEngine {
             deviceId = id,
             deviceName = localDeviceLabel(),
             deviceModel = localDeviceLabel(),
+            variant = localDeviceSyncVariant(),
             phase = phase,
             peers = config.peers,
             syncDeviceSettings = config.syncDeviceSettings,
             backgroundSync = config.backgroundSync,
+            crossVersionAutoSync = config.crossVersionAutoSync,
+            crossVersionDirection = config.crossVersionDirection,
             wifiOnly = config.wifiOnly,
             natHint = natHint,
             hosting = config.hosting,
@@ -328,6 +334,8 @@ object DeviceSyncEngine {
                         from = config.deviceId,
                         deviceName = localDeviceLabel(),
                         deviceModel = localDeviceLabel(),
+                        variant = localDeviceSyncVariant(),
+                        crossPolicy = config.crossVersionDirection.name,
                         endpoint = transport.endpoint,
                         endpoints = transport.endpoints,
                         code = config.code,
@@ -408,6 +416,8 @@ object DeviceSyncEngine {
                             from = config.deviceId,
                             deviceName = localDeviceLabel(),
                             deviceModel = localDeviceLabel(),
+                            variant = localDeviceSyncVariant(),
+                            crossPolicy = config.crossVersionDirection.name,
                             endpoint = transport.endpoint,
                             endpoints = transport.endpoints,
                             code = config.code,
@@ -431,6 +441,8 @@ object DeviceSyncEngine {
                 deviceId = target.from,
                 name = target.deviceName,
                 model = target.deviceModel,
+                variant = target.variant,
+                crossPolicy = target.crossPolicy,
                 endpoint = target.endpoint,
                 endpoints = target.endpoints,
                 relayUrl = target.relayUrl,
@@ -475,6 +487,8 @@ object DeviceSyncEngine {
             from = invite.deviceId,
             deviceName = invite.name,
             deviceModel = invite.model,
+            variant = invite.variant,
+            crossPolicy = invite.crossPolicy,
             endpoint = invite.endpoint,
             endpoints = joinEndpoints,
             code = invite.code,
@@ -669,6 +683,8 @@ object DeviceSyncEngine {
             to = to,
             deviceName = localDeviceLabel(),
             deviceModel = localDeviceLabel(),
+            variant = localDeviceSyncVariant(),
+            crossPolicy = config.crossVersionDirection.name,
             endpoint = transport.endpoint,
             endpoints = transport.endpoints,
             verifyNonce = nonce,
@@ -681,6 +697,8 @@ object DeviceSyncEngine {
             deviceId = target.from,
             name = target.deviceName,
             model = target.deviceModel,
+            variant = target.variant,
+            crossPolicy = target.crossPolicy,
             endpoint = target.endpoint,
             endpoints = target.endpoints,
             verified = verified,
@@ -698,6 +716,8 @@ object DeviceSyncEngine {
         model: String,
         endpoint: String,
         endpoints: List<String>,
+        variant: String = "",
+        crossPolicy: String = "",
         verified: Boolean = false,
     ): DeviceSyncPeer? {
         if (deviceId.isBlank()) return null
@@ -727,6 +747,8 @@ object DeviceSyncEngine {
             endpoint = endpoint.ifBlank { old.endpoint },
             endpoints = merged.ifEmpty { old.endpoints },
             code = config.code.ifBlank { old.code },
+            variant = variant.ifBlank { old.variant },
+            crossPolicy = crossPolicy.ifBlank { old.crossPolicy },
             trustedAt = if (old.trustedAt > 0L) old.trustedAt else now,
             lastSeen = now,
             verifiedAt = if (verified) {
@@ -745,6 +767,19 @@ object DeviceSyncEngine {
     /** Only peers from the current session may send or block pruning. */
     private fun activePeers(peers: List<DeviceSyncPeer>): List<DeviceSyncPeer> =
         if (config.code.isBlank()) peers else peers.filter { it.code == config.code }
+
+    private fun isCrossVersionPeer(peer: DeviceSyncPeer): Boolean =
+        isCrossVersionPair(localDeviceSyncVariant(), peer.variant)
+
+    private fun incomingEventsAllowed(peerId: String): Boolean {
+        val peer = config.peers.firstOrNull { it.deviceId == peerId } ?: return true
+        return crossVersionIncomingAllowed(
+            localVariant = localDeviceSyncVariant(),
+            localPolicy = config.crossVersionDirection,
+            peerVariant = peer.variant,
+            peerPolicyValue = peer.crossPolicy,
+        )
+    }
 
     /** Unauthenticated LAN hint: update addresses only, never trust, identity or presence. */
     private suspend fun refreshPeerEndpoints(message: DevicePairingMessage) {
@@ -768,26 +803,41 @@ object DeviceSyncEngine {
     }
 
     /** UI entry point: drains first, then scans and pumps in that order without blocking either. */
-    suspend fun syncNowManually() {
+    suspend fun syncNowManually() = runManualSync(includeCrossVersion = true)
+
+    private suspend fun runManualSync(includeCrossVersion: Boolean) {
         _state.value = _state.value.copy(syncBusy = true, error = null)
         try {
             runCatching { drainInbox() }
             recordLocalChanges()
-            syncNow()
+            syncNowInternal(includeCrossVersion)
         } finally {
             _state.value = _state.value.copy(syncBusy = false)
         }
     }
 
-    suspend fun syncNow() = withContext(Dispatchers.IO) {
+    suspend fun syncNow() = syncNowInternal(includeCrossVersion = config.crossVersionAutoSync)
+
+    private suspend fun syncNowInternal(includeCrossVersion: Boolean) = withContext(Dispatchers.IO) {
         if (!networkAllowed()) {
             _state.value = _state.value.copy(lastDelivery = DeviceSyncDelivery.NONE, error = WAITING_WIFI)
             return@withContext
         }
         outboundMutex.withLock {
             if (key == null) return@withLock
-            val peers = activePeers(requireStore().loadConfig().peers)
-            if (peers.isEmpty()) return@withLock
+            val allPeers = activePeers(requireStore().loadConfig().peers)
+            if (allPeers.isEmpty()) return@withLock
+            // A manual session started while automatic cross-version sync is off must still get
+            // its START_ACK/END_ACK delivered by the ordinary loops, so follow open sessions.
+            val peers = if (includeCrossVersion) {
+                allPeers
+            } else {
+                allPeers.filter { !isCrossVersionPeer(it) || sessions.containsKey(it.deviceId) }
+            }
+            if (peers.isEmpty()) {
+                refreshCounts(allPeers)
+                return@withLock
+            }
             // Never let the previous cycle's transport leak into the current UI state.
             _state.value = _state.value.copy(lastDelivery = DeviceSyncDelivery.NONE)
             val results = mutableListOf<DeviceSyncDelivery>()
@@ -930,9 +980,10 @@ object DeviceSyncEngine {
                     }
                 }
             }
-            // Only peers outside the active session need the legacy standalone ACK message.
-            flushPendingAcks(peers)
-            refreshCounts(peers)
+            // Only peers outside the active session need the legacy standalone ACK message. Pass
+            // every active peer so a paused cross-version peer does not receive stray ACK traffic.
+            flushPendingAcks(allPeers)
+            refreshCounts(allPeers)
             val anyDelivered = results.any { it.isDelivered }
             val anyQueued = results.any { it == DeviceSyncDelivery.MAILBOX }
             val anyTooLarge = results.any { it == DeviceSyncDelivery.TOO_LARGE }
@@ -994,9 +1045,19 @@ object DeviceSyncEngine {
 
     /** True only while a session is open or real work is waiting outside a failure cooldown. */
     private fun activeWork(): Boolean {
+        if (sessions.isNotEmpty()) return true
         if (!hasPendingWork()) return false
+        val peers = activePeers(config.peers)
+        if (peers.isNotEmpty() && !config.crossVersionAutoSync && peers.none { !isCrossVersionPeer(it) }) {
+            return false
+        }
         val now = System.currentTimeMillis()
-        return sessions.isNotEmpty() || sessionCooldown.values.none { it > now }
+        return sessionCooldown.values.none { it > now }
+    }
+
+    private fun autoSyncHasPeers(): Boolean {
+        val peers = activePeers(config.peers)
+        return peers.any { config.crossVersionAutoSync || !isCrossVersionPeer(it) || sessions.containsKey(it.deviceId) }
     }
 
     /** Pending data, even while a dead link is cooling down: it still drives the error message. */
@@ -1383,6 +1444,25 @@ object DeviceSyncEngine {
         }
     }
 
+    /** Opt-in independent control for automatic Stable <-> Preview sync. Manual sync always works. */
+    suspend fun setCrossVersionAutoSync(context: Context, enabled: Boolean) {
+        init(context)
+        config = config.copy(crossVersionAutoSync = enabled)
+        requireStore().saveConfig(config)
+        _state.value = _state.value.copy(crossVersionAutoSync = enabled)
+        if (enabled) {
+            scheduleOutbound()
+        }
+    }
+
+    suspend fun setCrossVersionDirection(context: Context, direction: DeviceSyncCrossVersionDirection) {
+        init(context)
+        config = config.copy(crossVersionDirection = direction)
+        requireStore().saveConfig(config)
+        _state.value = _state.value.copy(crossVersionDirection = direction)
+        scheduleOutbound()
+    }
+
     /**
      * One bounded cycle for WorkManager. It polls the mailbox/relay once for ACKs, drains and sends.
      * It deliberately does not start the 2 s/3 s loops: they would outlive the worker and defeat
@@ -1399,7 +1479,7 @@ object DeviceSyncEngine {
                 if (transport.relayUrl.isNotBlank()) pollRelay()
             }
         }
-        syncNowManually()
+        runManualSync(includeCrossVersion = config.crossVersionAutoSync)
     }
 
     /**
@@ -1552,9 +1632,14 @@ object DeviceSyncEngine {
                             message.code == joinTarget?.code
                         ) {
                             if (joinTarget?.endpoint.isNullOrBlank()) joinTarget = message
-                            // A bare 8-digit code has no host id either; learn it from the OFFER.
-                            if (joinTarget?.from.isNullOrBlank()) {
-                                joinTarget = joinTarget?.copy(from = message.from)
+                            // A bare 8-digit code has no host id or app variant either; learn them
+                            // from the OFFER.
+                            joinTarget?.let { current ->
+                                joinTarget = current.copy(
+                                    from = current.from.ifBlank { message.from },
+                                    variant = current.variant.ifBlank { message.variant },
+                                    crossPolicy = current.crossPolicy.ifBlank { message.crossPolicy },
+                                )
                             }
                             // A bare 8-digit code has no endpoint; a broadcast OFFER supplies one,
                             // possibly with more addresses than the QR carried.
@@ -1610,11 +1695,15 @@ object DeviceSyncEngine {
                             .distinct()
                         if (merged.isNotEmpty()) {
                             joinEndpoints = merged
-                            joinTarget = joinTarget?.copy(
-                                from = joinTarget?.from?.ifBlank { message.from }.orEmpty(),
-                                endpoint = message.endpoint.ifBlank { merged.first() },
-                                endpoints = merged,
-                            )
+                            joinTarget?.let { current ->
+                                joinTarget = current.copy(
+                                    from = current.from.ifBlank { message.from },
+                                    variant = current.variant.ifBlank { message.variant },
+                                    crossPolicy = current.crossPolicy.ifBlank { message.crossPolicy },
+                                    endpoint = message.endpoint.ifBlank { merged.first() },
+                                    endpoints = merged,
+                                )
+                            }
                             _state.value = _state.value.copy(endpoints = merged)
                         }
                         _state.value = _state.value.copy(joinConfirmed = true, error = null)
@@ -1733,6 +1822,8 @@ object DeviceSyncEngine {
                             deviceId = message.from,
                             name = message.deviceName,
                             model = message.deviceModel,
+                            variant = message.variant,
+                            crossPolicy = message.crossPolicy,
                             endpoint = message.endpoint,
                             endpoints = message.endpoints,
                             verified = false,
@@ -1788,6 +1879,8 @@ object DeviceSyncEngine {
                             // still has the name/model the user saw before the regression.
                             name = message.deviceName.ifBlank { joinTarget?.deviceName.orEmpty() },
                             model = message.deviceModel.ifBlank { joinTarget?.deviceModel.orEmpty() },
+                            variant = message.variant.ifBlank { joinTarget?.variant.orEmpty() },
+                            crossPolicy = message.crossPolicy.ifBlank { joinTarget?.crossPolicy.orEmpty() },
                             endpoint = message.endpoint.ifBlank { joinTarget?.endpoint.orEmpty() },
                             endpoints = message.endpoints.ifEmpty { joinTarget?.endpoints.orEmpty() },
                             verified = true,
@@ -1840,6 +1933,8 @@ object DeviceSyncEngine {
                             deviceId = message.from,
                             name = message.deviceName,
                             model = message.deviceModel,
+                            variant = message.variant,
+                            crossPolicy = message.crossPolicy,
                             endpoint = message.endpoint,
                             endpoints = message.endpoints,
                             verified = true,
@@ -1937,9 +2032,22 @@ object DeviceSyncEngine {
                         // Persist first, apply in bounded chunks on the next sync tick. This keeps
                         // the "Changes to receive" counter visible and means a crash mid-apply
                         // cannot lose remote changes.
-                        requireStore().enqueueIncoming(message.from, message.events)
-                        refreshCounts(requireStore().loadConfig().peers)
-                        scheduleInboxDrain()
+                        if (incomingEventsAllowed(message.from)) {
+                            requireStore().enqueueIncoming(message.from, message.events)
+                            refreshCounts(requireStore().loadConfig().peers)
+                            scheduleInboxDrain()
+                        } else {
+                            // The Stable/Preview direction policy forbids this flow. ACK the events
+                            // anyway: ignoring them silently would leave the sender's outbox
+                            // pending forever.
+                            val dropped = message.events.map { it.opId }
+                            if (dropped.isNotEmpty()) {
+                                requireStore().addPendingAcks(message.from, dropped)
+                                markProgress()
+                                scheduleOutbound()
+                            }
+                            refreshCounts(requireStore().loadConfig().peers)
+                        }
                     }
                     "ACK" -> Unit
                     "HEARTBEAT" -> {
@@ -1994,6 +2102,8 @@ object DeviceSyncEngine {
             deviceId = message.from,
             name = message.deviceName,
             model = message.deviceModel,
+            variant = message.variant,
+            crossPolicy = message.crossPolicy,
             endpoint = message.endpoint,
             endpoints = message.endpoints,
             verified = provesHandshake,
@@ -2157,7 +2267,7 @@ object DeviceSyncEngine {
             outboundJob = scope.launch {
                 while (isActive) {
                     delay(DeviceSyncSessionRules.syncDelay(activeWork()))
-                    if (activePeers(requireStore().loadConfig().peers).isEmpty()) continue
+                    if (!autoSyncHasPeers()) continue
                     runCatching { syncNow() }
                 }
             }
@@ -2200,6 +2310,13 @@ object DeviceSyncEngine {
                     var highestRevision = 0L
                     batch.forEach { incoming ->
                         val event = incoming.event
+                        if (!incomingEventsAllowed(incoming.from)) {
+                            // A direction policy changed while these events were queued, or an old
+                            // inbox entry predates it. Drop intentionally and ACK so no peer stalls.
+                            appliedOps += event.opId
+                            pendingAckOps.getOrPut(incoming.from) { mutableListOf() }.add(event.opId)
+                            return@forEach
+                        }
                         val applied = runCatching {
                             // A category migration is atomic and outranks a stale entry timestamp.
                             event.categoryOp?.let { op ->
@@ -2443,6 +2560,8 @@ object DeviceSyncEngine {
             from = config.deviceId,
             deviceName = localDeviceLabel(),
             deviceModel = localDeviceLabel(),
+            variant = localDeviceSyncVariant(),
+            crossPolicy = config.crossVersionDirection.name,
             endpoint = transport.endpoint,
             endpoints = transport.endpoints,
             code = target.code,
@@ -2489,7 +2608,11 @@ object DeviceSyncEngine {
         message: DeviceSyncMessage,
     ): DeviceSyncDelivery {
         val activeKey = key ?: return DeviceSyncDelivery.FAILED.also { setDelivery(it) }
-        val plaintext = message.toJson()
+        val outgoing = message.copy(
+            variant = message.variant.ifBlank { localDeviceSyncVariant() },
+            crossPolicy = message.crossPolicy.ifBlank { config.crossVersionDirection.name },
+        )
+        val plaintext = outgoing.toJson()
         if (plaintext.length > MAX_MESSAGE_CHARS) {
             _state.value = _state.value.copy(error = MESSAGE_TOO_LARGE)
             return DeviceSyncDelivery.TOO_LARGE.also { setDelivery(it) }

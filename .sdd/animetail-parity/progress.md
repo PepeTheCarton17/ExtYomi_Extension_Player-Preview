@@ -268,6 +268,26 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
   inesperados muestra siempre un mensaje (nunca un toast vacio).
 - App 0.4.15 / 200.
 
+## 0.4.16 - Novedades solo al actualizar, sync Estable-Preview y aviso de actualizacion
+
+- Novedades: al instalar desde cero se guarda en silencio el `versionCode` instalado y no se
+  muestra ningun dialogo (tampoco durante el onboarding). Si ya habia una version guardada, solo
+  se muestran las entradas con `versionCode` mayor que la anterior y menor o igual que la
+  instalada; `changesSince(0)` devuelve vacio. La comprobacion espera a que el onboarding termine
+  en lugar de taparlo.
+- Sincronizacion Estable <-> Preview: cada app se identifica con su variante (`stable`/`preview`)
+  y su politica de direccion en QR, mensajes de emparejamiento, mensajes cifrados y peers; se
+  muestra la etiqueta de variante en candidatos y dispositivos vinculados. Preview usa el puerto
+  estable 51828 para no chocar con Estable (51827) en el mismo equipo.
+- Opciones entre versiones ocultas por defecto tras **Mas > Ajustes > Avanzado > Mostrar apartado
+  de sincronizacion Estable-Preview**. El nuevo grupo de la pantalla de sync permite desactivar la
+  sincronizacion automatica solo con la otra version (el boton manual sigue funcionando) y elegir
+  direccion (`Ambas`, `Solo Estable -> Preview`, `Solo Preview -> Estable`). La direccion efectiva
+  es la interseccion de ambos peers; los eventos rechazados se confirman sin aplicar y se avisa si
+  hay direcciones incompatibles.
+- Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
+- App 0.4.16 / 201.
+
 ## 0.4.14 - Cancelar y reintentar actualizaciones de extensiones sin quedarse atascado
 
 - Instalador de extensiones (anime, manga y novelas): cada descarga tiene ahora una sesion con

@@ -324,20 +324,32 @@ class MainActivity : BaseActivity() {
                         0,
                     )
                 }
-                val initialChangelogVersion = remember { lastShownChangelogPreference.get() }
-                var showChangelog by remember {
-                    mutableStateOf(
-                        !BuildConfig.DEBUG &&
-                            initialChangelogVersion < BuildConfig.VERSION_CODE &&
-                            AppChangelog.changesSince(initialChangelogVersion).isNotEmpty(),
-                    )
+                val onboardingComplete by preferences.shownOnboardingFlow().collectAsState()
+                var changelogEntries by remember { mutableStateOf<List<AppChangelogEntry>>(emptyList()) }
+
+                LaunchedEffect(Unit) {
+                    if (!lastShownChangelogPreference.isSet() || lastShownChangelogPreference.get() <= 0) {
+                        // A fresh install has no previous version to compare against. Record the
+                        // installed version silently so onboarding is never interrupted and no
+                        // historical release notes are shown.
+                        lastShownChangelogPreference.set(BuildConfig.VERSION_CODE)
+                    }
                 }
-                if (showChangelog) {
+                LaunchedEffect(onboardingComplete) {
+                    if (BuildConfig.DEBUG || !onboardingComplete) return@LaunchedEffect
+                    if (!lastShownChangelogPreference.isSet()) return@LaunchedEffect
+                    val lastShownVersion = lastShownChangelogPreference.get()
+                    val pending = AppChangelog.changesSince(lastShownVersion)
+                    if (pending.isNotEmpty()) {
+                        changelogEntries = pending
+                    }
+                }
+                if (changelogEntries.isNotEmpty()) {
                     AppChangelogDialog(
-                        entries = AppChangelog.changesSince(initialChangelogVersion),
+                        entries = changelogEntries,
                         onDismiss = {
                             lastShownChangelogPreference.set(BuildConfig.VERSION_CODE)
-                            showChangelog = false
+                            changelogEntries = emptyList()
                         },
                     )
                 }

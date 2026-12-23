@@ -207,10 +207,14 @@ class DeviceSyncTransport {
      * If another process owns this port, fall back to an ephemeral one so sync still works.
      */
     private fun stableServerSocket(): ServerSocket {
+        // Stable and Preview can be installed side by side. Different stable ports avoid one app
+        // stealing the other's listener (the old shared port forced an ephemeral fallback and made
+        // the published cross-version QR stale after a restart).
+        val preferredPort = if (localDeviceSyncVariant() == "preview") STABLE_PORT + 1 else STABLE_PORT
         val preferred = runCatching {
             ServerSocket().apply {
                 reuseAddress = true
-                bind(InetSocketAddress(STABLE_PORT), 50)
+                bind(InetSocketAddress(preferredPort), 50)
             }
         }.getOrNull()
         return preferred ?: ServerSocket(0, 50, InetAddress.getByName("0.0.0.0"))
