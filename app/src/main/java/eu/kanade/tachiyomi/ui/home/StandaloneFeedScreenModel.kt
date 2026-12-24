@@ -41,6 +41,7 @@ import eu.kanade.tachiyomi.ui.reader.loader.NovelSourceCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -160,6 +161,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private data class PendingRowTask(
         val key: String,
         val formatPriority: Boolean = false,
+        val retried: Boolean = false,
         val execute: suspend () -> FeedRow?,
     )
 
@@ -197,6 +199,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private val rowOrderCounter = AtomicInteger(0)
 
     private val pendingRowsLoading = AtomicBoolean(false)
+    private val sectionPaginationLock = Any()
 
     /** AniList suggestions run in parallel with the rows so the hero does not wait for them. */
     private var suggestionsJob: Job? = null
@@ -1332,11 +1335,30 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                         launch {
                             inFlightRowKeys += pending.key
                             try {
-                                val row = runCatching {
-                                    withTimeoutOrNull(PENDING_ROW_TIMEOUT) { pending.execute() }
-                                }.onFailure { error ->
-                                    logcat(LogPriority.ERROR, error) { "HomeDiag: skipped a pending Home row" }
-                                }.getOrNull()
+                                var failed = false
+                                val row = try {
+                                    withTimeout(PENDING_ROW_TIMEOUT) { pending.execute() }
+                                } catch (e: TimeoutCancellationException) {
+                                    failed = true
+                                    logcat(LogPriority.WARN, e) {
+                                        "HomeDiag: timed out a pending Home row ${pending.key}"
+                                    }
+                                    null
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Throwable) {
+                                    failed = true
+                                    logcat(LogPriority.ERROR, e) {
+                                        "HomeDiag: skipped a pending Home row ${pending.key}"
+                                    }
+                                    null
+                                }
+                                if (failed && !pending.retried && generation == refreshGeneration) {
+                                    // Keep a transient failure queued once so scrolling can recover it
+                                    // without a manual Refresh.
+                                    pendingRowQueue.add(pending.copy(retried = true))
+                                    mutableState.update { it.copy(hasPendingRows = true) }
+                                }
                                 if (row != null && generation == refreshGeneration) {
                                     appendHostRows(listOf(row))
                                     loaded++
@@ -2883,14 +2905,30 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     /** Paginates the global rows without refetching the whole feed. */
     private fun loadMoreGlobalSection(key: String) {
-        screenModelScope.launchIO {
-            val generation = refreshGeneration
-            val pagination = mutableState.value.sectionPages[key] ?: FeedPagination(1, false)
-            if (pagination.isLoadingMore || !pagination.hasNextPage) return@launchIO
-            mutableState.update { state ->
-                state.copy(
-                    sectionPages = state.sectionPages + (key to pagination.copy(isLoadingMore = true)),
+        val generation = refreshGeneration
+        val pagination = synchronized(sectionPaginationLock) {
+            val state = mutableState.value
+            val page = state.sectionPages[key] ?: FeedPagination(1, false)
+            if (page.isLoadingMore || !page.hasNextPage) return
+            mutableState.update { current ->
+                val latest = current.sectionPages[key] ?: page
+                current.copy(
+                    sectionPages = current.sectionPages + (key to latest.copy(isLoadingMore = true)),
                 )
+            }
+            page
+        }
+        screenModelScope.launchIO {
+            fun markExhausted() {
+                if (generation != refreshGeneration) return
+                mutableState.update { state ->
+                    val current = state.sectionPages[key] ?: pagination
+                    state.copy(
+                        sectionPages = state.sectionPages + (
+                            key to current.copy(hasNextPage = false, isLoadingMore = false)
+                            ),
+                    )
+                }
             }
             try {
                 val nextPage = pagination.page + 1
@@ -2930,10 +2968,17 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     }
                     else -> {
                         val row = mutableState.value.feedRows.firstOrNull { it.key == key }
-                            ?: return@launchIO
+                        if (row == null) {
+                            markExhausted()
+                            return@launchIO
+                        }
                         val ref = hostSources().firstOrNull {
                             it.id == row.sourceId && it.kind == row.kind
-                        } ?: return@launchIO
+                        }
+                        if (ref == null) {
+                            markExhausted()
+                            return@launchIO
+                        }
                         val result = when {
                             (key.startsWith("genre:") || key.startsWith("format:")) &&
                                 row.category != null ->
@@ -2980,6 +3025,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 throw e
             } catch (e: Throwable) {
                 logcat(LogPriority.WARN, e) { "Home pagination failed for $key" }
+                markExhausted()
             } finally {
                 if (generation == refreshGeneration) {
                     mutableState.update { state ->
@@ -3815,7 +3861,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         private const val FAST_ROW_TIMEOUT = 5_000L
         private const val FILTER_CONCURRENCY = 12
         private const val MAX_SOURCE_ROWS_PER_KIND = 64
-        private const val MAX_LATEST_SOURCE_ROWS_PER_KIND = 4
+        private const val MAX_LATEST_SOURCE_ROWS_PER_KIND = 32
 
         /** Initial Home strips: mix of top extension popular/latest rows across all kinds. */
         private const val INITIAL_ROW_BATCH = 6

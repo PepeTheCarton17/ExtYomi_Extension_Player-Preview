@@ -85,6 +85,17 @@ class HomeFeedFormatMetadataTest {
     }
 
     @Test
+    fun `novel format is detected from api format`() {
+        assertTrue(
+            ContentFormat.LIGHT_NOVEL in HomeFeedFormatMetadata.detect(
+                source = null,
+                genres = emptyList(),
+                apiFormat = "NOVEL",
+            ),
+        )
+    }
+
+    @Test
     fun `source object name is used when extension has no format hook`() {
         assertTrue(
             ContentFormat.MOVIE in HomeFeedFormatMetadata.detect(

@@ -157,6 +157,7 @@ internal enum class FeedFormat {
     ALL,
     ANIME,
     MANGA,
+    NOVEL,
     MOVIE,
     SERIES,
     POPULAR,
@@ -170,13 +171,15 @@ internal fun FeedFormat.usesAnimeSearch(): Boolean =
 internal fun FeedFormat.toNekoyomiSearchType(): NekoyomiSearchType = when (this) {
     FeedFormat.ANIME, FeedFormat.MOVIE, FeedFormat.SERIES -> NekoyomiSearchType.ANIME
     FeedFormat.MANGA -> NekoyomiSearchType.MANGA
+    FeedFormat.NOVEL -> NekoyomiSearchType.NOVEL
     FeedFormat.ALL, FeedFormat.POPULAR, FeedFormat.RECENT -> NekoyomiSearchType.ANIME
 }
 
 internal fun StandaloneFeedScreenModel.FeedItem.matches(format: FeedFormat): Boolean = when (format) {
     FeedFormat.ALL -> true
     FeedFormat.ANIME -> isAnime
-    FeedFormat.MANGA -> !isAnime
+    FeedFormat.MANGA -> !isAnime && !isNovelItem
+    FeedFormat.NOVEL -> isNovelItem
     FeedFormat.MOVIE ->
         ContentFormat.MOVIE in contentFormats ||
             this.format.equals("MOVIE", ignoreCase = true)
@@ -185,13 +188,27 @@ internal fun StandaloneFeedScreenModel.FeedItem.matches(format: FeedFormat): Boo
             this.format.equals("TV", ignoreCase = true) ||
             this.format.equals("TV_SHORT", ignoreCase = true) ||
             this.format.equals("ONA", ignoreCase = true)
-    // Popular and Recent are complete sections of their own, not per-card format filters.
+    // Popular and Recent show extension rows sourced from the active Home extensions.
     FeedFormat.POPULAR, FeedFormat.RECENT -> true
 }
 
+private val StandaloneFeedScreenModel.FeedItem.isNovelItem: Boolean
+    get() = sourceKind == StandaloneFeedScreenModel.KIND_NOVEL ||
+        ContentFormat.WEBNOVEL in contentFormats ||
+        ContentFormat.LIGHT_NOVEL in contentFormats
+
+/** Extension rows shown by the Popular and Recent tabs. */
+internal fun StandaloneFeedScreenModel.FeedRow.matchesFormat(format: FeedFormat): Boolean = when (format) {
+    FeedFormat.RECENT -> latest
+    FeedFormat.POPULAR -> key.startsWith("source:")
+    else -> true
+}
+
 internal fun StandaloneFeedScreenModel.ContinueItem.matches(format: FeedFormat): Boolean = when (format) {
-    FeedFormat.ALL, FeedFormat.ANIME, FeedFormat.MANGA ->
-        format == FeedFormat.ALL || (format == FeedFormat.ANIME) == isAnime
+    FeedFormat.ALL -> true
+    FeedFormat.ANIME -> isAnime
+    FeedFormat.MANGA -> !isAnime && !isNovel
+    FeedFormat.NOVEL -> isNovel
     // A history entry has no published format/date, so it is hidden in those format chips.
     else -> false
 }
@@ -244,6 +261,7 @@ internal fun formatLabel(format: FeedFormat): String = when (format) {
     FeedFormat.ALL -> stringResource(MR.strings.standalone_feed_all)
     FeedFormat.ANIME -> stringResource(AYMR.strings.label_anime)
     FeedFormat.MANGA -> stringResource(AYMR.strings.label_manga)
+    FeedFormat.NOVEL -> stringResource(AYMR.strings.label_novel)
     FeedFormat.MOVIE -> stringResource(MR.strings.standalone_feed_movies)
     FeedFormat.SERIES -> stringResource(MR.strings.standalone_feed_series)
     FeedFormat.POPULAR -> stringResource(MR.strings.standalone_feed_popular)
@@ -733,19 +751,26 @@ fun StandaloneHomeFeedScreen(
                         .take(state.continueVisibleCount),
                 )
             }
-
-            val hasGeneratedContent = state.feedRows.any { row ->
-                row.items.any {
-                    it.matches(selectedFormat) &&
-                        (searchQuery.isNullOrBlank() || fuzzyTitleMatch(it.title, searchQuery))
+            val generatedRows = remember(state.feedRows, selectedFormat, searchQuery) {
+                state.feedRows.mapNotNull { row ->
+                    if (!row.matchesFormat(selectedFormat)) return@mapNotNull null
+                    val items = row.items.filter {
+                        it.matches(selectedFormat) &&
+                            (searchQuery.isNullOrBlank() || fuzzyTitleMatch(it.title, searchQuery))
+                    }
+                    if (items.isEmpty()) null else row to items
                 }
             }
+
+            val hasGeneratedContent = generatedRows.isNotEmpty()
             val hasContent = visible.trending.isNotEmpty() ||
                 visible.recommended.isNotEmpty() ||
                 visible.popular.isNotEmpty() ||
                 visible.recent.isNotEmpty() ||
                 visible.continueList.isNotEmpty() ||
-                hasGeneratedContent
+                hasGeneratedContent ||
+                state.hasPendingRows ||
+                state.isLoadingMoreRows
 
             val heroItems = rememberStableHeroItems(visible.trending, selectedFormat)
 
@@ -886,51 +911,79 @@ fun StandaloneHomeFeedScreen(
                 }
 
                 when (selectedFormat) {
-                    FeedFormat.RECENT -> item {
-                        FeedSection(
-                            enabled = true,
-                            title = stringResource(MR.strings.standalone_feed_recent),
-                            feedItems = visible.recent,
-                            sectionKey = StandaloneFeedScreenModel.SECTION_RECENT,
-                            gridMode = StandaloneFeedScreenModel.SECTION_RECENT in gridSections,
-                            fullScreen = fullScreenSection == StandaloneFeedScreenModel.SECTION_RECENT,
-                            hasNextPage =
-                            state.sectionPages[StandaloneFeedScreenModel.SECTION_RECENT]?.hasNextPage == true,
-                            isLoadingMore =
-                            state.sectionPages[StandaloneFeedScreenModel.SECTION_RECENT]?.isLoadingMore == true,
-                            onToggleView = {
-                                toggleSectionView(StandaloneFeedScreenModel.SECTION_RECENT)
-                            },
-                            onToggleFullScreen = {
-                                toggleFullScreenSection(StandaloneFeedScreenModel.SECTION_RECENT)
-                            },
-                            onLoadMore = { screenModel.loadMoreSection(StandaloneFeedScreenModel.SECTION_RECENT) },
-                            libraryKeys = state.libraryKeys,
-                            onClick = onFeedItemClick,
-                        )
-                    }
-                    FeedFormat.POPULAR -> item {
-                        FeedSection(
-                            enabled = true,
-                            title = stringResource(MR.strings.standalone_feed_popular),
-                            feedItems = visible.popular,
-                            sectionKey = StandaloneFeedScreenModel.SECTION_POPULAR,
-                            gridMode = StandaloneFeedScreenModel.SECTION_POPULAR in gridSections,
-                            fullScreen = fullScreenSection == StandaloneFeedScreenModel.SECTION_POPULAR,
-                            hasNextPage =
-                            state.sectionPages[StandaloneFeedScreenModel.SECTION_POPULAR]?.hasNextPage == true,
-                            isLoadingMore =
-                            state.sectionPages[StandaloneFeedScreenModel.SECTION_POPULAR]?.isLoadingMore == true,
-                            onToggleView = {
-                                toggleSectionView(StandaloneFeedScreenModel.SECTION_POPULAR)
-                            },
-                            onToggleFullScreen = {
-                                toggleFullScreenSection(StandaloneFeedScreenModel.SECTION_POPULAR)
-                            },
-                            onLoadMore = { screenModel.loadMoreSection(StandaloneFeedScreenModel.SECTION_POPULAR) },
-                            libraryKeys = state.libraryKeys,
-                            onClick = onFeedItemClick,
-                        )
+                    FeedFormat.RECENT, FeedFormat.POPULAR -> {
+                        if (generatedRows.isNotEmpty()) {
+                            generatedRows.forEach { (row, items) ->
+                                item(key = row.key) {
+                                    HomeGeneratedFeedRow(
+                                        row = row,
+                                        items = items,
+                                        state = state,
+                                        libraryKeys = state.libraryKeys,
+                                        gridMode = row.key in gridSections,
+                                        fullScreen = fullScreenSection == row.key,
+                                        onToggleView = { toggleSectionView(row.key) },
+                                        onToggleFullScreen = { toggleFullScreenSection(row.key) },
+                                        onClick = onFeedItemClick,
+                                        onLoadMore = { screenModel.loadMoreSection(row.key) },
+                                    )
+                                }
+                            }
+                        } else if (selectedFormat == FeedFormat.RECENT) {
+                            item {
+                                FeedSection(
+                                    enabled = true,
+                                    title = stringResource(MR.strings.standalone_feed_recent),
+                                    feedItems = visible.recent,
+                                    sectionKey = StandaloneFeedScreenModel.SECTION_RECENT,
+                                    gridMode = StandaloneFeedScreenModel.SECTION_RECENT in gridSections,
+                                    fullScreen = fullScreenSection == StandaloneFeedScreenModel.SECTION_RECENT,
+                                    hasNextPage =
+                                    state.sectionPages[StandaloneFeedScreenModel.SECTION_RECENT]?.hasNextPage == true,
+                                    isLoadingMore =
+                                    state.sectionPages[StandaloneFeedScreenModel.SECTION_RECENT]?.isLoadingMore == true,
+                                    onToggleView = {
+                                        toggleSectionView(StandaloneFeedScreenModel.SECTION_RECENT)
+                                    },
+                                    onToggleFullScreen = {
+                                        toggleFullScreenSection(StandaloneFeedScreenModel.SECTION_RECENT)
+                                    },
+                                    onLoadMore = {
+                                        screenModel.loadMoreSection(StandaloneFeedScreenModel.SECTION_RECENT)
+                                    },
+                                    libraryKeys = state.libraryKeys,
+                                    onClick = onFeedItemClick,
+                                )
+                            }
+                        } else {
+                            item {
+                                FeedSection(
+                                    enabled = true,
+                                    title = stringResource(MR.strings.standalone_feed_popular),
+                                    feedItems = visible.popular,
+                                    sectionKey = StandaloneFeedScreenModel.SECTION_POPULAR,
+                                    gridMode = StandaloneFeedScreenModel.SECTION_POPULAR in gridSections,
+                                    fullScreen = fullScreenSection == StandaloneFeedScreenModel.SECTION_POPULAR,
+                                    hasNextPage = state.sectionPages[
+                                        StandaloneFeedScreenModel.SECTION_POPULAR,
+                                    ]?.hasNextPage == true,
+                                    isLoadingMore = state.sectionPages[
+                                        StandaloneFeedScreenModel.SECTION_POPULAR,
+                                    ]?.isLoadingMore == true,
+                                    onToggleView = {
+                                        toggleSectionView(StandaloneFeedScreenModel.SECTION_POPULAR)
+                                    },
+                                    onToggleFullScreen = {
+                                        toggleFullScreenSection(StandaloneFeedScreenModel.SECTION_POPULAR)
+                                    },
+                                    onLoadMore = {
+                                        screenModel.loadMoreSection(StandaloneFeedScreenModel.SECTION_POPULAR)
+                                    },
+                                    libraryKeys = state.libraryKeys,
+                                    onClick = onFeedItemClick,
+                                )
+                            }
+                        }
                     }
                     else -> {
                         if (searchQuery == null && state.showFeatured && heroItems.isNotEmpty()) {
@@ -1064,43 +1117,29 @@ fun StandaloneHomeFeedScreen(
 
                         // Generated rows: genres, then per-extension rows (titled with the extension
                         // name), then películas/series. They respect the category filter and source priority.
-                        state.feedRows.forEach { row ->
-                            val rowItems = row.items.filter {
-                                it.matches(selectedFormat) &&
-                                    (searchQuery.isNullOrBlank() || fuzzyTitleMatch(it.title, searchQuery))
-                            }
-                            if (rowItems.isEmpty()) return@forEach
+                        generatedRows.forEach { (row, rowItems) ->
                             item(key = row.key) {
-                                GlobalFeedRow(
-                                    loadMoreKey = row.key,
-                                    title = feedRowTitle(row),
+                                HomeGeneratedFeedRow(
+                                    row = row,
                                     items = rowItems,
-                                    itemsPerSection = state.itemsPerSection,
-                                    hasNextPage = state.sectionPages[row.key]?.hasNextPage == true,
-                                    isLoadingMore = state.sectionPages[row.key]?.isLoadingMore == true,
-                                    sectionKey = row.key,
+                                    state = state,
+                                    libraryKeys = state.libraryKeys,
                                     gridMode = row.key in gridSections,
                                     fullScreen = fullScreenSection == row.key,
                                     onToggleView = { toggleSectionView(row.key) },
                                     onToggleFullScreen = { toggleFullScreenSection(row.key) },
                                     onClick = onFeedItemClick,
                                     onLoadMore = { screenModel.loadMoreSection(row.key) },
-                                    libraryKeys = state.libraryKeys,
                                 )
                             }
                         }
                     }
                 }
 
-                val generatedVisible = state.feedRows.any { row ->
-                    row.items.any {
-                        it.matches(selectedFormat) &&
-                            (searchQuery.isNullOrBlank() || fuzzyTitleMatch(it.title, searchQuery))
-                    }
-                }
+                val generatedVisible = generatedRows.isNotEmpty()
                 val nothingToShow = when (selectedFormat) {
-                    FeedFormat.RECENT -> visible.recent.isEmpty()
-                    FeedFormat.POPULAR -> visible.popular.isEmpty()
+                    FeedFormat.RECENT -> visible.recent.isEmpty() && !generatedVisible
+                    FeedFormat.POPULAR -> visible.popular.isEmpty() && !generatedVisible
                     else -> visible.trending.isEmpty() &&
                         visible.recommended.isEmpty() &&
                         visible.popular.isEmpty() &&
@@ -1108,7 +1147,7 @@ fun StandaloneHomeFeedScreen(
                         visible.continueList.isEmpty() &&
                         !generatedVisible
                 }
-                if (nothingToShow) {
+                if (nothingToShow && !state.hasPendingRows && !state.isLoadingMoreRows) {
                     item {
                         Text(
                             text = stringResource(MR.strings.standalone_feed_empty),
@@ -1116,6 +1155,13 @@ fun StandaloneHomeFeedScreen(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
+                }
+                item(key = "home-load-more-footer") {
+                    HomeFeedLoadMoreFooter(
+                        state = state,
+                        onLoadMore = screenModel::loadNextPage,
+                        enabled = searchQuery == null,
+                    )
                 }
             }
         }
@@ -1427,6 +1473,68 @@ internal fun GlobalFeedRow(
 
 internal fun StandaloneFeedScreenModel.FeedItem.isInLibrary(keys: Set<String>): Boolean =
     localId?.let { id -> (if (isAnime) "anime:" else "manga:") + id in keys } == true
+
+@Composable
+internal fun HomeGeneratedFeedRow(
+    row: StandaloneFeedScreenModel.FeedRow,
+    items: List<StandaloneFeedScreenModel.FeedItem>,
+    state: StandaloneFeedScreenModel.State,
+    libraryKeys: Set<String>,
+    gridMode: Boolean,
+    fullScreen: Boolean,
+    onToggleView: () -> Unit,
+    onToggleFullScreen: () -> Unit,
+    onClick: (StandaloneFeedScreenModel.FeedItem) -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    GlobalFeedRow(
+        loadMoreKey = row.key,
+        title = feedRowTitle(row),
+        items = items,
+        itemsPerSection = state.itemsPerSection,
+        hasNextPage = state.sectionPages[row.key]?.hasNextPage == true,
+        isLoadingMore = state.sectionPages[row.key]?.isLoadingMore == true,
+        sectionKey = row.key,
+        gridMode = gridMode,
+        fullScreen = fullScreen,
+        onToggleView = onToggleView,
+        onToggleFullScreen = onToggleFullScreen,
+        onClick = onClick,
+        onLoadMore = onLoadMore,
+        libraryKeys = libraryKeys,
+    )
+}
+
+/**
+ * Bottom sentinel for Home: while it is composed near the end of the feed, queued extension rows
+ * keep loading automatically as the user scrolls instead of requiring a manual refresh.
+ */
+@Composable
+internal fun HomeFeedLoadMoreFooter(
+    state: StandaloneFeedScreenModel.State,
+    onLoadMore: () -> Unit,
+    enabled: Boolean = true,
+) {
+    if (!enabled || (!state.hasPendingRows && !state.isLoadingMoreRows)) return
+    LaunchedEffect(state.hasPendingRows, state.isLoadingMoreRows, state.feedRows) {
+        if (state.hasPendingRows && !state.isLoadingMoreRows) {
+            onLoadMore()
+        }
+    }
+    if (state.isLoadingMoreRows) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(24.dp),
+                strokeWidth = 2.dp,
+            )
+        }
+    }
+}
 
 @Composable
 internal fun feedRowTitle(row: StandaloneFeedScreenModel.FeedRow): String {

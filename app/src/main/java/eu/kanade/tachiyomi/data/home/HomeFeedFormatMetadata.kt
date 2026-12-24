@@ -75,7 +75,7 @@ object HomeFeedFormatMetadata {
             hasAnyToken(value, SERIES_TOKENS) -> ContentFormat.SERIES
             value.contains("webtoon") -> ContentFormat.WEBTOON
             value.contains("webnovel") -> ContentFormat.WEBNOVEL
-            value.contains("light novel") -> ContentFormat.LIGHT_NOVEL
+            value.contains("light novel") || value == "novel" || value == "novels" -> ContentFormat.LIGHT_NOVEL
             value == "manhwa" -> ContentFormat.MANHWA
             value == "comic" -> ContentFormat.COMIC
             value == "manga" -> ContentFormat.MANGA

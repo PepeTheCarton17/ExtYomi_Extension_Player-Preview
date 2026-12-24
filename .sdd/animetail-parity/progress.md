@@ -288,6 +288,23 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.19 - Inicio que carga al deslizar, Novelas, Populares/Recientes por extension y apps generadas limpias
+
+- Inicio/Paginacion: se anade un centinela al final de la lista que dispara la carga de la
+  siguiente tanda de filas al acercarse al final, ademas del flujo de scroll existente. Las
+  tareas pendientes que fallan o expiran se reintentan una vez sin obligar a refrescar, y una
+  paginacion fallida deja de bloquear la fila/siguiente seccion.
+- Pestanas de Inicio: nueva pestana Novelas entre Anime y Manga; Manga excluye novelas y Novelas
+  incluye fuentes de novelas y formatos WEBNOVEL/LIGHT_NOVEL. Populares y Recientes muestran una
+  fila horizontal por cada extension activa (populares y ultimos lanzamientos respectivamente),
+  con las filas globales como respaldo mientras cargan; se amplian las filas latest por tipo.
+- Apps independientes: el registro de APKs generados se limpia al abrir/volver a la pestana,
+  descartando entradas cuyo APK ya no existe y colapsando versiones antiguas duplicadas por
+  extension/fuente para conservar solo la mas reciente. Al regenerar/actualizar tambien se
+  reemplazan las entradas antiguas de la misma fuente. Tests: `StandaloneAppsRegistryTest` y
+  `HomeFeedFormatTest`.
+- App 0.4.19 / 204.
+
 ## 0.4.18 - Categorias activas, Peliculas/Series por extension y extensiones confiables en Migrar
 
 - Inicio: las categorias activas se leen directamente de ajustes al iniciar el refresco (sin

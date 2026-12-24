@@ -73,6 +73,7 @@ class StandaloneAppsScreenModel(
                 animeSources = enabledAnime
                 mangaSources = enabledManga
                 registry = apps
+                pruneRegistry()
                 buildState(mutableState.value.kind)
             }.collectLatest { newState ->
                 mutableState.update { current ->
@@ -99,7 +100,32 @@ class StandaloneAppsScreenModel(
 
     /** Recomputes installed versions; called after an installer returns or the app resumes. */
     fun refresh() {
-        mutableState.update { current -> buildState(current.kind).copyTransientStateFrom(current) }
+        screenModelScope.launchIO {
+            pruneRegistry()
+            mutableState.update { current ->
+                buildState(current.kind).copyTransientStateFrom(current)
+            }
+        }
+    }
+
+    /**
+     * Drops registry entries whose generated APK was deleted/unavailable and collapses old
+     * versions of the same extension source into the newest one.
+     */
+    private fun pruneRegistry() {
+        val current = registry
+        val cleaned = normalizeGeneratedStandaloneApps(current) { app ->
+            val installed = runCatching {
+                context.packageManager.getPackageInfo(app.packageName, 0)
+            }.isSuccess
+            installed || runCatching {
+                UniFile.fromUri(context, Uri.parse(app.apkUri))?.exists() == true
+            }.getOrDefault(false)
+        }
+        if (cleaned != current) {
+            registry = cleaned
+            uiPreferences.standaloneApps().set(cleaned)
+        }
     }
 
     private fun State.copyTransientStateFrom(current: State) = copy(
@@ -367,8 +393,15 @@ class StandaloneAppsScreenModel(
     }
 
     private fun upsert(app: GeneratedStandaloneApp, replacedPackage: String = app.packageName) {
-        val updated = registry.filterNot {
-            it.packageName == replacedPackage || it.packageName == app.packageName
+        val sourceKey = app.sourceKey
+        val updated = registry.filterNot { existing ->
+            val sameSource = existing.kind == app.kind &&
+                existing.extensionPkg == app.extensionPkg &&
+                existing.sourceId == app.sourceId
+            existing.packageName == replacedPackage ||
+                existing.packageName == app.packageName ||
+                existing.sourceKey == sourceKey ||
+                sameSource
         } + app
         registry = updated
         uiPreferences.standaloneApps().set(updated)
@@ -464,6 +497,29 @@ internal fun standaloneAppStateKey(
 
 internal val GeneratedStandaloneApp.stateKey: String
     get() = standaloneAppStateKey(kind, sourceId, extensionPkg)
+
+private val GeneratedStandaloneApp.sourceKey: Triple<String, String, String>
+    get() = Triple(kind, extensionPkg, sourceName.ifBlank { sourceId.toString() })
+
+/**
+ * Keeps only reachable generated APKs and one entry per extension source, preferring the newest
+ * generator version (or the latest registration when version codes tie).
+ */
+internal fun normalizeGeneratedStandaloneApps(
+    apps: List<GeneratedStandaloneApp>,
+    isAvailable: (GeneratedStandaloneApp) -> Boolean,
+): List<GeneratedStandaloneApp> {
+    val bySource = LinkedHashMap<Triple<String, String, String>, GeneratedStandaloneApp>()
+    apps.forEach { app ->
+        if (!isAvailable(app)) return@forEach
+        val key = app.sourceKey
+        val current = bySource[key]
+        if (current == null || app.generatedVersionCode >= current.generatedVersionCode) {
+            bySource[key] = app
+        }
+    }
+    return bySource.values.toList()
+}
 
 @Immutable
 data class StandaloneInstallState(
