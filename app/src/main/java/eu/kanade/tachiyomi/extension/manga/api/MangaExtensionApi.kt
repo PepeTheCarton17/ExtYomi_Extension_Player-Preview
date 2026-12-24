@@ -14,8 +14,11 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.decodeFromJsonResponse
 import eu.kanade.tachiyomi.network.parseAs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,8 +26,10 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
 import mihon.domain.extensionrepo.manga.interactor.GetMangaExtensionRepo
 import mihon.domain.extensionrepo.manga.interactor.UpdateMangaExtensionRepo
+import mihon.domain.extensionrepo.manga.repository.MangaExtensionRepoRepository
 import mihon.domain.extensionrepo.model.ExtensionRepo
 import mihon.domain.extensionrepo.model.ExtensionRepoUrl
+import mihon.domain.extensionrepo.service.ExtensionRepoService
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.lang.withIOContext
@@ -43,6 +48,9 @@ internal class MangaExtensionApi {
     private val sourcePreferences: SourcePreferences by injectLazy()
     private val getExtensionRepo: GetMangaExtensionRepo by injectLazy()
     private val updateExtensionRepo: UpdateMangaExtensionRepo by injectLazy()
+    private val repoRepository: MangaExtensionRepoRepository by injectLazy()
+    private val repoService: ExtensionRepoService by injectLazy()
+    private val novelFingerprintMutex = Mutex()
     private val extensionManager: MangaExtensionManager by injectLazy()
     private val json: Json by injectLazy()
 
@@ -71,12 +79,75 @@ internal class MangaExtensionApi {
                 )
             }
             (mangaRepos + novelRepos)
-                .distinctBy { it.baseUrl }
-                .map { async { getExtensions(it) } }
+                .distinctBy { ExtensionRepoUrl.normalize(it.baseUrl) }
+                .map { repo ->
+                    async {
+                        val extensions = getExtensions(repo)
+                        // Prefer the key already parsed from the index; only fetch metadata when
+                        // the repository still has a blank/legacy fingerprint (classic index).
+                        ensureRepoSigningKey(repo)
+                        extensions
+                    }
+                }
                 .awaitAll()
                 .flatten()
         }
     }
+
+    /** Repairs a blank/legacy repository fingerprint before trusting its installed extensions. */
+    private suspend fun ensureRepoSigningKey(repo: ExtensionRepo) {
+        val baseUrl = ExtensionRepoUrl.normalize(repo.baseUrl)
+        if (baseUrl.isBlank()) return
+        val stored = repoRepository.getRepo(baseUrl)
+        if (stored != null) {
+            if (stored.signingKeyFingerprint.isNotBlank() &&
+                !stored.signingKeyFingerprint.startsWith("NOFINGERPRINT")
+            ) {
+                return
+            }
+            try {
+                updateExtensionRepo.await(stored)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logcat(LogPriority.WARN, e) { "Could not repair signing key for $baseUrl" }
+            }
+            return
+        }
+        if (!isNovelRepo(baseUrl)) return
+        val existing = sourcePreferences.snapshotNovelRepoFingerprints()[baseUrl]
+        if (existing != null && existing.isNotBlank() && !existing.startsWith("NOFINGERPRINT")) return
+        val detail = try {
+            repoService.fetchRepoDetails(baseUrl)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            logcat(LogPriority.WARN, e) { "Could not fetch novel repo metadata for $baseUrl" }
+            null
+        } ?: return
+        val fingerprint = detail.signingKeyFingerprint.trim().takeIf { it.isNotBlank() } ?: return
+        rememberNovelFingerprint(baseUrl, fingerprint)
+    }
+
+    private suspend fun rememberNovelFingerprint(baseUrl: String, fingerprint: String) {
+        // Multiple novel repos are fetched in parallel; serialize the preference read-modify-write
+        // so one repo's fingerprint cannot overwrite another's.
+        novelFingerprintMutex.withLock {
+            val existing = sourcePreferences.snapshotNovelRepoFingerprints()[baseUrl]
+            if (existing != null && existing.isNotBlank() && !existing.startsWith("NOFINGERPRINT")) {
+                return@withLock
+            }
+            runCatching { sourcePreferences.rememberNovelRepoFingerprint(baseUrl, fingerprint) }
+                .onFailure { error ->
+                    logcat(LogPriority.WARN, error) { "Could not remember novel signing key for $baseUrl" }
+                }
+        }
+    }
+
+    private fun isNovelRepo(baseUrl: String): Boolean =
+        sourcePreferences.novelExtensionRepos().get().any {
+            ExtensionRepoUrl.normalize(it) == baseUrl
+        }
 
     private suspend fun getExtensions(extRepo: ExtensionRepo): List<MangaExtension.Available> {
         val repoBaseUrl = ExtensionRepoUrl.normalize(extRepo.baseUrl)
@@ -96,20 +167,21 @@ internal class MangaExtensionApi {
                 .newCall(GET("$repoBaseUrl/index.json?ts=${System.currentTimeMillis()}"))
                 .awaitSuccess()
 
-            val extensions = with(json) {
+            val parsedIndex = with(json) {
                 // Use the explicit compiler-generated serializer rather than the reified serializer<T>()
                 // lookup, which R8 full mode can break for a nested @Serializable graph like this one.
                 decodeFromJsonResponse(ExtensionRepoJsonObject.serializer(), response)
-                    .extensionList
-                    .extensions
-                    .toExtensions(repoBaseUrl)
             }
+            rememberRepoSigningKey(repoBaseUrl, parsedIndex.signingKey)
+            val extensions = parsedIndex.extensionList.extensions.toExtensions(repoBaseUrl)
             // Remember which index this repo actually serves so the Copy button returns the URL the
             // repo really uses, even for repos added before the pasted URL was recorded.
             if (extensions.isNotEmpty()) {
                 sourcePreferences.rememberRepoSourceUrlIfAbsent(repoBaseUrl, "$repoBaseUrl/index.json")
             }
             extensions
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             // Repo doesn't use the new format (or is unreachable); fall back to the classic index.
             logcat(LogPriority.DEBUG) { "New-format index unavailable for $repoBaseUrl (${e.message})" }
@@ -132,6 +204,8 @@ internal class MangaExtensionApi {
                 sourcePreferences.rememberRepoSourceUrlIfAbsent(repoBaseUrl, "$repoBaseUrl/index.min.json")
             }
             extensions
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Failed to get extensions from $repoBaseUrl" }
             emptyList()
@@ -145,11 +219,14 @@ internal class MangaExtensionApi {
                 .awaitSuccess()
             val bytes = response.body!!.source().decompressIfGzipped().use { it.readByteArray() }
             val index = protoBuf.decodeFromByteArray(ExtensionIndexPbDto.serializer(), bytes)
+            rememberRepoSigningKey(repoBaseUrl, index.signingKey)
             val extensions = index.extensionList?.extensions.orEmpty().toMangaExtensionsFromPb(repoBaseUrl)
             if (extensions.isNotEmpty()) {
                 sourcePreferences.rememberRepoSourceUrlIfAbsent(repoBaseUrl, "$repoBaseUrl/index.pb")
             }
             extensions
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             logcat(LogPriority.DEBUG) { "Protobuf index unavailable for $repoBaseUrl (${e.message})" }
             emptyList()
@@ -197,6 +274,28 @@ internal class MangaExtensionApi {
 
     private fun parseLibVersion(value: String): Double? {
         return value.toDoubleOrNull() ?: value.substringBeforeLast('.').toDoubleOrNull()
+    }
+
+    /** Fills a missing repository signing key from the index already parsed for extension listing. */
+    private suspend fun rememberRepoSigningKey(repoBaseUrl: String, signingKey: String?) {
+        val normalized = signingKey?.trim()?.takeIf { it.isNotBlank() } ?: return
+        val stored = repoRepository.getRepo(repoBaseUrl)
+        if (stored != null) {
+            if (stored.signingKeyFingerprint.isBlank() ||
+                stored.signingKeyFingerprint.startsWith("NOFINGERPRINT")
+            ) {
+                try {
+                    repoRepository.upsertRepo(stored.copy(signingKeyFingerprint = normalized))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    logcat(LogPriority.WARN, e) { "Could not repair signing key for $repoBaseUrl" }
+                }
+            }
+            return
+        }
+        if (!isNovelRepo(repoBaseUrl)) return
+        rememberNovelFingerprint(repoBaseUrl, normalized)
     }
 
     suspend fun checkForUpdates(
@@ -341,6 +440,7 @@ private val extensionSourceMapper: (ExtensionSourceJsonObject) -> MangaExtension
 // signing key and jar URLs are ignored by the JSON parser.
 @Serializable
 private data class ExtensionRepoJsonObject(
+    val signingKey: String? = null,
     val extensionList: ExtensionListJsonObject,
 )
 

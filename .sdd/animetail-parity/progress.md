@@ -1,7 +1,7 @@
 # Animetail Nightly parity — progress ledger
 
 Preview only. Never push stable. Never merge to `main` without the user's confirmation.
-Versioning: stay on `0.3.x`; `versionCode` increases by one per release.
+Versioning: stay on `0.4.x`; `versionCode` increases by one per release.
 
 ## Source of truth
 
@@ -287,6 +287,25 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
   hay direcciones incompatibles.
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
+
+## 0.4.18 - Categorias activas, Peliculas/Series por extension y extensiones confiables en Migrar
+
+- Inicio: las categorias activas se leen directamente de ajustes al iniciar el refresco (sin
+  esperar al descubrimiento de filtros), se respetan solo las habilitadas y su orden guardado.
+  Las filas iniciales de categoria se cargan de inmediato con reintentos por fuente y tiempo de
+  espera alineado con la pagina.
+- Filtros y formatos: se consultan todos los origenes instalados, priorizando los de nombre o hook
+  de peliculas/series, y las filas de formato se encolan en cuanto llega cada respuesta. Las
+  tareas de categoria/formato se agotan automaticamente sin esperar a que el usuario desplace, con
+  proteccion atomica de lotes y claves en vuelo para no duplicar ni atascar la cola. Las filas de
+  formato forzado ya no heredan el formato del nombre de la extension.
+- Extensiones: se reparan las huellas de firma vacias o `NOFINGERPRINT` desde el indice del
+  repositorio (incluidos repositorios de novelas) al arrancar o al buscar extensiones, y se
+  recargan las instaladas para que Migrar deje de mostrarlas como no instaladas. Se evitan
+  conflictos de huella duplicada al actualizar repositorios.
+- Tests: casos de nombres de fuente (NetMovie, Cinejoy, Dramanice, MyAsianTV) y de que el genero
+  Drama no convierta anime normal en serie.
+- App 0.4.18 / 203.
 
 ## 0.4.17 - Inicio mas rapido con anime, manga y novelas; Peliculas/Series y extensiones estables
 

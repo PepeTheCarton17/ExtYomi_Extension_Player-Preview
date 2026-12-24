@@ -258,13 +258,25 @@ internal fun NekoyomiHomeFeedScreen(
     val hasMoreRows = state.hasPendingRows ||
         state.continueList.size > state.continueVisibleCount ||
         state.sectionPages.values.any { it.hasNextPage && !it.isLoadingMore }
-    LaunchedEffect(listState, hasMoreRows) {
+    LaunchedEffect(
+        listState,
+        hasMoreRows,
+        selectedFormat,
+        state.feedRows,
+        state.hasPendingRows,
+        state.isLoadingMoreRows,
+        state.sectionPages.count { it.value.hasNextPage },
+    ) {
         snapshotFlow {
             val info = listState.layoutInfo
             val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
             lastVisible to info.totalItemsCount
         }.collect { (lastVisible, total) ->
-            if (hasMoreRows && total > 0 && lastVisible >= total - 4) {
+            if (hasMoreRows &&
+                !state.isLoadingMoreRows &&
+                total > 0 &&
+                lastVisible >= total - 4
+            ) {
                 onLoadNextPage()
             }
         }

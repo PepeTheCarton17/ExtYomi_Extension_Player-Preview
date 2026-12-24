@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionInstaller
 import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionLoader
 import eu.kanade.tachiyomi.util.lang.Hash
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.domain.extensionrepo.anime.interactor.GetAnimeExtensionRepo
 import mihon.domain.extensionrepo.model.ExtensionRepoUrl
@@ -145,8 +147,38 @@ class AnimeExtensionManager(
         reloadInstalledExtensions()
         _isInitialized.value = true
         // Installed extensions are loaded fresh, so any update count/notification left over from
-        // a previous session (e.g. after updating them from another app) is stale until rechecked.
+        // a previous session (e.g., after updating them from another app) is stale until rechecked.
         updatePendingUpdatesCount()
+        if (untrustedExtensionsMapFlow.value.isNotEmpty()) {
+            // A repo whose metadata fetch failed earlier can have a blank signing key. Reading the
+            // repository index repairs it from the index metadata; reload so those extensions are
+            // registered as installed sources again.
+            scope.launch {
+                if (!needsSigningKeyRepair()) return@launch
+                try {
+                    api.findExtensions()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    logcat(LogPriority.WARN, e) { "Could not repair extension repo signing keys" }
+                }
+                if (untrustedExtensionsMapFlow.value.isNotEmpty()) {
+                    reloadInstalledExtensions()
+                    updatePendingUpdatesCount()
+                }
+            }
+        }
+    }
+
+    private suspend fun needsSigningKeyRepair(): Boolean = try {
+        getExtensionRepo.getAll().any { repo ->
+            repo.signingKeyFingerprint.isBlank() ||
+                repo.signingKeyFingerprint.startsWith("NOFINGERPRINT")
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        false
     }
 
     /**
@@ -190,6 +222,12 @@ class AnimeExtensionManager(
         }
 
         enableAdditionalSubLanguages(extensions)
+
+        // The API may have repaired a missing repository signing key from the index. Reload the
+        // installed extensions once so they stop appearing as untrusted/not installed.
+        if (untrustedExtensionsMapFlow.value.isNotEmpty()) {
+            reloadInstalledExtensions()
+        }
 
         // Several repositories can list the same package (for example a mirror/old fork and the
         // current repo, possibly signed with different keys). Pick one canonical candidate per

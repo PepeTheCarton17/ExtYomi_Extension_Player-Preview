@@ -53,7 +53,42 @@ class HomeFeedFormatMetadataTest {
         )
     }
 
+    @Test
+    fun `source names identify movie and series extensions`() {
+        assertTrue(ContentFormat.MOVIE in HomeFeedFormatMetadata.detectName("NetMovie"))
+        assertTrue(ContentFormat.MOVIE in HomeFeedFormatMetadata.detectName("Cinejoy"))
+        assertTrue(ContentFormat.MOVIE in HomeFeedFormatMetadata.detectName("PelisPlus"))
+        assertTrue(ContentFormat.SERIES in HomeFeedFormatMetadata.detectName("Dramanice"))
+        assertTrue(ContentFormat.SERIES in HomeFeedFormatMetadata.detectName("MyAsianTV"))
+        assertTrue(HomeFeedFormatMetadata.detectName("NovelJsPlugin").isEmpty())
+    }
+
+    @Test
+    fun `drama genre does not turn normal anime into a series`() {
+        val formats = HomeFeedFormatMetadata.detect(
+            source = null,
+            genres = listOf("Action", "Drama", "Romance"),
+            apiFormat = "",
+        )
+        assertTrue(ContentFormat.SERIES !in formats)
+    }
+
+    @Test
+    fun `source object name is used when extension has no format hook`() {
+        assertTrue(
+            ContentFormat.MOVIE in HomeFeedFormatMetadata.detect(
+                source = NamedSource(),
+                genres = emptyList(),
+                apiFormat = "",
+            ),
+        )
+    }
+
     class HookedSource {
         fun getContentFormats(): Collection<String> = listOf("Movies")
+    }
+
+    class NamedSource {
+        fun getName(): String = "NetMovie"
     }
 }

@@ -799,13 +799,25 @@ fun StandaloneHomeFeedScreen(
             val hasMorePages = state.hasPendingRows ||
                 state.continueList.size > state.continueVisibleCount ||
                 state.sectionPages.values.any { it.hasNextPage && !it.isLoadingMore }
-            LaunchedEffect(feedListState, hasMorePages) {
+            LaunchedEffect(
+                feedListState,
+                hasMorePages,
+                selectedFormat,
+                state.feedRows,
+                state.hasPendingRows,
+                state.isLoadingMoreRows,
+                state.sectionPages.count { it.value.hasNextPage },
+            ) {
                 snapshotFlow {
                     val info = feedListState.layoutInfo
                     val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
                     lastVisible to info.totalItemsCount
                 }.collect { (lastVisible, total) ->
-                    if (hasMorePages && total > 0 && lastVisible >= total - 4) {
+                    if (hasMorePages &&
+                        !state.isLoadingMoreRows &&
+                        total > 0 &&
+                        lastVisible >= total - 4
+                    ) {
                         screenModel.loadNextPage()
                     }
                 }
@@ -1429,7 +1441,19 @@ internal fun feedRowTitle(row: StandaloneFeedScreenModel.FeedRow): String {
             val lang = row.sourceLang
                 ?.takeIf { it.isNotBlank() }
                 ?.let { LocaleHelper.getSourceDisplayName(it, LocalContext.current) }
+            val formatName = row.format?.let { format ->
+                if (format == ContentFormat.MOVIE) {
+                    stringResource(MR.strings.home_feed_movies)
+                } else {
+                    stringResource(MR.strings.home_feed_series)
+                }
+            }
             when {
+                formatName != null -> stringResource(
+                    MR.strings.home_feed_row_source_format,
+                    sourceName,
+                    formatName,
+                )
                 row.latest && lang.isNullOrBlank() -> stringResource(
                     MR.strings.home_feed_row_source_latest,
                     sourceName,

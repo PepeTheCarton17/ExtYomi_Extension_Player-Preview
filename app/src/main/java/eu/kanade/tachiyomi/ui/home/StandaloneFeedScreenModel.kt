@@ -43,11 +43,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -79,6 +81,7 @@ import tachiyomi.domain.source.manga.service.MangaSourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -150,11 +153,13 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private var refreshGeneration = 0
     private var heroPreviewJob: Job? = null
     private var pendingRowsJob: Job? = null
+    private var pendingRowsAutoJob: Job? = null
     private var recentJob: Job? = null
     private var filtersJob: Job? = null
 
     private data class PendingRowTask(
         val key: String,
+        val formatPriority: Boolean = false,
         val execute: suspend () -> FeedRow?,
     )
 
@@ -164,12 +169,31 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     /** Discovered category/format rows are prioritized over remaining extension strips. */
     private val pendingCategoryQueue = java.util.concurrent.ConcurrentLinkedQueue<PendingRowTask>()
 
+    /** Initial saved/default categories load immediately, without waiting for filter discovery. */
+    private val pendingInitialCategoryQueue = java.util.concurrent.ConcurrentLinkedQueue<PendingRowTask>()
+
+    /** Movie/series filter strips discovered from each extension. */
+    private val pendingFormatTaskQueue = java.util.concurrent.ConcurrentLinkedQueue<PendingRowTask>()
+
+    /** Source strips whose own extension is a movie/series source (usually movie-only apps). */
+    private val pendingFormatSourceQueue = java.util.concurrent.ConcurrentLinkedQueue<PendingRowTask>()
+
+    /** Automatic background batches after discovery so categories/format rows do not wait for scroll. */
+    private val autoLoadBatches = AtomicInteger(0)
+
+    private val plannedCategoryKeys = ConcurrentHashMap.newKeySet<String>()
+    private val sessionRowKeys = ConcurrentHashMap.newKeySet<String>()
+    private val inFlightRowKeys = ConcurrentHashMap.newKeySet<String>()
+
+    /** Source-level formats (hook/name) and per-source format filter options discovered on Home. */
+    private val sourceBaseFormats = ConcurrentHashMap<Pair<String, Long>, Set<ContentFormat>>()
+    private val sourceFilterFormatOptions = ConcurrentHashMap<Pair<String, Long>, Map<ContentFormat, String>>()
+
     /** Planned display order per row key so parallel loading still interleaves kinds. */
     private val rowOrder = ConcurrentHashMap<String, Int>()
     private val rowOrderCounter = AtomicInteger(0)
 
-    @Volatile
-    private var pendingRowsLoading = false
+    private val pendingRowsLoading = AtomicBoolean(false)
 
     /** AniList suggestions run in parallel with the rows so the hero does not wait for them. */
     private var suggestionsJob: Job? = null
@@ -223,6 +247,27 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         }
         refresh()
         observeFeedSourcePreferences()
+        // When untrusted extensions finish repairing their repository keys, the extension managers
+        // reload and the catalogue source count grows. Refresh Home once sources settle so anime,
+        // manga and novels appear without a manual refresh.
+        screenModelScope.launchIO {
+            var knownSourceCount = hostSources().size
+            combine(
+                animeSourceManager.catalogueSources,
+                mangaSourceManager.catalogueSources,
+            ) { _, _ -> hostSources().size }
+                .distinctUntilChanged()
+                .collect { count ->
+                    if (count == knownSourceCount) return@collect
+                    delay(1_000)
+                    val settledCount = hostSources().size
+                    knownSourceCount = settledCount
+                    logcat(LogPriority.ERROR) {
+                        "HomeDiag: host sources changed to $settledCount; refreshing"
+                    }
+                    refresh()
+                }
+        }
         // On a cold start the first refresh can time out before the extension managers finish
         // loading. Once they are ready, retry once if the feed is still empty instead of leaving
         // the "no sources" screen until the user refreshes manually.
@@ -256,11 +301,22 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         recentJob?.cancel()
         filtersJob?.cancel()
         pendingRowsJob?.cancel()
+        pendingRowsAutoJob?.cancel()
         pendingRowQueue.clear()
         pendingCategoryQueue.clear()
+        pendingInitialCategoryQueue.clear()
+        pendingFormatTaskQueue.clear()
+        pendingFormatSourceQueue.clear()
+        autoLoadBatches.set(0)
+        plannedCategoryKeys.clear()
+        sessionRowKeys.clear()
+        inFlightRowKeys.clear()
+        sourceBaseFormats.clear()
+        sourceFilterFormatOptions.clear()
+        categorySupport = emptyMap()
         rowOrder.clear()
         rowOrderCounter.set(0)
-        pendingRowsLoading = false
+        pendingRowsLoading.set(false)
         stopHeroPreview()
         heroRetryAttempts.clear()
         heroEpisodeNumbers.clear()
@@ -812,11 +868,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                                     sourceId = source.id,
                                     sourceKind = ref.kind,
                                     sourceLang = ref.lang,
-                                    contentFormats = HomeFeedFormatMetadata.detect(
-                                        source,
-                                        anime.getGenres().orEmpty(),
-                                        "",
-                                    ),
+                                    contentFormats = feedFormatsFor(ref, anime.getGenres().orEmpty()),
                                 )
                             }
                         }
@@ -844,11 +896,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                                     sourceId = source.id,
                                     sourceKind = ref.kind,
                                     sourceLang = ref.lang,
-                                    contentFormats = HomeFeedFormatMetadata.detect(
-                                        source,
-                                        manga.getGenres().orEmpty(),
-                                        "",
-                                    ),
+                                    contentFormats = feedFormatsFor(ref, manga.getGenres().orEmpty()),
                                 )
                             }
                         }
@@ -980,7 +1028,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             savedOrder + DEFAULT_HOST_CATEGORIES + savedEnabled,
         )
         val initialActiveCategories = if (enabledPreferenceSet) {
-            orderedHostCategories(savedOrder + savedEnabled)
+            orderedEnabledHostCategories(savedOrder, savedEnabled)
         } else {
             orderedHostCategories(DEFAULT_HOST_CATEGORIES)
         }
@@ -998,6 +1046,16 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         yield()
 
         val usedItems = ConcurrentHashMap.newKeySet<String>()
+        // Cheap source-level format hints (hook + source name) let movie/series extension rows
+        // load early and tag their items without waiting for filter discovery.
+        sources.forEach { ref ->
+            sourceBaseFormats[ref.formatKey()] = HomeFeedFormatMetadata.detect(
+                source = hostSourceObject(ref),
+                genres = emptyList(),
+                apiFormat = "",
+            ) + HomeFeedFormatMetadata.detectName(ref.name)
+        }
+
         // Fast first paint: one popular strip per kind from the top priority source. This never
         // waits for filter discovery, so anime, manga and novel content arrive together.
         val fastRows = loadFastHostRows(sources)
@@ -1011,26 +1069,51 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         yield()
 
         // Source strips are planned without touching the network: popular + latest per extension,
-        // interleaved across kinds. Remaining strips wait for vertical scrolling.
+        // interleaved across kinds. Remaining strips wait for the scroll/background flow.
         val sourcePlan = buildSourceRowPlan(sources, fastRows, usedItems)
         val initialTasks = sourcePlan.take(INITIAL_ROW_BATCH)
         val pendingTasks = sourcePlan.drop(INITIAL_ROW_BATCH)
+        sourcePlan.forEachIndexed { index, task ->
+            registerRowOrder(
+                task.key,
+                if (index < INITIAL_ROW_BATCH) 100 + index else 3000 + index,
+            )
+        }
         pendingRowQueue.clear()
-        pendingRowQueue.addAll(pendingTasks)
-        pendingTasks.forEachIndexed { index, task ->
-            registerRowOrder(task.key, 3000 + index)
-        }
-        initialTasks.forEachIndexed { index, task ->
-            registerRowOrder(task.key, 100 + index)
-        }
+        pendingFormatSourceQueue.clear()
+        pendingTasks.filter { it.formatPriority }.forEach { pendingFormatSourceQueue.add(it) }
+        pendingTasks.filterNot { it.formatPriority }.forEach { pendingRowQueue.add(it) }
         logcat(LogPriority.ERROR) {
             "HomeDiag: source rows plan=${sourcePlan.size}, initial=${initialTasks.size}, " +
-                "pending=${pendingTasks.size}"
+                "pending=${pendingTasks.size}, formatSources=${pendingFormatSourceQueue.size}"
         }
 
-        val freshKeys = ConcurrentHashMap.newKeySet<String>().apply {
-            addAll(fastRows.map { it.key })
+        // Saved/default active categories load immediately instead of waiting for the filter scan.
+        val initialCategoryTasks = buildInitialHostCategoryTasks(sources, initialActiveCategories, usedItems)
+        pendingInitialCategoryQueue.clear()
+        pendingInitialCategoryQueue.addAll(initialCategoryTasks)
+        initialCategoryTasks.forEachIndexed { index, task ->
+            registerRowOrder(task.key, 200 + index)
         }
+        mutableState.update { it.copy(hasPendingRows = hasPendingRows()) }
+        autoLoadBatches.set(INITIAL_AUTO_LOAD_BATCHES)
+        if (hasPendingRows()) loadMorePendingRows()
+
+        // Filter discovery is slow on extensions whose getFilterList hits the network. Start it
+        // right away off the critical path; discovered categories/format strips queue behind the
+        // initial categories and begin loading on their own.
+        filtersJob?.cancel()
+        filtersJob = screenModelScope.launchIO {
+            discoverHostCategoriesAndQueueRows(
+                sources = sources,
+                generation = generation,
+                enabledPreferenceSet = enabledPreferenceSet,
+                savedEnabled = savedEnabled,
+                savedOrder = savedOrder,
+                usedItems = usedItems,
+            )
+        }
+
         val initialLoaded = AtomicInteger()
         coroutineScope {
             val initialSemaphore = Semaphore(INITIAL_ROW_CONCURRENCY)
@@ -1044,7 +1127,6 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                         }.getOrNull()
                     }
                     if (row != null && generation == refreshGeneration) {
-                        freshKeys += row.key
                         appendHostRows(listOf(row))
                         initialLoaded.incrementAndGet()
                         finishFirstPaint()
@@ -1053,7 +1135,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             }
         }
         if (generation != refreshGeneration) return false
-        resetFeedToInitialRows(freshKeys, sources)
+        resetFeedToInitialRows(sources)
         mutableState.update { it.copy(hasPendingRows = hasPendingRows()) }
         logcat(LogPriority.ERROR) {
             "HomeDiag: initial rows loaded=${initialLoaded.get()}/${initialTasks.size}, " +
@@ -1064,20 +1146,6 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             logcat(LogPriority.ERROR) { "HomeDiag: cache written after initial rows" }
         }
         yield()
-
-        // Filter discovery is slow on extensions whose getFilterList hits the network. Keep it off
-        // the critical path; discovered category/format strips are queued at high priority.
-        filtersJob?.cancel()
-        filtersJob = screenModelScope.launchIO {
-            discoverHostCategoriesAndQueueRows(
-                sources = sources,
-                generation = generation,
-                enabledPreferenceSet = enabledPreferenceSet,
-                savedEnabled = savedEnabled,
-                savedOrder = savedOrder,
-                usedItems = usedItems,
-            )
-        }
         return true
     }
 
@@ -1136,6 +1204,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     private fun appendHostRows(rows: List<FeedRow>) {
         if (rows.isEmpty()) return
+        rows.forEach { sessionRowKeys += it.key }
         mutableState.update { state ->
             val existingKeys = state.feedRows.map { it.key }.toSet()
             // Replace cached rows in place so a fresh page updates what is already on screen
@@ -1181,15 +1250,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             state.recent.isNotEmpty()
 
     /**
-     * Once the initial strips are ready, drop stale cached category rows that this refresh has not
-     * produced yet; they are re-queued in plan order and replaced as they arrive. Cached extension
-     * strips stay on screen meanwhile so refreshing never shrinks the feed to a few rows.
+     * Once the initial strips are ready, drop stale cached rows. Rows loaded during this refresh
+     * (categories, formats, initial/source strips) stay, including rows that arrived while the
+     * initial source tasks were still running.
      */
-    private fun resetFeedToInitialRows(
-        freshRowKeys: Set<String>,
-        sources: List<HostSource>,
-    ) {
-        if (freshRowKeys.isEmpty()) return
+    private fun resetFeedToInitialRows(sources: List<HostSource>) {
         val allowed = sources.map { it.kind to it.id }.toSet()
         mutableState.update { state ->
             val reset = state.feedRows.filter { row ->
@@ -1197,11 +1262,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     (row.key.startsWith("source:") || row.key.startsWith("latest:")) &&
                         row.sourceId != null &&
                         (row.kind to row.sourceId) in allowed
-                row.key in freshRowKeys || cachedSourceRow
+                row.key in sessionRowKeys || cachedSourceRow
             }
             if (reset == state.feedRows) return@update state
             logcat(LogPriority.ERROR) {
-                "HomeDiag: feed reset to ${reset.size} fresh/cached source rows"
+                "HomeDiag: feed reset to ${reset.size} fresh/cached rows"
             }
             state.copy(feedRows = reset)
         }
@@ -1242,8 +1307,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     /** Loads the next small batch of queued Home rows (categories, formats, extensions). */
     private fun loadMorePendingRows() {
-        if (pendingRowsLoading || !hasPendingRows()) return
-        pendingRowsLoading = true
+        if (!hasPendingRows() || !pendingRowsLoading.compareAndSet(false, true)) return
         val generation = refreshGeneration
         mutableState.update { it.copy(isLoadingMoreRows = true, hasPendingRows = true) }
         pendingRowsJob = screenModelScope.launchIO {
@@ -1258,14 +1322,19 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 coroutineScope {
                     batch.forEach { pending ->
                         launch {
-                            val row = runCatching {
-                                withTimeoutOrNull(PENDING_ROW_TIMEOUT) { pending.execute() }
-                            }.onFailure { error ->
-                                logcat(LogPriority.ERROR, error) { "HomeDiag: skipped a pending Home row" }
-                            }.getOrNull()
-                            if (row != null && generation == refreshGeneration) {
-                                appendHostRows(listOf(row))
-                                loaded++
+                            inFlightRowKeys += pending.key
+                            try {
+                                val row = runCatching {
+                                    withTimeoutOrNull(PENDING_ROW_TIMEOUT) { pending.execute() }
+                                }.onFailure { error ->
+                                    logcat(LogPriority.ERROR, error) { "HomeDiag: skipped a pending Home row" }
+                                }.getOrNull()
+                                if (row != null && generation == refreshGeneration) {
+                                    appendHostRows(listOf(row))
+                                    loaded++
+                                }
+                            } finally {
+                                inFlightRowKeys -= pending.key
                             }
                         }
                     }
@@ -1285,7 +1354,6 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 logcat(LogPriority.ERROR, e) { "HomeDiag: pending rows batch failed" }
             } finally {
                 if (generation == refreshGeneration) {
-                    pendingRowsLoading = false
                     val remaining = hasPendingRows()
                     mutableState.update {
                         it.copy(
@@ -1293,12 +1361,20 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                             isLoadingMoreRows = false,
                         )
                     }
-                    if (loaded == 0 && remaining) {
-                        // A timed-out batch must not strand the scroll sentinel: consume the next
-                        // queued rows instead of waiting for a layout change that never comes.
-                        screenModelScope.launchIO {
-                            delay(200L)
-                            if (generation == refreshGeneration) loadMorePendingRows()
+                    pendingRowsLoading.set(false)
+                    // Another batch may already have been started by discovery in this tiny gap.
+                    if (!pendingRowsLoading.get() && hasPendingRows()) {
+                        // Empty/timed-out batches must not strand the scroll sentinel. Categories and
+                        // movie/series rows drain eagerly; remaining rows get a small background budget.
+                        val eagerRemaining = hasEagerPendingRows()
+                        val autoBudget = autoLoadBatches.get()
+                        val autoContinue = !eagerRemaining && autoBudget > 0
+                        if (autoContinue) autoLoadBatches.decrementAndGet()
+                        if (loaded == 0 || eagerRemaining || autoContinue) {
+                            pendingRowsAutoJob = screenModelScope.launchIO {
+                                delay(if (loaded == 0) 200L else 40L)
+                                if (generation == refreshGeneration) loadMorePendingRows()
+                            }
                         }
                     }
                 }
@@ -1351,10 +1427,92 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     private fun mangaSourceFor(id: Long) = mangaSourceManager.get(id) as? CatalogueSource
 
-    private fun categoryNamesFor(ref: HostSource): List<String> = if (ref.kind == KIND_ANIME) {
-        animeSourceFor(ref.id)?.let(::animeCategoryNames).orEmpty()
+    private fun HostSource.formatKey(): Pair<String, Long> = kind to id
+
+    private fun hostSourceObject(ref: HostSource): Any? = if (ref.kind == KIND_ANIME) {
+        animeSourceFor(ref.id)
     } else {
-        mangaSourceFor(ref.id)?.let(::mangaCategoryNames).orEmpty()
+        mangaSourceFor(ref.id)
+    }
+
+    private fun baseFormatsFor(ref: HostSource): Set<ContentFormat> =
+        sourceBaseFormats[ref.formatKey()] ?: (
+            HomeFeedFormatMetadata.detect(hostSourceObject(ref), emptyList(), "") +
+                HomeFeedFormatMetadata.detectName(ref.name)
+        ).also { sourceBaseFormats[ref.formatKey()] = it }
+
+    private fun feedFormatsFor(
+        ref: HostSource,
+        genres: List<String>,
+        forcedFormat: ContentFormat? = null,
+    ): Set<ContentFormat> = if (forcedFormat != null) {
+        // A forced format filter decides the strip; base-name hints must not leak items into the
+        // other format tab (e.g. a movie-named source with a Series filter).
+        setOf(forcedFormat) + HomeFeedFormatMetadata.detect(null, genres, "").filterNot {
+            it == ContentFormat.MOVIE || it == ContentFormat.SERIES
+        }
+    } else {
+        baseFormatsFor(ref) + HomeFeedFormatMetadata.detect(null, genres, "")
+    }
+
+    /**
+     * Builds the first category strips straight from the active categories saved in feed settings.
+     * They do not wait for filter discovery, so Home always shows categories even when an extension
+     * filter endpoint is slow or fails.
+     */
+    private fun buildInitialHostCategoryTasks(
+        sources: List<HostSource>,
+        categories: List<String>,
+        usedItems: MutableSet<String>,
+    ): List<PendingRowTask> {
+        val tasks = mutableListOf<PendingRowTask>()
+        val usableCategories = categories.filter { formatForCategory(it) == null }
+        val categoryLimit = minOf(usableCategories.size, INITIAL_CATEGORY_ROWS_PER_KIND)
+        for (index in 0 until categoryLimit) {
+            val category = usableCategories[index]
+            val canonical = canonicalCategory(category)
+            for (kind in HOST_KINDS) {
+                val candidates = sources.filter { it.kind == kind }
+                if (candidates.isEmpty()) continue
+                val key = "genre:$kind:$canonical"
+                if (key in sessionRowKeys || isRowQueuedOrLoading(key) || !plannedCategoryKeys.add(key)) {
+                    continue
+                }
+                val start = index % candidates.size
+                tasks += PendingRowTask(key) {
+                    val limit = mutableState.value.itemsPerSection
+                    val attempts = minOf(candidates.size, INITIAL_CATEGORY_SOURCE_ATTEMPTS)
+                    var built: FeedRow? = null
+                    for (offset in 0 until attempts) {
+                        val ref = candidates[(start + offset) % candidates.size]
+                        val page = withTimeoutOrNull(INITIAL_CATEGORY_ATTEMPT_TIMEOUT) {
+                            fetchCategoryPage(ref, category, 1)
+                        } ?: continue
+                        val items = claimRowItems(page.first, usedItems, limit)
+                        if (items.isNotEmpty()) {
+                            built = FeedRow(
+                                key = key,
+                                kind = kind,
+                                category = category,
+                                sourceId = ref.id,
+                                sourceLang = ref.lang,
+                                items = items,
+                                hasNextPage = page.second || items.size >= limit,
+                            )
+                            break
+                        }
+                    }
+                    built
+                }
+            }
+        }
+        return tasks
+    }
+
+    private fun filterInfoFor(ref: HostSource): SourceFilterInfo = if (ref.kind == KIND_ANIME) {
+        animeSourceFor(ref.id)?.let(::animeFilterInfo) ?: SourceFilterInfo(emptyList(), emptyMap())
+    } else {
+        mangaSourceFor(ref.id)?.let(::mangaFilterInfo) ?: SourceFilterInfo(emptyList(), emptyMap())
     }
 
     /**
@@ -1719,11 +1877,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 runCatching {
                     val local = networkToLocalAnime.await(anime.toDomainAnime(ref.id))
                     anime.toSourceFeedItem(local.id, ref.id, KIND_ANIME, ref.lang).copy(
-                        contentFormats = HomeFeedFormatMetadata.detect(
-                            source,
-                            anime.getGenres().orEmpty(),
-                            "",
-                        ),
+                        contentFormats = feedFormatsFor(ref, anime.getGenres().orEmpty()),
                     )
                 }.getOrNull()
             }
@@ -1734,11 +1888,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 runCatching {
                     val local = networkToLocalManga.await(manga.toDomainManga(ref.id))
                     manga.toSourceFeedItem(local.id, ref.id, ref.kind, ref.lang).copy(
-                        contentFormats = HomeFeedFormatMetadata.detect(
-                            source,
-                            manga.getGenres().orEmpty(),
-                            "",
-                        ),
+                        contentFormats = feedFormatsFor(ref, manga.getGenres().orEmpty()),
                     )
                 }.getOrNull()
             }
@@ -2098,13 +2248,38 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     }
 
     private fun hasPendingRows(): Boolean =
-        pendingCategoryQueue.isNotEmpty() || pendingRowQueue.isNotEmpty()
+        pendingInitialCategoryQueue.isNotEmpty() ||
+            pendingFormatTaskQueue.isNotEmpty() ||
+            pendingFormatSourceQueue.isNotEmpty() ||
+            pendingCategoryQueue.isNotEmpty() ||
+            pendingRowQueue.isNotEmpty()
+
+    private fun hasEagerPendingRows(): Boolean =
+        pendingInitialCategoryQueue.isNotEmpty() ||
+            pendingFormatTaskQueue.isNotEmpty() ||
+            pendingFormatSourceQueue.isNotEmpty()
+
+    private fun isRowQueuedOrLoading(key: String): Boolean =
+        key in inFlightRowKeys ||
+            pendingInitialCategoryQueue.any { it.key == key } ||
+            pendingFormatTaskQueue.any { it.key == key } ||
+            pendingFormatSourceQueue.any { it.key == key } ||
+            pendingCategoryQueue.any { it.key == key } ||
+            pendingRowQueue.any { it.key == key }
 
     private fun pendingQueueSize(): Int =
-        pendingCategoryQueue.size + pendingRowQueue.size
+        pendingInitialCategoryQueue.size +
+            pendingFormatTaskQueue.size +
+            pendingFormatSourceQueue.size +
+            pendingCategoryQueue.size +
+            pendingRowQueue.size
 
     private fun pollPendingTask(): PendingRowTask? =
-        pendingCategoryQueue.poll() ?: pendingRowQueue.poll()
+        pendingInitialCategoryQueue.poll()
+            ?: pendingFormatTaskQueue.poll()
+            ?: pendingFormatSourceQueue.poll()
+            ?: pendingCategoryQueue.poll()
+            ?: pendingRowQueue.poll()
 
     private fun claimRowItems(
         candidates: List<FeedItem>,
@@ -2133,7 +2308,10 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val tasks = mutableListOf<PendingRowTask>()
         fun sourceTask(ref: HostSource, latest: Boolean): PendingRowTask {
             val key = if (latest) "latest:${ref.kind}:${ref.id}" else "source:${ref.kind}:${ref.id}"
-            return PendingRowTask(key) {
+            val formatSource = baseFormatsFor(ref).any {
+                it == ContentFormat.MOVIE || it == ContentFormat.SERIES
+            }
+            return PendingRowTask(key, formatPriority = formatSource) {
                 val result = if (latest) {
                     fetchLatestSourcePage(ref, 1)
                 } else {
@@ -2176,8 +2354,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     /**
      * Discovers the source filters in the background and queues category and movie/series strips.
-     * Only a capped set of top-priority sources is inspected, with a short timeout and low
-     * concurrency, so one hanging extension cannot delay or starve the whole Home.
+     * Movie/series sources are inspected first; format rows start loading as soon as each filter
+     * response arrives, and categories keep their configured active set even if a filter fails.
      */
     private suspend fun discoverHostCategoriesAndQueueRows(
         sources: List<HostSource>,
@@ -2189,36 +2367,95 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     ) {
         val startedAt = System.currentTimeMillis()
         val filterSources = HOST_KINDS.flatMap { kind ->
-            sources.filter { it.kind == kind }.take(MAX_FILTER_SOURCES_PER_KIND)
-        }
+            sources.filter { it.kind == kind }
+        }.partition { ref ->
+            baseFormatsFor(ref).any { it == ContentFormat.MOVIE || it == ContentFormat.SERIES }
+        }.let { (priority, rest) -> priority + rest }
         val semaphore = Semaphore(FILTER_CONCURRENCY)
-        val results = coroutineScope {
-            filterSources.map { ref ->
-                async {
-                    semaphore.withPermit {
+        val support = LinkedHashMap<String, MutableList<HostSource>>()
+        val queuedFormatKeys = mutableSetOf<String>()
+        var queuedFormatTasks = 0
+
+        fun enqueueFormatTasks(ref: HostSource, info: SourceFilterInfo) {
+            if (generation != refreshGeneration) return
+            val options = info.formatOptions
+            if (options.isEmpty()) return
+            sourceFilterFormatOptions[ref.formatKey()] = options
+            val baseFormats = baseFormatsFor(ref)
+            for (format in listOf(ContentFormat.MOVIE, ContentFormat.SERIES)) {
+                val rawCategory = options[format] ?: continue
+                // A source already identified as only that format tags its own source row.
+                if (format in baseFormats) continue
+                val key = "format:${ref.kind}:${ref.id}:${format.name}"
+                if (key in sessionRowKeys ||
+                    isRowQueuedOrLoading(key) ||
+                    !queuedFormatKeys.add(key)
+                ) {
+                    continue
+                }
+                val task = PendingRowTask(key) {
+                    val limit = mutableState.value.itemsPerSection
+                    val result = fetchCategoryPage(ref, rawCategory, 1, format)
+                    val fresh = claimRowItems(result.first, usedItems, limit)
+                    // If every card already lives in another row, still keep a compact format
+                    // strip instead of dropping Películas/Series.
+                    val items = fresh.ifEmpty { result.first.take(limit) }
+                    if (items.isEmpty()) {
+                        null
+                    } else {
+                        FeedRow(
+                            key = key,
+                            kind = ref.kind,
+                            category = rawCategory,
+                            format = format,
+                            sourceId = ref.id,
+                            sourceName = ref.name,
+                            sourceLang = ref.lang,
+                            items = items,
+                            hasNextPage = result.second || items.size >= limit,
+                        )
+                    }
+                }
+                registerRowOrder(key, 500 + queuedFormatTasks)
+                queuedFormatTasks++
+                pendingFormatTaskQueue.add(task)
+                mutableState.update { it.copy(hasPendingRows = true) }
+                if (generation == refreshGeneration) loadMorePendingRows()
+            }
+        }
+
+        coroutineScope {
+            val results = Channel<Pair<SourceFilterInfo, HostSource>>(Channel.UNLIMITED)
+            filterSources.forEach { ref ->
+                launch {
+                    val info = semaphore.withPermit {
                         runCatching {
                             withTimeout(FILTER_TIMEOUT) {
-                                withIOContext { categoryNamesFor(ref) }
+                                withIOContext { filterInfoFor(ref) }
                             }
                         }.onFailure { error ->
                             logcat(LogPriority.WARN, error) {
                                 "Failed to read filters for source ${ref.name}"
                             }
-                        }.getOrDefault(emptyList()) to ref
+                        }.getOrDefault(SourceFilterInfo(emptyList(), emptyMap()))
+                    }
+                    results.send(info to ref)
+                }
+            }
+            repeat(filterSources.size) {
+                val (info, ref) = results.receive()
+                if (generation != refreshGeneration) return@coroutineScope
+                info.categories.forEach { raw ->
+                    if (!isTrendingName(raw) && !isRecentName(raw) && !isPseudoFilterName(raw)) {
+                        support.getOrPut(raw) { mutableListOf() }.add(ref)
                     }
                 }
-            }.awaitAll()
+                enqueueFormatTasks(ref, info)
+            }
+            results.close()
         }
         if (generation != refreshGeneration) return
 
-        val support = LinkedHashMap<String, MutableList<HostSource>>()
-        results.forEach { (names, ref) ->
-            names.forEach { raw ->
-                if (!isTrendingName(raw) && !isRecentName(raw) && !isPseudoFilterName(raw)) {
-                    support.getOrPut(raw) { mutableListOf() }.add(ref)
-                }
-            }
-        }
         val supportByCanonical = support.entries
             .groupBy({ canonicalCategory(it.key) }, { it.value })
             .mapValues { (_, refs) -> refs.flatten().distinctBy { it.id } }
@@ -2234,7 +2471,6 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             savedOrder + DEFAULT_HOST_CATEGORIES + discoveredNames + savedEnabled,
         )
         val supportedCanonicals = supportByCanonical.keys
-        val savedCanonicals = savedEnabled.map { canonicalCategory(it) }.toSet()
         val hasSupport = support.isNotEmpty()
         val matchedDefaults = DEFAULT_HOST_CATEGORIES.mapNotNull { label ->
             val canonical = canonicalCategory(label)
@@ -2242,19 +2478,13 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             support.keys.firstOrNull { canonicalCategory(it) == canonical } ?: label
         }
         val activeCategories = when {
-            enabledPreferenceSet && savedCanonicals.isEmpty() -> emptyList()
-            enabledPreferenceSet && !hasSupport -> orderedHostCategories(savedOrder + savedEnabled)
-            enabledPreferenceSet ->
-                allCategories
-                    .filter { category ->
-                        val canonical = canonicalCategory(category)
-                        canonical in savedCanonicals && canonical in supportedCanonicals
-                    }
-                    .ifEmpty { discoveredNames.take(MAX_ACTIVE_HOST_CATEGORIES) }
+            enabledPreferenceSet -> orderedEnabledHostCategories(savedOrder, savedEnabled)
             matchedDefaults.isNotEmpty() -> matchedDefaults
             hasSupport -> discoveredNames.take(MAX_ACTIVE_HOST_CATEGORIES)
             else -> DEFAULT_HOST_CATEGORIES
-        }.distinctBy(::canonicalCategory).take(MAX_ACTIVE_HOST_CATEGORIES)
+        }.distinctBy(::canonicalCategory).let { categories ->
+            if (enabledPreferenceSet) categories else categories.take(MAX_ACTIVE_HOST_CATEGORIES)
+        }
         mutableState.update { state ->
             state.copy(availableCategories = allCategories, activeCategories = activeCategories)
         }
@@ -2270,7 +2500,6 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             return supported.ifEmpty { sources.filter { it.kind == kind } }
         }
         val categoryTasks = mutableListOf<PendingRowTask>()
-        val formatTasks = mutableListOf<PendingRowTask>()
         val queuedKeys = mutableSetOf<String>()
         val categoriesByKind = HOST_KINDS.associateWith { kind ->
             activeCategories.filter { category ->
@@ -2289,14 +2518,19 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 val category = categoriesByKind[kind].orEmpty().getOrNull(index) ?: continue
                 val canonical = canonicalCategory(category)
                 val key = "genre:$kind:$canonical"
-                if (!queuedKeys.add(key)) continue
+                if (key in sessionRowKeys ||
+                    isRowQueuedOrLoading(key) ||
+                    !queuedKeys.add(key)
+                ) {
+                    continue
+                }
                 val candidates = candidatesFor(kind, canonical)
                 if (candidates.isEmpty()) continue
                 val ref = candidates[index % candidates.size]
-                val forcedFormat = formatForCategory(category)
                 categoryTasks += PendingRowTask(key) {
-                    val result = fetchCategoryPage(ref, category, 1, forcedFormat)
-                    val items = claimRowItems(result.first, usedItems, mutableState.value.itemsPerSection)
+                    val result = fetchCategoryPage(ref, category, 1)
+                    val limit = mutableState.value.itemsPerSection
+                    val items = claimRowItems(result.first, usedItems, limit)
                     if (items.isEmpty()) {
                         null
                     } else {
@@ -2304,97 +2538,30 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                             key = key,
                             kind = kind,
                             category = category,
-                            format = forcedFormat,
                             sourceId = ref.id,
                             sourceLang = ref.lang,
                             items = items,
-                            hasNextPage = result.second || items.size >= mutableState.value.itemsPerSection,
+                            hasNextPage = result.second || items.size >= limit,
                         )
                     }
                 }
             }
         }
-        // Movie and series strips: prefer an extension filter (Movies, Series, TV, ...). Without
-        // one, derive the strip from the format metadata of the rows already loaded (source-level
-        // format hooks and genres), so movie/series extensions still fill Películas and Series.
-        for (kind in HOST_KINDS) {
-            for (format in listOf(ContentFormat.MOVIE, ContentFormat.SERIES)) {
-                val canonical = canonicalCategory(format.name)
-                val rawCategory = support.keys.firstOrNull { canonicalCategory(it) == canonical }
-                val key = "format:$kind:${format.name}"
-                if (!queuedKeys.add(key)) continue
-                val candidates = if (rawCategory == null) {
-                    emptyList()
-                } else {
-                    supportByCanonical[canonical].orEmpty().filter { it.kind == kind }
-                }
-                if (rawCategory != null && candidates.isEmpty()) continue
-                formatTasks += PendingRowTask(key) {
-                    val limit = mutableState.value.itemsPerSection
-                    if (rawCategory != null) {
-                        val ref = candidates.first()
-                        val result = fetchCategoryPage(ref, rawCategory, 1, format)
-                        val fresh = claimRowItems(result.first, usedItems, limit)
-                        // If every card already lives in another row, still keep a compact format
-                        // strip instead of dropping Películas/Series.
-                        val items = fresh.ifEmpty { result.first.take(limit) }
-                        if (items.isEmpty()) {
-                            null
-                        } else {
-                            FeedRow(
-                                key = key,
-                                kind = kind,
-                                category = rawCategory,
-                                format = format,
-                                sourceId = ref.id,
-                                sourceLang = ref.lang,
-                                items = items,
-                                hasNextPage = result.second || items.size >= limit,
-                            )
-                        }
-                    } else {
-                        val items = mutableState.value.feedRows
-                            .filter { it.kind == kind }
-                            .flatMap { it.items }
-                            .filter { format in it.contentFormats }
-                            .distinctBy { it.rowKey }
-                            .take(limit)
-                        val first = items.firstOrNull()
-                        if (first == null) {
-                            null
-                        } else {
-                            FeedRow(
-                                key = key,
-                                kind = kind,
-                                format = format,
-                                sourceId = first.sourceId,
-                                sourceLang = first.sourceLang,
-                                items = items,
-                                hasNextPage = first.sourceId != null,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (formatTasks.isEmpty() && categoryTasks.isEmpty()) return
-        // Format strips load first so Películas/Series are filled right after discovery; their
-        // row order still sits between the initial source strips and the category strips.
-        formatTasks.forEachIndexed { index, task ->
-            registerRowOrder(task.key, 900 + index)
-            pendingCategoryQueue.add(task)
-        }
+
         categoryTasks.forEachIndexed { index, task ->
-            registerRowOrder(task.key, 1000 + index)
+            registerRowOrder(task.key, 700 + index)
             pendingCategoryQueue.add(task)
         }
-        val queuedTasks = formatTasks + categoryTasks
+        if (categoryTasks.isNotEmpty()) {
+            autoLoadBatches.addAndGet(DISCOVERY_AUTO_LOAD_BATCHES)
+        }
         mutableState.update { it.copy(hasPendingRows = hasPendingRows()) }
         logcat(LogPriority.ERROR) {
-            "HomeDiag: queued format/category rows=${queuedTasks.size}, " +
-                "keys=${queuedTasks.joinToString { it.key }}"
+            "HomeDiag: queued category rows=${categoryTasks.size}, " +
+                "format=${queuedFormatTasks}, " +
+                "keys=${categoryTasks.take(20).joinToString { it.key }}"
         }
-        if (!pendingRowsLoading && hasPendingRows()) {
+        if (hasPendingRows()) {
             loadMorePendingRows()
         }
     }
@@ -2413,11 +2580,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                         runCatching {
                             val local = networkToLocalAnime.await(anime.toDomainAnime(ref.id))
                             anime.toSourceFeedItem(local.id, ref.id, KIND_ANIME, ref.lang).copy(
-                                contentFormats = HomeFeedFormatMetadata.detect(
-                                    source,
-                                    anime.getGenres().orEmpty(),
-                                    "",
-                                ),
+                                contentFormats = feedFormatsFor(ref, anime.getGenres().orEmpty()),
                             )
                         }.getOrNull()
                     } to result.hasNextPage
@@ -2429,11 +2592,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                         runCatching {
                             val local = networkToLocalManga.await(manga.toDomainManga(ref.id))
                             manga.toSourceFeedItem(local.id, ref.id, ref.kind, ref.lang).copy(
-                                contentFormats = HomeFeedFormatMetadata.detect(
-                                    source,
-                                    manga.getGenres().orEmpty(),
-                                    "",
-                                ),
+                                contentFormats = feedFormatsFor(ref, manga.getGenres().orEmpty()),
                             )
                         }.getOrNull()
                     } to result.hasNextPage
@@ -2641,13 +2800,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     result.animes.mapNotNull { anime ->
                         runCatching {
                             val local = networkToLocalAnime.await(anime.toDomainAnime(ref.id))
-                            val formats = HomeFeedFormatMetadata.detect(
-                                source,
-                                anime.getGenres().orEmpty(),
-                                "",
-                            )
                             anime.toSourceFeedItem(local.id, ref.id, KIND_ANIME, ref.lang).copy(
-                                contentFormats = if (forcedFormat != null) formats + forcedFormat else formats,
+                                contentFormats = feedFormatsFor(
+                                    ref,
+                                    anime.getGenres().orEmpty(),
+                                    forcedFormat,
+                                ),
                             )
                         }.getOrNull()
                     } to result.hasNextPage
@@ -2662,13 +2820,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     result.mangas.mapNotNull { manga ->
                         runCatching {
                             val local = networkToLocalManga.await(manga.toDomainManga(ref.id))
-                            val formats = HomeFeedFormatMetadata.detect(
-                                source,
-                                manga.getGenres().orEmpty(),
-                                "",
-                            )
                             manga.toSourceFeedItem(local.id, ref.id, ref.kind, ref.lang).copy(
-                                contentFormats = if (forcedFormat != null) formats + forcedFormat else formats,
+                                contentFormats = feedFormatsFor(
+                                    ref,
+                                    manga.getGenres().orEmpty(),
+                                    forcedFormat,
+                                ),
                             )
                         }.getOrNull()
                     } to result.hasNextPage
@@ -2691,11 +2848,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                         runCatching {
                             val local = networkToLocalAnime.await(anime.toDomainAnime(ref.id))
                             anime.toSourceFeedItem(local.id, ref.id, KIND_ANIME, ref.lang).copy(
-                                contentFormats = HomeFeedFormatMetadata.detect(
-                                    source,
-                                    anime.getGenres().orEmpty(),
-                                    "",
-                                ),
+                                contentFormats = feedFormatsFor(ref, anime.getGenres().orEmpty()),
                             )
                         }.getOrNull()
                     } to result.hasNextPage
@@ -2707,11 +2860,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                         runCatching {
                             val local = networkToLocalManga.await(manga.toDomainManga(ref.id))
                             manga.toSourceFeedItem(local.id, ref.id, ref.kind, ref.lang).copy(
-                                contentFormats = HomeFeedFormatMetadata.detect(
-                                    source,
-                                    manga.getGenres().orEmpty(),
-                                    "",
-                                ),
+                                contentFormats = feedFormatsFor(ref, manga.getGenres().orEmpty()),
                             )
                         }.getOrNull()
                     } to result.hasNextPage
@@ -3647,25 +3796,28 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         const val PAGE_TIMEOUT = 8_000L
         const val SEARCH_TIMEOUT = 8_000L
         const val ANILIST_TIMEOUT = 10_000L
-        const val FILTER_TIMEOUT = 1_500L
+        const val FILTER_TIMEOUT = 2_000L
         private const val SOURCE_INIT_TIMEOUT = 20_000L
         private const val SOURCE_EMPTY_RETRIES = 3
         private const val SOURCE_EMPTY_RETRY_DELAY = 1_500L
         private const val FAST_ROW_TIMEOUT = 5_000L
-        private const val FILTER_CONCURRENCY = 4
-        private const val MAX_FILTER_SOURCES_PER_KIND = 8
-        private const val MAX_SOURCE_ROWS_PER_KIND = 16
+        private const val FILTER_CONCURRENCY = 12
+        private const val MAX_SOURCE_ROWS_PER_KIND = 64
         private const val MAX_LATEST_SOURCE_ROWS_PER_KIND = 4
 
         /** Initial Home strips: mix of top extension popular/latest rows across all kinds. */
         private const val INITIAL_ROW_BATCH = 6
         private const val INITIAL_CATEGORY_ROWS_PER_KIND = 2
-        private const val INITIAL_ROW_TIMEOUT = 6_000L
+        private const val INITIAL_CATEGORY_SOURCE_ATTEMPTS = 4
+        private const val INITIAL_CATEGORY_ATTEMPT_TIMEOUT = 2_500L
+        private const val INITIAL_ROW_TIMEOUT = 10_000L
         private const val INITIAL_ROW_CONCURRENCY = 3
+        private const val INITIAL_AUTO_LOAD_BATCHES = 2
+        private const val DISCOVERY_AUTO_LOAD_BATCHES = 4
 
         /** Rows loaded per scroll step after the initial batch. */
         private const val PENDING_ROWS_PER_BATCH = 4
-        private const val PENDING_ROW_TIMEOUT = 6_000L
+        private const val PENDING_ROW_TIMEOUT = 12_000L
         const val MAX_SUGGESTIONS_TO_VALIDATE = 12
         const val VALIDATION_TIMEOUT = 6_000L
         const val SOURCE_SEARCH_TIMEOUT = 5_000L
@@ -3840,6 +3992,25 @@ private fun orderedHostCategories(names: Collection<String>): List<String> {
     return byCanonical.values.toList()
 }
 
+/** Active categories explicitly enabled in feed settings, in their saved order. */
+private fun orderedEnabledHostCategories(
+    savedOrder: List<String>,
+    savedEnabled: Set<String>,
+): List<String> {
+    if (savedEnabled.isEmpty()) return emptyList()
+    val enabledByCanonical = LinkedHashMap<String, String>()
+    savedEnabled.forEach { name ->
+        if (name.isNotBlank()) {
+            enabledByCanonical.putIfAbsent(canonicalCategory(name), name)
+        }
+    }
+    val ordered = savedOrder.mapNotNull { name ->
+        val key = canonicalCategory(name)
+        enabledByCanonical.remove(key)?.let { name }
+    }
+    return orderedHostCategories(ordered + enabledByCanonical.values)
+}
+
 private fun isTrendingName(name: String): Boolean {
     val value = normalizedCategory(name)
     return value.contains("trend") || value.contains("tendenc")
@@ -3932,6 +4103,103 @@ private fun isPseudoFilterName(name: String): Boolean {
         "ninguna",
         "none",
     ).any { it in value }
+}
+
+private data class SourceFilterInfo(
+    val categories: List<String>,
+    val formatOptions: Map<ContentFormat, String>,
+)
+
+private fun animeFilterInfo(source: AnimeCatalogueSource): SourceFilterInfo {
+    val categories = mutableListOf<String>()
+    val formatOptions = mutableMapOf<ContentFormat, String>()
+    fun addFormatOptions(values: Collection<*>) {
+        values.forEach { value ->
+            if (value is String) {
+                HomeFeedFormatMetadata.detect(null, listOf(value), "")
+                    .filter { it == ContentFormat.MOVIE || it == ContentFormat.SERIES }
+                    .forEach { format -> formatOptions.putIfAbsent(format, value) }
+            }
+        }
+    }
+    fun addSelectOptions(name: String, values: Array<*>) {
+        if (isGenreFilterName(name)) {
+            values.forEach { value -> if (value is String) categories.addDiscoveredCategory(value) }
+        }
+        addFormatOptions(values.toList())
+    }
+    source.safeFilterList().forEach { filter ->
+        when (filter) {
+            is AnimeFilter.Group<*> -> filter.state.forEach { child ->
+                when (child) {
+                    is AnimeFilter.Select<*> -> addSelectOptions(child.name, child.values)
+                    is AnimeFilter<*> -> {
+                        val name = child.name
+                        if (name.isNotBlank() &&
+                            child !is AnimeFilter.Header &&
+                            child !is AnimeFilter.Separator
+                        ) {
+                            categories.addDiscoveredCategory(name)
+                            addFormatOptions(listOf(name))
+                        }
+                    }
+                }
+            }
+            is AnimeFilter.Select<*> -> addSelectOptions(filter.name, filter.values)
+            is AnimeFilter.TriState, is AnimeFilter.CheckBox -> {
+                categories.addDiscoveredCategory(filter.name)
+                addFormatOptions(listOf(filter.name))
+            }
+            else -> Unit
+        }
+    }
+    return SourceFilterInfo(categories.distinct(), formatOptions)
+}
+
+private fun mangaFilterInfo(source: CatalogueSource): SourceFilterInfo {
+    val categories = mutableListOf<String>()
+    val formatOptions = mutableMapOf<ContentFormat, String>()
+    fun addFormatOptions(values: Collection<*>) {
+        values.forEach { value ->
+            if (value is String) {
+                HomeFeedFormatMetadata.detect(null, listOf(value), "")
+                    .filter { it == ContentFormat.MOVIE || it == ContentFormat.SERIES }
+                    .forEach { format -> formatOptions.putIfAbsent(format, value) }
+            }
+        }
+    }
+    fun addSelectOptions(name: String, values: Array<*>) {
+        if (isGenreFilterName(name)) {
+            values.forEach { value -> if (value is String) categories.addDiscoveredCategory(value) }
+        }
+        addFormatOptions(values.toList())
+    }
+    source.safeFilterList().forEach { filter ->
+        when (filter) {
+            is Filter.Group<*> -> filter.state.forEach { child ->
+                when (child) {
+                    is Filter.Select<*> -> addSelectOptions(child.name, child.values)
+                    is Filter<*> -> {
+                        val name = child.name
+                        if (name.isNotBlank() &&
+                            child !is Filter.Header &&
+                            child !is Filter.Separator
+                        ) {
+                            categories.addDiscoveredCategory(name)
+                            addFormatOptions(listOf(name))
+                        }
+                    }
+                }
+            }
+            is Filter.Select<*> -> addSelectOptions(filter.name, filter.values)
+            is Filter.TriState, is Filter.CheckBox -> {
+                categories.addDiscoveredCategory(filter.name)
+                addFormatOptions(listOf(filter.name))
+            }
+            else -> Unit
+        }
+    }
+    return SourceFilterInfo(categories.distinct(), formatOptions)
 }
 
 private fun animeCategoryNames(source: AnimeCatalogueSource): List<String> = buildList {

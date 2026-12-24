@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.extension.manga.util.MangaExtensionInstallReceiver
 import eu.kanade.tachiyomi.extension.manga.util.MangaExtensionInstaller
 import eu.kanade.tachiyomi.extension.manga.util.MangaExtensionLoader
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
@@ -24,7 +25,9 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import logcat.LogPriority
+import mihon.domain.extensionrepo.manga.repository.MangaExtensionRepoRepository
 import mihon.domain.extensionrepo.model.ExtensionRepoUrl
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
@@ -32,6 +35,7 @@ import tachiyomi.domain.source.manga.model.StubMangaSource
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import uy.kohesive.injekt.injectLazy
 import java.util.Locale
 
 /**
@@ -61,6 +65,7 @@ class MangaExtensionManager(
      * The installer which installs, updates and uninstalls the extensions.
      */
     private val installer by lazy { MangaExtensionInstaller(context) }
+    private val extensionRepoRepository: MangaExtensionRepoRepository by injectLazy()
 
     private val iconMap = mutableMapOf<String, Drawable>()
 
@@ -152,6 +157,44 @@ class MangaExtensionManager(
         reloadInstalledExtensions()
         _isInitialized.value = true
         updatePendingUpdatesCount()
+        if (untrustedExtensionsMapFlow.value.isNotEmpty()) {
+            // Repair blank repository signing keys from the index and reload untrusted extensions
+            // so their sources do not stay missing from Migrate/Home.
+            scope.launch {
+                if (!needsSigningKeyRepair()) return@launch
+                try {
+                    api.findExtensions()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    logcat(LogPriority.WARN, e) { "Could not repair extension repo signing keys" }
+                }
+                if (untrustedExtensionsMapFlow.value.isNotEmpty()) {
+                    reloadInstalledExtensions()
+                    updatePendingUpdatesCount()
+                }
+            }
+        }
+    }
+
+    private suspend fun needsSigningKeyRepair(): Boolean = try {
+        val reposNeedRepair = extensionRepoRepository.getAll().any { repo ->
+            repo.signingKeyFingerprint.isBlank() ||
+                repo.signingKeyFingerprint.startsWith("NOFINGERPRINT")
+        }
+        reposNeedRepair || preferences.novelExtensionRepos().get()
+            .map { ExtensionRepoUrl.normalize(it) }
+            .any { url ->
+                if (url.isBlank()) return@any false
+                val fingerprint = preferences.snapshotNovelRepoFingerprints()[url]
+                fingerprint == null ||
+                    fingerprint.isBlank() ||
+                    fingerprint.startsWith("NOFINGERPRINT")
+            }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        false
     }
 
     private fun reloadInstalledExtensions() {
@@ -188,6 +231,12 @@ class MangaExtensionManager(
         }
 
         enableAdditionalSubLanguages(extensions)
+
+        // The API may have repaired a missing repository signing key from the index. Reload the
+        // installed extensions once so they stop appearing as untrusted/not installed.
+        if (untrustedExtensionsMapFlow.value.isNotEmpty()) {
+            reloadInstalledExtensions()
+        }
 
         availableExtensionsMapFlow.value = extensions.associateBy { it.storageKey() }
         updatedInstalledExtensionsStatuses(extensions)
