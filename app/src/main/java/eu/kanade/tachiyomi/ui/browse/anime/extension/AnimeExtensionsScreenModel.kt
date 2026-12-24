@@ -6,7 +6,9 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.extension.ExtensionRepoOrigin
 import eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionsByType
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.SEARCH_DEBOUNCE_MILLIS
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.extension.InstallStep
@@ -44,6 +46,7 @@ class AnimeExtensionsScreenModel(
     private val extensionManager: AnimeExtensionManager = Injekt.get(),
     private val getExtensions: GetAnimeExtensionsByType = Injekt.get(),
     private val getExtensionRepo: GetAnimeExtensionRepo = Injekt.get(),
+    private val sourcePreferences: SourcePreferences = Injekt.get(),
 ) : StateScreenModel<AnimeExtensionsScreenModel.State>(State()) {
 
     private val context: Application = Injekt.get()
@@ -55,7 +58,8 @@ class AnimeExtensionsScreenModel(
         val extensionMapper: (
             Map<String, DownloadProgress>,
             Map<String, String>,
-        ) -> ((AnimeExtension) -> AnimeExtensionUiModel.Item) = { downloads, repos ->
+            Set<String>,
+        ) -> ((AnimeExtension) -> AnimeExtensionUiModel.Item) = { downloads, repos, hiddenRepos ->
             { extension ->
                 val repoUrl = when (extension) {
                     is AnimeExtension.Available -> extension.repoUrl
@@ -65,7 +69,7 @@ class AnimeExtensionsScreenModel(
                 AnimeExtensionUiModel.Item(
                     extension = extension,
                     installStep = downloads[extension.pkgName]?.step ?: InstallStep.Idle,
-                    repoName = repoUrl?.let { repos[it] },
+                    repoName = ExtensionRepoOrigin.visibleLabel(repoUrl, repos, hiddenRepos),
                 )
             }
         }
@@ -114,24 +118,26 @@ class AnimeExtensionsScreenModel(
                 currentDownloads,
                 getExtensions.subscribe(),
                 getExtensionRepo.subscribeAll(),
-            ) { query, downloads, (_updates, _installed, _available, _untrusted), repos ->
+                sourcePreferences.hiddenExtensionRepos().changes(),
+            ) { query, downloads, (_updates, _installed, _available, _untrusted), repos, hiddenRepos ->
                 val searchQuery = query ?: ""
                 val reposMap = repos.associate { it.baseUrl to (it.shortName ?: it.name) }
+                val hiddenRepoKeys = ExtensionRepoOrigin.normalizedHiddenRepos(hiddenRepos)
 
                 val itemsGroups: ItemGroups = mutableMapOf()
 
                 val updates = _updates.filter(queryFilter(searchQuery)).map(
-                    extensionMapper(downloads, reposMap),
+                    extensionMapper(downloads, reposMap, hiddenRepoKeys),
                 )
                 if (updates.isNotEmpty()) {
                     itemsGroups[AnimeExtensionUiModel.Header.Resource(MR.strings.ext_updates_pending)] = updates
                 }
 
                 val installed = _installed.filter(queryFilter(searchQuery)).map(
-                    extensionMapper(downloads, reposMap),
+                    extensionMapper(downloads, reposMap, hiddenRepoKeys),
                 )
                 val untrusted = _untrusted.filter(queryFilter(searchQuery)).map(
-                    extensionMapper(downloads, reposMap),
+                    extensionMapper(downloads, reposMap, hiddenRepoKeys),
                 )
                 if (installed.isNotEmpty() || untrusted.isNotEmpty()) {
                     itemsGroups[AnimeExtensionUiModel.Header.Resource(MR.strings.ext_installed)] = installed + untrusted
@@ -144,7 +150,7 @@ class AnimeExtensionsScreenModel(
                     .map { (lang, exts) ->
                         AnimeExtensionUiModel.Header.Text(
                             LocaleHelper.getSourceDisplayName(lang, context),
-                        ) to exts.map(extensionMapper(downloads, reposMap))
+                        ) to exts.map(extensionMapper(downloads, reposMap, hiddenRepoKeys))
                     }
 
                 if (languagesWithExtensions.isNotEmpty()) {

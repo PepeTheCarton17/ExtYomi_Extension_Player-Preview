@@ -6,7 +6,9 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.extension.ExtensionRepoOrigin
 import eu.kanade.domain.extension.manga.interactor.GetMangaExtensionsByType
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.components.SEARCH_DEBOUNCE_MILLIS
 import eu.kanade.tachiyomi.extension.InstallStep
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
@@ -44,6 +46,7 @@ class MangaExtensionsScreenModel(
     private val extensionManager: MangaExtensionManager = Injekt.get(),
     private val getExtensions: GetMangaExtensionsByType = Injekt.get(),
     private val getExtensionRepo: GetMangaExtensionRepo = Injekt.get(),
+    private val sourcePreferences: SourcePreferences = Injekt.get(),
     // Filters which extensions this screen shows by package name. Used to split manga vs novel
     // extensions (novels are manga extensions in the tsundoku/NovelSourcery format).
     private val packageFilter: (String) -> Boolean = { true },
@@ -58,7 +61,8 @@ class MangaExtensionsScreenModel(
         val extensionMapper: (
             Map<String, DownloadProgress>,
             Map<String, String>,
-        ) -> ((MangaExtension) -> MangaExtensionUiModel.Item) = { downloads, repos ->
+            Set<String>,
+        ) -> ((MangaExtension) -> MangaExtensionUiModel.Item) = { downloads, repos, hiddenRepos ->
             { extension ->
                 val repoUrl = when (extension) {
                     is MangaExtension.Available -> extension.repoUrl
@@ -68,7 +72,7 @@ class MangaExtensionsScreenModel(
                 MangaExtensionUiModel.Item(
                     extension = extension,
                     installStep = downloads[extension.pkgName]?.step ?: InstallStep.Idle,
-                    repoName = repoUrl?.let { repos[it] },
+                    repoName = ExtensionRepoOrigin.visibleLabel(repoUrl, repos, hiddenRepos),
                 )
             }
         }
@@ -117,9 +121,11 @@ class MangaExtensionsScreenModel(
                 currentDownloads,
                 getExtensions.subscribe(),
                 getExtensionRepo.subscribeAll(),
-            ) { query, downloads, (_updates, _installed, _available, _untrusted), repos ->
+                sourcePreferences.hiddenExtensionRepos().changes(),
+            ) { query, downloads, (_updates, _installed, _available, _untrusted), repos, hiddenRepos ->
                 val searchQuery = query ?: ""
                 val reposMap = repos.associate { it.baseUrl to (it.shortName ?: it.name) }
+                val hiddenRepoKeys = ExtensionRepoOrigin.normalizedHiddenRepos(hiddenRepos)
 
                 val itemsGroups: ItemGroups = mutableMapOf()
 
@@ -127,17 +133,17 @@ class MangaExtensionsScreenModel(
                 // counter includes novel extensions too, which made the Novel tab show Manga's number.
                 val pendingUpdates = _updates.filter { packageFilter(it.pkgName) }
                 val updates = pendingUpdates.filter(queryFilter(searchQuery)).map(
-                    extensionMapper(downloads, reposMap),
+                    extensionMapper(downloads, reposMap, hiddenRepoKeys),
                 )
                 if (updates.isNotEmpty()) {
                     itemsGroups[MangaExtensionUiModel.Header.Resource(MR.strings.ext_updates_pending)] = updates
                 }
 
                 val installed = _installed.filter { packageFilter(it.pkgName) }.filter(queryFilter(searchQuery)).map(
-                    extensionMapper(downloads, reposMap),
+                    extensionMapper(downloads, reposMap, hiddenRepoKeys),
                 )
                 val untrusted = _untrusted.filter { packageFilter(it.pkgName) }.filter(queryFilter(searchQuery)).map(
-                    extensionMapper(downloads, reposMap),
+                    extensionMapper(downloads, reposMap, hiddenRepoKeys),
                 )
                 if (installed.isNotEmpty() || untrusted.isNotEmpty()) {
                     itemsGroups[MangaExtensionUiModel.Header.Resource(MR.strings.ext_installed)] = installed + untrusted
@@ -151,7 +157,7 @@ class MangaExtensionsScreenModel(
                     .map { (lang, exts) ->
                         MangaExtensionUiModel.Header.Text(
                             LocaleHelper.getSourceDisplayName(lang, context),
-                        ) to exts.map(extensionMapper(downloads, reposMap))
+                        ) to exts.map(extensionMapper(downloads, reposMap, hiddenRepoKeys))
                     }
 
                 if (languagesWithExtensions.isNotEmpty()) {

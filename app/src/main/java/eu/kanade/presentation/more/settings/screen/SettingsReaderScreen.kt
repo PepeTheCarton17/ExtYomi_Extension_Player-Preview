@@ -47,6 +47,11 @@ object SettingsReaderScreen : SearchableSettings {
                     .toImmutableMap(),
                 title = stringResource(MR.strings.pref_viewer_type),
             ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = readerPref.detectWebtoons(),
+                title = stringResource(MR.strings.pref_detect_webtoons),
+                subtitle = stringResource(MR.strings.pref_detect_webtoons_summary),
+            ),
             Preference.PreferenceItem.ListPreference(
                 preference = readerPref.doubleTapAnimSpeed(),
                 entries = persistentMapOf(

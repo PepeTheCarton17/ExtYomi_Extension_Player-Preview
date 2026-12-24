@@ -11,6 +11,7 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.entries.manga.interactor.SetMangaViewerFlags
 import eu.kanade.domain.entries.manga.model.readerOrientation
 import eu.kanade.domain.entries.manga.model.readingMode
+import eu.kanade.domain.entries.manga.model.webtoonVerdict
 import eu.kanade.domain.items.chapter.model.toDbChapter
 import eu.kanade.domain.source.manga.interactor.GetMangaIncognitoState
 import eu.kanade.domain.track.manga.interactor.TrackChapter
@@ -23,6 +24,7 @@ import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
+import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
@@ -35,6 +37,8 @@ import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.setting.WebtoonDetection
+import eu.kanade.tachiyomi.ui.reader.setting.WebtoonVerdict
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.util.chapter.filterDownloadedChapters
 import eu.kanade.tachiyomi.util.chapter.removeDuplicates
@@ -45,14 +49,18 @@ import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.cacheImageDir
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -64,6 +72,7 @@ import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.decoder.ImageDecoder
 import tachiyomi.domain.category.manga.interactor.GetMangaCategories
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.entries.manga.interactor.GetManga
@@ -288,15 +297,16 @@ class ReaderViewModel @JvmOverloads constructor(
         if (!needsInit()) return Result.success(true)
         return withIOContext {
             try {
-                val manga = getManga.await(mangaId)
-                if (manga != null) {
+                val storedManga = getManga.await(mangaId)
+                if (storedManga != null) {
                     sourceManager.isInitialized.first { it }
+                    val source = sourceManager.getOrStub(storedManga.source)
+                    val manga = detectWebtoonFromMetadata(storedManga, source)
                     mutableState.update { it.copy(manga = manga) }
                     categoryReadingMode = resolveCategoryReadingMode(mangaId)
                     if (chapterId == -1L) chapterId = initialChapterId
 
                     val context = Injekt.get<Application>()
-                    val source = sourceManager.getOrStub(manga.source)
                     loader = ChapterLoader(context, downloadManager, downloadProvider, manga, source)
 
                     loadChapter(loader!!, chapterList.first { chapterId == it.chapter.id })
@@ -344,6 +354,8 @@ class ReaderViewModel @JvmOverloads constructor(
                 )
             }
         }
+        // After the chapters are published, so a verdict on pages that are already loaded can remake the viewer
+        detectWebtoonFromPages(newChapters.currChapter)
         return newChapters
     }
 
@@ -738,12 +750,116 @@ class ReaderViewModel @JvmOverloads constructor(
 
     fun getMangaReadingMode(resolveDefault: Boolean = true): Int {
         val default = readerPreferences.defaultReadingMode().get()
-        val readingMode = ReadingMode.fromPreference(manga?.readingMode?.toInt())
-        return when {
-            // Manga on the default mode inherits its category's mode (if any), then the global default.
-            resolveDefault && readingMode == ReadingMode.DEFAULT -> categoryReadingMode ?: default
-            else -> manga?.readingMode?.toInt() ?: default
+        if (!resolveDefault) return manga?.readingMode?.toInt() ?: default
+        return resolveReadingMode(manga).flagValue
+    }
+
+    private fun resolveReadingMode(manga: Manga?): ReadingMode {
+        val default = ReadingMode.fromPreference(readerPreferences.defaultReadingMode().get())
+        val seriesMode = ReadingMode.fromPreference(manga?.readingMode?.toInt())
+        if (seriesMode != ReadingMode.DEFAULT) return seriesMode
+
+        // Manga on the default mode inherits its category's mode (if any) before auto-detection.
+        val categoryMode = categoryReadingMode?.let(ReadingMode::fromPreference)
+        if (categoryMode != null && categoryMode != ReadingMode.DEFAULT) return categoryMode
+
+        val verdict = if (manga == null || manga.isNovel) {
+            WebtoonVerdict.UNDECIDED
+        } else {
+            manga.webtoonVerdict
         }
+        return WebtoonDetection.resolveReadingMode(
+            seriesMode = seriesMode,
+            appDefault = default,
+            detectEnabled = readerPreferences.detectWebtoons().get(),
+            verdict = verdict,
+        )
+    }
+
+    private fun needsWebtoonDetection(manga: Manga): Boolean = !manga.isNovel && WebtoonDetection.needsDetection(
+        seriesMode = ReadingMode.fromPreference(manga.readingMode.toInt()),
+        detectEnabled = readerPreferences.detectWebtoons().get(),
+        verdict = manga.webtoonVerdict,
+    )
+
+    /**
+     * Marks [manga] as a webtoon before the first viewer is made when its genres or source say so, so it
+     * opens in long strip straight away.
+     */
+    private suspend fun detectWebtoonFromMetadata(manga: Manga, source: MangaSource): Manga {
+        if (!needsWebtoonDetection(manga)) return manga
+        val verdict = WebtoonDetection.verdictFromMetadata(manga.genre, source.name)
+        if (verdict == WebtoonVerdict.UNDECIDED) return manga
+        setMangaViewerFlags.awaitSetWebtoonVerdict(manga.id, verdict)
+        return getManga.await(manga.id) ?: manga
+    }
+
+    @Volatile
+    private var webtoonDetectionJob: Job? = null
+
+    // A stored verdict that keeps the viewer is not put in the state, so this stops measuring again
+    @Volatile
+    private var webtoonVerdictSaved = false
+
+    /**
+     * Measures the first pages of [chapter] that finish loading and stores the verdict on the series, so it is
+     * decided once. A series found to be a webtoon switches to long strip right away, on the same page.
+     */
+    private fun detectWebtoonFromPages(chapter: ReaderChapter) {
+        val manga = manga ?: return
+        val pages = chapter.pages ?: return
+        if (webtoonVerdictSaved || pages.isEmpty() || !needsWebtoonDetection(manga)) return
+        webtoonDetectionJob?.cancel()
+        webtoonDetectionJob = viewModelScope.launchIO {
+            val readyPages = pages
+                .map { page ->
+                    flow {
+                        page.statusFlow.first { it == Page.State.READY }
+                        emit(page)
+                    }
+                }
+                .merge()
+            val verdict = WebtoonDetection.verdictFromLoadingPages(readyPages, pages.size, ::readPageSize)
+            // Too few pages could be measured: left undecided, so the next chapter opened tries again
+            if (verdict == WebtoonVerdict.UNDECIDED) return@launchIO
+            saveWebtoonVerdict(manga.id, verdict)
+        }
+    }
+
+    private suspend fun saveWebtoonVerdict(mangaId: Long, verdict: WebtoonVerdict) {
+        // The series may have been given a reading mode while the pages were measured
+        val stored = getManga.await(mangaId) ?: return
+        if (!needsWebtoonDetection(stored)) return
+        val modeBefore = resolveReadingMode(stored)
+        setMangaViewerFlags.awaitSetWebtoonVerdict(mangaId, verdict)
+        webtoonVerdictSaved = true
+        val updated = getManga.await(mangaId) ?: return
+        // Only a verdict that changes the mode remakes the viewer
+        if (resolveReadingMode(updated) == modeBefore) return
+        // The new viewer opens on the chapter's requestedPage, which onPageSelected keeps on the page on screen
+        // (last_page_read isn't, in incognito mode or when re-reading a chapter)
+        if (state.value.viewerChapters == null) return
+        mutableState.update { it.copy(manga = updated) }
+        eventChannel.send(Event.ReloadViewerChapters)
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun readPageSize(page: ReaderPage): WebtoonDetection.PageSize? = try {
+        page.stream?.invoke()?.use { stream ->
+            val decoder = ImageDecoder.newInstance(stream, false, null) ?: return@use null
+            try {
+                if (decoder.width > 0 && decoder.height > 0) {
+                    WebtoonDetection.PageSize(decoder.width, decoder.height)
+                } else {
+                    null
+                }
+            } finally {
+                decoder.recycle()
+            }
+        }
+    } catch (e: Exception) {
+        logcat(LogPriority.WARN, e) { "Could not measure page ${page.index}" }
+        null
     }
 
     /**
@@ -752,6 +868,8 @@ class ReaderViewModel @JvmOverloads constructor(
     fun setMangaReadingMode(readingMode: ReadingMode) {
         val manga = manga ?: return
         runBlocking(Dispatchers.IO) {
+            // A detection still running must neither store its verdict over this choice nor remake the viewer
+            webtoonDetectionJob?.cancelAndJoin()
             setMangaViewerFlags.awaitSetReadingMode(
                 manga.id,
                 readingMode.flagValue.toLong(),

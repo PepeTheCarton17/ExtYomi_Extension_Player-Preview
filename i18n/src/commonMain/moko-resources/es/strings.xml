@@ -508,6 +508,8 @@
     <string name="action_enable_all">Habilitar todo</string>
     <string name="pref_show_reading_mode_summary">Mostrar brevemente el modo actual al abrir el visor</string>
     <string name="pref_show_reading_mode">Mostrar modo de lectura</string>
+    <string name="pref_detect_webtoons">Detectar webtoons automáticamente</string>
+    <string name="pref_detect_webtoons_summary">Abre las series etiquetadas como webtoon, manhwa o manhua, o con páginas muy altas, en tira vertical continua. El modo de lectura elegido en una serie siempre prevalece.</string>
     <string name="action_start">Empezar</string>
     <string name="loader_not_implemented_error">No se ha encontrado la fuente</string>
     <string name="action_disable">Desactivar</string>
@@ -1316,6 +1318,8 @@
     <string name="changelog_0_4_17_2">Extensiones: la extensión instalada conserva el repositorio del que vino en lugar de cambiar durante las actualizaciones, y confiar en una extensión sigue valiendo tras actualizarla si mantiene la misma firma.</string>
     <string name="changelog_0_4_18_1">Inicio: las categorías activas y las filas de Películas/Series ahora cargan automáticamente en anime, manga, novelas y cada extensión de películas/series instalada, aunque los filtros de las extensiones tarden.</string>
     <string name="changelog_0_4_18_2">Extensiones: las extensiones instaladas con la clave de firma del repositorio ausente vuelven a reconocerse al repararla, así que Migrar ya no las muestra como no instaladas.</string>
+    <string name="changelog_0_4_20_1">Repositorios: ocultar un repositorio ahora solo oculta su nombre como origen en la lista de extensiones, sin quitar las extensiones disponibles de ese repositorio.</string>
+    <string name="changelog_0_4_20_2">Lector: nueva opción para detectar webtoons automáticamente y abrirlos en tira vertical continua según sus géneros, fuente o páginas muy altas, respetando siempre el modo de lectura elegido en cada serie.</string>
     <string name="changelog_0_4_19_1">Inicio: al desplazarse las filas siguen cargando solas, Populares y Recientes muestran una fila por cada extensión activa y la pestaña Novelas se une a Anime y Manga.</string>
     <string name="changelog_0_4_19_2">Apps independientes: los APK generados borrados y las versiones antiguas duplicadas desaparecen de la lista automáticamente y solo queda la última app disponible por fuente.</string>
     <string name="changelog_0_4_10_1">Sincronización entre dispositivos: quitar la marca de visto o leído, desmarcar favoritos/relleno, reiniciar el progreso y eliminar el historial ahora se sincroniza con el otro dispositivo en lugar de ignorarse o restaurarse.</string>

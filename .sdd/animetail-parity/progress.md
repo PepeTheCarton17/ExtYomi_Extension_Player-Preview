@@ -288,6 +288,20 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.20 - Origen de repositorio ocultable y deteccion automatica de webtoons
+
+- Repositorios: ocultar un repositorio ya no elimina sus extensiones disponibles de la lista.
+  Ahora solo se oculta la etiqueta de origen (nombre del repositorio) bajo cada extension en
+  Anime, Manga y Novelas; las extensiones siguen visibles e instalables. `hiddenExtensionRepos`
+  se combina en las pantallas de extensiones y `ExtensionRepoOrigin` centraliza la comprobacion
+  normalizada. Test: `ExtensionRepoOriginTest`.
+- Lector: nueva opcion global "Detectar webtoons automaticamente" en Ajustes > Lector. Detecta
+  series por generos (webtoon/manhwa/manhua/long strip...), por nombre de fuente o midiendo las
+  primeras paginas listas; las abre en tira vertical continua sin huecos y guarda el veredicto
+  en `viewerFlags` para no repetirlo. Un modo de lectura elegido en la serie o categoria siempre
+  prevalece; las novelas quedan excluidas. Tests: `WebtoonDetectionTest`.
+- App 0.4.20 / 205.
+
 ## 0.4.19 - Inicio que carga al deslizar, Novelas, Populares/Recientes por extension y apps generadas limpias
 
 - Inicio/Paginacion: se anade un centinela al final de la lista que dispara la carga de la

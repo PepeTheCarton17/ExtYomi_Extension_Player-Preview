@@ -6,7 +6,6 @@ import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import mihon.domain.extensionrepo.model.ExtensionRepoUrl
 
 class GetAnimeExtensionsByType(
     private val preferences: SourcePreferences,
@@ -18,12 +17,10 @@ class GetAnimeExtensionsByType(
 
         return combine(
             preferences.enabledLanguages().changes(),
-            preferences.hiddenExtensionRepos().changes(),
             extensionManager.installedExtensionsFlow,
             extensionManager.untrustedExtensionsFlow,
             extensionManager.availableExtensionsFlow,
-        ) { enabledLanguages, hiddenRepos, _installed, _untrusted, _available ->
-            val hidden = hiddenRepos.mapTo(mutableSetOf()) { ExtensionRepoUrl.normalize(it) }
+        ) { enabledLanguages, _installed, _untrusted, _available ->
             val (updates, installed) = _installed
                 .filter { (showNsfwSources || !it.isNsfw) }
                 .sortedWith(
@@ -37,8 +34,7 @@ class GetAnimeExtensionsByType(
 
             val available = _available
                 .filter { extension ->
-                    ExtensionRepoUrl.normalize(extension.repoUrl) !in hidden &&
-                        _installed.none { it.pkgName == extension.pkgName } &&
+                    _installed.none { it.pkgName == extension.pkgName } &&
                         _untrusted.none { it.pkgName == extension.pkgName } &&
                         (showNsfwSources || !extension.isNsfw)
                 }
