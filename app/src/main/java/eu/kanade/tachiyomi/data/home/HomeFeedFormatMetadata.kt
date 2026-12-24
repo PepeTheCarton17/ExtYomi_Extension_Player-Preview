@@ -54,14 +54,27 @@ object HomeFeedFormatMetadata {
         val value = normalized(raw)
         if (value.isEmpty()) return null
         return when {
-            value == "movie" || value == "movies" || value == "film" || value == "films" ||
-                value == "cine" || value == "pelicula" || value == "peliculas" ||
-                value.contains("movie") || value.contains("pelicula") || value.contains("film") ->
+            value == "movie" ||
+                value == "movies" ||
+                value == "film" ||
+                value == "films" ||
+                value == "cine" ||
+                value == "pelicula" ||
+                value == "peliculas" ||
+                value.contains("movie") ||
+                value.contains("pelicula") ||
+                value.contains("film") ->
                 ContentFormat.MOVIE
 
-            value == "tv" || value == "tv short" || value == "ona" || value == "serie" ||
-                value == "series" || value == "programa" || value == "programas" ||
-                value.contains("serie") || value.contains("tv show") -> ContentFormat.SERIES
+            value == "tv" ||
+                value == "tv short" ||
+                value == "ona" ||
+                value == "serie" ||
+                value == "series" ||
+                value == "programa" ||
+                value == "programas" ||
+                value.contains("serie") ||
+                value.contains("tv show") -> ContentFormat.SERIES
 
             value.contains("webtoon") -> ContentFormat.WEBTOON
             value.contains("webnovel") -> ContentFormat.WEBNOVEL

@@ -522,8 +522,12 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 }
                 if (sourceId.toString() in disabled) return false
                 return when (kind) {
-                    KIND_ANIME -> animeSourceManager.get(sourceId) != null
-                    KIND_MANGA, KIND_NOVEL -> mangaSourceManager.get(sourceId) != null
+                    KIND_ANIME ->
+                        !animeSourceManager.isInitialized.value ||
+                            animeSourceManager.get(sourceId) != null
+                    KIND_MANGA, KIND_NOVEL ->
+                        !mangaSourceManager.isInitialized.value ||
+                            mangaSourceManager.get(sourceId) != null
                     else -> true
                 }
             }
@@ -973,10 +977,10 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             .map { it.trim() }
             .filter { it.isNotBlank() }
         val baseCategories = orderedHostCategories(
-            DEFAULT_HOST_CATEGORIES + savedEnabled + savedOrder,
+            savedOrder + DEFAULT_HOST_CATEGORIES + savedEnabled,
         )
         val initialActiveCategories = if (enabledPreferenceSet) {
-            orderedHostCategories(savedEnabled)
+            orderedHostCategories(savedOrder + savedEnabled)
         } else {
             orderedHostCategories(DEFAULT_HOST_CATEGORIES)
         }
@@ -1049,7 +1053,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             }
         }
         if (generation != refreshGeneration) return false
-        resetFeedToInitialRows(freshKeys)
+        resetFeedToInitialRows(freshKeys, sources)
         mutableState.update { it.copy(hasPendingRows = hasPendingRows()) }
         logcat(LogPriority.ERROR) {
             "HomeDiag: initial rows loaded=${initialLoaded.get()}/${initialTasks.size}, " +
@@ -1181,13 +1185,19 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
      * produced yet; they are re-queued in plan order and replaced as they arrive. Cached extension
      * strips stay on screen meanwhile so refreshing never shrinks the feed to a few rows.
      */
-    private fun resetFeedToInitialRows(freshRowKeys: Set<String>) {
+    private fun resetFeedToInitialRows(
+        freshRowKeys: Set<String>,
+        sources: List<HostSource>,
+    ) {
         if (freshRowKeys.isEmpty()) return
+        val allowed = sources.map { it.kind to it.id }.toSet()
         mutableState.update { state ->
             val reset = state.feedRows.filter { row ->
-                row.key in freshRowKeys ||
-                    row.key.startsWith("source:") ||
-                    row.key.startsWith("latest:")
+                val cachedSourceRow =
+                    (row.key.startsWith("source:") || row.key.startsWith("latest:")) &&
+                        row.sourceId != null &&
+                        (row.kind to row.sourceId) in allowed
+                row.key in freshRowKeys || cachedSourceRow
             }
             if (reset == state.feedRows) return@update state
             logcat(LogPriority.ERROR) {
@@ -2221,25 +2231,28 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             )
             .map { it.key }
         val allCategories = orderedHostCategories(
-            DEFAULT_HOST_CATEGORIES + discoveredNames + savedEnabled + savedOrder,
+            savedOrder + DEFAULT_HOST_CATEGORIES + discoveredNames + savedEnabled,
         )
         val supportedCanonicals = supportByCanonical.keys
+        val savedCanonicals = savedEnabled.map { canonicalCategory(it) }.toSet()
+        val hasSupport = support.isNotEmpty()
         val matchedDefaults = DEFAULT_HOST_CATEGORIES.mapNotNull { label ->
             val canonical = canonicalCategory(label)
             if (canonical !in supportedCanonicals) return@mapNotNull null
             support.keys.firstOrNull { canonicalCategory(it) == canonical } ?: label
         }
-        val matchedSaved = savedEnabled.mapNotNull { label ->
-            val canonical = canonicalCategory(label)
-            support.keys.firstOrNull { canonicalCategory(it) == canonical }
-                ?: label.takeIf { canonical in supportedCanonicals }
-        }
         val activeCategories = when {
-            enabledPreferenceSet && savedEnabled.isEmpty() -> emptyList()
-            enabledPreferenceSet && matchedSaved.isNotEmpty() -> matchedSaved
-            enabledPreferenceSet -> discoveredNames.take(MAX_ACTIVE_HOST_CATEGORIES)
+            enabledPreferenceSet && savedCanonicals.isEmpty() -> emptyList()
+            enabledPreferenceSet && !hasSupport -> orderedHostCategories(savedOrder + savedEnabled)
+            enabledPreferenceSet ->
+                allCategories
+                    .filter { category ->
+                        val canonical = canonicalCategory(category)
+                        canonical in savedCanonicals && canonical in supportedCanonicals
+                    }
+                    .ifEmpty { discoveredNames.take(MAX_ACTIVE_HOST_CATEGORIES) }
             matchedDefaults.isNotEmpty() -> matchedDefaults
-            support.isNotEmpty() -> discoveredNames.take(MAX_ACTIVE_HOST_CATEGORIES)
+            hasSupport -> discoveredNames.take(MAX_ACTIVE_HOST_CATEGORIES)
             else -> DEFAULT_HOST_CATEGORIES
         }.distinctBy(::canonicalCategory).take(MAX_ACTIVE_HOST_CATEGORIES)
         mutableState.update { state ->
@@ -2252,7 +2265,6 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 "${System.currentTimeMillis() - startedAt}ms"
         }
 
-        val hasSupport = support.isNotEmpty()
         fun candidatesFor(kind: String, canonical: String): List<HostSource> {
             val supported = supportByCanonical[canonical].orEmpty().filter { it.kind == kind }
             return supported.ifEmpty { sources.filter { it.kind == kind } }
