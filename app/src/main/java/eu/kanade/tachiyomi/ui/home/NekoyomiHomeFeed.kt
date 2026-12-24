@@ -193,10 +193,8 @@ internal fun NekoyomiHomeFeedScreen(
     }
     val heroItems = rememberStableHeroItems(visible.trending, selectedFormat)
     // Only the categories enabled in the feed settings; the grid shows every one of them.
-    val activeGenres = remember(state.activeCategories, visible) {
-        state.activeCategories.ifEmpty {
-            visible.feedRows.mapNotNull { (row, _) -> row.category }.distinct()
-        }
+    val activeGenres = remember(state.activeCategories) {
+        state.activeCategories.distinct()
     }
     val genreCovers = remember(activeGenres, visible) {
         buildGenreCovers(activeGenres, visible)

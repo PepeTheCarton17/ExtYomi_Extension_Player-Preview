@@ -71,8 +71,8 @@ object HomeFeedFormatMetadata {
         val value = normalized(raw)
         if (value.isEmpty()) return null
         return when {
-            value in MOVIE_WORDS || MOVIE_HINTS.any { it in value } -> ContentFormat.MOVIE
-            value in SERIES_WORDS || SERIES_HINTS.any { it in value } -> ContentFormat.SERIES
+            hasAnyToken(value, MOVIE_TOKENS) -> ContentFormat.MOVIE
+            hasAnyToken(value, SERIES_TOKENS) -> ContentFormat.SERIES
             value.contains("webtoon") -> ContentFormat.WEBTOON
             value.contains("webnovel") -> ContentFormat.WEBNOVEL
             value.contains("light novel") -> ContentFormat.LIGHT_NOVEL
@@ -91,10 +91,13 @@ object HomeFeedFormatMetadata {
     private fun parseSourceName(raw: String): ContentFormat? {
         val value = normalized(raw)
         if (value.isEmpty()) return null
-        if ("drama" in value || "kisskh" in value) return ContentFormat.SERIES
-        if (value in MOVIE_NAME_HINTS || MOVIE_NAME_HINTS.any { it in value }) return ContentFormat.MOVIE
+        if ("drama" in value || "kisskh" in value || "tv" in value) return ContentFormat.SERIES
+        if (MOVIE_SOURCE_HINTS.any { it in value }) return ContentFormat.MOVIE
         return parse(value)
     }
+
+    private fun hasAnyToken(value: String, tokens: Set<String>): Boolean =
+        value.split(' ').any { it in tokens }
 
     private fun normalized(raw: String): String =
         java.text.Normalizer.normalize(raw.lowercase(), java.text.Normalizer.Form.NFD)
@@ -106,23 +109,34 @@ object HomeFeedFormatMetadata {
 private val COMBINING_MARKS = Regex("\\p{M}+")
 private val NON_ALPHANUMERIC = Regex("[^\\p{L}\\p{N}]+")
 
-private val MOVIE_WORDS = setOf("movie", "movies", "film", "films", "cine", "pelicula", "peliculas")
-private val MOVIE_HINTS = listOf("movie", "pelicula", "pelis", "film", "cine")
-private val MOVIE_NAME_HINTS = listOf(
+private val MOVIE_TOKENS = setOf(
+    "movie",
+    "movies",
+    "film",
+    "films",
+    "cine",
+    "cinema",
+    "pelicula",
+    "peliculas",
+    "pelis",
+)
+private val SERIES_TOKENS = setOf(
+    "tv",
+    "ona",
+    "serie",
+    "series",
+    "programa",
+    "programas",
+)
+private val MOVIE_SOURCE_HINTS = listOf(
+    "movie",
+    "pelicula",
+    "pelis",
+    "film",
+    "cine",
     "porn",
     "xvideos",
     "xnxx",
     "missav",
     "supjav",
 )
-private val SERIES_WORDS = setOf(
-    "tv",
-    "tv short",
-    "ona",
-    "serie",
-    "series",
-    "programa",
-    "programas",
-    "tv show",
-)
-private val SERIES_HINTS = listOf("serie", "tv show", "tv")

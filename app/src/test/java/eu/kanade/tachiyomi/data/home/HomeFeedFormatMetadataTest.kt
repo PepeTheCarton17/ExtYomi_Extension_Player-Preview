@@ -74,6 +74,17 @@ class HomeFeedFormatMetadataTest {
     }
 
     @Test
+    fun `short word fragments do not trigger format tabs`() {
+        assertTrue(
+            HomeFeedFormatMetadata.detect(
+                source = null,
+                genres = listOf("Medicine", "ATV"),
+                apiFormat = "",
+            ).isEmpty(),
+        )
+    }
+
+    @Test
     fun `source object name is used when extension has no format hook`() {
         assertTrue(
             ContentFormat.MOVIE in HomeFeedFormatMetadata.detect(

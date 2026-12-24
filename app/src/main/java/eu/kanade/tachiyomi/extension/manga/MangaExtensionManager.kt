@@ -182,15 +182,16 @@ class MangaExtensionManager(
             repo.signingKeyFingerprint.isBlank() ||
                 repo.signingKeyFingerprint.startsWith("NOFINGERPRINT")
         }
-        reposNeedRepair || preferences.novelExtensionRepos().get()
-            .map { ExtensionRepoUrl.normalize(it) }
-            .any { url ->
-                if (url.isBlank()) return@any false
-                val fingerprint = preferences.snapshotNovelRepoFingerprints()[url]
-                fingerprint == null ||
-                    fingerprint.isBlank() ||
-                    fingerprint.startsWith("NOFINGERPRINT")
-            }
+        reposNeedRepair ||
+            preferences.novelExtensionRepos().get()
+                .map { ExtensionRepoUrl.normalize(it) }
+                .any { url ->
+                    if (url.isBlank()) return@any false
+                    val fingerprint = preferences.snapshotNovelRepoFingerprints()[url]
+                    fingerprint == null ||
+                        fingerprint.isBlank() ||
+                        fingerprint.startsWith("NOFINGERPRINT")
+                }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {

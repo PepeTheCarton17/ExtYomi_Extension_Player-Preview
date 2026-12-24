@@ -189,6 +189,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private val sourceBaseFormats = ConcurrentHashMap<Pair<String, Long>, Set<ContentFormat>>()
     private val sourceFilterFormatOptions = ConcurrentHashMap<Pair<String, Long>, Map<ContentFormat, String>>()
 
+    @Volatile
+    private var lastHostSourceKeys: Set<Pair<String, Long>> = emptySet()
+
     /** Planned display order per row key so parallel loading still interleaves kinds. */
     private val rowOrder = ConcurrentHashMap<String, Int>()
     private val rowOrderCounter = AtomicInteger(0)
@@ -248,24 +251,28 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         refresh()
         observeFeedSourcePreferences()
         // When untrusted extensions finish repairing their repository keys, the extension managers
-        // reload and the catalogue source count grows. Refresh Home once sources settle so anime,
-        // manga and novels appear without a manual refresh.
+        // reload and the catalogue source set changes. Refresh Home once any in-flight refresh
+        // settles if it did not capture the new source set, so anime, manga and novels appear.
         screenModelScope.launchIO {
-            var knownSourceCount = hostSources().size
+            var knownKeys = hostSourceKeys()
             combine(
                 animeSourceManager.catalogueSources,
                 mangaSourceManager.catalogueSources,
-            ) { _, _ -> hostSources().size }
+            ) { _, _ -> hostSourceKeys() }
                 .distinctUntilChanged()
-                .collect { count ->
-                    if (count == knownSourceCount) return@collect
+                .collect { keys ->
+                    if (keys == knownKeys) return@collect
+                    knownKeys = keys
                     delay(1_000)
-                    val settledCount = hostSources().size
-                    knownSourceCount = settledCount
-                    logcat(LogPriority.ERROR) {
-                        "HomeDiag: host sources changed to $settledCount; refreshing"
+                    val settledKeys = hostSourceKeys()
+                    knownKeys = settledKeys
+                    mutableState.first { !it.isLoading && !it.isRefreshing }
+                    if (settledKeys != lastHostSourceKeys) {
+                        logcat(LogPriority.ERROR) {
+                            "HomeDiag: host sources changed (${settledKeys.size}); refreshing"
+                        }
+                        refresh()
                     }
-                    refresh()
                 }
         }
         // On a cold start the first refresh can time out before the extension managers finish
@@ -997,6 +1004,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 "novel=${sources.count { it.kind == KIND_NOVEL }}) " +
                 "after ${System.currentTimeMillis() - initStartedAt}ms"
         }
+        lastHostSourceKeys = sources.map { it.formatKey() }.toSet()
         if (sources.isEmpty()) {
             logcat(LogPriority.ERROR) { "HomeDiag: no enabled sources; nothing to refresh" }
             return false
@@ -1429,6 +1437,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     private fun HostSource.formatKey(): Pair<String, Long> = kind to id
 
+    private fun hostSourceKeys(): Set<Pair<String, Long>> =
+        hostSources().map { it.formatKey() }.toSet()
+
     private fun hostSourceObject(ref: HostSource): Any? = if (ref.kind == KIND_ANIME) {
         animeSourceFor(ref.id)
     } else {
@@ -1439,7 +1450,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         sourceBaseFormats[ref.formatKey()] ?: (
             HomeFeedFormatMetadata.detect(hostSourceObject(ref), emptyList(), "") +
                 HomeFeedFormatMetadata.detectName(ref.name)
-        ).also { sourceBaseFormats[ref.formatKey()] = it }
+            ).also { sourceBaseFormats[ref.formatKey()] = it }
 
     private fun feedFormatsFor(
         ref: HostSource,
@@ -2384,8 +2395,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
             val baseFormats = baseFormatsFor(ref)
             for (format in listOf(ContentFormat.MOVIE, ContentFormat.SERIES)) {
                 val rawCategory = options[format] ?: continue
-                // A source already identified as only that format tags its own source row.
-                if (format in baseFormats) continue
+                // Only an exclusively single-format source can skip its explicit filter row;
+                // mixed/ambiguous hints still need the filter-backed row.
+                if (baseFormats == setOf(format)) continue
                 val key = "format:${ref.kind}:${ref.id}:${format.name}"
                 if (key in sessionRowKeys ||
                     isRowQueuedOrLoading(key) ||
@@ -2558,7 +2570,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         mutableState.update { it.copy(hasPendingRows = hasPendingRows()) }
         logcat(LogPriority.ERROR) {
             "HomeDiag: queued category rows=${categoryTasks.size}, " +
-                "format=${queuedFormatTasks}, " +
+                "format=$queuedFormatTasks, " +
                 "keys=${categoryTasks.take(20).joinToString { it.key }}"
         }
         if (hasPendingRows()) {
