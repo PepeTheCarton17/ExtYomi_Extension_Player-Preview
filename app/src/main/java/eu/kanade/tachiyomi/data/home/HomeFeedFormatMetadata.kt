@@ -70,12 +70,14 @@ object HomeFeedFormatMetadata {
     private fun parse(raw: String): ContentFormat? {
         val value = normalized(raw)
         if (value.isEmpty()) return null
+        val compact = value.replace(" ", "")
         return when {
             hasAnyToken(value, MOVIE_TOKENS) -> ContentFormat.MOVIE
             hasAnyToken(value, SERIES_TOKENS) -> ContentFormat.SERIES
-            value.contains("webtoon") -> ContentFormat.WEBTOON
-            value.contains("webnovel") -> ContentFormat.WEBNOVEL
-            value.contains("light novel") || value == "novel" || value == "novels" -> ContentFormat.LIGHT_NOVEL
+            compact.contains("webtoon") -> ContentFormat.WEBTOON
+            compact.contains("webnovel") -> ContentFormat.WEBNOVEL
+            compact.contains("lightnovel") -> ContentFormat.LIGHT_NOVEL
+            value in NOVEL_WORDS -> ContentFormat.LIGHT_NOVEL
             value == "manhwa" -> ContentFormat.MANHWA
             value == "comic" -> ContentFormat.COMIC
             value == "manga" -> ContentFormat.MANGA
@@ -128,6 +130,7 @@ private val SERIES_TOKENS = setOf(
     "programa",
     "programas",
 )
+private val NOVEL_WORDS = setOf("novel", "novels", "novela", "novelas")
 private val MOVIE_SOURCE_HINTS = listOf(
     "movie",
     "pelicula",

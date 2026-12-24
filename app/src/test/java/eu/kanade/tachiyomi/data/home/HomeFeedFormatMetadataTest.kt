@@ -96,6 +96,18 @@ class HomeFeedFormatMetadataTest {
     }
 
     @Test
+    fun `novel aliases and spaced variants are detected`() {
+        for (alias in listOf("Web Novel", "WEB_NOVEL", "LightNovel", "Novelas")) {
+            val formats = HomeFeedFormatMetadata.detect(
+                source = null,
+                genres = listOf(alias),
+                apiFormat = "",
+            )
+            assertTrue(formats.any { it == ContentFormat.WEBNOVEL || it == ContentFormat.LIGHT_NOVEL }, alias)
+        }
+    }
+
+    @Test
     fun `source object name is used when extension has no format hook`() {
         assertTrue(
             ContentFormat.MOVIE in HomeFeedFormatMetadata.detect(

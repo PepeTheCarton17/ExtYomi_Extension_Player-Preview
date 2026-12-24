@@ -204,6 +204,17 @@ internal fun StandaloneFeedScreenModel.FeedRow.matchesFormat(format: FeedFormat)
     else -> true
 }
 
+/** Whether the selected kind tab has at least one active source to load rows from. */
+internal fun formatHasActiveSources(
+    state: StandaloneFeedScreenModel.State,
+    format: FeedFormat,
+): Boolean = when (format) {
+    FeedFormat.ANIME -> state.availableKinds.isEmpty() || StandaloneFeedScreenModel.KIND_ANIME in state.availableKinds
+    FeedFormat.MANGA -> state.availableKinds.isEmpty() || StandaloneFeedScreenModel.KIND_MANGA in state.availableKinds
+    FeedFormat.NOVEL -> state.availableKinds.isEmpty() || StandaloneFeedScreenModel.KIND_NOVEL in state.availableKinds
+    else -> true
+}
+
 internal fun StandaloneFeedScreenModel.ContinueItem.matches(format: FeedFormat): Boolean = when (format) {
     FeedFormat.ALL -> true
     FeedFormat.ANIME -> isAnime
@@ -762,6 +773,8 @@ fun StandaloneHomeFeedScreen(
                 }
             }
 
+            val isSearching = !searchQuery.isNullOrBlank()
+            val canAutoLoad = !isSearching && formatHasActiveSources(state, selectedFormat)
             val hasGeneratedContent = generatedRows.isNotEmpty()
             val hasContent = visible.trending.isNotEmpty() ||
                 visible.recommended.isNotEmpty() ||
@@ -769,8 +782,7 @@ fun StandaloneHomeFeedScreen(
                 visible.recent.isNotEmpty() ||
                 visible.continueList.isNotEmpty() ||
                 hasGeneratedContent ||
-                state.hasPendingRows ||
-                state.isLoadingMoreRows
+                (!isSearching && (state.hasPendingRows || state.isLoadingMoreRows))
 
             val heroItems = rememberStableHeroItems(visible.trending, selectedFormat)
 
@@ -832,6 +844,7 @@ fun StandaloneHomeFeedScreen(
                 state.hasPendingRows,
                 state.isLoadingMoreRows,
                 state.sectionPages.count { it.value.hasNextPage },
+                canAutoLoad,
             ) {
                 snapshotFlow {
                     val info = feedListState.layoutInfo
@@ -839,6 +852,7 @@ fun StandaloneHomeFeedScreen(
                     lastVisible to info.totalItemsCount
                 }.collect { (lastVisible, total) ->
                     if (hasMorePages &&
+                        canAutoLoad &&
                         !state.isLoadingMoreRows &&
                         total > 0 &&
                         lastVisible >= total - 4
@@ -1160,7 +1174,7 @@ fun StandaloneHomeFeedScreen(
                     HomeFeedLoadMoreFooter(
                         state = state,
                         onLoadMore = screenModel::loadNextPage,
-                        enabled = searchQuery == null,
+                        enabled = canAutoLoad,
                     )
                 }
             }

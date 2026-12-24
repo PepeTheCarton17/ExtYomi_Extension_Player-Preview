@@ -199,6 +199,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
     private val rowOrderCounter = AtomicInteger(0)
 
     private val pendingRowsLoading = AtomicBoolean(false)
+    private val pendingRowsGuard = Any()
     private val sectionPaginationLock = Any()
 
     /** AniList suggestions run in parallel with the rows so the hero does not wait for them. */
@@ -326,7 +327,9 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         categorySupport = emptyMap()
         rowOrder.clear()
         rowOrderCounter.set(0)
-        pendingRowsLoading.set(false)
+        synchronized(pendingRowsGuard) {
+            pendingRowsLoading.set(false)
+        }
         stopHeroPreview()
         heroRetryAttempts.clear()
         heroEpisodeNumbers.clear()
@@ -1008,6 +1011,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 "after ${System.currentTimeMillis() - initStartedAt}ms"
         }
         lastHostSourceKeys = sources.map { it.formatKey() }.toSet()
+        mutableState.update { it.copy(availableKinds = sources.map { source -> source.kind }.toSet()) }
         if (sources.isEmpty()) {
             logcat(LogPriority.ERROR) { "HomeDiag: no enabled sources; nothing to refresh" }
             return false
@@ -1318,9 +1322,11 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
 
     /** Loads the next small batch of queued Home rows (categories, formats, extensions). */
     private fun loadMorePendingRows() {
-        if (!hasPendingRows() || !pendingRowsLoading.compareAndSet(false, true)) return
+        synchronized(pendingRowsGuard) {
+            if (!hasPendingRows() || !pendingRowsLoading.compareAndSet(false, true)) return
+            mutableState.update { it.copy(isLoadingMoreRows = true, hasPendingRows = true) }
+        }
         val generation = refreshGeneration
-        mutableState.update { it.copy(isLoadingMoreRows = true, hasPendingRows = true) }
         pendingRowsJob = screenModelScope.launchIO {
             var loaded = 0
             try {
@@ -1355,8 +1361,18 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                                 }
                                 if (failed && !pending.retried && generation == refreshGeneration) {
                                     // Keep a transient failure queued once so scrolling can recover it
-                                    // without a manual Refresh.
-                                    pendingRowQueue.add(pending.copy(retried = true))
+                                    // without a manual Refresh, in its original priority lane.
+                                    val retry = pending.copy(retried = true)
+                                    when {
+                                        pending.key.startsWith("format:") ->
+                                            pendingFormatTaskQueue.add(retry)
+                                        pending.formatPriority ->
+                                            pendingFormatSourceQueue.add(retry)
+                                        pending.key.startsWith("genre:") ->
+                                            pendingCategoryQueue.add(retry)
+                                        else ->
+                                            pendingRowQueue.add(retry)
+                                    }
                                     mutableState.update { it.copy(hasPendingRows = true) }
                                 }
                                 if (row != null && generation == refreshGeneration) {
@@ -1384,16 +1400,21 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                 logcat(LogPriority.ERROR, e) { "HomeDiag: pending rows batch failed" }
             } finally {
                 if (generation == refreshGeneration) {
-                    val remaining = hasPendingRows()
-                    mutableState.update {
-                        it.copy(
-                            hasPendingRows = remaining,
-                            isLoadingMoreRows = false,
-                        )
+                    synchronized(pendingRowsGuard) {
+                        val remaining = hasPendingRows()
+                        pendingRowsLoading.set(false)
+                        mutableState.update {
+                            it.copy(
+                                hasPendingRows = remaining,
+                                isLoadingMoreRows = false,
+                            )
+                        }
                     }
-                    pendingRowsLoading.set(false)
                     // Another batch may already have been started by discovery in this tiny gap.
-                    if (!pendingRowsLoading.get() && hasPendingRows()) {
+                    val shouldContinue = synchronized(pendingRowsGuard) {
+                        !pendingRowsLoading.get() && hasPendingRows()
+                    }
+                    if (shouldContinue) {
                         // Empty/timed-out batches must not strand the scroll sentinel. Categories and
                         // movie/series rows drain eagerly; remaining rows get a small background budget.
                         val eagerRemaining = hasEagerPendingRows()
@@ -1518,9 +1539,18 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                     var built: FeedRow? = null
                     for (offset in 0 until attempts) {
                         val ref = candidates[(start + offset) % candidates.size]
-                        val page = withTimeoutOrNull(INITIAL_CATEGORY_ATTEMPT_TIMEOUT) {
-                            fetchCategoryPage(ref, category, 1)
-                        } ?: continue
+                        val page = try {
+                            withTimeoutOrNull(INITIAL_CATEGORY_ATTEMPT_TIMEOUT) {
+                                fetchCategoryPage(ref, category, 1)
+                            }
+                        } catch (e: TimeoutCancellationException) {
+                            null
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            null
+                        }
+                        if (page == null) continue
                         val items = claimRowItems(page.first, usedItems, limit)
                         if (items.isNotEmpty()) {
                             built = FeedRow(
@@ -2256,8 +2286,17 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         HOST_KINDS.mapNotNull { kind -> sources.firstOrNull { it.kind == kind } }
             .map { ref ->
                 async {
-                    val result = withTimeoutOrNull(FAST_ROW_TIMEOUT) { fetchPopularPage(ref, 1) }
-                        ?: return@async null
+                    val result = try {
+                        withTimeoutOrNull(FAST_ROW_TIMEOUT) { fetchPopularPage(ref, 1) }
+                    } catch (e: TimeoutCancellationException) {
+                        null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        logcat(LogPriority.WARN, e) { "HomeDiag: fast row failed for ${ref.name}" }
+                        null
+                    }
+                    if (result == null) return@async null
                     val items = result.first.take(mutableState.value.itemsPerSection)
                     if (items.isEmpty()) {
                         null
@@ -2604,35 +2643,33 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         ref: HostSource,
         page: Int,
     ): Pair<List<FeedItem>, Boolean> = withIOContext {
-        runCatching {
-            withTimeout(PAGE_TIMEOUT) {
-                if (ref.kind == KIND_ANIME) {
-                    val source = animeSourceFor(ref.id)
-                        ?: return@withTimeout emptyList<FeedItem>() to false
-                    val result = source.getLatestUpdates(page)
-                    result.animes.mapNotNull { anime ->
-                        runCatching {
-                            val local = networkToLocalAnime.await(anime.toDomainAnime(ref.id))
-                            anime.toSourceFeedItem(local.id, ref.id, KIND_ANIME, ref.lang).copy(
-                                contentFormats = feedFormatsFor(ref, anime.getGenres().orEmpty()),
-                            )
-                        }.getOrNull()
-                    } to result.hasNextPage
-                } else {
-                    val source = mangaSourceFor(ref.id)
-                        ?: return@withTimeout emptyList<FeedItem>() to false
-                    val result = source.getLatestUpdates(page)
-                    result.mangas.mapNotNull { manga ->
-                        runCatching {
-                            val local = networkToLocalManga.await(manga.toDomainManga(ref.id))
-                            manga.toSourceFeedItem(local.id, ref.id, ref.kind, ref.lang).copy(
-                                contentFormats = feedFormatsFor(ref, manga.getGenres().orEmpty()),
-                            )
-                        }.getOrNull()
-                    } to result.hasNextPage
-                }
+        withTimeout(PAGE_TIMEOUT) {
+            if (ref.kind == KIND_ANIME) {
+                val source = animeSourceFor(ref.id)
+                    ?: return@withTimeout emptyList<FeedItem>() to false
+                val result = source.getLatestUpdates(page)
+                result.animes.mapNotNull { anime ->
+                    runCatching {
+                        val local = networkToLocalAnime.await(anime.toDomainAnime(ref.id))
+                        anime.toSourceFeedItem(local.id, ref.id, KIND_ANIME, ref.lang).copy(
+                            contentFormats = feedFormatsFor(ref, anime.getGenres().orEmpty()),
+                        )
+                    }.getOrNull()
+                } to result.hasNextPage
+            } else {
+                val source = mangaSourceFor(ref.id)
+                    ?: return@withTimeout emptyList<FeedItem>() to false
+                val result = source.getLatestUpdates(page)
+                result.mangas.mapNotNull { manga ->
+                    runCatching {
+                        val local = networkToLocalManga.await(manga.toDomainManga(ref.id))
+                        manga.toSourceFeedItem(local.id, ref.id, ref.kind, ref.lang).copy(
+                            contentFormats = feedFormatsFor(ref, manga.getGenres().orEmpty()),
+                        )
+                    }.getOrNull()
+                } to result.hasNextPage
             }
-        }.getOrDefault(emptyList<FeedItem>() to false)
+        }
     }
 
     /**
@@ -2821,86 +2858,82 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         page: Int,
         forcedFormat: ContentFormat? = null,
     ): Pair<List<FeedItem>, Boolean> = withIOContext {
-        runCatching {
-            withTimeout(PAGE_TIMEOUT) {
-                if (ref.kind == KIND_ANIME) {
-                    val source = animeSourceFor(ref.id)
-                        ?: return@withTimeout emptyList<FeedItem>() to false
-                    val filters = source.safeFilterList()
-                    if (!applyAnimeNamedFilter(filters, category)) {
-                        return@withTimeout emptyList<FeedItem>() to false
-                    }
-                    val result = source.getSearchAnime(page, "", filters)
-                    result.animes.mapNotNull { anime ->
-                        runCatching {
-                            val local = networkToLocalAnime.await(anime.toDomainAnime(ref.id))
-                            anime.toSourceFeedItem(local.id, ref.id, KIND_ANIME, ref.lang).copy(
-                                contentFormats = feedFormatsFor(
-                                    ref,
-                                    anime.getGenres().orEmpty(),
-                                    forcedFormat,
-                                ),
-                            )
-                        }.getOrNull()
-                    } to result.hasNextPage
-                } else {
-                    val source = mangaSourceFor(ref.id)
-                        ?: return@withTimeout emptyList<FeedItem>() to false
-                    val filters = source.safeFilterList()
-                    if (!applyMangaNamedFilter(filters, category)) {
-                        return@withTimeout emptyList<FeedItem>() to false
-                    }
-                    val result = source.getSearchManga(page, "", filters)
-                    result.mangas.mapNotNull { manga ->
-                        runCatching {
-                            val local = networkToLocalManga.await(manga.toDomainManga(ref.id))
-                            manga.toSourceFeedItem(local.id, ref.id, ref.kind, ref.lang).copy(
-                                contentFormats = feedFormatsFor(
-                                    ref,
-                                    manga.getGenres().orEmpty(),
-                                    forcedFormat,
-                                ),
-                            )
-                        }.getOrNull()
-                    } to result.hasNextPage
+        withTimeout(PAGE_TIMEOUT) {
+            if (ref.kind == KIND_ANIME) {
+                val source = animeSourceFor(ref.id)
+                    ?: return@withTimeout emptyList<FeedItem>() to false
+                val filters = source.safeFilterList()
+                if (!applyAnimeNamedFilter(filters, category)) {
+                    return@withTimeout emptyList<FeedItem>() to false
                 }
+                val result = source.getSearchAnime(page, "", filters)
+                result.animes.mapNotNull { anime ->
+                    runCatching {
+                        val local = networkToLocalAnime.await(anime.toDomainAnime(ref.id))
+                        anime.toSourceFeedItem(local.id, ref.id, KIND_ANIME, ref.lang).copy(
+                            contentFormats = feedFormatsFor(
+                                ref,
+                                anime.getGenres().orEmpty(),
+                                forcedFormat,
+                            ),
+                        )
+                    }.getOrNull()
+                } to result.hasNextPage
+            } else {
+                val source = mangaSourceFor(ref.id)
+                    ?: return@withTimeout emptyList<FeedItem>() to false
+                val filters = source.safeFilterList()
+                if (!applyMangaNamedFilter(filters, category)) {
+                    return@withTimeout emptyList<FeedItem>() to false
+                }
+                val result = source.getSearchManga(page, "", filters)
+                result.mangas.mapNotNull { manga ->
+                    runCatching {
+                        val local = networkToLocalManga.await(manga.toDomainManga(ref.id))
+                        manga.toSourceFeedItem(local.id, ref.id, ref.kind, ref.lang).copy(
+                            contentFormats = feedFormatsFor(
+                                ref,
+                                manga.getGenres().orEmpty(),
+                                forcedFormat,
+                            ),
+                        )
+                    }.getOrNull()
+                } to result.hasNextPage
             }
-        }.getOrDefault(emptyList<FeedItem>() to false)
+        }
     }
 
     private suspend fun fetchPopularPage(
         ref: HostSource,
         page: Int,
     ): Pair<List<FeedItem>, Boolean> = withIOContext {
-        runCatching {
-            withTimeout(PAGE_TIMEOUT) {
-                if (ref.kind == KIND_ANIME) {
-                    val source = animeSourceFor(ref.id)
-                        ?: return@withTimeout emptyList<FeedItem>() to false
-                    val result = source.getPopularAnime(page)
-                    result.animes.mapNotNull { anime ->
-                        runCatching {
-                            val local = networkToLocalAnime.await(anime.toDomainAnime(ref.id))
-                            anime.toSourceFeedItem(local.id, ref.id, KIND_ANIME, ref.lang).copy(
-                                contentFormats = feedFormatsFor(ref, anime.getGenres().orEmpty()),
-                            )
-                        }.getOrNull()
-                    } to result.hasNextPage
-                } else {
-                    val source = mangaSourceFor(ref.id)
-                        ?: return@withTimeout emptyList<FeedItem>() to false
-                    val result = source.getPopularManga(page)
-                    result.mangas.mapNotNull { manga ->
-                        runCatching {
-                            val local = networkToLocalManga.await(manga.toDomainManga(ref.id))
-                            manga.toSourceFeedItem(local.id, ref.id, ref.kind, ref.lang).copy(
-                                contentFormats = feedFormatsFor(ref, manga.getGenres().orEmpty()),
-                            )
-                        }.getOrNull()
-                    } to result.hasNextPage
-                }
+        withTimeout(PAGE_TIMEOUT) {
+            if (ref.kind == KIND_ANIME) {
+                val source = animeSourceFor(ref.id)
+                    ?: return@withTimeout emptyList<FeedItem>() to false
+                val result = source.getPopularAnime(page)
+                result.animes.mapNotNull { anime ->
+                    runCatching {
+                        val local = networkToLocalAnime.await(anime.toDomainAnime(ref.id))
+                        anime.toSourceFeedItem(local.id, ref.id, KIND_ANIME, ref.lang).copy(
+                            contentFormats = feedFormatsFor(ref, anime.getGenres().orEmpty()),
+                        )
+                    }.getOrNull()
+                } to result.hasNextPage
+            } else {
+                val source = mangaSourceFor(ref.id)
+                    ?: return@withTimeout emptyList<FeedItem>() to false
+                val result = source.getPopularManga(page)
+                result.mangas.mapNotNull { manga ->
+                    runCatching {
+                        val local = networkToLocalManga.await(manga.toDomainManga(ref.id))
+                        manga.toSourceFeedItem(local.id, ref.id, ref.kind, ref.lang).copy(
+                            contentFormats = feedFormatsFor(ref, manga.getGenres().orEmpty()),
+                        )
+                    }.getOrNull()
+                } to result.hasNextPage
             }
-        }.getOrDefault(emptyList<FeedItem>() to false)
+        }
     }
 
     /** Paginates the global rows without refetching the whole feed. */
@@ -3694,6 +3727,8 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
         val availableCategories: List<String> = emptyList(),
         /** Categories currently active; only these generate Home rows. */
         val activeCategories: List<String> = emptyList(),
+        /** Source kinds with at least one active Home source in the last refresh. */
+        val availableKinds: Set<String> = emptySet(),
         val continueVisibleCount: Int = 10,
         val sortMode: HomeFeedSort = HomeFeedSort.NONE,
         val trending: List<FeedItem> = emptyList(),

@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.home
 
 import eu.kanade.domain.ui.model.ContentFormat
+import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.ContinueItem
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.FeedItem
 import eu.kanade.tachiyomi.ui.home.StandaloneFeedScreenModel.FeedRow
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -38,6 +39,35 @@ class HomeFeedFormatTest {
         assertFalse(category.matchesFormat(FeedFormat.POPULAR))
         assertTrue(category.matchesFormat(FeedFormat.ALL))
     }
+
+    @Test
+    fun `novel continue entries are excluded from manga tab`() {
+        val manga = continueItem(isAnime = false, isNovel = false)
+        val novel = continueItem(isAnime = false, isNovel = true)
+        assertTrue(manga.matches(FeedFormat.MANGA))
+        assertFalse(novel.matches(FeedFormat.MANGA))
+        assertTrue(novel.matches(FeedFormat.NOVEL))
+        assertFalse(manga.matches(FeedFormat.NOVEL))
+    }
+
+    @Test
+    fun `novel tab searches manga novel type and requires novel sources`() {
+        assertTrue(FeedFormat.NOVEL.toNekoyomiSearchType() == NekoyomiSearchType.NOVEL)
+        val state = StandaloneFeedScreenModel.State(availableKinds = setOf("anime", "manga"))
+        assertFalse(formatHasActiveSources(state, FeedFormat.NOVEL))
+        assertTrue(formatHasActiveSources(state, FeedFormat.ANIME))
+    }
+
+    private fun continueItem(isAnime: Boolean, isNovel: Boolean) = ContinueItem(
+        id = 1L,
+        episodeId = null,
+        chapterId = null,
+        title = "Title",
+        subtitle = "",
+        coverUrl = null,
+        isAnime = isAnime,
+        isNovel = isNovel,
+    )
 
     private fun item(
         sourceKind: String? = null,

@@ -32,10 +32,45 @@ class StandaloneAppsRegistryTest {
 
     @Test
     fun `keeps different sources from the same extension package`() {
-        val first = app(packageName = "pkg-first", sourceId = 1, sourceName = "First")
-        val second = app(packageName = "pkg-second", sourceId = 2, sourceName = "Second")
+        val first = app(packageName = "pkg-first", sourceId = 1, sourceName = "NovelCool")
+        val second = app(packageName = "pkg-second", sourceId = 2, sourceName = "NovelCool")
         val result = normalizeGeneratedStandaloneApps(listOf(first, second)) { true }
         assertEquals(listOf(first, second), result)
+    }
+
+    @Test
+    fun `collapses renamed versions of the same source id`() {
+        val old = app(
+            packageName = "pkg-old",
+            sourceId = 10,
+            sourceName = "Old name",
+            generatedVersionCode = 202,
+        )
+        val renamed = app(
+            packageName = "pkg-new",
+            sourceId = 10,
+            sourceName = "NovelCool",
+            generatedVersionCode = 203,
+        )
+        val result = normalizeGeneratedStandaloneApps(listOf(old, renamed)) { true }
+        assertEquals(listOf(renamed), result)
+    }
+
+    @Test
+    fun `keeps an older app when the newest apk is unavailable`() {
+        val old = app(packageName = "pkg-old", generatedVersionCode = 202)
+        val missing = app(packageName = "pkg-missing", generatedVersionCode = 203)
+        val result = normalizeGeneratedStandaloneApps(listOf(old, missing)) {
+            it.packageName != "pkg-missing"
+        }
+        assertEquals(listOf(old), result)
+    }
+
+    @Test
+    fun `keeps entries when the provider could not be queried`() {
+        val app = app(packageName = "pkg-unknown")
+        val result = normalizeGeneratedStandaloneApps(listOf(app)) { null }
+        assertEquals(listOf(app), result)
     }
 
     private fun app(

@@ -194,7 +194,8 @@ internal fun NekoyomiHomeFeedScreen(
             visible.continueList.isNotEmpty() ||
             formatRows.isNotEmpty()
     }
-    val hasContent = baseHasContent || state.hasPendingRows || state.isLoadingMoreRows
+    val canAutoLoad = !searchActive && formatHasActiveSources(state, selectedFormat)
+    val hasContent = baseHasContent || (!searchActive && (state.hasPendingRows || state.isLoadingMoreRows))
     val heroItems = rememberStableHeroItems(visible.trending, selectedFormat)
     // Only the categories enabled in the feed settings; the grid shows every one of them.
     val activeGenres = remember(state.activeCategories) {
@@ -275,6 +276,7 @@ internal fun NekoyomiHomeFeedScreen(
         state.hasPendingRows,
         state.isLoadingMoreRows,
         state.sectionPages.count { it.value.hasNextPage },
+        canAutoLoad,
     ) {
         snapshotFlow {
             val info = listState.layoutInfo
@@ -282,6 +284,7 @@ internal fun NekoyomiHomeFeedScreen(
             lastVisible to info.totalItemsCount
         }.collect { (lastVisible, total) ->
             if (hasMoreRows &&
+                canAutoLoad &&
                 !state.isLoadingMoreRows &&
                 total > 0 &&
                 lastVisible >= total - 4
@@ -721,7 +724,7 @@ internal fun NekoyomiHomeFeedScreen(
                     HomeFeedLoadMoreFooter(
                         state = state,
                         onLoadMore = onLoadNextPage,
-                        enabled = searchQuery == null,
+                        enabled = canAutoLoad,
                     )
                 }
             }
