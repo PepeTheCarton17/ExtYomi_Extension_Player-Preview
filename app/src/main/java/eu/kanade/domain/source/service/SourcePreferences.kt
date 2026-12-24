@@ -217,6 +217,44 @@ class SourcePreferences(
         emptySet(),
     )
 
+    /**
+     * Local origin repo per installed extension package (`pkg=normalizedRepoUrl`). Kept so an
+     * update check against another repository cannot relabel the installed extension or make its
+     * row jump between repositories.
+     */
+    private fun installedExtensionOrigins() = preferenceStore.getStringSet(
+        Preference.appStateKey("installed_extension_origins"),
+        emptySet(),
+    )
+
+    fun installedExtensionOrigin(pkgName: String): String? {
+        if (pkgName.isBlank()) return null
+        val prefix = "$pkgName="
+        return installedExtensionOrigins().get().firstOrNull { it.startsWith(prefix) }
+            ?.substringAfter('=')
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    fun rememberInstalledExtensionOrigin(pkgName: String, repoUrl: String?) {
+        if (pkgName.isBlank()) return
+        val normalized = repoUrl?.let { ExtensionRepoUrl.normalize(it) }.orEmpty()
+        if (normalized.isBlank()) return
+        val prefix = "$pkgName="
+        installedExtensionOrigins().getAndSet { origins ->
+            origins.filterNot { it.startsWith(prefix) }.toMutableSet().also {
+                it += prefix + normalized
+            }
+        }
+    }
+
+    fun forgetInstalledExtensionOrigin(pkgName: String) {
+        if (pkgName.isBlank()) return
+        val prefix = "$pkgName="
+        installedExtensionOrigins().getAndSet { origins ->
+            origins.filterNot { it.startsWith(prefix) }.toMutableSet()
+        }
+    }
+
     fun globalSearchFilterState() = preferenceStore.getBoolean(
         Preference.appStateKey("has_filters_toggle_state"),
         false,

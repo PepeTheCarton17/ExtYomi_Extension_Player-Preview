@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import logcat.LogPriority
 import mihon.domain.extensionrepo.anime.interactor.GetAnimeExtensionRepo
@@ -74,6 +75,9 @@ class AnimeExtensionManager(
     private val installer by lazy { AnimeExtensionInstaller(context) }
 
     private val iconMap = mutableMapOf<String, Drawable>()
+
+    /** Origin repository of an install in progress, committed only when the package really updates. */
+    private val pendingInstallOrigins = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private val installedExtensionsMapFlow = MutableStateFlow(emptyMap<String, AnimeExtension.Installed>())
     val installedExtensionsFlow = installedExtensionsMapFlow.mapExtensions(scope)
@@ -155,7 +159,11 @@ class AnimeExtensionManager(
 
         installedExtensionsMapFlow.value = animeextensions
             .filterIsInstance<AnimeLoadResult.Success>()
-            .associate { it.extension.pkgName to it.extension }
+            .associate { result ->
+                val extension = result.extension
+                val origin = preferences.installedExtensionOrigin(extension.pkgName)
+                extension.pkgName to if (origin != null) extension.copy(repoUrl = origin) else extension
+            }
 
         untrustedExtensionsMapFlow.value = animeextensions
             .filterIsInstance<AnimeLoadResult.Untrusted>()
@@ -212,9 +220,12 @@ class AnimeExtensionManager(
                 ExtensionRepoUrl.normalize(repo.baseUrl) to repo.signingKeyFingerprint.trim().lowercase()
             }
         }.getOrDefault(emptyMap())
+        val origins = extensions.map { it.pkgName }.distinct()
+            .associateWith { preferences.installedExtensionOrigin(it) }
 
         return extensions.groupBy { it.pkgName }.mapValues { (pkgName, candidates) ->
             val installedSigners = getInstalledExtensionSigners(pkgName)
+            val origin = origins[pkgName]?.let { ExtensionRepoUrl.normalize(it) }
             val comparator = compareBy<AnimeExtension.Available> { candidate ->
                 val fingerprint = fingerprintsByRepo[ExtensionRepoUrl.normalize(candidate.repoUrl)].orEmpty()
                 when {
@@ -226,6 +237,10 @@ class AnimeExtensionManager(
                 .thenBy { it.versionCode }
                 .thenBy { it.libVersion }
                 .thenBy { it.versionName }
+                // Same version in two mirrors: keep the repository the extension came from.
+                .thenBy { candidate ->
+                    if (origin != null && ExtensionRepoUrl.normalize(candidate.repoUrl) == origin) 1 else 0
+                }
             candidates.maxWithOrNull(comparator)!!
         }
     }
@@ -314,27 +329,31 @@ class AnimeExtensionManager(
 
         for ((pkgName, extension) in installedExtensionsMap) {
             val availableExt = availableByPkg[pkgName]
+            // Keep the repository the installed APK came from. Availability checks can prefer a
+            // newer mirror, but they must not relabel the installed row (it flips back after the
+            // update and users cannot tell which repository owns their extension).
+            val origin = extension.repoUrl?.takeIf { it.isNotBlank() }
+                ?: preferences.installedExtensionOrigin(pkgName)
+                ?: availableExt?.repoUrl
+            if (origin != null) {
+                preferences.rememberInstalledExtensionOrigin(pkgName, origin)
+            }
 
-            if (availableExt == null) {
-                if (!extension.isObsolete || extension.hasUpdate) {
-                    installedExtensionsMap[pkgName] = extension.copy(
-                        isObsolete = true,
-                        hasUpdate = false,
-                    )
-                    changed = true
-                }
-            } else if (availableExt != null) {
-                val hasUpdate = extension.updateExists(availableExt)
-                if (extension.hasUpdate != hasUpdate) {
-                    installedExtensionsMap[pkgName] = extension.copy(
-                        hasUpdate = hasUpdate,
-                        repoUrl = availableExt.repoUrl,
-                    )
-                } else {
-                    installedExtensionsMap[pkgName] = extension.copy(
-                        repoUrl = availableExt.repoUrl,
-                    )
-                }
+            val updated = if (availableExt == null) {
+                extension.copy(
+                    isObsolete = true,
+                    hasUpdate = false,
+                    repoUrl = origin ?: extension.repoUrl,
+                )
+            } else {
+                extension.copy(
+                    hasUpdate = extension.updateExists(availableExt),
+                    isObsolete = false,
+                    repoUrl = origin ?: extension.repoUrl,
+                )
+            }
+            if (updated != extension) {
+                installedExtensionsMap[pkgName] = updated
                 changed = true
             }
         }
@@ -352,7 +371,12 @@ class AnimeExtensionManager(
      * @param extension The anime extension to be installed.
      */
     fun installExtension(extension: AnimeExtension.Available): Flow<InstallStep> {
+        val origin = ExtensionRepoUrl.normalize(extension.repoUrl)
+        if (origin.isNotBlank()) pendingInstallOrigins[extension.pkgName] = origin
         return installer.downloadAndInstall(api.getApkUrl(extension), extension)
+            .onEach { step ->
+                if (step == InstallStep.Error) pendingInstallOrigins.remove(extension.pkgName, origin)
+            }
     }
 
     /**
@@ -368,6 +392,7 @@ class AnimeExtensionManager(
     }
 
     fun cancelInstallUpdateExtension(extension: AnimeExtension) {
+        pendingInstallOrigins.remove(extension.pkgName)
         installer.cancelInstall(extension.pkgName)
     }
 
@@ -410,9 +435,12 @@ class AnimeExtensionManager(
 
         untrustedExtensionsMapFlow.value -= extension.pkgName
 
-        AnimeExtensionLoader.loadExtensionFromPkgName(context, extension.pkgName)
-            .let { it as? AnimeLoadResult.Success }
-            ?.let { registerNewExtension(it.extension) }
+        when (val loaded = AnimeExtensionLoader.loadExtensionFromPkgName(context, extension.pkgName)) {
+            is AnimeLoadResult.Success -> registerNewExtension(loaded.extension)
+            is AnimeLoadResult.Untrusted -> untrustedExtensionsMapFlow.value += loaded.extension
+            else -> Unit
+        }
+        updatePendingUpdatesCount()
     }
 
     /**
@@ -421,7 +449,8 @@ class AnimeExtensionManager(
      * @param extension The anime extension to be registered.
      */
     private fun registerNewExtension(extension: AnimeExtension.Installed) {
-        installedExtensionsMapFlow.value += extension
+        val prepared = extension.withInstalledOrigin()
+        installedExtensionsMapFlow.value += prepared.withUpdateCheck()
     }
 
     /**
@@ -431,7 +460,26 @@ class AnimeExtensionManager(
      * @param extension The anime extension to be registered.
      */
     private fun registerUpdatedExtension(extension: AnimeExtension.Installed) {
-        installedExtensionsMapFlow.value += extension
+        val prepared = extension.withInstalledOrigin()
+        installedExtensionsMapFlow.value += prepared.withUpdateCheck()
+    }
+
+    /**
+     * Resolves and stores the repository this package actually came from. A pending install origin
+     * (successful package broadcast) wins, then the persisted origin; existing installs without one
+     * are associated with the canonical repository once and stay there.
+     */
+    private fun AnimeExtension.Installed.withInstalledOrigin(): AnimeExtension.Installed {
+        val origin = pendingInstallOrigins.remove(pkgName)?.takeIf { it.isNotBlank() }
+            ?: preferences.installedExtensionOrigin(pkgName)
+            ?: repoUrl?.let { ExtensionRepoUrl.normalize(it) }?.takeIf { it.isNotBlank() }
+            ?: availableExtensionsMapFlow.value[pkgName]?.repoUrl
+                ?.let { ExtensionRepoUrl.normalize(it) }
+                ?.takeIf { it.isNotBlank() }
+        if (origin != null) {
+            preferences.rememberInstalledExtensionOrigin(pkgName, origin)
+        }
+        return copy(repoUrl = origin ?: repoUrl)
     }
 
     /**
@@ -443,6 +491,8 @@ class AnimeExtensionManager(
     private fun unregisterAnimeExtension(pkgName: String) {
         installedExtensionsMapFlow.value -= pkgName
         untrustedExtensionsMapFlow.value -= pkgName
+        pendingInstallOrigins.remove(pkgName)
+        preferences.forgetInstalledExtensionOrigin(pkgName)
     }
 
     /**
@@ -451,12 +501,12 @@ class AnimeExtensionManager(
     private inner class AnimeInstallationListener : AnimeExtensionInstallReceiver.Listener {
 
         override fun onExtensionInstalled(extension: AnimeExtension.Installed) {
-            registerNewExtension(extension.withUpdateCheck())
+            registerNewExtension(extension)
             updatePendingUpdatesCount()
         }
 
         override fun onExtensionUpdated(extension: AnimeExtension.Installed) {
-            registerUpdatedExtension(extension.withUpdateCheck())
+            registerUpdatedExtension(extension)
             updatePendingUpdatesCount()
         }
 
@@ -481,10 +531,13 @@ class AnimeExtensionManager(
      * AnimeExtension method to set the update field of an installed anime extension.
      */
     private fun AnimeExtension.Installed.withUpdateCheck(): AnimeExtension.Installed {
-        val available = availableExtensionsMapFlow.value[pkgName] ?: return this
+        val origin = repoUrl?.takeIf { it.isNotBlank() }
+            ?: preferences.installedExtensionOrigin(pkgName)
+            ?: availableExtensionsMapFlow.value[pkgName]?.repoUrl
+        val available = availableExtensionsMapFlow.value[pkgName]
         return copy(
             hasUpdate = updateExists(available),
-            repoUrl = available.repoUrl,
+            repoUrl = origin,
         )
     }
 

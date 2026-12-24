@@ -262,9 +262,11 @@ internal fun NekoyomiHomeFeedScreen(
         snapshotFlow {
             val info = listState.layoutInfo
             val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            lastVisible >= info.totalItemsCount - 4
-        }.collect { atEnd ->
-            if (atEnd && hasMoreRows) onLoadNextPage()
+            lastVisible to info.totalItemsCount
+        }.collect { (lastVisible, total) ->
+            if (hasMoreRows && total > 0 && lastVisible >= total - 4) {
+                onLoadNextPage()
+            }
         }
     }
     var gridSections by remember { mutableStateOf(emptySet<String>()) }

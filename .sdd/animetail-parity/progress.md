@@ -288,6 +288,28 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.17 - Inicio mas rapido con anime, manga y novelas; Peliculas/Series y extensiones estables
+
+- Inicio: la primera pintura carga en paralelo una tira popular del primer origen de anime,
+  manga y novela, y el plan inicial mezcla populares y recientes de los siguientes origenes.
+  El descubrimiento de filtros corre en segundo plano con limite de fuentes y tiempo de espera,
+  y las filas de categorias y formatos se encolan por prioridad. Las sugerencias de AniList se
+  piden en paralelo y se muestran al instante; la resolucion contra la extension ocurre al tocar.
+- Paginacion: la cola de filas pendientes se vacia por lotes pequenos al llegar al final, con
+  reintento automatico si un lote no devuelve filas, y las paginas siguientes se piden por fila.
+  El carrusel de hero conserva una alternativa con las filas cargadas si AniList falla.
+- Categorias y formatos: los nombres en espanol e ingles se normalizan sin acentos ni
+  mayusculas (Accion/Action, Ciencia ficcion/Science Fiction, Peliculas/Movies, Series/TV...).
+  Las filas de Peliculas y Series usan el filtro de la extension con el formato forzado o se
+  derivan del formato detectado (hook de la extension o generos), y las tarjetas de AniList
+  llenan las pestanas de Peliculas y Series.
+- Extensiones: se guarda el repositorio de origen por paquete instalado y las comprobaciones de
+  disponibilidad ya no lo pisan; solo cambia tras una instalacion/actualizacion real. La
+  confianza se guarda por paquete y huella de firma normalizada, manteniendo validas las
+  entradas antiguas que estaban ligadas a una version concreta.
+- Tests: `AppChangelogTest` usa el `versionCode` actual para comprobar solo el tramo instalado.
+- App 0.4.17 / 202.
+
 ## 0.4.14 - Cancelar y reintentar actualizaciones de extensiones sin quedarse atascado
 
 - Instalador de extensiones (anime, manga y novelas): cada descarga tiene ahora una sesion con

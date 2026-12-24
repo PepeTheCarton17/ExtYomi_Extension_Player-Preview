@@ -734,11 +734,18 @@ fun StandaloneHomeFeedScreen(
                 )
             }
 
+            val hasGeneratedContent = state.feedRows.any { row ->
+                row.items.any {
+                    it.matches(selectedFormat) &&
+                        (searchQuery.isNullOrBlank() || fuzzyTitleMatch(it.title, searchQuery))
+                }
+            }
             val hasContent = visible.trending.isNotEmpty() ||
                 visible.recommended.isNotEmpty() ||
                 visible.popular.isNotEmpty() ||
                 visible.recent.isNotEmpty() ||
-                visible.continueList.isNotEmpty()
+                visible.continueList.isNotEmpty() ||
+                hasGeneratedContent
 
             val heroItems = rememberStableHeroItems(visible.trending, selectedFormat)
 
@@ -796,9 +803,11 @@ fun StandaloneHomeFeedScreen(
                 snapshotFlow {
                     val info = feedListState.layoutInfo
                     val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-                    lastVisible >= info.totalItemsCount - 4
-                }.collect { atEnd ->
-                    if (atEnd && hasMorePages) screenModel.loadNextPage()
+                    lastVisible to info.totalItemsCount
+                }.collect { (lastVisible, total) ->
+                    if (hasMorePages && total > 0 && lastVisible >= total - 4) {
+                        screenModel.loadNextPage()
+                    }
                 }
             }
 
@@ -976,7 +985,7 @@ fun StandaloneHomeFeedScreen(
                             }
                         }
 
-                        if (state.showRecommended) {
+                        if (state.showRecommended && visible.recommended.isNotEmpty()) {
                             item(key = "recommended") {
                                 GlobalFeedRow(
                                     loadMoreKey = StandaloneFeedScreenModel.SECTION_RECOMMENDED,
@@ -1008,7 +1017,7 @@ fun StandaloneHomeFeedScreen(
                                 )
                             }
                         }
-                        if (state.showPopular) {
+                        if (state.showPopular && visible.popular.isNotEmpty()) {
                             item(key = "popular") {
                                 GlobalFeedRow(
                                     loadMoreKey = StandaloneFeedScreenModel.SECTION_POPULAR,
@@ -1420,10 +1429,18 @@ internal fun feedRowTitle(row: StandaloneFeedScreenModel.FeedRow): String {
             val lang = row.sourceLang
                 ?.takeIf { it.isNotBlank() }
                 ?.let { LocaleHelper.getSourceDisplayName(it, LocalContext.current) }
-            if (lang.isNullOrBlank()) {
-                stringResource(MR.strings.home_feed_row_source, sourceName)
-            } else {
-                stringResource(MR.strings.home_feed_row_source_lang, sourceName, lang)
+            when {
+                row.latest && lang.isNullOrBlank() -> stringResource(
+                    MR.strings.home_feed_row_source_latest,
+                    sourceName,
+                )
+                row.latest -> stringResource(
+                    MR.strings.home_feed_row_source_lang_latest,
+                    sourceName,
+                    lang.orEmpty(),
+                )
+                lang.isNullOrBlank() -> stringResource(MR.strings.home_feed_row_source, sourceName)
+                else -> stringResource(MR.strings.home_feed_row_source_lang, sourceName, lang)
             }
         }
         row.format != null -> stringResource(

@@ -50,25 +50,36 @@ object HomeFeedFormatMetadata {
         }
     }
 
-    private fun parse(raw: String): ContentFormat? = when {
-        raw.equals("MOVIE", ignoreCase = true) ||
-            raw.contains("pelicula", ignoreCase = true) ||
-            raw.contains("movie", ignoreCase = true) -> ContentFormat.MOVIE
+    private fun parse(raw: String): ContentFormat? {
+        val value = normalized(raw)
+        if (value.isEmpty()) return null
+        return when {
+            value == "movie" || value == "movies" || value == "film" || value == "films" ||
+                value == "cine" || value == "pelicula" || value == "peliculas" ||
+                value.contains("movie") || value.contains("pelicula") || value.contains("film") ->
+                ContentFormat.MOVIE
 
-        raw.equals("TV", ignoreCase = true) ||
-            raw.equals("TV_SHORT", ignoreCase = true) ||
-            raw.equals("ONA", ignoreCase = true) ||
-            raw.contains("serie", ignoreCase = true) -> ContentFormat.SERIES
+            value == "tv" || value == "tv short" || value == "ona" || value == "serie" ||
+                value == "series" || value == "programa" || value == "programas" ||
+                value.contains("serie") || value.contains("tv show") -> ContentFormat.SERIES
 
-        raw.contains("webtoon", ignoreCase = true) -> ContentFormat.WEBTOON
-        raw.contains("webnovel", ignoreCase = true) -> ContentFormat.WEBNOVEL
-        raw.contains("light novel", ignoreCase = true) ||
-            raw.equals("LIGHT_NOVEL", ignoreCase = true) -> ContentFormat.LIGHT_NOVEL
-
-        raw.equals("MANHWA", ignoreCase = true) -> ContentFormat.MANHWA
-        raw.equals("COMIC", ignoreCase = true) -> ContentFormat.COMIC
-        raw.equals("MANGA", ignoreCase = true) -> ContentFormat.MANGA
-        raw.equals("ANIME", ignoreCase = true) -> ContentFormat.ANIME
-        else -> null
+            value.contains("webtoon") -> ContentFormat.WEBTOON
+            value.contains("webnovel") -> ContentFormat.WEBNOVEL
+            value.contains("light novel") -> ContentFormat.LIGHT_NOVEL
+            value == "manhwa" -> ContentFormat.MANHWA
+            value == "comic" -> ContentFormat.COMIC
+            value == "manga" -> ContentFormat.MANGA
+            value == "anime" -> ContentFormat.ANIME
+            else -> null
+        }
     }
+
+    private fun normalized(raw: String): String =
+        java.text.Normalizer.normalize(raw.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(COMBINING_MARKS, "")
+            .replace(NON_ALPHANUMERIC, " ")
+            .trim()
 }
+
+private val COMBINING_MARKS = Regex("\\p{M}+")
+private val NON_ALPHANUMERIC = Regex("[^\\p{L}\\p{N}]+")
