@@ -118,9 +118,10 @@ class StandaloneAppsScreenModel(
             val installed = runCatching {
                 context.packageManager.getPackageInfo(app.packageName, 0)
             }.isSuccess
-            installed || runCatching {
-                UniFile.fromUri(context, Uri.parse(app.apkUri))?.exists() == true
-            }.getOrDefault(false)
+            installed ||
+                runCatching {
+                    UniFile.fromUri(context, Uri.parse(app.apkUri))?.exists() == true
+                }.getOrDefault(false)
         }
         if (cleaned != current) {
             registry = cleaned
