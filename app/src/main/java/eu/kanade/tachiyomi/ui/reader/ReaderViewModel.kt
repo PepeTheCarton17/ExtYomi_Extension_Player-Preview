@@ -776,11 +776,12 @@ class ReaderViewModel @JvmOverloads constructor(
         )
     }
 
-    private fun needsWebtoonDetection(manga: Manga): Boolean = !manga.isNovel && WebtoonDetection.needsDetection(
-        seriesMode = ReadingMode.fromPreference(manga.readingMode.toInt()),
-        detectEnabled = readerPreferences.detectWebtoons().get(),
-        verdict = manga.webtoonVerdict,
-    )
+    private fun needsWebtoonDetection(manga: Manga): Boolean = !manga.isNovel &&
+        WebtoonDetection.needsDetection(
+            seriesMode = ReadingMode.fromPreference(manga.readingMode.toInt()),
+            detectEnabled = readerPreferences.detectWebtoons().get(),
+            verdict = manga.webtoonVerdict,
+        )
 
     /**
      * Marks [manga] as a webtoon before the first viewer is made when its genres or source say so, so it
