@@ -36,6 +36,14 @@ class OpenSubtitlesSearchTest {
     }
 
     @Test
+    fun `keeps the x connector so titles like Hunter x Hunter stay specific`() {
+        assertEquals(
+            setOf("hunter", "x"),
+            OpenSubtitlesSearch.tokens("Hunter x Hunter"),
+        )
+    }
+
+    @Test
     fun `parses episode numbers from release names`() {
         assertEquals(1, OpenSubtitlesSearch.parseEpisode("Jujutsu.Kaisen.S03E01.1080p.WEB-DL") ?: -1)
         assertEquals(12, OpenSubtitlesSearch.parseEpisode("Show Episode 12") ?: -1)

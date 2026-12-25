@@ -54,7 +54,8 @@ class OpenSubtitlesProvider(
         if (trimmedQuery.length < MIN_QUERY_LENGTH) return emptyList()
         val variants = OpenSubtitlesSearch.titleVariants(trimmedQuery)
         if (variants.isEmpty()) return emptyList()
-        val wantedSeason = season ?: OpenSubtitlesSearch.parseSeason(trimmedQuery)
+        // A season explicitly typed in the dialog title overrides the one inferred from the anime.
+        val wantedSeason = OpenSubtitlesSearch.parseSeason(trimmedQuery) ?: season
         val attempts = buildList {
             variants.forEach { variant ->
                 if (wantedSeason != null) add(SearchAttempt(variant, wantedSeason))

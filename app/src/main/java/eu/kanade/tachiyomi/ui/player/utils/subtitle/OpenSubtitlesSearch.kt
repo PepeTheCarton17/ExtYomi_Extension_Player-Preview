@@ -93,7 +93,7 @@ object OpenSubtitlesSearch {
 
     fun tokens(text: String): Set<String> = normalize(text)
         .split(TOKEN_SPLIT)
-        .filter { it.length >= 2 && it !in STOP_WORDS }
+        .filter { (it.length >= 2 || it == "x") && it !in STOP_WORDS }
         .toSet()
 
     /**
