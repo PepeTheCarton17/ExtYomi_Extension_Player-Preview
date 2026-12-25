@@ -100,6 +100,15 @@ class HosterLoader {
             return -1 to -1
         }
 
+        /**
+         * Name shown while switching videos after a failure: the hoster name, or the video title
+         * (server/quality) for sources without a hoster list, whose holder name is internal.
+         */
+        fun switchTargetName(state: HosterState.Ready, video: Video?): String {
+            if (state.name != Hoster.NO_HOSTER_LIST) return state.name
+            return video?.videoTitle?.trim()?.takeIf { it.isNotEmpty() } ?: state.name
+        }
+
         // Links such as file downloads only get their url from resolveVideo, right before playing
         private fun Video.canPlay(): Boolean = videoUrl.isNotEmpty() || !initialized
 

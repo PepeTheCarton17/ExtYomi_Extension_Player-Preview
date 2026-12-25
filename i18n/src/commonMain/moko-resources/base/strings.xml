@@ -1461,6 +1461,7 @@
     <string name="changelog_0_4_17_2">Extensions: an installed extension keeps its original repository label instead of switching repositories during updates, and trusting an extension stays valid across updates signed with the same key.</string>
     <string name="changelog_0_4_18_1">Home: active categories and Movies/Series rows now load automatically across anime, manga, novels and every installed movie/series extension, even when extension filters are slow.</string>
     <string name="changelog_0_4_18_2">Extensions: installed extensions whose repository signing key was missing are recognized again after repairing it, so Migrate no longer shows them as not installed.</string>
+    <string name="changelog_0_4_27_1">Player: when a quality fails, the notice shows the next quality name instead of an internal identifier, and picking a failed quality again reloads fresh links instead of doing nothing.</string>
     <string name="changelog_0_4_26_1">Stability: fixed a crash when refreshing some screens, and crash reports now include full error details and the active screen.</string>
     <string name="changelog_0_4_26_2">Player: subtitle search shows the classic results first, while the title field can still be used to refine them.</string>
     <string name="changelog_0_4_25_1">News: internal app texts were updated.</string>

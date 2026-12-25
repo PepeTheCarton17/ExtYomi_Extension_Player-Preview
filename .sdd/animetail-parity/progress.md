@@ -288,6 +288,20 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.27 - Reintentar calidad fallida y aviso de cambio
+
+- Reproductor: al fallar una calidad en una fuente sin lista de servidores, el aviso de cambio
+  automatico muestra el titulo de la siguiente calidad/servidor en vez del nombre interno
+  `no_hoster_list`. Helper `HosterLoader.switchTargetName` con test JVM.
+- Reproductor: tocar una calidad marcada como fallida ya no se ignora; se invalidan los enlaces
+  del episodio, se vuelven a extraer y se reproduce la misma calidad con enlaces nuevos. Si la
+  extraccion falla se avisa con un toast. La seleccion manual cancela el cambio automatico en
+  curso y comparte el mutex para no competir con el; si se cancela una resolucion se restaura el
+  estado de la lista.
+- Reproductor: el boton de recargar servidores invalida el episodio completo (incluida la lista
+  con videos embebidos de fuentes sin servidores) para obtener enlaces frescos.
+- App 0.4.27 / 212.
+
 ## 0.4.26 - Crash reports, PullRefresh y busqueda de subtitulos
 
 - Crash: `GlobalExceptionHandler` guarda el informe completo en `files/last_crash.txt` (evita el
