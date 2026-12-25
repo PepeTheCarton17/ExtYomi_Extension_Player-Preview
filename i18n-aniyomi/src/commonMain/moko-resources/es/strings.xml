@@ -63,6 +63,8 @@
     <string name="url_player_extension_update">Se necesita actualizar la extensión</string>
     <string name="url_player_url_unsupported">URL sin soporte</string>
     <string name="url_player_error">No se pudo abrir esta URL</string>
+    <string name="external_download_video_failed">No se pudo descargar el video</string>
+    <string name="external_download_url_module_failed">No se pudo descargar el video con URL Module</string>
     <string name="url_player_paste">Pegar</string>
     <string name="url_player_module_install">Abrir Extensiones</string>
     <string name="external_share_resolving_title">Abriendo enlace</string>

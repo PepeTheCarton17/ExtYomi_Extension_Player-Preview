@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.ui.player.utils.subtitle
 
-import androidx.core.net.toUri
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.POST
@@ -13,6 +12,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Headers
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import uy.kohesive.injekt.Injekt
@@ -49,20 +49,12 @@ class OpenSubtitlesProvider(
         season: Int?,
         episode: Int?,
     ): List<RemoteSubtitle> {
-        // The REST API wants comma-separated, lowercase, alphabetically-sorted 2-letter codes.
-        val langParam = languages.map { it.lowercase() }.distinct().sorted().joinToString(",")
-        val url = "$API_URL/subtitles".toUri().buildUpon()
-            .appendQueryParameter("query", query.trim())
-            .apply {
-                if (langParam.isNotBlank()) appendQueryParameter("languages", langParam)
-                if (season != null) appendQueryParameter("season_number", season.toString())
-                if (episode != null) appendQueryParameter("episode_number", episode.toString())
-            }
-            .build()
-            .toString()
-
+        val trimmedQuery = query.trim()
+        // The API rejects queries shorter than three characters with HTTP 400.
+        if (trimmedQuery.length < MIN_QUERY_LENGTH) return emptyList()
+        val canonicalUrl = searchUrl(trimmedQuery, languages, season, episode)
         val response = with(json) {
-            client.newCall(GET(url, headers(withBody = false)))
+            client.newCall(GET(canonicalUrl, headers(withBody = false)))
                 .awaitSuccess()
                 .parseAs<SearchResponse>()
         }
@@ -141,7 +133,27 @@ class OpenSubtitlesProvider(
 
     companion object {
         private const val API_URL = "https://api.opensubtitles.com/api/v1"
+        private const val MIN_QUERY_LENGTH = 3
         private val SUBTITLE_EXTENSIONS = setOf("srt", "ass", "ssa", "vtt", "sub")
+
+        /**
+         * Builds the already-canonical API URL (sorted query parameters, lowercase query) so
+         * OpenSubtitles answers directly instead of redirecting with HTTP 301.
+         */
+        internal fun searchUrl(
+            query: String,
+            languages: List<String>,
+            season: Int?,
+            episode: Int?,
+        ): String {
+            val langParam = languages.map { it.lowercase() }.distinct().sorted().joinToString(",")
+            val builder = "$API_URL/subtitles".toHttpUrl().newBuilder()
+            if (episode != null) builder.addQueryParameter("episode_number", episode.toString())
+            if (langParam.isNotBlank()) builder.addQueryParameter("languages", langParam)
+            builder.addQueryParameter("query", query.trim().lowercase())
+            if (season != null) builder.addQueryParameter("season_number", season.toString())
+            return builder.build().toString()
+        }
 
         // Public consumer api-key registered for Nekoyomi on opensubtitles.com. It only identifies
         // the app for rate limiting (not a secret); downloads count against each user's daily quota.

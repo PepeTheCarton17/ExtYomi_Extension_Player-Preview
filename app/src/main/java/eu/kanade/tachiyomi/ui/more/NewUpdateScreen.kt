@@ -11,6 +11,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.more.AppUpdateDownloadState
 import eu.kanade.presentation.more.NewUpdateScreen
+import eu.kanade.presentation.more.cleanChangelogInfo
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.updater.AppUpdateDownloadJob
@@ -28,8 +29,8 @@ class NewUpdateScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
-        val changelogInfoNoChecksum = remember {
-            changelogInfo.replace("""---(\R|.)*Checksums(\R|.)*""".toRegex(), "")
+        val changelogInfoNoChecksum = remember(changelogInfo) {
+            cleanChangelogInfo(changelogInfo)
         }
 
         // Start once when the prompt opens. Observing the same WorkManager job below makes the

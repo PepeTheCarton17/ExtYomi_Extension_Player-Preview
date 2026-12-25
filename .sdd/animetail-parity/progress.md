@@ -288,6 +288,20 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.21 - Aviso de actualizacion, descarga de compartidos y subtitulos OpenSubtitles
+
+- Actualizaciones: `MainActivity` comprueba siempre al abrir la app (`forceCheck = true`, sin
+  notificacion duplicada) y muestra un dialogo con la version, las notas del release y los
+  botones "Actualizar ahora" / "Mas tarde". "Mas tarde" silencia esa version durante 24 horas.
+- Videos compartidos: `ExternalDownloadPolicy` decide si un episodio externo necesita URL Module.
+  Los archivos locales compartidos (`file://`) se copian directamente a Descargas y los enlaces
+  directos siguen la descarga normal; solo las paginas web resueltas usan el modulo.
+  Tests: `ExternalDownloadPolicyTest`.
+- Subtitulos: corregida la regex MicroDVD que fallaba al inicializar `SubtitleProviderKt` en
+  Android al añadir un subtitulo descargado; las busquedas usan URL canonica y las consultas
+  demasiado cortas devuelven lista vacia. Tests: `SubtitleProviderTest`.
+- App 0.4.21 / 206.
+
 ## 0.4.20 - Origen de repositorio ocultable y deteccion automatica de webtoons
 
 - Repositorios: ocultar un repositorio ya no elimina sus extensiones disponibles de la lista.

@@ -1,21 +1,29 @@
 package eu.kanade.presentation.more
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.dp
 import com.halilibo.richtext.markdown.Markdown
 import com.halilibo.richtext.ui.RichTextStyle
 import com.halilibo.richtext.ui.material3.RichText
@@ -25,6 +33,62 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.InfoScreen
+
+internal fun cleanChangelogInfo(info: String): String = info
+    .replace("""---(\R|.)*Checksums(\R|.)*""".toRegex(), "")
+    .trim()
+
+/** Small update prompt shown at startup; "Update now" opens the full download screen. */
+@Composable
+fun UpdateAvailableDialog(
+    versionName: String,
+    changelogInfo: String,
+    onDismissRequest: () -> Unit,
+    onUpdateNow: () -> Unit,
+) {
+    val notes = remember(changelogInfo) { cleanChangelogInfo(changelogInfo) }
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        icon = { Icon(Icons.Outlined.NewReleases, contentDescription = null) },
+        title = { Text(text = stringResource(MR.strings.update_check_dialog_title)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    text = versionName,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(modifier = Modifier.height(MaterialTheme.padding.small))
+                Text(
+                    text = stringResource(MR.strings.update_check_dialog_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (notes.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(MaterialTheme.padding.medium))
+                    Text(
+                        text = notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(text = stringResource(MR.strings.action_later))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onUpdateNow) {
+                Text(text = stringResource(MR.strings.action_update_now))
+            }
+        },
+    )
+}
 
 /** Download state mirrored from WorkManager so the screen can show real progress. */
 sealed interface AppUpdateDownloadState {

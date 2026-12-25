@@ -143,6 +143,8 @@
     <string name="url_player_extension_update">The resolution extension needs to be updated</string>
     <string name="url_player_url_unsupported">This URL is not supported</string>
     <string name="url_player_error">Could not open this URL</string>
+    <string name="external_download_video_failed">Could not download the video</string>
+    <string name="external_download_url_module_failed">Could not download the video with URL Module</string>
     <string name="url_player_paste">Paste</string>
     <string name="url_player_module_install">Open Extensions</string>
     <string name="external_share_resolving_title">Opening link</string>

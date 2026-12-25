@@ -175,6 +175,10 @@
     <string name="update_check_notification_download_complete">Toca aquí para instalar la actualización</string>
     <string name="update_check_notification_download_error">Error de descarga</string>
     <string name="update_check_notification_update_available">¡Hay una nueva versión!</string>
+    <string name="update_check_dialog_title">Nueva versión disponible</string>
+    <string name="update_check_dialog_message">¿Deseas actualizar ahora?</string>
+    <string name="action_update_now">Actualizar ahora</string>
+    <string name="action_later">Más tarde</string>
     <string name="information_no_downloads">No hay descargas</string>
     <string name="information_no_recent">No hay actualizaciones recientes</string>
     <string name="information_no_recent_manga">No has leído nada últimamente</string>
@@ -1318,6 +1322,9 @@
     <string name="changelog_0_4_17_2">Extensiones: la extensión instalada conserva el repositorio del que vino en lugar de cambiar durante las actualizaciones, y confiar en una extensión sigue valiendo tras actualizarla si mantiene la misma firma.</string>
     <string name="changelog_0_4_18_1">Inicio: las categorías activas y las filas de Películas/Series ahora cargan automáticamente en anime, manga, novelas y cada extensión de películas/series instalada, aunque los filtros de las extensiones tarden.</string>
     <string name="changelog_0_4_18_2">Extensiones: las extensiones instaladas con la clave de firma del repositorio ausente vuelven a reconocerse al repararla, así que Migrar ya no las muestra como no instaladas.</string>
+    <string name="changelog_0_4_21_1">Actualizaciones: al publicarse una nueva versión, al abrir la app se comprueba al instante y aparece un aviso con los cambios nuevos y los botones Actualizar ahora / Más tarde.</string>
+    <string name="changelog_0_4_21_2">Contenido compartido: los videos e imágenes compartidos desde el dispositivo ahora se descargan directamente como archivos locales sin pedir URL Module.</string>
+    <string name="changelog_0_4_21_3">Subtítulos: los subtítulos de OpenSubtitles vuelven a añadirse tras descargarse en lugar de mostrar un error de búsqueda.</string>
     <string name="changelog_0_4_20_1">Repositorios: ocultar un repositorio ahora solo oculta su nombre como origen en la lista de extensiones, sin quitar las extensiones disponibles de ese repositorio.</string>
     <string name="changelog_0_4_20_2">Lector: nueva opción para detectar webtoons automáticamente y abrirlos en tira vertical continua según sus géneros, fuente o páginas muy altas, respetando siempre el modo de lectura elegido en cada serie.</string>
     <string name="changelog_0_4_19_1">Inicio: al desplazarse las filas siguen cargando solas, Populares y Recientes muestran una fila por cada extensión activa y la pestaña Novelas se une a Anime y Manga.</string>

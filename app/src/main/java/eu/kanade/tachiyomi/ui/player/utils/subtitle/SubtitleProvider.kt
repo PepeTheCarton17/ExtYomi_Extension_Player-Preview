@@ -62,7 +62,7 @@ internal fun detectSubtitleExtension(bytes: ByteArray): String {
 
 private val ASS_HEADER = Regex("""(?im)^\s*\[(script info|events|v4\+? styles)]""")
 private val SRT_TIMECODE = Regex("""\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{1,2}:\d{2}:\d{2}""")
-private val MICRODVD_TIMECODE = Regex("""^\s*\{\d+}\{\d+}""")
+private val MICRODVD_TIMECODE = Regex("""^\s*\{\d+\}\{\d+\}""")
 private val UTF8_BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
 
 private fun subtitleSampleText(bytes: ByteArray): String {
