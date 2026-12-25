@@ -262,6 +262,36 @@ class ResolverService : Service() {
             }
             if (cancellation.isCancelled) return
             if (ytdlpResponse != null) {
+                if (ytdlpResponse.images.isNotEmpty()) {
+                    primarySucceeded.set(true)
+                    speculativeToken.cancel()
+                    val title = ytdlpResponse.title.takeIf { it.isNotBlank() }
+                    if (ytdlpResponse.videoItems.isNotEmpty()) {
+                        reply(
+                            replyTo,
+                            galleryWithVideosJson(
+                                title = title.orEmpty(),
+                                images = ytdlpResponse.images,
+                                videos = ytdlpResponse.videoItems,
+                                audio = emptyList(),
+                            ),
+                        )
+                    } else {
+                        reply(
+                            replyTo,
+                            galleryJson(
+                                GalleryDlRunner.GalleryMedia(
+                                    title = title,
+                                    images = ytdlpResponse.images,
+                                    videos = emptyList(),
+                                    audio = emptyList(),
+                                    ext = null,
+                                ),
+                            ),
+                        )
+                    }
+                    return
+                }
                 if (!ytdlpResponse.audioOnly && !isTwitter) {
                     primarySucceeded.set(true)
                     speculativeToken.cancel()
@@ -505,9 +535,18 @@ class ResolverService : Service() {
         cancellation.throwIfCancelled()
         val parsed = parseYtDlpInfos(response.out)
         val items = mutableListOf<YtDlpVideoItem>()
+        val images = mutableListOf<String>()
         var lastFailure: Throwable? = null
         for (entry in parsed.entries) {
             cancellation.throwIfCancelled()
+            if (looksLikeImageEntry(entry)) {
+                val imageUrl = entry.nonNullString("url")?.takeIf { looksLikeImageUrl(it) }
+                    ?: pickImageFromEntry(entry)
+                if (!imageUrl.isNullOrBlank()) {
+                    images += imageUrl
+                    continue
+                }
+            }
             val item = try {
                 buildVideoItem(entry, cookieFile)
             } catch (e: ResolveCancelledException) {
@@ -519,8 +558,22 @@ class ResolverService : Service() {
             }
             if (item != null) items += item
         }
-        if (items.isEmpty()) {
+        val distinctImages = images.distinct()
+        if (items.isEmpty() && distinctImages.isEmpty()) {
             throw lastFailure ?: IllegalStateException("yt-dlp no devolvió una URL reproducible")
+        }
+        val title = parsed.title?.takeIf { it.isNotBlank() }
+            ?: items.firstOrNull()?.json?.optString("title")?.takeIf { it.isNotBlank() }
+            ?: parsed.entries.firstNotNullOfOrNull { it.nonNullString("title")?.takeIf(String::isNotBlank) }
+            ?: ""
+        if (items.isEmpty()) {
+            return YtDlpResult(
+                json = JSONObject(),
+                audioOnly = false,
+                videoItems = emptyList(),
+                title = title,
+                images = distinctImages,
+            )
         }
         if (items.size == 1) {
             val only = items.first()
@@ -528,19 +581,61 @@ class ResolverService : Service() {
                 json = singleVideoJson(only.json),
                 audioOnly = only.audioOnly,
                 videoItems = listOf(only.json),
-                title = only.json.optString("title"),
+                title = only.json.optString("title").takeIf { it.isNotBlank() } ?: title,
+                images = distinctImages,
             )
         }
         val itemJsons = items.map { it.json }
-        val title = parsed.title?.takeIf { it.isNotBlank() }
-            ?: itemJsons.first().optString("title").takeIf { it.isNotBlank() }
-            ?: ""
         return YtDlpResult(
             json = playlistJson(title, itemJsons),
             audioOnly = items.all { it.audioOnly },
             videoItems = itemJsons,
             title = title,
+            images = distinctImages,
         )
+    }
+
+    private fun hasPlayableVideoFormat(entry: JSONObject): Boolean {
+        for (key in listOf("requested_formats", "formats")) {
+            val array = entry.optJSONArray(key) ?: continue
+            for (index in 0 until array.length()) {
+                val format = array.optJSONObject(index) ?: continue
+                val url = format.nonNullString("url").orEmpty()
+                    .ifBlank { format.nonNullString("manifest_url").orEmpty() }
+                if (url.startsWith("http") && format.nonNullString("vcodec").normalizeCodec().isNotEmpty()) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /**
+     * Carousel/playlist entries for photos have no playable video formats and only a thumbnail.
+     * Entries that do carry video metadata must not be downgraded to images when extraction fails.
+     */
+    private fun looksLikeImageEntry(entry: JSONObject): Boolean {
+        if (hasPlayableVideoFormat(entry)) return false
+        val url = entry.nonNullString("url")
+        val ext = entry.nonNullString("ext")?.lowercase().orEmpty()
+        if (ext in IMAGE_EXTENSIONS || (url != null && looksLikeImageUrl(url))) return true
+        if (url?.startsWith("http") == true) return false
+        if (ext in VIDEO_EXTENSIONS) return false
+        if (entry.nonNullString("vcodec").normalizeCodec().isNotEmpty()) return false
+        if (entry.optDouble("duration", 0.0) > 0.0) return false
+        val hasThumbnail = entry.nonNullString("thumbnail")?.startsWith("http") == true ||
+            (entry.optJSONArray("thumbnails")?.length() ?: 0) > 0
+        return hasThumbnail
+    }
+
+    private fun looksLikeImageUrl(url: String): Boolean =
+        extensionFromUrl(url)?.lowercase().orEmpty() in IMAGE_EXTENSIONS
+
+    private fun looksLikeVideoUrl(url: String): Boolean {
+        val lower = url.lowercase().substringBefore('?').substringBefore('#')
+        return extensionFromUrl(url)?.lowercase().orEmpty() in VIDEO_EXTENSIONS ||
+            lower.contains(".m3u8") ||
+            lower.contains(".mpd")
     }
 
     private fun buildVideoItem(root: JSONObject, cookieFile: File): YtDlpVideoItem {
@@ -552,10 +647,13 @@ class ResolverService : Service() {
         val selectedAudio = playableRequested.firstOrNull { !it.hasVideo && it.hasAudio }
             ?: playableRequested.drop(1).firstOrNull { !it.hasVideo }
         val combined = formats.lastOrNull { it.playableUrl.isNotBlank() && it.combined }
-        val mediaUrl = selectedVideo?.playableUrl?.takeIf { it.isNotBlank() }
-            ?: root.nonNullString("url")
+        val rootExt = root.nonNullString("ext")?.lowercase().orEmpty()
+        val rootUrl = root.nonNullString("url")
+            ?.takeIf { rootExt !in IMAGE_EXTENSIONS && !looksLikeImageUrl(it) }
+        val mediaUrl = selectedVideo?.playableUrl?.takeIf { it.isNotBlank() && !looksLikeImageUrl(it) }
+            ?: rootUrl
             ?: combined?.playableUrl
-            ?: formats.lastOrNull { it.playableUrl.isNotBlank() }?.playableUrl
+            ?: formats.lastOrNull { it.playableUrl.isNotBlank() && !looksLikeImageUrl(it.playableUrl) }?.playableUrl
         if (mediaUrl.isNullOrBlank()) {
             throw IllegalStateException("yt-dlp no devolvió una URL reproducible")
         }
@@ -1084,6 +1182,7 @@ class ResolverService : Service() {
         val audioOnly: Boolean,
         val videoItems: List<JSONObject>,
         val title: String,
+        val images: List<String> = emptyList(),
     )
 
     private fun parseFormats(array: JSONArray?): List<YtFormat> {
@@ -1370,21 +1469,48 @@ class ResolverService : Service() {
             val content = attrs["content"] ?: continue
             if (key !in meta) meta[key] = content
         }
-        val image = listOf("og:image:secure_url", "og:image", "twitter:image", "twitter:image:src")
-            .firstNotNullOfOrNull { key ->
-                meta[key]?.takeIf { it.isNotBlank() }?.let { decodeHtmlEntities(it) }
-            }
-            ?.let { absoluteUrl(baseUrl, it) }
-            ?: return null
         val title = listOf("og:title", "twitter:title")
             .firstNotNullOfOrNull { key -> meta[key]?.takeIf { it.isNotBlank() } }
             ?.let { decodeHtmlEntities(it) }
             ?: Regex("""<title[^>]*>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
                 .find(html)?.groupValues?.getOrNull(1)?.trim()?.let { decodeHtmlEntities(it) }
+        val image = listOf("og:image:secure_url", "og:image", "twitter:image", "twitter:image:src")
+            .firstNotNullOfOrNull { key ->
+                meta[key]?.takeIf { it.isNotBlank() }?.let { decodeHtmlEntities(it) }
+            }
+            ?.let { absoluteUrl(baseUrl, it) }
+        val videoType = meta["og:video:type"]?.lowercase().orEmpty()
+        val video = listOf("og:video:secure_url", "og:video:url", "og:video", "twitter:player:stream")
+            .firstNotNullOfOrNull { key ->
+                meta[key]?.takeIf { it.isNotBlank() }?.let { decodeHtmlEntities(it) }
+            }
+            ?.let { absoluteUrl(baseUrl, it) }
+            ?.takeIf {
+                looksLikeVideoUrl(it) ||
+                    videoType.startsWith("video/") ||
+                    videoType.contains("mpegurl")
+            }
+        if (video != null) {
+            return singleVideoJson(
+                JSONObject().apply {
+                    put("url", video)
+                    put("title", title?.trim().orEmpty())
+                    put("ext", extensionFromUrl(video) ?: "mp4")
+                    if (!image.isNullOrBlank()) put("thumbnail", image)
+                },
+            )
+        }
+        // A video page whose extractors failed must not fall back to its poster/thumbnail as a
+        // photo gallery; surface the error instead of opening the video as an image.
+        val isVideoPage = meta["og:type"]?.contains("video", ignoreCase = true) == true ||
+            meta["twitter:card"]?.contains("player", ignoreCase = true) == true ||
+            meta.keys.any { it.startsWith("og:video") || it.startsWith("twitter:player") }
+        if (isVideoPage) return null
+        val imageUrl = image ?: return null
         return galleryJson(
             GalleryDlRunner.GalleryMedia(
                 title = title?.trim()?.takeIf { it.isNotBlank() },
-                images = listOf(image),
+                images = listOf(imageUrl),
                 videos = emptyList(),
                 audio = emptyList(),
                 ext = null,
@@ -1452,11 +1578,11 @@ class ResolverService : Service() {
                 return
             }
             val formats = entry.optJSONArray("formats")
-            val hasFormats = formats != null && formats.length() > 0
-            if (hasFormats || entry.optString("url").isNotBlank()) {
+            val video = pickVideoFromEntry(entry)
+            if (video != null) {
                 // Mixed carousels (photos + videos with sound): keep each video entry plus the
                 // video's audio-only track so the gallery reader can show both media types.
-                pickVideoFromEntry(entry)?.let { videos += it }
+                videos += video
                 if (formats != null) {
                     var bestAudio: String? = null
                     var bestScore = -1
@@ -1482,6 +1608,13 @@ class ResolverService : Service() {
                 }
                 return
             }
+            val entryUrl = entry.nonNullString("url").orEmpty()
+            val ext = entry.nonNullString("ext")?.lowercase().orEmpty()
+            if (entryUrl.startsWith("http") && (ext in IMAGE_EXTENSIONS || looksLikeImageUrl(entryUrl))) {
+                images += entryUrl
+                return
+            }
+            if (hasPlayableVideoFormat(entry)) return
             val imageUrl = pickImageFromEntry(entry) ?: return
             images += imageUrl
         }
@@ -1666,5 +1799,6 @@ class ResolverService : Service() {
             "qualities",
         )
         private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "mov", "m4v", "ts", "3gp")
+        private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "avif", "bmp", "heic", "heif")
     }
 }

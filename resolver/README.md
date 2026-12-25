@@ -47,6 +47,10 @@ gallery-dl, Python or FFmpeg code; it only binds to this extension's exported se
   Resolve only returns URLs; media is downloaded only by `MSG_DOWNLOAD`. Cookies from yt-dlp's
   session are forwarded in the `Cookie` header when the media host matches, which is required by
   some CDNs.
+- Video pages never fall back to their thumbnail/poster as a photo gallery: OpenGraph
+  `og:video`/`twitter:player:stream` URLs become a playable video and a failed video extraction
+  reports an error instead of opening the cover image. Mixed photo+video carousels keep photos
+  and video entries separate even when yt-dlp returns image URLs or entries without formats.
 - yt-dlp is refreshed automatically by the service when the installed version is missing or
   older than 30 days; failed updates retry every 6 h. New extension builds can ship updated
   resolution logic and the user only updates the extension from ExtYomi's Extensions list.

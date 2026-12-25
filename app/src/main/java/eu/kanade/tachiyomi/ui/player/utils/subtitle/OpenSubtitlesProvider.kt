@@ -65,12 +65,7 @@ class OpenSubtitlesProvider(
 
         val scored = LinkedHashMap<Int, ScoredSubtitle>()
         for (attempt in attempts) {
-            val url = searchUrl(attempt.query, languages, attempt.season, episode)
-            val response = with(json) {
-                client.newCall(GET(url, headers(withBody = false)))
-                    .awaitSuccess()
-                    .parseAs<SearchResponse>()
-            }
+            val response = fetchSearch(attempt.query, languages, attempt.season, episode)
             val queryTokens = OpenSubtitlesSearch.tokens(attempt.query)
             response.data.forEach { item ->
                 val parsed = parseItem(item) ?: return@forEach
@@ -96,6 +91,34 @@ class OpenSubtitlesProvider(
             )
             .take(MAX_RESULTS)
             .map { it.subtitle }
+    }
+
+    override suspend fun searchByDownloads(
+        query: String,
+        languages: List<String>,
+        season: Int?,
+        episode: Int?,
+    ): List<RemoteSubtitle> {
+        val trimmedQuery = query.trim()
+        if (trimmedQuery.length < MIN_QUERY_LENGTH) return emptyList()
+        return fetchSearch(trimmedQuery, languages, season, episode)
+            .data
+            .mapNotNull { parseItem(it)?.subtitle }
+            .sortedByDescending { it.downloads }
+    }
+
+    private suspend fun fetchSearch(
+        query: String,
+        languages: List<String>,
+        season: Int?,
+        episode: Int?,
+    ): SearchResponse {
+        val url = searchUrl(query, languages, season, episode)
+        return with(json) {
+            client.newCall(GET(url, headers(withBody = false)))
+                .awaitSuccess()
+                .parseAs<SearchResponse>()
+        }
     }
 
     override suspend fun download(subtitle: RemoteSubtitle): ByteArray {

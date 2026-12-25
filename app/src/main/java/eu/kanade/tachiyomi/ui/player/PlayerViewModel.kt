@@ -1145,11 +1145,11 @@ class PlayerViewModel @JvmOverloads constructor(
             autoSubtitleAttemptKey = attemptKey
             autoSubtitleJob = viewModelScope.launchIO {
                 try {
-                    val results = subtitleProvider.search(
+                    val results = subtitleProvider.searchByDownloads(
                         query = anime.title,
                         languages = openSubtitlesLanguages(),
-                        season = openSubtitlesSeason(anime, episode),
-                        episode = resolveEpisodeNumber(episode),
+                        season = null,
+                        episode = episode.episode_number.takeIf { it > 0f }?.toInt(),
                     )
                     val best = results.firstOrNull() ?: return@launchIO
                     if (subtitleTracks.value.isNotEmpty()) return@launchIO

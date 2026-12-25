@@ -41,6 +41,17 @@ interface SubtitleProvider {
     ): List<RemoteSubtitle>
 
     /**
+     * Legacy ranking used by automatic subtitles: raw provider results ordered only by download
+     * count. The manual search dialog keeps using [search] with its title/season relevance.
+     */
+    suspend fun searchByDownloads(
+        query: String,
+        languages: List<String>,
+        season: Int?,
+        episode: Int?,
+    ): List<RemoteSubtitle> = search(query, languages, season, episode)
+
+    /**
      * Downloads [subtitle] and returns the decompressed subtitle file bytes, ready to be
      * written to disk and handed to the player.
      */

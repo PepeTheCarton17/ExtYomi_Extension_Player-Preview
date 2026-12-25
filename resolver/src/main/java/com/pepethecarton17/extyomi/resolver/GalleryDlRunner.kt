@@ -165,12 +165,12 @@ object GalleryDlRunner {
                     .firstOrNull()
             }
             when {
-                type == "audio" || extension in AUDIO_EXTENSIONS -> audio += message.url
-                type == "image" || (type.isBlank() && extension in IMAGE_EXTENSIONS) -> images += message.url
-                type == "video" || extension in VIDEO_EXTENSIONS -> {
+                extension in AUDIO_EXTENSIONS || type == "audio" -> audio += message.url
+                extension in VIDEO_EXTENSIONS || type == "video" -> {
                     videos += message.url
                     if (ext.isNullOrBlank()) ext = extension.ifBlank { "mp4" }
                 }
+                type == "image" || extension in IMAGE_EXTENSIONS -> images += message.url
                 else -> {
                     // Unclassified URLs from gallery-dl are usually images; accept by extension only.
                     if (extension in IMAGE_EXTENSIONS) images += message.url
