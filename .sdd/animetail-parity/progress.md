@@ -288,6 +288,15 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.23 - Titulo exacto por delante de secuelas
+
+- Subtitulos: en busquedas de una sola palabra (`Naruto`), la coincidencia exacta de
+  `feature_details.parent_title` recibe una bonificacion mayor que un titulo que solo contiene la
+  palabra; la serie exacta queda por delante de `Naruto Shippuden` y `Boruto`. Verificado en
+  emulador con 0.4.22 (dialogo editable, resultados con SxxExx y seleccion sin crash). Test nuevo
+  en `OpenSubtitlesSearchTest`.
+- App 0.4.23 / 208.
+
 ## 0.4.22 - Busqueda de subtitulos OpenSubtitles
 
 - Subtitulos: `OpenSubtitlesSearch` limpia titulos con temporada (`2nd Season`, `Season 4`),

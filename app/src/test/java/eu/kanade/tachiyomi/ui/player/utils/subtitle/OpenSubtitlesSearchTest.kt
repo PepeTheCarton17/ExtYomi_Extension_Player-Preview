@@ -69,6 +69,38 @@ class OpenSubtitlesSearchTest {
     }
 
     @Test
+    fun `prefers the exact show over a sequel for one-word titles`() {
+        val queryTokens = OpenSubtitlesSearch.tokens("Naruto")
+        val exact = OpenSubtitlesSearch.MatchInfo(
+            release = "Naruto 01",
+            parentTitle = "Naruto",
+            language = "en",
+            episodeNumber = 1,
+        )
+        val sequel = OpenSubtitlesSearch.MatchInfo(
+            release = "Naruto Shippuden Season 1 Episode 1 - Homecoming",
+            parentTitle = "Naruto Shippuden",
+            language = "en",
+            episodeNumber = 1,
+        )
+        val exactScore = OpenSubtitlesSearch.score(
+            info = exact,
+            queryTokens = queryTokens,
+            languages = listOf("en"),
+            wantedSeason = null,
+            wantedEpisode = null,
+        )!!
+        val sequelScore = OpenSubtitlesSearch.score(
+            info = sequel,
+            queryTokens = queryTokens,
+            languages = listOf("en"),
+            wantedSeason = null,
+            wantedEpisode = null,
+        )!!
+        assertTrue(exactScore > sequelScore)
+    }
+
+    @Test
     fun `prefers the matching season over a wrong season in the device language`() {
         val queryTokens = OpenSubtitlesSearch.tokens("Jujutsu Kaisen")
         val correctSeason = OpenSubtitlesSearch.MatchInfo(

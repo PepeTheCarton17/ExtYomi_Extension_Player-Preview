@@ -128,7 +128,12 @@ object OpenSubtitlesSearch {
         var score = matched * 1000
         if (queryTokens.size > 1 && matched == queryTokens.size) score += 200
         val parentTokens = tokens(info.parentTitle.orEmpty())
-        if (queryTokens.isNotEmpty() && parentTokens.containsAll(queryTokens)) score += 400
+        if (queryTokens.isNotEmpty()) {
+            when {
+                parentTokens == queryTokens -> score += 1000
+                parentTokens.containsAll(queryTokens) -> score += 200
+            }
+        }
 
         val season = candidateSeason(info)
         if (wantedSeason != null && season != null) {
