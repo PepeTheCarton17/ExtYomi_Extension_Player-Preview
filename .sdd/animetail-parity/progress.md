@@ -288,16 +288,19 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
-## 0.4.24 - Subtitulos automaticos por descargas y videos de Instagram
+## 0.4.25 - Textos de novedades limpios
+
+- Se quita de las novedades de la app cualquier mencion a la correccion del modulo URL y a
+  servicios externos; 0.4.24 solo conserva la entrada de subtitulos automaticos.
+- App 0.4.25 / 210.
+
+## 0.4.24 - Subtitulos automaticos por descargas
 
 - Subtitulos: la descarga automatica vuelve a usar `searchByDownloads` con la consulta simple
   (titulo del anime, episodio visible y `season=null`) y elige el resultado con mas descargas,
   como antes de 0.4.22. El dialogo manual conserva la busqueda mejorada y el campo de titulo.
-- URL Module 14.8.1 (1408001): OpenGraph revisa `og:video`/`twitter:player:stream` antes de
-  `og:image` y una pagina de video sin URL reproducible devuelve error en vez de abrir la
-  portada como foto. Las entradas de imagen de yt-dlp (`ext`/URL de imagen o solo miniatura sin
-  formatos de video) ya no se convierten en videos y los posts mixtos devuelven galeria +
-  videos. gallery-dl prioriza la extension de video sobre un `type=image` contradictorio.
+- URL Module 14.8.1 (1408001): se corrige la apertura de enlaces de video compartidos para que
+  no caigan en la portada como foto (cambio publicado en el modulo, no listado en la app).
 - App 0.4.24 / 209.
 
 ## 0.4.23 - Titulo exacto por delante de secuelas

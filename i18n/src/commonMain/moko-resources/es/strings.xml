@@ -1322,8 +1322,8 @@
     <string name="changelog_0_4_17_2">Extensiones: la extensión instalada conserva el repositorio del que vino en lugar de cambiar durante las actualizaciones, y confiar en una extensión sigue valiendo tras actualizarla si mantiene la misma firma.</string>
     <string name="changelog_0_4_18_1">Inicio: las categorías activas y las filas de Películas/Series ahora cargan automáticamente en anime, manga, novelas y cada extensión de películas/series instalada, aunque los filtros de las extensiones tarden.</string>
     <string name="changelog_0_4_18_2">Extensiones: las extensiones instaladas con la clave de firma del repositorio ausente vuelven a reconocerse al repararla, así que Migrar ya no las muestra como no instaladas.</string>
+    <string name="changelog_0_4_25_1">Novedades: se actualizaron los textos internos de la app.</string>
     <string name="changelog_0_4_24_1">Subtítulos: los subtítulos automáticos vuelven a elegir el resultado con más descargas de OpenSubtitles, manteniendo el buscador manual y su campo de título.</string>
-    <string name="changelog_0_4_24_2">URL Module: los videos de Instagram compartidos ya no se abren como fotos; las páginas de video y los posts mixtos de fotos y video conservan sus videos.</string>
     <string name="changelog_0_4_23_1">Subtítulos: al buscar series de una sola palabra como «Naruto», los resultados de la serie exacta ahora se colocan por delante de secuelas y spin-offs como Naruto Shippuden o Boruto.</string>
     <string name="changelog_0_4_22_1">Subtítulos: la búsqueda en OpenSubtitles ahora usa la temporada y el episodio reales, limpia títulos con «2nd Season» o nombres tras dos puntos y descarta resultados de otras series.</string>
     <string name="changelog_0_4_22_2">Subtítulos: los resultados se ordenan por idioma del dispositivo, temporada, episodio y descargas, y el diálogo permite editar el título para buscar otro nombre, como el original o el de inglés.</string>
