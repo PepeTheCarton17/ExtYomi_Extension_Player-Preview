@@ -1038,19 +1038,39 @@ class PlayerViewModel @JvmOverloads constructor(
     fun searchOpenSubtitles(query: String? = null) {
         val anime = currentAnime.value ?: return
         val episode = currentEpisode.value
-        val searchQuery = query?.trim()?.takeIf { it.isNotBlank() } ?: anime.title
+        val requestedQuery = query?.trim()?.takeIf { it.isNotBlank() }
+        val searchQuery = requestedQuery ?: anime.title
         _openSubtitlesQuery.update { searchQuery }
 
         openSubtitlesSearchJob?.cancel()
         _openSubtitlesState.update { OpenSubtitlesUiState.Loading }
         openSubtitlesSearchJob = viewModelScope.launchIO {
             try {
-                val results = subtitleProvider.search(
-                    query = searchQuery,
-                    languages = openSubtitlesLanguages(),
-                    season = openSubtitlesSeason(anime, episode),
-                    episode = episode?.let { resolveEpisodeNumber(it) },
-                )
+                val languages = openSubtitlesLanguages()
+                val results = if (requestedQuery == null) {
+                    // Opening the dialog uses the classic title + episode search so there is
+                    // content even when the stricter relevance pass would filter everything.
+                    subtitleProvider.searchByDownloads(
+                        query = anime.title,
+                        languages = languages,
+                        season = null,
+                        episode = episode?.episode_number?.takeIf { it > 0f }?.toInt(),
+                    )
+                } else {
+                    subtitleProvider.search(
+                        query = searchQuery,
+                        languages = languages,
+                        season = openSubtitlesSeason(anime, episode),
+                        episode = episode?.let { resolveEpisodeNumber(it) },
+                    ).ifEmpty {
+                        subtitleProvider.searchByDownloads(
+                            query = searchQuery,
+                            languages = languages,
+                            season = null,
+                            episode = episode?.episode_number?.takeIf { it > 0f }?.toInt(),
+                        )
+                    }
+                }
                 _openSubtitlesState.update {
                     if (results.isEmpty()) {
                         OpenSubtitlesUiState.Empty

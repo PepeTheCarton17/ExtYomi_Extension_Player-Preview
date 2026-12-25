@@ -288,6 +288,19 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.26 - Crash reports, PullRefresh y busqueda de subtitulos
+
+- Crash: `GlobalExceptionHandler` guarda el informe completo en `files/last_crash.txt` (evita el
+  limite de Intent) con hora, proceso, hilo, actividad actual, ultima pantalla y stack trace
+  completo; `CrashActivity`/`CrashScreen` muestran esos detalles y `CrashLogUtil` los adjunta sin
+  anadir frames falsos del deserializador. Se quita la mencion a Discord de la pantalla de error.
+- PullRefresh: se reemplaza el modificador de Material3 (fallaba en `animateToThreshold` al
+  desmontarse el nodo) por un nested scroll propio estable en todas las pantallas.
+- Subtitulos: al abrir el dialogo se usa primero la busqueda clasica por titulo+episodio;
+  al buscar desde el campo de titulo se intenta la busqueda con relevancia y, si queda vacia,
+  se vuelve a la clasica para no quedarse sin resultados.
+- App 0.4.26 / 211.
+
 ## 0.4.25 - Textos de novedades limpios
 
 - Se quita de las novedades de la app cualquier mencion a la correccion del modulo URL y a

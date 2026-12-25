@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +26,7 @@ import tachiyomi.presentation.core.screens.InfoScreen
 
 @Composable
 fun CrashScreen(
-    exception: Throwable?,
+    details: String?,
     onRestartClick: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -40,7 +42,7 @@ fun CrashScreen(
         acceptText = stringResource(MR.strings.pref_dump_crash_logs),
         onAcceptClick = {
             scope.launch {
-                CrashLogUtil(context).dumpLogs(exception)
+                CrashLogUtil(context).dumpLogs(details)
             }
         },
         rejectText = stringResource(MR.strings.crash_screen_restart_application),
@@ -54,9 +56,11 @@ fun CrashScreen(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Text(
-                text = exception.toString(),
+                text = details?.takeIf { it.isNotBlank() }
+                    ?: stringResource(MR.strings.crash_screen_no_details),
                 modifier = Modifier
-                    .padding(all = MaterialTheme.padding.small),
+                    .padding(all = MaterialTheme.padding.small)
+                    .verticalScroll(rememberScrollState()),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -67,6 +71,6 @@ fun CrashScreen(
 @Composable
 private fun CrashScreenPreview() {
     TachiyomiPreviewTheme {
-        CrashScreen(exception = RuntimeException("Dummy")) {}
+        CrashScreen(details = RuntimeException("Dummy").stackTraceToString()) {}
     }
 }

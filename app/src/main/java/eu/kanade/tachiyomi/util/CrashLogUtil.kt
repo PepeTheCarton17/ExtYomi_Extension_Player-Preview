@@ -29,7 +29,7 @@ class CrashLogUtil(
     private val animeExtensionManager: AnimeExtensionManager = Injekt.get(),
 ) {
 
-    suspend fun dumpLogs(exception: Throwable? = null) = withNonCancellableContext {
+    suspend fun dumpLogs(details: String? = null) = withNonCancellableContext {
         try {
             val uri = withContext(Dispatchers.IO) {
                 val file = context.createFileInCacheDir("extyomi_crash_logs.txt")
@@ -37,7 +37,9 @@ class CrashLogUtil(
                 file.appendText(getDebugInfo() + "\n\n")
                 getMangaExtensionsInfo()?.let { file.appendText("$it\n\n") }
                 getAnimeExtensionsInfo()?.let { file.appendText("$it\n\n") }
-                exception?.let { file.appendText(LogRedactor.redact(it.stackTraceToString()) + "\n\n") }
+                details?.takeIf { it.isNotBlank() }?.let {
+                    file.appendText(LogRedactor.redact(it).trimEnd() + "\n\n")
+                }
                 file.appendText("--- app log ---\n")
                 FileOutputStream(file, true).buffered().use { out ->
                     FileLogcatLogger.copyForSharing(context, out)

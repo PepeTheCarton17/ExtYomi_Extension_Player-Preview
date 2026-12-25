@@ -15,10 +15,10 @@ class CrashActivity : BaseActivity() {
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        val exception = GlobalExceptionHandler.getThrowableFromIntent(intent)
+        val crashDetails = GlobalExceptionHandler.getCrashDetailsFromIntent(this, intent)
         setComposeContent {
             CrashScreen(
-                exception = exception,
+                details = crashDetails,
                 onRestartClick = {
                     finishAffinity()
                     startActivity(Intent(this@CrashActivity, MainActivity::class.java))

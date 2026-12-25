@@ -78,6 +78,7 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.core.common.Constants
+import eu.kanade.tachiyomi.crash.CrashContext
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
@@ -231,6 +232,9 @@ class MainActivity : BaseActivity() {
                             // Reset Incognito Mode on relaunch
                             preferences.incognitoMode().set(false)
                         }
+                    }
+                    LaunchedEffect(navigator.lastItem) {
+                        CrashContext.recordScreen(navigator.lastItem)
                     }
                     LaunchedEffect(navigator.lastItem) {
                         (navigator.lastItem as? BrowseMangaSourceScreen)?.sourceId

@@ -853,7 +853,7 @@
     <string name="pref_tracking_summary">Sincroniza tu progreso de lectura; unidireccional o mejorada</string>
     <string name="pref_downloads_summary">Descargas automáticas y por adelantado</string>
     <string name="pref_library_summary">Categorías, actualizaciones generales y acciones al deslizar el dedo</string>
-    <string name="crash_screen_description">%s se ha cerrado por un problema inesperado. Te sugerimos que compartas todos tus registros de depuración, enviándolos a nuestro canal de apoyo en Discord, en inglés.</string>
+    <string name="crash_screen_description">%s se ha cerrado por un problema inesperado. Puedes compartir los detalles del error para ayudar a corregirlo.</string>
     <string name="pref_reader_summary">Modos de lectura, apariencia y navegación</string>
     <string name="pref_appearance_summary">Temas de colores y formatos de fecha</string>
     <string name="pref_advanced_summary">Informes de fallos y ahorro de batería</string>
@@ -861,6 +861,7 @@
     <string name="pref_backup_summary">Copias de seguridad manuales y automáticas, almacenamiento</string>
     <string name="pref_browse_summary">Fuentes, extensiones y búsqueda global</string>
     <string name="crash_screen_title">¡Vaya!</string>
+    <string name="crash_screen_no_details">No se capturaron detalles del error.</string>
     <string name="crash_screen_restart_application">Reiniciar la aplicación</string>
     <string name="unknown_title">Título desconocido</string>
     <string name="invalid_location">Ubicación incorrecta: %s</string>
@@ -1322,6 +1323,8 @@
     <string name="changelog_0_4_17_2">Extensiones: la extensión instalada conserva el repositorio del que vino en lugar de cambiar durante las actualizaciones, y confiar en una extensión sigue valiendo tras actualizarla si mantiene la misma firma.</string>
     <string name="changelog_0_4_18_1">Inicio: las categorías activas y las filas de Películas/Series ahora cargan automáticamente en anime, manga, novelas y cada extensión de películas/series instalada, aunque los filtros de las extensiones tarden.</string>
     <string name="changelog_0_4_18_2">Extensiones: las extensiones instaladas con la clave de firma del repositorio ausente vuelven a reconocerse al repararla, así que Migrar ya no las muestra como no instaladas.</string>
+    <string name="changelog_0_4_26_1">Estabilidad: corregido un cierre inesperado al actualizar algunas pantallas; los informes de error ahora incluyen detalles completos y la pantalla activa.</string>
+    <string name="changelog_0_4_26_2">Reproductor: la búsqueda de subtítulos muestra primero los resultados clásicos y el campo de título sigue disponible para afinarla.</string>
     <string name="changelog_0_4_25_1">Novedades: se actualizaron los textos internos de la app.</string>
     <string name="changelog_0_4_24_1">Subtítulos: los subtítulos automáticos vuelven a elegir el resultado con más descargas de OpenSubtitles, manteniendo el buscador manual y su campo de título.</string>
     <string name="changelog_0_4_23_1">Subtítulos: al buscar series de una sola palabra como «Naruto», los resultados de la serie exacta ahora se colocan por delante de secuelas y spin-offs como Naruto Shippuden o Boruto.</string>
