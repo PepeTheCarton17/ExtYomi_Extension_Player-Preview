@@ -288,6 +288,20 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.22 - Busqueda de subtitulos OpenSubtitles
+
+- Subtitulos: `OpenSubtitlesSearch` limpia titulos con temporada (`2nd Season`, `Season 4`),
+  prueba el titulo completo y luego el prefijo antes de `:`, extrae temporada/episodio del
+  release o de `feature_details`, descarta resultados de otras series y ordena por coincidencia,
+  temporada, episodio, idioma del dispositivo y descargas.
+- El proveedor pide 100 resultados por pagina, reintenta sin filtro de temporada si hace falta y
+  evita llamadas extra cuando ya hay coincidencias suficientes. La busqueda manual y la descarga
+  automatica usan la temporada y el episodio reales del anime/episodio.
+- Dialogo: el titulo es editable y se puede relanzar la busqueda; cada resultado muestra
+  temporada/episodio cuando esta disponible. Tests: `OpenSubtitlesSearchTest` y URL canonica en
+  `SubtitleProviderTest`.
+- App 0.4.22 / 207.
+
 ## 0.4.21 - Aviso de actualizacion, descarga de compartidos y subtitulos OpenSubtitles
 
 - Actualizaciones: `MainActivity` comprueba siempre al abrir la app (`forceCheck = true`, sin

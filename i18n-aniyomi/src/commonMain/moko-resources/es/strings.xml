@@ -347,7 +347,8 @@
     <string name="notification_no_new_episodes">Sin episodios nuevos</string>
     <string name="player_opensubtitles_search">Buscar en OpenSubtitles</string>
     <string name="player_opensubtitles_searching">Buscando subtítulos…</string>
-    <string name="player_opensubtitles_none">No se encontraron subtítulos</string>
+    <string name="player_opensubtitles_none">No se encontraron subtítulos. Prueba con otro título.</string>
+    <string name="player_opensubtitles_query">Título</string>
     <string name="player_opensubtitles_error">No se pudieron buscar los subtítulos</string>
     <string name="player_opensubtitles_added">Subtítulo añadido</string>
     <string name="player_opensubtitles_downloads">%1$d descargas</string>

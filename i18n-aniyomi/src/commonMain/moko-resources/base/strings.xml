@@ -564,8 +564,9 @@
     <string name="notification_no_new_chapters">No new chapters</string>
     <string name="notification_no_new_episodes">No new episodes</string>
     <string name="player_opensubtitles_search">Search OpenSubtitles</string>
-    <string name="player_opensubtitles_searching">Searching subtitlesâ€¦</string>
-    <string name="player_opensubtitles_none">No subtitles found</string>
+    <string name="player_opensubtitles_searching">Searching subtitles…</string>
+    <string name="player_opensubtitles_none">No subtitles found. Try another title.</string>
+    <string name="player_opensubtitles_query">Title</string>
     <string name="player_opensubtitles_error">Couldn\'t search subtitles</string>
     <string name="player_opensubtitles_added">Subtitle added</string>
     <string name="player_opensubtitles_downloads">%1$d downloads</string>

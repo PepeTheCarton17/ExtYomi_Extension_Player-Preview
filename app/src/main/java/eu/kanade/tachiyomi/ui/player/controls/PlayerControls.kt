@@ -746,8 +746,12 @@ fun PlayerControls(
         )
 
         val openSubtitlesState by viewModel.openSubtitlesState.collectAsState()
+        val openSubtitlesQuery by viewModel.openSubtitlesQuery.collectAsState()
         OpenSubtitlesDialog(
             state = openSubtitlesState,
+            query = openSubtitlesQuery,
+            onQueryChange = viewModel::updateOpenSubtitlesQuery,
+            onSearch = { viewModel.searchOpenSubtitles(it) },
             onSelect = viewModel::downloadOpenSubtitle,
             onDismissRequest = viewModel::dismissOpenSubtitles,
         )

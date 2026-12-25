@@ -16,6 +16,10 @@ data class RemoteSubtitle(
     val format: String,
     /** Provider-internal handle used by [SubtitleProvider.download] (OpenSubtitles REST file id). */
     val fileId: Int,
+    /** Season parsed from the release name or provider metadata, when available. */
+    val season: Int? = null,
+    /** Episode parsed from the release name or provider metadata, when available. */
+    val episode: Int? = null,
 )
 
 /**

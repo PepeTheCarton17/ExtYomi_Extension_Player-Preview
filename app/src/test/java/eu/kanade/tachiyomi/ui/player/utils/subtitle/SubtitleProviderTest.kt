@@ -35,7 +35,23 @@ class SubtitleProviderTest {
         )
         assertEquals(
             "https://api.opensubtitles.com/api/v1/subtitles" +
-                "?episode_number=1&languages=en%2Ces&query=one%20piece",
+                "?episode_number=1&languages=en%2Ces&per_page=100&query=one%20piece",
+            url,
+        )
+    }
+
+    @Test
+    fun `search URL includes season and keeps parameters canonical`() {
+        val url = OpenSubtitlesProvider.searchUrl(
+            query = "Jujutsu Kaisen",
+            languages = listOf("es", "en"),
+            season = 2,
+            episode = 1,
+        )
+        assertEquals(
+            "https://api.opensubtitles.com/api/v1/subtitles" +
+                "?episode_number=1&languages=en%2Ces&per_page=100" +
+                "&query=jujutsu%20kaisen&season_number=2",
             url,
         )
     }

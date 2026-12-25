@@ -127,6 +127,7 @@ import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
 import eu.kanade.tachiyomi.ui.player.utils.RememberedTrack
 import eu.kanade.tachiyomi.ui.player.utils.TrackSelect
 import eu.kanade.tachiyomi.ui.player.utils.subtitle.OpenSubtitlesProvider
+import eu.kanade.tachiyomi.ui.player.utils.subtitle.OpenSubtitlesSearch
 import eu.kanade.tachiyomi.ui.player.utils.subtitle.OpenSubtitlesUiState
 import eu.kanade.tachiyomi.ui.player.utils.subtitle.RemoteSubtitle
 import eu.kanade.tachiyomi.ui.player.utils.subtitle.SubtitleProvider
@@ -435,6 +436,9 @@ class PlayerViewModel @JvmOverloads constructor(
     // OpenSubtitles search dialog state; null means hidden.
     private val _openSubtitlesState = MutableStateFlow<OpenSubtitlesUiState?>(null)
     val openSubtitlesState = _openSubtitlesState.asStateFlow()
+    private val _openSubtitlesQuery = MutableStateFlow("")
+    val openSubtitlesQuery = _openSubtitlesQuery.asStateFlow()
+    private var openSubtitlesSearchJob: Job? = null
 
     private val _dismissSheet = MutableStateFlow(false)
     val dismissSheet = _dismissSheet.asStateFlow()
@@ -1020,20 +1024,32 @@ class PlayerViewModel @JvmOverloads constructor(
         return listOfNotNull(device, "en").distinct()
     }
 
-    fun searchOpenSubtitles() {
-        val anime = currentAnime.value ?: return
-        val episodeNumber = currentEpisode.value?.episode_number
-            ?.takeIf { it > 0f }
-            ?.toInt()
+    private fun openSubtitlesSeason(anime: Anime, episode: Episode?): Int? =
+        OpenSubtitlesSearch.detectSeason(
+            rawTitle = anime.title,
+            storedSeason = anime.seasonNumber,
+            episodeName = episode?.name,
+        )
 
+    fun updateOpenSubtitlesQuery(query: String) {
+        _openSubtitlesQuery.update { query }
+    }
+
+    fun searchOpenSubtitles(query: String? = null) {
+        val anime = currentAnime.value ?: return
+        val episode = currentEpisode.value
+        val searchQuery = query?.trim()?.takeIf { it.isNotBlank() } ?: anime.title
+        _openSubtitlesQuery.update { searchQuery }
+
+        openSubtitlesSearchJob?.cancel()
         _openSubtitlesState.update { OpenSubtitlesUiState.Loading }
-        viewModelScope.launchIO {
+        openSubtitlesSearchJob = viewModelScope.launchIO {
             try {
                 val results = subtitleProvider.search(
-                    query = anime.title,
+                    query = searchQuery,
                     languages = openSubtitlesLanguages(),
-                    season = null,
-                    episode = episodeNumber,
+                    season = openSubtitlesSeason(anime, episode),
+                    episode = episode?.let { resolveEpisodeNumber(it) },
                 )
                 _openSubtitlesState.update {
                     if (results.isEmpty()) {
@@ -1042,6 +1058,8 @@ class PlayerViewModel @JvmOverloads constructor(
                         OpenSubtitlesUiState.Results(results)
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 logcat(LogPriority.ERROR, e) { "OpenSubtitles search failed" }
                 _openSubtitlesState.update { OpenSubtitlesUiState.Error }
@@ -1130,8 +1148,8 @@ class PlayerViewModel @JvmOverloads constructor(
                     val results = subtitleProvider.search(
                         query = anime.title,
                         languages = openSubtitlesLanguages(),
-                        season = null,
-                        episode = episode.episode_number.takeIf { it > 0f }?.toInt(),
+                        season = openSubtitlesSeason(anime, episode),
+                        episode = resolveEpisodeNumber(episode),
                     )
                     val best = results.firstOrNull() ?: return@launchIO
                     if (subtitleTracks.value.isNotEmpty()) return@launchIO
@@ -1150,6 +1168,8 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     fun dismissOpenSubtitles() {
+        openSubtitlesSearchJob?.cancel()
+        openSubtitlesSearchJob = null
         _openSubtitlesState.update { null }
     }
 
