@@ -36,7 +36,7 @@ class AniSkipApi {
             fetchSkipTimes(malId, episodeNumber, 0L)
         }
         val rawStamps = raw?.takeIf { it.isNotEmpty() } ?: return null
-        val selected = if (primary.isNullOrEmpty()) {
+        val selected = if (length <= 0L || primary.isNullOrEmpty()) {
             pickClosestLengthGroup(rawStamps, length)
         } else {
             rawStamps

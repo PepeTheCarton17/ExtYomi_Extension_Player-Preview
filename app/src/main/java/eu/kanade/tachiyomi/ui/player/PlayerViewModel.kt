@@ -351,6 +351,11 @@ class PlayerViewModel @JvmOverloads constructor(
     private val _chapters = MutableStateFlow<List<IndexedSegment>>(emptyList())
     val chapters = _chapters.asStateFlow()
 
+    // Chapter skipping must wait until the new file's chapter layers were replaced, but not for
+    // track loading: slow external tracks otherwise blocked skipping for the whole episode.
+    @Volatile
+    private var chapterSkippingReady = false
+
     // Chapters are rebuilt from layers so a late mpv chapter-list event, a new quality or a
     // failed/slow AniSkip request can never leave stale timestamps from another video behind.
     private var playerChapters: List<IndexedSegment> = emptyList()
@@ -1246,6 +1251,7 @@ class PlayerViewModel @JvmOverloads constructor(
         // A new file starts with a clean skip planner and chapter layers: positions/chapters from
         // the previous video must not mark chapters of this one as already handled or linger in
         // the seek bar.
+        chapterSkippingReady = false
         chapterSkipPlanner.reset()
         _skipIntroText.update { null }
         resetChaptersForFile()
@@ -1748,9 +1754,10 @@ class PlayerViewModel @JvmOverloads constructor(
 
     fun seekTo(position: Int, precise: Boolean = true) {
         val total = activity.player.duration?.takeIf { it > 0 } ?: duration.value.toInt()
-        if (position < 0 || (total > 0 && position > total)) return
+        if (position < 0) return
+        val target = if (total > 0) position.coerceAtMost(total) else position
         earlyEndDetector.onSeekRequested()
-        MPVLib.command(arrayOf("seek", position.toString(), if (precise) "absolute" else "absolute+keyframes"))
+        MPVLib.command(arrayOf("seek", target.toString(), if (precise) "absolute" else "absolute+keyframes"))
     }
 
     fun changeBrightnessTo(
@@ -2025,6 +2032,7 @@ class PlayerViewModel @JvmOverloads constructor(
      */
     fun resetState() {
         cancelAutoSwitch()
+        chapterSkippingReady = false
         _pausedState.update { _ -> false }
         _hosterState.update { _ -> emptyList() }
         _hosterList.update { _ -> emptyList() }
@@ -2270,6 +2278,9 @@ class PlayerViewModel @JvmOverloads constructor(
 
     // Hoster + quality played last time for this episode, preferred when the player opens fresh.
     private var rememberedVideo: LastPlayedVideo? = null
+
+    // The last successfully loaded hoster/quality, inherited by the next episode when it offers it.
+    private var lastVideoChoice: LastPlayedVideo? = null
 
     // Opt-in fallback: when the current source can't provide a PLAYABLE video, try the same episode from
     // other installed sources, one at a time, advancing to the next if the chosen one won't actually
@@ -2703,8 +2714,9 @@ class PlayerViewModel @JvmOverloads constructor(
                                 hosterIndex == -1 &&
                                 saved.hosterName.equals(hoster.hosterName, ignoreCase = true)
                             ) {
-                                val savedIdx =
-                                    hosterState.videoList.indexOfFirst { it.videoTitle == saved.videoTitle }
+                                val savedIdx = hosterState.videoList.indexOfFirst {
+                                    it.videoTitle.trim().equals(saved.videoTitle.trim(), ignoreCase = true)
+                                }
                                 if (savedIdx != -1 && hasFoundPreferredVideo.compareAndSet(false, true)) {
                                     if (loadVideo(source, hosterState.videoList[savedIdx], hosterIdx, savedIdx)) {
                                         rememberedVideo = null
@@ -2891,16 +2903,14 @@ class PlayerViewModel @JvmOverloads constructor(
 
         qualityIndex = Pair(hosterIndex, videoIndex)
 
-        if (!incognitoMode && playerPreferences.rememberLastVideo().get()) {
+        val hosterName = (_hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready)?.name
+        val sourceId = currentSource.value?.id
+        if (hosterName != null && !incognitoMode && playerPreferences.rememberLastVideo().get()) {
+            val choice = LastPlayedVideo(hosterName, resolvedVideo.videoTitle)
+            lastVideoChoice = choice
             val episodeUrl = currentEpisode.value?.url
-            val hosterName = (_hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready)?.name
-            val sourceId = currentSource.value?.id
-            if (episodeUrl != null && hosterName != null && sourceId != null) {
-                LastPlayedVideoStore.shared(activity).put(
-                    sourceId,
-                    episodeUrl,
-                    LastPlayedVideo(hosterName, resolvedVideo.videoTitle),
-                )
+            if (episodeUrl != null && sourceId != null) {
+                LastPlayedVideoStore.shared(activity).put(sourceId, episodeUrl, choice)
             }
         }
 
@@ -3140,6 +3150,13 @@ class PlayerViewModel @JvmOverloads constructor(
         downloadedSwitchEpisodeId = null
         updateEpisode(chosenEpisode)
         resetFallbackSession()
+        // Reopening an episode uses its own last video; otherwise autoplay/manual next keeps the
+        // hoster and quality that was playing when it offers the same names.
+        rememberedVideo = if (!incognitoMode && playerPreferences.rememberLastVideo().get()) {
+            lastVideoChoice ?: LastPlayedVideoStore.shared(activity).get(source.id, chosenEpisode.url)
+        } else {
+            null
+        }
 
         return withIOContext {
             try {
@@ -3583,7 +3600,9 @@ class PlayerViewModel @JvmOverloads constructor(
     suspend fun aniSkipResponse(playerDuration: Int?): List<TimeStamp>? {
         val anime = currentAnime.value ?: return null
         val episode = currentEpisode.value ?: return null
-        val duration = playerDuration?.takeIf { it > 0 } ?: return null
+        // Some qualities never report a duration: AniSkip accepts 0 and returns every uploaded
+        // length, from which the closest/most common one is selected.
+        val duration = playerDuration?.takeIf { it > 0 } ?: 0
         val episodeNumber = resolveEpisodeNumber(episode)?.takeIf { it > 0 } ?: return null
 
         return withContext(Dispatchers.IO) {
@@ -3646,6 +3665,12 @@ class PlayerViewModel @JvmOverloads constructor(
         ChapterSkipPlanner.Chapter(start = it.start, type = it.chapterType, name = it.name)
     }
 
+    /** Called once the new file's chapter layers are installed, before track loading finishes. */
+    fun onChaptersReady() {
+        chapterSkippingReady = true
+        setChapter(pos.value)
+    }
+
     fun setChapter(position: Float) {
         getCurrentChapter(position)?.let { (_, chapter) ->
             if (currentChapter.value != chapter) {
@@ -3657,7 +3682,7 @@ class PlayerViewModel @JvmOverloads constructor(
         if (isCarouselMode.value) return
 
         // Chapters and positions can still belong to the previous video while one is loading
-        if (isLoadingEpisode.value) return
+        if (!chapterSkippingReady) return
 
         val action = chapterSkipPlanner.onPosition(
             episodeKey = currentEpisode.value?.id,
@@ -3675,7 +3700,7 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     fun onSkipIntro() {
-        if (isCarouselMode.value || isLoadingEpisode.value) return
+        if (isCarouselMode.value || !chapterSkippingReady) return
         applyChapterSkipAction(
             chapterSkipPlanner.onButtonPressed(
                 position = pos.value,

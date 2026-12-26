@@ -288,6 +288,30 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.30 - Reproduccion continua, misma calidad y AniSkip
+
+- Auto-siguiente: `setupTracks` solo llamaba `onFinishLoadingTracks` directo si no habia pistas
+  externas; con audio/subtitulos externos dependia del evento `track-list`, que podia llegar antes
+  de poner `isLoadingTracks=false` o perderse al cambiar de episodio. Entonces `isLoadingEpisode`
+  quedaba en true: mpv seguia pausado, saltaba el watchdog de 30 s, se marcaba la calidad ERROR y
+  el cambio automatico fallaba todas las calidades. Ahora `setupTracks(playbackId)` llama
+  `loadTracks()` explicitamente al terminar de agregar pistas y repite a los 500 ms si el archivo
+  sigue siendo el actual. `setVideo`/`changeEpisode` cancelan antes los trabajos del archivo
+  anterior.
+- Misma calidad: se guarda en `lastVideoChoice` el ultimo servidor/calidad cargado con exito y
+  `loadEpisode` lo hereda en el siguiente episodio (con el guardado por episodio como respaldo y
+  coincidencia de titulo sin distinguir mayusculas).
+- AniSkip: si la calidad no informa duracion, se consulta igual con la duracion del episodio o 0;
+  `AniSkipApi` agrupa por longitud tambien con 0 y, cuando mpv informa la duracion real, se
+  refresca una vez. La espera de 15 s al inicio se elimina.
+- Saltos: el capitulo se marca listo en `onChaptersReady` al instalar las capas del archivo nuevo,
+  sin esperar a que terminen de cargar las pistas externas (`chapterSkippingReady`). `seekTo`
+  limita el destino a la duracion en vez de ignorar el salto si se pasa por un segundo.
+- Watchdog: `PlaybackStallDetector` tambien desactiva el aviso si la posicion avanza desde la
+  primera muestra aunque un `playback-restart` viejo haya dejado una posicion alta; test nuevo en
+  `PlaybackStallDetectorTest`.
+- App 0.4.30 / 215.
+
 ## 0.4.29 - Consulta SAF directa para carpetas
 
 - 0.4.28 no basto en dispositivos reales: seguian clonandose todas las carpetas de la raiz
