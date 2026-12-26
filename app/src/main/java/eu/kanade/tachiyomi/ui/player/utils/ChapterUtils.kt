@@ -54,10 +54,19 @@ class ChapterUtils {
                     listOf(startChapter)
                 }
             }.flatten()
+            val typedStamps = sortedStamps.filter { it.type != ChapterType.Other && it.end > it.start }
             val playerChapters = currentChapters.filter { playerChapter ->
-                chapters.none { chapter ->
+                val collidesWithTypedStart = chapters.any { chapter ->
                     abs(chapter.start - playerChapter.start) < 1.0 && chapter.index == -2
                 }
+                // An untyped chapter or shim from another layer inside a typed opening/ending
+                // interval must not shadow it: otherwise the skip planner sees Other there and
+                // never skips the rest of the typed chapter.
+                val insideTypedInterval = typedStamps.any { stamp ->
+                    playerChapter.start > stamp.start.toFloat() + 0.5f &&
+                        playerChapter.start < stamp.end.toFloat() - 0.5f
+                }
+                !collidesWithTypedStart && !insideTypedInterval
             }.map {
                 IndexedSegment(it.name, it.start, it.color, chapterType = it.chapterType)
             }.sortedBy { it.start }.mapIndexed { i, it ->

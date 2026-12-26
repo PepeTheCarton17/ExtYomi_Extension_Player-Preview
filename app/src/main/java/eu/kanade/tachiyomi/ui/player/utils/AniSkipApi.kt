@@ -36,12 +36,8 @@ class AniSkipApi {
             fetchSkipTimes(malId, episodeNumber, 0L)
         }
         val rawStamps = raw?.takeIf { it.isNotEmpty() } ?: return null
-        val selected = if (length <= 0L || primary.isNullOrEmpty()) {
-            pickClosestLengthGroup(rawStamps, length)
-        } else {
-            rawStamps
-        }
-        return normalizeStamps(selected).takeIf { it.isNotEmpty() }
+        return normalizeStamps(pickClosestLengthGroup(rawStamps, length))
+            .takeIf { it.isNotEmpty() }
     }
 
     private fun fetchSkipTimes(
@@ -66,11 +62,18 @@ class AniSkipApi {
     }
 
     /**
-     * Results returned for `episodeLength=0` may cover several uploads of the episode with
-     * different durations and timings. Keep the cluster of entries whose episode length is closest
-     * to the actual video length, so segments from another cut aren't mixed in.
+     * Results may cover several uploads of the episode with different durations and timings.
+     * Keep the cluster of entries whose episode length is closest to the actual video length,
+     * separately for openings and endings: API results can list an opening from one upload and
+     * an ending from another, and choosing a single cluster across both would drop one of them.
      */
     private fun pickClosestLengthGroup(stamps: List<Stamp>, targetLength: Long): List<Stamp> {
+        return stamps.groupBy { it.skipType.toChapterType().family() }.values.flatMap { familyStamps ->
+            pickClosestLengthGroupForFamily(familyStamps, targetLength)
+        }
+    }
+
+    private fun pickClosestLengthGroupForFamily(stamps: List<Stamp>, targetLength: Long): List<Stamp> {
         val lengths = stamps.mapNotNull { it.episodeLength }.filter { it > 0.0 }.sorted()
         if (lengths.isEmpty()) return stamps
 

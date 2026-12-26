@@ -32,7 +32,8 @@ enum class ChapterSkipMode(val titleRes: StringResource) {
  *
  * Each chapter is acted on automatically at most once per episode: after it was skipped, its
  * countdown was cancelled (with the button or by seeking forward during it), or the user seeked
- * backwards into it, re-entering it only shows the skip button.
+ * backwards into it, re-entering it only shows the skip button. An automatic skip whose seek did
+ * not move playback out of the chapter is retried on the next position update.
  *
  * Driven by the player: [onPosition] on every position update, [onButtonPressed] when the skip
  * button is pressed. The player calls it from more than one thread, so both are synchronized.
@@ -75,10 +76,17 @@ class ChapterSkipPlanner {
 
     private class Countdown(val chapterStart: Float, val startPosition: Float)
 
+    private class PendingAutoSkip(
+        val chapterStart: Float,
+        val target: Float,
+        var lastPosition: Float,
+    )
+
     private var episodeKey: Any? = null
     private var lastPosition: Float? = null
     private val handledChapterStarts = mutableSetOf<Float>()
     private var countdown: Countdown? = null
+    private var pendingAutoSkip: PendingAutoSkip? = null
 
     /** The chapter whose skip button was last shown, used if the position maps to an untyped shim. */
     private var lastShownChapter: Chapter? = null
@@ -94,6 +102,7 @@ class ChapterSkipPlanner {
         lastPosition = null
         handledChapterStarts.clear()
         countdown = null
+        pendingAutoSkip = null
         lastShownChapter = null
     }
 
@@ -110,25 +119,56 @@ class ChapterSkipPlanner {
             lastPosition = null
             handledChapterStarts.clear()
             countdown = null
+            pendingAutoSkip = null
             lastShownChapter = null
         }
         val seekedBackwards = lastPosition?.let { position < it - BACKWARD_SEEK_TOLERANCE } == true
         val seekedForwards = lastPosition?.let { position > it + FORWARD_SEEK_TOLERANCE } == true
         lastPosition = position
 
-        val (chapter, end) = chapterAt(position, duration, chapters)
-            ?: return none()
+        val pending = pendingAutoSkip
+        val current = chapterAt(position, duration, chapters)
+        val chapter = current?.first
+        val end = current?.second
+        if (chapter == null || (pending != null && chapter.start != pending.chapterStart)) {
+            pending?.let { handledChapterStarts += it.chapterStart }
+            pendingAutoSkip = null
+        }
+        if (chapter == null) return none()
         val mode = modeFor(chapter, settings)
-        if (mode == null || mode == ChapterSkipMode.Off) return none()
+        if (mode == null || mode == ChapterSkipMode.Off) {
+            pendingAutoSkip = null
+            return none()
+        }
+        if (mode != ChapterSkipMode.AutoSkip) {
+            pendingAutoSkip = null
+        }
 
-        if (seekedBackwards) handledChapterStarts += chapter.start
+        if (seekedBackwards) {
+            pendingAutoSkip = null
+            handledChapterStarts += chapter.start
+        }
         // Seeking ahead during a countdown (e.g. to look for a scene after the credits) cancels it
         // instead of running it out at once
         if (seekedForwards && countdown?.chapterStart == chapter.start) handledChapterStarts += chapter.start
         if (chapter.start in handledChapterStarts) {
+            pendingAutoSkip = null
             countdown = null
             lastShownChapter = chapter
             return Action.ShowSkipButton(chapter)
+        }
+
+        // The previous automatic skip didn't move playback out of this chapter (for example a
+        // keyframe-only seek landed before the chapter end, or the seek ran while the file was
+        // still opening). Retry instead of leaving the chapter marked as handled.
+        val retry = pendingAutoSkip
+        if (retry != null && retry.chapterStart == chapter.start && mode == ChapterSkipMode.AutoSkip) {
+            // Wait for playback to advance before retrying, so an ongoing seek isn't interrupted.
+            if (position >= retry.lastPosition + AUTO_SKIP_RETRY_ADVANCE) {
+                retry.lastPosition = position
+                return Action.SkipTo(chapter, retry.target)
+            }
+            return Action.None
         }
 
         return when (mode) {
@@ -142,10 +182,17 @@ class ChapterSkipPlanner {
                 countdown = null
                 lastShownChapter = null
                 val action = skip(chapter, end, duration)
-                // If the end is unknown yet (e.g. mpv hasn't reported the duration) only the
-                // button is shown; don't mark the chapter handled so auto-skip can retry as soon
-                // as the duration is available.
-                if (action !is Action.ShowSkipButton) handledChapterStarts += chapter.start
+                when (action) {
+                    // If the end is unknown yet (e.g. mpv hasn't reported the duration) only the
+                    // button is shown; don't mark the chapter handled so auto-skip can retry as
+                    // soon as the duration is available.
+                    is Action.ShowSkipButton -> Unit
+                    // Keep the chapter pending until playback actually leaves it, so an ignored
+                    // or inaccurate seek is retried on a later position update.
+                    is Action.SkipTo -> pendingAutoSkip = PendingAutoSkip(chapter.start, action.position, position)
+                    is Action.EndOfEpisode -> handledChapterStarts += chapter.start
+                    else -> Unit
+                }
                 action
             }
 
@@ -186,6 +233,7 @@ class ChapterSkipPlanner {
         }
         val (chapter, end) = chosen
         if (chapter.type == ChapterType.Other) return none()
+        pendingAutoSkip = null
         lastShownChapter = chapter
         handledChapterStarts += chapter.start
         if (countdown?.chapterStart == chapter.start) {
@@ -249,5 +297,8 @@ class ChapterSkipPlanner {
 
         /** A chapter ending this close to the end of the video runs to the end. */
         const val END_TOLERANCE = 1f
+
+        /** Playback advance needed before retrying an automatic skip that stayed in the chapter. */
+        const val AUTO_SKIP_RETRY_ADVANCE = 2f
     }
 }

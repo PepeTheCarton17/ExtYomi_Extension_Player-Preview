@@ -288,6 +288,26 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.31 - Saltos automaticos fiables con AniSkip
+
+- El salto automatico usaba `seekToWithText`, que respeta `playerSmoothSeek` (por defecto
+  `absolute+keyframes`): al saltar al final de la apertura mpv podia caer en un keyframe anterior
+  y seguir dentro del capitulo; `ChapterSkipPlanner` ya lo habia marcado como hecho y no volvia a
+  intentarlo. Ahora los saltos de capitulo usan busqueda precisa (`precise = true`).
+- `ChapterSkipPlanner` mantiene un salto automatico pendiente hasta que la posicion sale del
+  capitulo; si el seek se ignoro o quedo corto, lo reintenta en la siguiente actualizacion. Al
+  salir del capitulo se marca como hecho; volver atras sigue mostrando solo el boton.
+- `ChapterUtils.mergeChapters` elimina capitulos de otra capa (mpv, fuente previa) que caian
+  dentro de un tramo tipado (AniSkip/fuente); antes uno sin tipo lo tapaba, el planner veia
+  `Other` y no saltaba.
+- La duracion para planificar usa `duration.value`, luego la duracion de AniSkip/capitulos o
+  `total_seconds` del episodio, para que tambien funcionen finales en calidades sin duracion.
+- `AniSkipApi` agrupa por longitud de episodio por separado para aperturas y finales: la API puede
+  devolver la apertura de un corte y el final de otro y antes se elegia un unico grupo.
+- Tests nuevos: reintento de AutoSkip mientras sigue dentro del capitulo y capitulos sin tipo
+  dentro de AniSkip; update de `ChapterSkipPlannerTest` y `ChapterUtilsTest`.
+- App 0.4.31 / 216.
+
 ## 0.4.30 - Reproduccion continua, misma calidad y AniSkip
 
 - Auto-siguiente: `setupTracks` solo llamaba `onFinishLoadingTracks` directo si no habia pistas
