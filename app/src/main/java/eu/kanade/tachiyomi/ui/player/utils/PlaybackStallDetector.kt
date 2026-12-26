@@ -15,6 +15,7 @@ class PlaybackStallDetector(private val timeoutSeconds: Int) {
     private var stalledSeconds = 0
     private var loadingSeconds = 0
     private var restartPosition: Float? = null
+    private var lastPosition: Float? = null
     private var suspended = false
 
     /** Whether the current video is still being watched; false once it played, stalled or stopped. */
@@ -28,6 +29,7 @@ class PlaybackStallDetector(private val timeoutSeconds: Int) {
         stalledSeconds = 0
         loadingSeconds = 0
         restartPosition = null
+        lastPosition = null
     }
 
     @Synchronized
@@ -57,7 +59,10 @@ class PlaybackStallDetector(private val timeoutSeconds: Int) {
      */
     @Synchronized
     fun onPlaybackRestart(position: Float) {
-        if (active) restartPosition = position
+        if (active) {
+            restartPosition = position
+            lastPosition = position
+        }
     }
 
     /**
@@ -74,8 +79,21 @@ class PlaybackStallDetector(private val timeoutSeconds: Int) {
 
     @Synchronized
     fun onPosition(position: Float) {
+        if (!active) return
         val from = restartPosition ?: return
-        if (position >= from + PROGRESS_SECONDS) active = false
+        if (position >= from + PROGRESS_SECONDS) {
+            active = false
+            return
+        }
+        // A stale playback-restart event from the previous file can leave `from` far ahead of
+        // the new video (for example at the old episode's end). Real playback still advances from
+        // its first reported position, so count that as progress too.
+        val last = lastPosition
+        if (last != null && position >= last + PROGRESS_SECONDS && position < from) {
+            active = false
+            return
+        }
+        lastPosition = position
     }
 
     /**

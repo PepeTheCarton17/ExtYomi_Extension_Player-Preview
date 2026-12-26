@@ -142,6 +142,19 @@ class PlaybackStallDetectorTest {
                 expectedStallAt = null,
             ),
             Case(
+                "A stale restart position from the previous episode doesn't stall a playing video",
+                listOf(
+                    Step.Restart(1400f),
+                    second,
+                    Step.Position(0f),
+                    second,
+                    Step.Position(1f),
+                    second,
+                    second,
+                ),
+                expectedStallAt = null,
+            ),
+            Case(
                 "Time in the background doesn't count, and coming back restarts the count",
                 listOf(
                     second,
