@@ -1753,7 +1753,9 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     fun seekTo(position: Int, precise: Boolean = true) {
-        val total = activity.player.duration?.takeIf { it > 0 } ?: duration.value.toInt()
+        val total = activity.player.duration?.takeIf { it > 0 }
+            ?: chapterSkipDurationSeconds().toInt().takeIf { it > 0 }
+            ?: 0
         if (position < 0) return
         val target = if (total > 0) position.coerceAtMost(total) else position
         earlyEndDetector.onSeekRequested()
@@ -1985,11 +1987,11 @@ class PlayerViewModel @JvmOverloads constructor(
     private val preciseSeek = gesturePreferences.playerSmoothSeek().get()
     private val showSeekBar = gesturePreferences.showSeekBar().get()
 
-    private fun seekToWithText(seekValue: Int, text: String?) {
+    private fun seekToWithText(seekValue: Int, text: String?, precise: Boolean = preciseSeek) {
         _isSeekingForwards.value = seekValue > 0
         _doubleTapSeekAmount.value = seekValue - pos.value.toInt()
         _seekText.update { _ -> text }
-        seekTo(seekValue, preciseSeek)
+        seekTo(seekValue, precise)
         if (showSeekBar) showSeekBar()
     }
 
@@ -3671,6 +3673,13 @@ class PlayerViewModel @JvmOverloads constructor(
         setChapter(pos.value)
     }
 
+    /** mpv's duration when available; otherwise the AniSkip/episode length is enough to skip. */
+    private fun chapterSkipDurationSeconds(): Float =
+        duration.value.takeIf { it > 0f }
+            ?: chapterDurationSeconds?.takeIf { it > 0 }?.toFloat()
+            ?: currentEpisode.value?.total_seconds?.takeIf { it > 0L }?.toFloat()
+            ?: 0f
+
     fun setChapter(position: Float) {
         getCurrentChapter(position)?.let { (_, chapter) ->
             if (currentChapter.value != chapter) {
@@ -3687,7 +3696,7 @@ class PlayerViewModel @JvmOverloads constructor(
         val action = chapterSkipPlanner.onPosition(
             episodeKey = currentEpisode.value?.id,
             position = position,
-            duration = duration.value,
+            duration = chapterSkipDurationSeconds(),
             chapters = plannerChapters(),
             settings = ChapterSkipPlanner.Settings(
                 openingMode = playerPreferences.openingSkipMode().get(),
@@ -3704,13 +3713,20 @@ class PlayerViewModel @JvmOverloads constructor(
         applyChapterSkipAction(
             chapterSkipPlanner.onButtonPressed(
                 position = pos.value,
-                duration = duration.value,
+                duration = chapterSkipDurationSeconds(),
                 chapters = plannerChapters(),
             ),
         )
     }
 
     private fun applyChapterSkipAction(action: ChapterSkipPlanner.Action) {
+        if (action !is ChapterSkipPlanner.Action.None &&
+            action !is ChapterSkipPlanner.Action.ShowSkipButton
+        ) {
+            logcat(LogPriority.INFO) {
+                "Chapter skip $action at pos=${pos.value} duration=${chapterSkipDurationSeconds()}"
+            }
+        }
         when (action) {
             ChapterSkipPlanner.Action.None -> _skipIntroText.update { _ -> null }
 
@@ -3739,9 +3755,12 @@ class PlayerViewModel @JvmOverloads constructor(
             is ChapterSkipPlanner.Action.SkipTo -> {
                 updateSkipIntroButton(action.chapter.type)
                 seekToWithText(
-                    // Seek to whole seconds, so round up to land past the chapter's start
+                    // Seek to whole seconds, so round up to land past the chapter's end. Chapter
+                    // skipping always seeks precisely: a keyframe-only seek can land before the
+                    // end and leave playback inside the opening/ending instead of skipping it.
                     seekValue = ceil(action.position).toInt(),
                     text = activity.stringResource(AYMR.strings.player_aniskip_skip, action.chapter.name),
+                    precise = true,
                 )
             }
 
@@ -3752,8 +3771,9 @@ class PlayerViewModel @JvmOverloads constructor(
                     updateSkipIntroButton(action.chapter.type)
                     // Let the video end; mpv keeps the last frame (keep-open)
                     seekToWithText(
-                        seekValue = duration.value.toInt(),
+                        seekValue = chapterSkipDurationSeconds().toInt(),
                         text = activity.stringResource(AYMR.strings.player_aniskip_skip, action.chapter.name),
+                        precise = true,
                     )
                 }
             }

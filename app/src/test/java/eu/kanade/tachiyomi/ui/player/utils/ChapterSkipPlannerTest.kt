@@ -104,6 +104,30 @@ class ChapterSkipPlannerTest {
     }
 
     @Test
+    fun `auto skip retries while playback stays inside the chapter and stops once outside`() {
+        val planner = ChapterSkipPlanner()
+        val openingAt75 = ChapterSkipPlanner.Chapter(75f, ChapterType.Opening, "Opening")
+        val openingEnd = ChapterSkipPlanner.Chapter(135f, ChapterType.Other, "")
+        val endingAt1300 = ChapterSkipPlanner.Chapter(1_300f, ChapterType.Ending, "Ending")
+        val timedChapters = listOf(openingAt75, openingEnd, endingAt1300)
+
+        val first = planner.onPosition(1L, 75f, 1_440f, timedChapters, settings())
+        assertEquals(135f, (first as? ChapterSkipPlanner.Action.SkipTo)?.position)
+
+        // The seek was ignored or landed before the chapter end: keep retrying.
+        val retry = planner.onPosition(1L, 80f, 1_440f, timedChapters, settings())
+        assertEquals(135f, (retry as? ChapterSkipPlanner.Action.SkipTo)?.position)
+
+        // Once playback is past the opening it is not skipped again.
+        val after = planner.onPosition(1L, 135f, 1_440f, timedChapters, settings())
+        assertTrue(after is ChapterSkipPlanner.Action.None)
+
+        // Seeking back into an already skipped opening only offers the button.
+        val back = planner.onPosition(1L, 80f, 1_440f, timedChapters, settings())
+        assertTrue(back is ChapterSkipPlanner.Action.ShowSkipButton)
+    }
+
+    @Test
     fun `the skip button still skips an opening after its chapter list changes`() {
         val planner = ChapterSkipPlanner()
         val openingEnd = ChapterSkipPlanner.Chapter(90f, ChapterType.Other, "")
