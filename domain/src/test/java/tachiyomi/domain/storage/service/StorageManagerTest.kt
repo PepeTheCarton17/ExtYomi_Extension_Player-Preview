@@ -20,4 +20,15 @@ class StorageManagerTest {
         "other (1)".isNumberedDuplicateOf("downloads") shouldBe false
         "downloads (one)".isNumberedDuplicateOf("downloads") shouldBe false
     }
+
+    @Test
+    fun `numbered duplicate base strips only the numeric suffix`() {
+        numberedDuplicateBase("downloads (1)") shouldBe "downloads"
+        numberedDuplicateBase("Anime Title (12)") shouldBe "Anime Title"
+        numberedDuplicateBase("local(2)") shouldBe "local"
+
+        numberedDuplicateBase("downloads") shouldBe null
+        numberedDuplicateBase("downloads (1) extra") shouldBe null
+        numberedDuplicateBase(" (1)") shouldBe null
+    }
 }

@@ -73,6 +73,7 @@ import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.items.episode.segment.interactor.SetEpisodeSegments
 import tachiyomi.domain.items.episode.segment.model.EpisodeSegment
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
+import tachiyomi.domain.storage.service.ensureDirectory
 import tachiyomi.i18n.aniyomi.AYMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -401,7 +402,7 @@ class AnimeDownloader(
         }
 
         val episodeDirname = provider.getEpisodeDirName(download.episode.name, download.episode.scanlator)
-        val tmpDir = animeDir.createDirectory(episodeDirname + TMP_DIR_SUFFIX)!!
+        val tmpDir = animeDir.ensureDirectory(episodeDirname + TMP_DIR_SUFFIX)!!
 
         try {
             if (download.video == null) {
@@ -506,8 +507,7 @@ class AnimeDownloader(
         extensionHint: String?,
     ) {
         val episodeDirName = provider.getEpisodeDirName(download.episode.name, download.episode.scanlator)
-        val episodeDir = animeDir.findFile(episodeDirName)
-            ?: animeDir.createDirectory(episodeDirName)
+        val episodeDir = animeDir.ensureDirectory(episodeDirName)
             ?: throw Exception(context.stringResource(AYMR.strings.external_download_video_failed))
         val baseName = DiskUtil.buildValidFilename("${download.anime.title} - ${download.episode.name}")
         val extension = extensionHint

@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 
 class StorageManager(
     private val context: Context,
@@ -100,7 +103,14 @@ class StorageManager(
             mpvDir.ensureDirectory(SCRIPT_OPTS_PATH)
             mpvDir.ensureDirectory(SHADERS_PATH)
         }
-        cleanupNumberedDuplicateDirectories(parent)
+        scope.launch {
+            runCatching {
+                cleanupNumberedDuplicateDirectories(parent)
+                cleanupNestedNumberedDuplicates(parent)
+            }.onFailure { e ->
+                logcat(LogPriority.WARN, e) { "Failed to clean duplicate storage folders" }
+            }
+        }
     }
 
     fun getAutomaticBackupsDirectory(): UniFile? {
@@ -187,6 +197,40 @@ class StorageManager(
     }
 
     /**
+     * Removes empty numbered copies anywhere under the base folder, such as
+     * `downloads/<source>/<title> (1)` or `local/<title> (2)` left by older builds. Only folders
+     * whose matching original sibling exists and whose whole subtree has no real content are
+     * touched. Runs in the background so a large downloads library does not delay startup.
+     */
+    private fun cleanupNestedNumberedDuplicates(root: UniFile) {
+        val pending = ArrayDeque<Pair<UniFile, Int>>()
+        pending.add(root to 0)
+        while (pending.isNotEmpty()) {
+            val (dir, depth) = pending.removeFirst()
+            val children = runCatching { dir.listFiles() }.getOrNull() ?: continue
+            val directories = children.filter { it.isDirectory }
+            if (directories.size > 1) {
+                val names = directories.mapNotNullTo(mutableSetOf()) { it.name?.trim() }
+                for (child in directories) {
+                    val name = child.name?.trim() ?: continue
+                    val baseName = numberedDuplicateBase(name) ?: continue
+                    if (baseName !in names) continue
+                    deleteIfDisposableDuplicate(child)
+                }
+            }
+            // Leaf folders with real files (a downloaded episode/chapter) have no nested copies
+            // to look for, so skip their contents.
+            val hasRealContent = children.any { !it.isDirectory && it.name?.isDisposableMarker() != true }
+            if (depth >= MAX_CLEANUP_DEPTH || hasRealContent) continue
+            for (child in directories) {
+                if (runCatching { child.exists() }.getOrDefault(false)) {
+                    pending.add(child to depth + 1)
+                }
+            }
+        }
+    }
+
+    /**
      * Deletes a numbered duplicate only when its whole subtree holds nothing useful: empty
      * folders and `.nomedia` markers left behind by older startups. Any real content keeps the
      * folder untouched.
@@ -206,7 +250,7 @@ class StorageManager(
             if (child.isDirectory) {
                 isDisposableTree(child)
             } else {
-                child.name == NOMEDIA_FILE
+                child.name?.isDisposableMarker() == true
             }
         }
     }
@@ -228,39 +272,55 @@ internal fun String.isNumberedDuplicateOf(base: String): Boolean {
     return suffix.matches(NUMBERED_SUFFIX_REGEX)
 }
 
+internal fun numberedDuplicateBase(name: String): String? {
+    val match = NUMBERED_DUPLICATE_REGEX.matchEntire(name) ?: return null
+    return match.groupValues[1].trim().ifEmpty { null }
+}
+
+private fun String.isDisposableMarker(): Boolean =
+    this == NOMEDIA_FILE || (startsWith("$NOMEDIA_FILE (") && endsWith(")"))
+
 private fun UniFile.findExistingDirectory(name: String): UniFile? {
     return runCatching { listFiles() }.getOrNull()
         ?.firstOrNull { it.isDirectory && it.name?.trim() == name }
+        ?: runCatching { findFile(name) }.getOrNull()?.takeIf { it.isDirectory }
 }
 
 /**
  * Returns the directory with exactly [name], creating it only when it does not exist.
  *
- * Some SAF providers answer `createDirectory("downloads")` with `downloads (1)` even though
- * `downloads` exists, and `listFiles()` can race with the provider. In that case the real folder is
- * looked up again and the empty numbered copy is removed instead of being left behind. If the
- * parent cannot even be listed (for example after losing its URI permission), nothing is created.
+ * `listFiles()` is checked before `findFile()` because the latter builds a child URI from the
+ * parent document id and fails on SAF providers with opaque ids. Some providers still answer
+ * `createDirectory("downloads")` with `downloads (1)` when the name is already taken. A numbered
+ * copy is never returned: the real folder is looked up again, or the empty copy is deleted so
+ * every later call cannot stack `downloads (2)`, `downloads (3)`... (the original may be hidden
+ * from the provider's child listing). If the parent cannot be listed (for example after losing
+ * its URI permission), nothing is created.
  */
 fun UniFile.ensureDirectory(name: String): UniFile? {
     val children = runCatching { listFiles() }.getOrNull() ?: return null
     children.firstOrNull { it.isDirectory && it.name?.trim() == name }?.let { return it }
+    findExistingDirectory(name)?.let { return it }
     val created = runCatching { createDirectory(name) }.getOrNull() ?: return null
     val createdName = created.name?.trim()
-    if (createdName != null && createdName != name) {
-        val existing = runCatching { findFile(name) }.getOrNull()?.takeIf { it.isDirectory }
-            ?: findExistingDirectory(name)
-        if (existing != null) {
-            if (createdName.isNumberedDuplicateOf(name) && created.listFiles()?.isEmpty() == true) {
-                runCatching { created.delete() }
-            }
-            return existing
-        }
+    if (createdName == name) return created
+    if (createdName != null && createdName.isNumberedDuplicateOf(name)) {
+        val existing = findExistingDirectory(name)
+        runCatching { created.delete() }
+        return existing
+    }
+    val existing = findExistingDirectory(name)
+    if (existing != null) {
+        runCatching { created.delete() }
+        return existing
     }
     return created
 }
 
 private const val NOMEDIA_FILE = ".nomedia"
+private const val MAX_CLEANUP_DEPTH = 5
 private val NUMBERED_SUFFIX_REGEX = Regex("""\s*\(\d+\)""")
+private val NUMBERED_DUPLICATE_REGEX = Regex("""^(.*\S)\s*\(\d+\)$""")
 
 private val MANAGED_ROOT_DIRECTORIES = listOf(
     AUTOMATIC_BACKUPS_PATH,

@@ -288,6 +288,24 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.28 - Carpetas duplicadas vacias en el telefono
+
+- Causa: en proveedores SAF con ids opacos u ocultos, `findFile()`/`listFiles()` no ven la carpeta
+  existente y `createDirectory()` devuelve una copia numerada (`downloads (1)`, `titulo (2)`...).
+  Los descargadores llamaban `createDirectory()` directo para carpetas temporales y de episodio,
+  `ensureDirectory` devolvia la copia numerada cuando no encontraba la original, y la limpieza solo
+  miraba el nivel raiz, asi que en el telefono las copias se acumulaban y no se borraban.
+- `ensureDirectory` prueba `listFiles()` y luego `findFile()` antes de crear; si el proveedor
+  devuelve una copia numerada, busca la carpeta original (relistando) y borra la copia; nunca
+  devuelve ni conserva una copia numerada nueva.
+- Descargadores de anime y manga usan `ensureDirectory` para las carpetas `.tmp` y de episodio en
+  lugar de `createDirectory()`.
+- Limpieza: ademas de la raiz, un recorrido en segundo plano (hasta 5 niveles, saltando carpetas
+  con archivos reales) borra copias numeradas vacias cuyo hermano original existe, incluyendo
+  `.nomedia` y `.nomedia (N)` como unicos archivos. Test `StorageManagerTest` para la base del
+  nombre numerado.
+- App 0.4.28 / 213.
+
 ## 0.4.27 - Reintentar calidad fallida y aviso de cambio
 
 - Reproductor: al fallar una calidad en una fuente sin lista de servidores, el aviso de cambio
