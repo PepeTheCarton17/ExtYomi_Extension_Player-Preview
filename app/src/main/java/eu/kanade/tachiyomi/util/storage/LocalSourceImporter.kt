@@ -49,7 +49,7 @@ class LocalSourceImporter(
         val folderName = DiskUtil.buildValidFilename(cleanTitle)
         val existingDir = baseDir.findFile(folderName)?.takeIf { it.isDirectory }
         val entryDir = existingDir
-            ?: baseDir.ensureDirectory(folderName)
+            ?: baseDir.ensureDirectory(folderName, context)
             ?: return@withIOContext ImportResult.NoStorage
         val createdFresh = existingDir == null
 
@@ -91,7 +91,7 @@ class LocalSourceImporter(
 
         if (source.isDirectory) {
             val subDir = targetDir.findFile(name)?.takeIf { it.isDirectory }
-                ?: targetDir.ensureDirectory(name)
+                ?: targetDir.ensureDirectory(name, context)
                 ?: return 0 to 1
             var copied = 0
             var failed = 0

@@ -402,7 +402,7 @@ class AnimeDownloader(
         }
 
         val episodeDirname = provider.getEpisodeDirName(download.episode.name, download.episode.scanlator)
-        val tmpDir = animeDir.ensureDirectory(episodeDirname + TMP_DIR_SUFFIX)!!
+        val tmpDir = animeDir.ensureDirectory(episodeDirname + TMP_DIR_SUFFIX, context)!!
 
         try {
             if (download.video == null) {
@@ -507,7 +507,7 @@ class AnimeDownloader(
         extensionHint: String?,
     ) {
         val episodeDirName = provider.getEpisodeDirName(download.episode.name, download.episode.scanlator)
-        val episodeDir = animeDir.ensureDirectory(episodeDirName)
+        val episodeDir = animeDir.ensureDirectory(episodeDirName, context)
             ?: throw Exception(context.stringResource(AYMR.strings.external_download_video_failed))
         val baseName = DiskUtil.buildValidFilename("${download.anime.title} - ${download.episode.name}")
         val extension = extensionHint

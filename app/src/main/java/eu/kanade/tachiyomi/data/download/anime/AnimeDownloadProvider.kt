@@ -39,8 +39,8 @@ class AnimeDownloadProvider(
     internal fun getAnimeDir(animeTitle: String, source: AnimeSource): UniFile {
         try {
             return downloadsDir!!
-                .ensureDirectory(getSourceDirName(source))!!
-                .ensureDirectory(getAnimeDirName(animeTitle))!!
+                .ensureDirectory(getSourceDirName(source), context)!!
+                .ensureDirectory(getAnimeDirName(animeTitle), context)!!
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Invalid download directory" }
             throw Exception(

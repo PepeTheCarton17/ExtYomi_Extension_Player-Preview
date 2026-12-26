@@ -370,7 +370,7 @@ class MangaDownloader(
         }
 
         val chapterDirname = provider.getChapterDirName(download.chapter.name, download.chapter.scanlator)
-        val tmpDir = mangaDir.ensureDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
+        val tmpDir = mangaDir.ensureDirectory(chapterDirname + TMP_DIR_SUFFIX, context)!!
 
         try {
             // Novel chapters are a single block of text (not images): fetch and save it, then finish,

@@ -288,6 +288,26 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.29 - Consulta SAF directa para carpetas
+
+- 0.4.28 no basto en dispositivos reales: seguian clonandose todas las carpetas de la raiz
+  (`local`, `localanime`, `localnovel`, `mpv-config`, `standalone`, `autobackup`, `downloads`).
+  `UniFile.listFiles()` devuelve un arreglo vacio cuando la consulta del proveedor falla, asi que
+  `ensureDirectory` creia que no existia nada y volvia a crear; la limpieza tampoco veia los hijos.
+- `StorageManager` consulta ahora los hijos SAF directamente con `ContentResolver` +
+  `DocumentsContract.buildChildDocumentsUriUsingTree` (columnas `document_id`, `_display_name`,
+  `mime_type`, con reintento sin proyeccion). Si la consulta falla devuelve `null` y no se crea
+  nada; si funciona, reutiliza la carpeta existente por nombre.
+- Si el proveedor renombra la carpeta nueva a `nombre (1)`: se busca la original, se borra la
+  copia; si no aparece, se intenta `renameDocument` al nombre exacto y, si falla, se elimina la
+  copia. Nunca se devuelve ni se deja una copia numerada nueva. Para `file://` se usan `File`
+  directos (`isDirectory`/`mkdir`).
+- La limpieza (raiz por nombres administrados y recorrido en segundo plano hasta 5 niveles) usa
+  la misma consulta directa, por lo que ahora si ve y borra las copias vacias existentes.
+- Todos los llamadores de `ensureDirectory` pasan `context` (descargadores, proveedores de
+  descargas, importador local, editor de mpv).
+- App 0.4.29 / 214.
+
 ## 0.4.28 - Carpetas duplicadas vacias en el telefono
 
 - Causa: en proveedores SAF con ids opacos u ocultos, `findFile()`/`listFiles()` no ven la carpeta

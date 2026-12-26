@@ -39,8 +39,8 @@ class MangaDownloadProvider(
     internal fun getMangaDir(mangaTitle: String, source: MangaSource): UniFile {
         try {
             return downloadsDir!!
-                .ensureDirectory(getSourceDirName(source))!!
-                .ensureDirectory(getMangaDirName(mangaTitle))!!
+                .ensureDirectory(getSourceDirName(source), context)!!
+                .ensureDirectory(getMangaDirName(mangaTitle), context)!!
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e) { "Invalid download directory" }
             throw Exception(

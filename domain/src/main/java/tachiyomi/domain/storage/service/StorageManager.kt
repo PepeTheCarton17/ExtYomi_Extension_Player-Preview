@@ -1,9 +1,11 @@
 package tachiyomi.domain.storage.service
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.util.storage.DiskUtil
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
+import java.io.File
 
 class StorageManager(
     private val context: Context,
@@ -85,23 +88,22 @@ class StorageManager(
     }
 
     /**
-     * Creates every folder managed by the app and removes empty, numbered leftovers from older
-     * runs. `UniFile.findFile()` is not reliable for every SAF provider: it builds a child URI from
-     * `<parentId>/<name>`, which fails for providers with opaque document ids. When that happens,
-     * `createDirectory()` asks the provider for "downloads" again and it answers "downloads (1)",
-     * then "downloads (2)", and so on. Looking at the actual children avoids that.
+     * Creates every folder managed by the app and removes empty, numbered leftovers. SAF providers
+     * can answer `createDirectory("downloads")` with `downloads (1)` when `findFile()` cannot see
+     * the existing folder; using the provider's child query directly (and never creating when the
+     * folder list cannot be read) avoids stacking numbered copies on every launch.
      */
     private fun initializeDirectories(parent: UniFile) {
-        parent.ensureDirectory(AUTOMATIC_BACKUPS_PATH)
-        parent.ensureDirectory(LOCAL_SOURCE_PATH)
-        parent.ensureDirectory(LOCAL_ANIMESOURCE_PATH)
-        parent.ensureDirectory(LOCAL_NOVELSOURCE_PATH)
-        parent.ensureDirectory(DOWNLOADS_PATH)?.let { DiskUtil.createNoMediaFile(it, context) }
-        parent.ensureDirectory(MPV_CONFIG_PATH)?.let { mpvDir ->
-            mpvDir.ensureDirectory(FONTS_PATH)
-            mpvDir.ensureDirectory(SCRIPTS_PATH)
-            mpvDir.ensureDirectory(SCRIPT_OPTS_PATH)
-            mpvDir.ensureDirectory(SHADERS_PATH)
+        parent.ensureDirectory(AUTOMATIC_BACKUPS_PATH, context)
+        parent.ensureDirectory(LOCAL_SOURCE_PATH, context)
+        parent.ensureDirectory(LOCAL_ANIMESOURCE_PATH, context)
+        parent.ensureDirectory(LOCAL_NOVELSOURCE_PATH, context)
+        parent.ensureDirectory(DOWNLOADS_PATH, context)?.let { DiskUtil.createNoMediaFile(it, context) }
+        parent.ensureDirectory(MPV_CONFIG_PATH, context)?.let { mpvDir ->
+            mpvDir.ensureDirectory(FONTS_PATH, context)
+            mpvDir.ensureDirectory(SCRIPTS_PATH, context)
+            mpvDir.ensureDirectory(SCRIPT_OPTS_PATH, context)
+            mpvDir.ensureDirectory(SHADERS_PATH, context)
         }
         scope.launch {
             runCatching {
@@ -114,11 +116,11 @@ class StorageManager(
     }
 
     fun getAutomaticBackupsDirectory(): UniFile? {
-        return baseDir?.ensureDirectory(AUTOMATIC_BACKUPS_PATH)
+        return baseDir?.ensureDirectory(AUTOMATIC_BACKUPS_PATH, context)
     }
 
     fun getDownloadsDirectory(): UniFile? {
-        return baseDir?.ensureDirectory(DOWNLOADS_PATH)
+        return baseDir?.ensureDirectory(DOWNLOADS_PATH, context)
     }
 
     fun getStandaloneAppsDirectory(): UniFile? {
@@ -133,66 +135,73 @@ class StorageManager(
             "novel" -> STANDALONE_NOVEL_PATH
             else -> return getStandaloneAppsDirectory()
         }
-        return getStandaloneAppsDirectory()?.ensureDirectory(child)
+        return getStandaloneAppsDirectory()?.ensureDirectory(child, context)
     }
 
     private fun createStandaloneDirectories(parent: UniFile): UniFile? {
-        val root = parent.ensureDirectory(STANDALONE_APPS_PATH) ?: return null
-        root.ensureDirectory(STANDALONE_ANIME_PATH)
-        root.ensureDirectory(STANDALONE_MANGA_PATH)
-        root.ensureDirectory(STANDALONE_NOVEL_PATH)
+        val root = parent.ensureDirectory(STANDALONE_APPS_PATH, context) ?: return null
+        root.ensureDirectory(STANDALONE_ANIME_PATH, context)
+        root.ensureDirectory(STANDALONE_MANGA_PATH, context)
+        root.ensureDirectory(STANDALONE_NOVEL_PATH, context)
         return root
     }
 
     fun getLocalMangaSourceDirectory(): UniFile? {
-        return baseDir?.ensureDirectory(LOCAL_SOURCE_PATH)
+        return baseDir?.ensureDirectory(LOCAL_SOURCE_PATH, context)
     }
 
     fun getLocalAnimeSourceDirectory(): UniFile? {
-        return baseDir?.ensureDirectory(LOCAL_ANIMESOURCE_PATH)
+        return baseDir?.ensureDirectory(LOCAL_ANIMESOURCE_PATH, context)
     }
 
     fun getLocalNovelSourceDirectory(): UniFile? {
-        return baseDir?.ensureDirectory(LOCAL_NOVELSOURCE_PATH)
+        return baseDir?.ensureDirectory(LOCAL_NOVELSOURCE_PATH, context)
     }
 
     fun getFontsDirectory(): UniFile? {
-        return getMPVConfigDirectory()?.ensureDirectory(FONTS_PATH)
+        return getMPVConfigDirectory()?.ensureDirectory(FONTS_PATH, context)
     }
 
     fun getScriptsDirectory(): UniFile? {
-        return getMPVConfigDirectory()?.ensureDirectory(SCRIPTS_PATH)
+        return getMPVConfigDirectory()?.ensureDirectory(SCRIPTS_PATH, context)
     }
 
     fun getScriptOptsDirectory(): UniFile? {
-        return getMPVConfigDirectory()?.ensureDirectory(SCRIPT_OPTS_PATH)
+        return getMPVConfigDirectory()?.ensureDirectory(SCRIPT_OPTS_PATH, context)
     }
 
     fun getShadersDirectory(): UniFile? {
-        return getMPVConfigDirectory()?.ensureDirectory(SHADERS_PATH)
+        return getMPVConfigDirectory()?.ensureDirectory(SHADERS_PATH, context)
     }
 
     fun getMPVConfigDirectory(): UniFile? {
-        return baseDir?.ensureDirectory(MPV_CONFIG_PATH)
+        return baseDir?.ensureDirectory(MPV_CONFIG_PATH, context)
+    }
+
+    private fun listChildren(dir: UniFile): List<StorageChild>? {
+        if (dir.uri.scheme == ContentResolver.SCHEME_CONTENT) {
+            return querySafChildren(context, dir)
+        }
+        return rawChildren(dir)
     }
 
     private fun cleanupNumberedDuplicateDirectories(parent: UniFile) {
-        cleanupNumberedDuplicates(parent, MANAGED_ROOT_DIRECTORIES)
-        parent.findExistingDirectory(MPV_CONFIG_PATH)?.let {
-            cleanupNumberedDuplicates(it, MPV_SUB_DIRECTORIES)
+        val children = listChildren(parent) ?: return
+        cleanupNumberedDuplicates(children, MANAGED_ROOT_DIRECTORIES)
+        children.firstOrNull { it.isDirectory && it.name.trim() == MPV_CONFIG_PATH }?.let { mpvDir ->
+            listChildren(mpvDir.file)?.let { cleanupNumberedDuplicates(it, MPV_SUB_DIRECTORIES) }
         }
-        parent.findExistingDirectory(STANDALONE_APPS_PATH)?.let {
-            cleanupNumberedDuplicates(it, STANDALONE_SUB_DIRECTORIES)
+        children.firstOrNull { it.isDirectory && it.name.trim() == STANDALONE_APPS_PATH }?.let { standalone ->
+            listChildren(standalone.file)?.let { cleanupNumberedDuplicates(it, STANDALONE_SUB_DIRECTORIES) }
         }
     }
 
-    private fun cleanupNumberedDuplicates(parent: UniFile, names: Collection<String>) {
-        val children = runCatching { parent.listFiles() }.getOrNull() ?: return
+    private fun cleanupNumberedDuplicates(children: List<StorageChild>, names: Collection<String>) {
         for (child in children) {
             if (!child.isDirectory) continue
-            val name = child.name ?: continue
+            val name = child.name.trim()
             if (names.none { name.isNumberedDuplicateOf(it) }) continue
-            deleteIfDisposableDuplicate(child)
+            deleteIfDisposableDuplicate(child.file)
         }
     }
 
@@ -207,24 +216,24 @@ class StorageManager(
         pending.add(root to 0)
         while (pending.isNotEmpty()) {
             val (dir, depth) = pending.removeFirst()
-            val children = runCatching { dir.listFiles() }.getOrNull() ?: continue
+            val children = listChildren(dir) ?: continue
             val directories = children.filter { it.isDirectory }
             if (directories.size > 1) {
-                val names = directories.mapNotNullTo(mutableSetOf()) { it.name?.trim() }
+                val names = directories.mapTo(mutableSetOf()) { it.name.trim() }
                 for (child in directories) {
-                    val name = child.name?.trim() ?: continue
+                    val name = child.name.trim()
                     val baseName = numberedDuplicateBase(name) ?: continue
                     if (baseName !in names) continue
-                    deleteIfDisposableDuplicate(child)
+                    deleteIfDisposableDuplicate(child.file)
                 }
             }
             // Leaf folders with real files (a downloaded episode/chapter) have no nested copies
             // to look for, so skip their contents.
-            val hasRealContent = children.any { !it.isDirectory && it.name?.isDisposableMarker() != true }
+            val hasRealContent = children.any { !it.isDirectory && !it.name.isDisposableMarker() }
             if (depth >= MAX_CLEANUP_DEPTH || hasRealContent) continue
             for (child in directories) {
-                if (runCatching { child.exists() }.getOrDefault(false)) {
-                    pending.add(child to depth + 1)
+                if (runCatching { child.file.exists() }.getOrDefault(false)) {
+                    pending.add(child.file to depth + 1)
                 }
             }
         }
@@ -244,26 +253,196 @@ class StorageManager(
     }
 
     private fun isDisposableTree(dir: UniFile): Boolean {
-        if (!dir.isDirectory) return false
-        val children = runCatching { dir.listFiles() }.getOrNull() ?: return false
+        val children = listChildren(dir) ?: return false
         return children.all { child ->
             if (child.isDirectory) {
-                isDisposableTree(child)
+                isDisposableTree(child.file)
             } else {
-                child.name?.isDisposableMarker() == true
+                child.name.isDisposableMarker()
             }
         }
     }
 
     private fun deleteTreeContents(dir: UniFile): Boolean {
-        val children = runCatching { dir.listFiles() }.getOrNull() ?: return false
+        val children = listChildren(dir) ?: return false
         for (child in children) {
-            if (child.isDirectory && !deleteTreeContents(child)) return false
-            val deleted = runCatching { child.delete() }.getOrDefault(false)
-            if (!deleted && runCatching { child.exists() }.getOrDefault(true)) return false
+            if (child.isDirectory && !deleteTreeContents(child.file)) return false
+            val deleted = runCatching { child.file.delete() }.getOrDefault(false)
+            if (!deleted && runCatching { child.file.exists() }.getOrDefault(true)) return false
         }
         return true
     }
+}
+
+private data class StorageChild(
+    val file: UniFile,
+    val name: String,
+    val isDirectory: Boolean,
+)
+
+private fun rawChildren(dir: UniFile): List<StorageChild>? {
+    val files = runCatching { dir.listFiles() }.getOrNull() ?: return null
+    return files.mapNotNull { file ->
+        val name = runCatching { file.name }.getOrNull() ?: return@mapNotNull null
+        StorageChild(
+            file = file,
+            name = name,
+            isDirectory = runCatching { file.isDirectory }.getOrDefault(false),
+        )
+    }
+}
+
+/**
+ * Reads the children of a SAF document with the provider's own child query. Unlike UniFile's
+ * `listFiles()`, which returns an empty array when the query throws, this returns `null` when the
+ * provider could not be listed so callers can avoid creating anything in that case.
+ */
+private fun querySafChildren(context: Context, parent: UniFile): List<StorageChild>? {
+    val treeUri = parent.uri
+    val parentDocId = documentIdOf(treeUri) ?: return null
+    if (runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.isFailure) return null
+    val resolver = context.contentResolver
+    val childrenUri = runCatching {
+        DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+    }.getOrNull() ?: return null
+    val projections = listOf(
+        arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        ),
+        null,
+    )
+    for (projection in projections) {
+        val rows = runCatching {
+            resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                if (idIndex < 0) error("Child query has no document id column")
+                val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val result = mutableListOf<StorageChild>()
+                while (cursor.moveToNext()) {
+                    val docId = cursor.getString(idIndex) ?: continue
+                    val childUri = runCatching {
+                        DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                    }.getOrNull() ?: continue
+                    val childFile = UniFile.fromUri(context, childUri) ?: continue
+                    val rowName = if (nameIndex >= 0 && !cursor.isNull(nameIndex)) {
+                        cursor.getString(nameIndex)
+                    } else {
+                        null
+                    }
+                    val displayName = rowName ?: querySafDocumentString(
+                        resolver,
+                        childUri,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    ) ?: continue
+                    val rowMime = if (mimeIndex >= 0 && !cursor.isNull(mimeIndex)) {
+                        cursor.getString(mimeIndex)
+                    } else {
+                        null
+                    }
+                    val mimeType = rowMime ?: querySafDocumentString(
+                        resolver,
+                        childUri,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    )
+                    val isDirectory = when (mimeType) {
+                        DocumentsContract.Document.MIME_TYPE_DIR -> true
+                        null -> runCatching { childFile.isDirectory }.getOrDefault(false)
+                        else -> false
+                    }
+                    result.add(StorageChild(childFile, displayName, isDirectory))
+                }
+                result
+            } ?: error("Child query returned no cursor")
+        }.getOrNull()
+        if (rows != null) return rows
+    }
+    return null
+}
+
+private fun querySafDocumentString(
+    resolver: ContentResolver,
+    documentUri: Uri,
+    column: String,
+): String? = runCatching {
+    resolver.query(documentUri, arrayOf(column), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null
+    }
+}.getOrNull()
+
+private fun documentIdOf(uri: Uri): String? {
+    return runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+        ?: runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
+}
+
+private fun ensureSafDirectory(context: Context, parent: UniFile, name: String): UniFile? {
+    val resolver = context.contentResolver
+    val children = querySafChildren(context, parent) ?: run {
+        parent.logcat(LogPriority.WARN) { "Could not list SAF directory before creating '$name'" }
+        return null
+    }
+    children.firstOrNull { it.isDirectory && it.name.trim() == name }?.let { return it.file }
+    // Some providers have path-style ids that `findFile()` still resolves even when a child list
+    // is incomplete; use it before asking the provider to create anything.
+    runCatching { parent.findFile(name) }.getOrNull()?.takeIf { it.isDirectory }?.let { return it }
+
+    val createdUri = createSafDirectory(context, parent, name) ?: return null
+    val createdName = querySafDocumentString(
+        resolver,
+        createdUri,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+    )?.trim()
+    if (createdName == name) {
+        return UniFile.fromUri(context, createdUri)
+    }
+
+    // The provider renamed the new folder (typically `name (1)`): use the original if it exists.
+    parent.logcat(LogPriority.WARN) { "SAF provider renamed '$name' to '${createdName.orEmpty()}'" }
+    val existing = querySafChildren(context, parent)
+        ?.firstOrNull { it.isDirectory && it.name.trim() == name }
+        ?.file
+        ?: runCatching { parent.findFile(name) }.getOrNull()?.takeIf { it.isDirectory }
+    if (existing != null) {
+        runCatching { DocumentsContract.deleteDocument(resolver, createdUri) }
+        return existing
+    }
+
+    // No visible original: try to give the new folder its exact name again. If that is not
+    // possible, delete it instead of leaving another numbered copy behind.
+    val renamedUri = runCatching {
+        DocumentsContract.renameDocument(resolver, createdUri, name)
+    }.getOrNull()
+    if (renamedUri != null) {
+        val renamedName = querySafDocumentString(
+            resolver,
+            renamedUri,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        )?.trim()
+        if (renamedName == name) {
+            UniFile.fromUri(context, renamedUri)?.let { return it }
+        }
+        runCatching { DocumentsContract.deleteDocument(resolver, renamedUri) }
+    }
+    runCatching { DocumentsContract.deleteDocument(resolver, createdUri) }
+    return null
+}
+
+private fun createSafDirectory(context: Context, parent: UniFile, name: String): Uri? {
+    val treeUri = parent.uri
+    val parentDocId = documentIdOf(treeUri) ?: return null
+    val parentDocumentUri = runCatching {
+        DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+    }.getOrNull() ?: return null
+    return runCatching {
+        DocumentsContract.createDocument(
+            context.contentResolver,
+            parentDocumentUri,
+            DocumentsContract.Document.MIME_TYPE_DIR,
+            name,
+        )
+    }.getOrNull()
 }
 
 internal fun String.isNumberedDuplicateOf(base: String): Boolean {
@@ -280,41 +459,32 @@ internal fun numberedDuplicateBase(name: String): String? {
 private fun String.isDisposableMarker(): Boolean =
     this == NOMEDIA_FILE || (startsWith("$NOMEDIA_FILE (") && endsWith(")"))
 
-private fun UniFile.findExistingDirectory(name: String): UniFile? {
-    return runCatching { listFiles() }.getOrNull()
-        ?.firstOrNull { it.isDirectory && it.name?.trim() == name }
-        ?: runCatching { findFile(name) }.getOrNull()?.takeIf { it.isDirectory }
-}
-
 /**
  * Returns the directory with exactly [name], creating it only when it does not exist.
  *
- * `listFiles()` is checked before `findFile()` because the latter builds a child URI from the
- * parent document id and fails on SAF providers with opaque ids. Some providers still answer
- * `createDirectory("downloads")` with `downloads (1)` when the name is already taken. A numbered
- * copy is never returned: the real folder is looked up again, or the empty copy is deleted so
- * every later call cannot stack `downloads (2)`, `downloads (3)`... (the original may be hidden
- * from the provider's child listing). If the parent cannot be listed (for example after losing
- * its URI permission), nothing is created.
+ * For SAF trees the provider's own child query is used instead of `UniFile.listFiles()` /
+ * `findFile()`, because some providers hide existing folders from those helpers and then answer
+ * `createDirectory("downloads")` with `downloads (1)`. A numbered copy is never returned or kept:
+ * the original is looked up again, or the new folder is renamed/deleted. If the parent cannot be
+ * listed (permission lost, provider error), nothing is created.
  */
-fun UniFile.ensureDirectory(name: String): UniFile? {
-    val children = runCatching { listFiles() }.getOrNull() ?: return null
-    children.firstOrNull { it.isDirectory && it.name?.trim() == name }?.let { return it }
-    findExistingDirectory(name)?.let { return it }
-    val created = runCatching { createDirectory(name) }.getOrNull() ?: return null
-    val createdName = created.name?.trim()
-    if (createdName == name) return created
-    if (createdName != null && createdName.isNumberedDuplicateOf(name)) {
-        val existing = findExistingDirectory(name)
-        runCatching { created.delete() }
-        return existing
+fun UniFile.ensureDirectory(name: String, context: Context? = null): UniFile? {
+    val scheme = uri.scheme
+    if (scheme == null || scheme == ContentResolver.SCHEME_FILE) {
+        val dir = DiskUtil.resolveStorageFile(this) ?: return null
+        if (!dir.isDirectory) return null
+        val child = File(dir, name)
+        if (child.isDirectory) return UniFile.fromFile(child)
+        if (child.exists()) return null
+        if (!child.mkdir() && !child.isDirectory) return null
+        return UniFile.fromFile(child)
     }
-    val existing = findExistingDirectory(name)
-    if (existing != null) {
-        runCatching { created.delete() }
-        return existing
+    if (scheme == ContentResolver.SCHEME_CONTENT && context != null) {
+        return ensureSafDirectory(context, this, name)
     }
-    return created
+    val children = rawChildren(this) ?: return null
+    children.firstOrNull { it.isDirectory && it.name.trim() == name }?.let { return it.file }
+    return null
 }
 
 private const val NOMEDIA_FILE = ".nomedia"
