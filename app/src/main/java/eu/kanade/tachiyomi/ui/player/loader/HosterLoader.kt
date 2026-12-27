@@ -131,13 +131,12 @@ class HosterLoader {
         private val RATE_LIMITED = Regex("""\bHTTP error 429\b""", RegexOption.IGNORE_CASE)
 
         /**
-         * [state] with videos that were never tried marked as failed. Videos that already played
-         * (`READY`) keep their state and cached link: one failed quality must not poison them.
+         * Marks the whole [state] as failed, used only when the error applies to the shared host
+         * (rate limit or unsupported format). Sources without a hoster list contain independent
+         * servers in one placeholder entry, so they must not call this for one server's failure.
          */
         fun withUntriedFailed(state: HosterState.Ready): HosterState.Ready = state.copy(
-            videoState = state.videoState.map { videoState ->
-                if (videoState == Video.State.QUEUE) Video.State.ERROR else videoState
-            },
+            videoState = state.videoState.map { Video.State.ERROR },
         )
 
         /**
@@ -173,16 +172,34 @@ class HosterLoader {
             val states = MutableList(refreshed.videoList.size) { Video.State.QUEUE }
             for (index in refreshed.videoList.indices) {
                 val titleKey = refreshed.videoList[index].videoTitle.trim().lowercase()
+                val isClickedRetry = !markFailedError && failedKey != null && titleKey == failedKey
                 if (markFailedError && failedKey != null && titleKey == failedKey) {
                     states[index] = Video.State.ERROR
                     continue
                 }
+                if (isClickedRetry) {
+                    // Manual retry of one failed quality: only that fresh entry becomes playable.
+                    states[index] = Video.State.QUEUE
+                    continue
+                }
                 val oldIndex = oldByTitle[titleKey] ?: continue
-                if (previous.videoState.getOrNull(oldIndex) != Video.State.READY) continue
-                val oldVideo = previous.videoList[oldIndex]
-                if (oldVideo.videoUrl.isEmpty()) continue
-                videos[index] = oldVideo
-                states[index] = Video.State.READY
+                when (previous.videoState.getOrNull(oldIndex)) {
+                    Video.State.ERROR -> {
+                        // Qualities that already failed in this failover chain stay failed until
+                        // the user retries them; resurrecting them caused an endless cycle.
+                        states[index] = Video.State.ERROR
+                    }
+
+                    Video.State.READY -> {
+                        val oldVideo = previous.videoList[oldIndex]
+                        if (oldVideo.videoUrl.isNotEmpty()) {
+                            videos[index] = oldVideo
+                            states[index] = Video.State.READY
+                        }
+                    }
+
+                    else -> Unit
+                }
             }
             return refreshed.copy(videoList = videos, videoState = states)
         }

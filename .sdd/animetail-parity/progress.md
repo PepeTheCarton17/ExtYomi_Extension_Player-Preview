@@ -288,6 +288,57 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.33 - Fin del bucle de calidades, fallback real y cierre de AniSkip
+
+Regresion de 0.4.32 investigada con 3 agentes (ciclo de failover, fuente alternativa y AniSkip):
+- Ciclo de calidades: `mergeRefreshedState` y `orderedStates` de `refreshHosterForRetry` reseteaban a
+  `QUEUE` las calidades que ya estaban `ERROR`, asi que el failover hacia ping-pong y nunca agotaba
+  el hoster ni llegaba al fallback. Ahora `ERROR` es pegajoso durante la cadena, solo el retry
+  manual baja a `QUEUE` la calidad clicada, el estado aplicado sale directamente de
+  `mergeRefreshedState` y se refresca como maximo una vez por hoster; 429/formato no soportado
+  salta el hoster compartido (marcando todas sus calidades) sin tocar el contenedor sin hoster-list.
+- Fuente alternativa: `resetState` ponia `_currentVideo=null` y `loadVideo` lanzaba excepcion al
+  fallar la resolucion antes de que `runHosterVideoLinks` decidiera el fallback. Ahora devuelve
+  false, se agota el failover y se ejecuta `tryPlayFromFallbackSource`. Se guarda el anime/episodio
+  real del `EpisodeSourceFallback.Result` y se usa para cargar/refrescar hosters, cache de video,
+  invalidacion y ultima calidad. Si el refresco falla se invalida la lista resuelta del hoster.
+- Cache: `rememberResolvedVideo` deja la entrada solo en memoria (`persisted=false`); los enlaces
+  firmados resueltos no se escriben en disco, mientras la lista cruda sin resolver si se persiste
+  al refrescar (manteniendo el orden de la extension).
+- Handoff mpv: `START_FILE` se procesa aunque la actividad este pausada (`isExiting`), consume el
+  FIFO sin fallback a un id nuevo si la cola esta vacia, y el FIFO no se desincroniza al salir.
+- AniSkip apertura/final: `ChapterUtils.mergeChapters` se reescribio para unir intervalos tipados
+  solapados por familia entre capas (mantiene la cola larga del ending/apertura), descarta `Other`
+  interiores de la misma capa y fuera de tramos tipados, e infiere tipo por nombre (Opening/Ending/
+  Recap, espanol/ingles). `AniSkipApi` baja la tolerancia de agrupacion a 2 s, desempata longitud
+  desconocida por el corte mas largo, y extiende el final del ED hasta la duracion real si el ED
+  terminaba en el `episodeLength` de su subida (hasta +30 s).
+- Saltos: `ChapterSkipPlanner` marca el seek en vuelo (`onSeekStarted/onSeekFinished` desde
+  `seekToInternal`/`PLAYBACK_RESTART`) y no gasta reintentos ni relanza seeks mientras el seek
+  exacto tarda; al agotar intentos muestra boton sin marcar el capitulo como hecho; `END_TOLERANCE`
+  sube a 2 s; `applyAniSkipTimestamps` fusiona+resetea+evalua con `pos.value`; `fileLoaded` tolera
+  fallos de `setupDownloadSegments` y fija `chaptersReadyPlaybackId` antes de pistas.
+- Cierre del ending: el `EndOfEpisode` sin autoplay y `playNextEpisodeAfterEnding` usan la mayor
+  duracion conocida (`playbackEndSeconds`) para no dejar cola ni marcar visto con duracion 0.
+- Auditoria posterior (4 majors): la seleccion final de `runHosterVideoLinks` ya no descarta el
+  `Boolean` de `loadVideoSelection`: itera candidatos hasta cargar uno y recien entonces decide
+  fallback o error (limpiando `isLoadingEpisode`). `seekInFlight` se libera si el seek no emite
+  `PLAYBACK_RESTART` (timeout de 10 s, avance de posicion vieja >= 2.5 s o reanudacion de la
+  actividad) y reintenta; `resetState` limpia la sesion de fallback y un token de generacion invalida
+  busquedas de fallback en vuelo al cambiar de episodio/carrusel. `ChapterUtils` une intervalos
+  solapados por familia de forma independiente y resuelve solapes entre apertura y final recortando
+  el intervalo posterior, sin sombras ni shims dentro de otro tramo tipado.
+- Segunda reauditoria: `loadHosters` actualiza `_currentSource` y `resetState` restaura la fuente
+  primaria del anime, asi el episodio siguiente tras un fallback no conserva la fuente alternativa.
+  `onFallbackPlaybackFailed` ya no retorna con la cola vacia: muestra `no_available_videos` y limpia
+  `isLoadingEpisode` cuando se agotan los candidatos. El token de sesion y el commit del fallback se
+  protegen con `fallbackLock` (sin mantenerlo durante `tryOne`) para que un reset no pueda ser
+  sobrescrito por una busqueda vieja.
+- Tests nuevos: solapamientos de capas/ending, `Other` interior/nombrado, agrupacion real de
+  AniSkip y extension ED, seek lento en planner, failover que termina sin repetir, ERROR pegajoso y
+  retry manual, snapshot sin enlaces resueltos.
+- App 0.4.33 / 218.
+
 ## 0.4.32 - Recuperacion de calidades, cache y AniSkip HLS
 
 Auditoria con 3 agentes de exploracion (cascada de fallos, cache y AniSkip/HLS):
