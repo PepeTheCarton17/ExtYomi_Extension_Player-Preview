@@ -1094,9 +1094,10 @@ class PlayerActivity : BaseActivity() {
             // Always consume the FIFO entry, even while the activity is paused; otherwise a
             // skipped event leaves every following playback id one step behind.
             val startedId = synchronized(playbackHandoffLock) {
+                val currentId = currentPlaybackId
                 when {
                     playbackHandoffIds.isNotEmpty() -> playbackHandoffIds.removeFirst()
-                    playbackPaths.containsKey(currentPlaybackId) -> currentPlaybackId
+                    playbackPaths.containsKey(currentId) -> currentId
                     else -> null
                 }
             }
@@ -1110,18 +1111,24 @@ class PlayerActivity : BaseActivity() {
         if (player.isExiting) return
         when (eventId) {
             MPVLib.mpvEventId.MPV_EVENT_FILE_LOADED -> {
+                val expectedId = currentPlaybackId
                 var playbackId = currentMpvPlaybackId
-                if (playbackId != currentPlaybackId) {
+                if (playbackId != expectedId) {
                     // If mpv coalesced two loadfiles into one START_FILE, resync to the latest
                     // handed file, but only when mpv's actual path matches that file (a late
                     // FILE_LOADED of the previous file must never be applied to the new one).
                     val expectedPath = synchronized(playbackHandoffLock) {
-                        playbackPaths[currentPlaybackId]
+                        playbackPaths[expectedId]
                     }
                     val actualPath = runCatching { MPVLib.getPropertyString("path") }.getOrNull()
                     if (expectedPath.isNullOrEmpty() || actualPath != expectedPath) return
                     val canResync = synchronized(playbackHandoffLock) {
-                        if (playbackHandoffIds.contains(currentPlaybackId)) {
+                        if (currentPlaybackId != expectedId ||
+                            playbackPaths[expectedId] != actualPath
+                        ) {
+                            return
+                        }
+                        if (playbackHandoffIds.contains(expectedId)) {
                             playbackHandoffIds.clear()
                             true
                         } else {
@@ -1129,10 +1136,11 @@ class PlayerActivity : BaseActivity() {
                         }
                     }
                     if (!canResync) return
-                    playbackId = currentPlaybackId
+                    playbackId = expectedId
                     currentMpvPlaybackId = playbackId
                     currentFileStartedPlaybackId = playbackId
                 }
+                if (currentPlaybackId != expectedId) return
                 currentFileStartedPlaybackId = playbackId
                 fileLoadedJob?.cancel()
                 fileLoadedJob = viewModel.viewModelScope.launchIO { fileLoaded(playbackId) }
