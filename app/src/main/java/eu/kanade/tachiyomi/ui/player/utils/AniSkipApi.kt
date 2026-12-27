@@ -18,8 +18,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import uy.kohesive.injekt.injectLazy
 import java.util.concurrent.TimeUnit
 
-private const val LENGTH_GROUP_TOLERANCE_SECONDS = 10.0
+private const val LENGTH_GROUP_TOLERANCE_SECONDS = 2.0
 private const val MERGE_GAP_TOLERANCE_SECONDS = 1.0
+private const val ENDING_AT_DURATION_TOLERANCE_SECONDS = 1.0
+private const val ENDING_EXTENSION_MAX_SECONDS = 30.0
 
 class AniSkipApi {
     private val client = OkHttpClient.Builder()
@@ -39,7 +41,7 @@ class AniSkipApi {
             fetchSkipTimes(malId, episodeNumber, 0L)
         }
         val rawStamps = raw?.takeIf { it.isNotEmpty() } ?: return null
-        return normalizeStamps(pickClosestLengthGroup(rawStamps, length))
+        return normalizeStamps(pickClosestLengthGroup(rawStamps, length), length)
             .takeIf { it.isNotEmpty() }
     }
 
@@ -64,16 +66,34 @@ class AniSkipApi {
         }
     }
 
-    private fun normalizeStamps(stamps: List<Stamp>): List<TimeStamp> {
+    internal fun normalizeStamps(stamps: List<Stamp>, targetLength: Long = 0L): List<TimeStamp> {
         val mapped = stamps.mapNotNull { stamp ->
             val start = stamp.interval.startTime
-            val end = stamp.interval.endTime
-            if (end <= start || start < 0.0) return@mapNotNull null
+            val originalEnd = stamp.interval.endTime
+            if (originalEnd <= start || start < 0.0) return@mapNotNull null
+            val type = stamp.skipType.toChapterType()
+            val ownLength = stamp.episodeLength
+            val endsAtUploadEnd = type == ChapterType.Ending &&
+                ownLength != null &&
+                ownLength > 0.0 &&
+                originalEnd >= ownLength - ENDING_AT_DURATION_TOLERANCE_SECONDS
+            // AniSkip endings usually finish at their own upload's episodeLength. When the actual
+            // video is slightly longer (a different cut/extra seconds), keeping the stamp's end
+            // would skip only the marked part and leave the closing tail playing as an untyped gap.
+            val end = if (endsAtUploadEnd &&
+                targetLength > 0L &&
+                targetLength.toDouble() > originalEnd &&
+                targetLength.toDouble() <= ownLength!! + ENDING_EXTENSION_MAX_SECONDS
+            ) {
+                targetLength.toDouble()
+            } else {
+                originalEnd
+            }
             TimeStamp(
                 start = start,
                 end = end,
                 name = stamp.skipType.getString(),
-                type = stamp.skipType.toChapterType(),
+                type = type,
             )
         }.sortedWith(compareBy<TimeStamp> { it.start }.thenByDescending { it.end })
 
@@ -206,9 +226,18 @@ private fun pickClosestLengthGroupForFamily(stamps: List<Stamp>, targetLength: L
         }
     }
     val bestCluster = if (targetLength > 0) {
-        clusters.minByOrNull { cluster -> kotlin.math.abs(cluster.average() - targetLength.toDouble()) }
+        clusters.minWithOrNull(
+            compareBy<MutableList<Double>> { cluster ->
+                kotlin.math.abs(cluster.average() - targetLength.toDouble())
+            }.thenByDescending { cluster -> cluster.last() },
+        )
     } else {
-        clusters.maxByOrNull { cluster -> cluster.size }
+        // Unknown length: prefer the largest upload group, breaking ties toward the longer cut
+        // instead of the first (shortest) cluster.
+        clusters.maxWithOrNull(
+            compareBy<MutableList<Double>> { cluster -> cluster.size }
+                .thenBy { cluster -> cluster.last() },
+        )
     } ?: return stamps
     val minLength = bestCluster.first() - 1.0
     val maxLength = bestCluster.last() + 1.0

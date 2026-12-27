@@ -45,7 +45,7 @@ class HosterLoaderTest {
     }
 
     @Test
-    fun `untried failed keeps already ready qualities`() {
+    fun `whole hoster failure marks every quality failed`() {
         val state = HosterState.Ready(
             name = "Voe",
             videoList = listOf(video("1080p"), video("720p")),
@@ -54,7 +54,81 @@ class HosterLoaderTest {
 
         val updated = HosterLoader.withUntriedFailed(state)
 
-        assertEquals(listOf(Video.State.READY, Video.State.ERROR), updated.videoState)
+        assertEquals(listOf(Video.State.ERROR, Video.State.ERROR), updated.videoState)
+    }
+
+    @Test
+    fun `refreshing a hoster keeps previously failed qualities failed`() {
+        val previous = HosterState.Ready(
+            name = "Voe",
+            videoList = listOf(video("1080p"), video("720p"), video("480p")),
+            videoState = listOf(Video.State.ERROR, Video.State.ERROR, Video.State.QUEUE),
+        )
+        val refreshed = HosterState.Ready(
+            name = "Voe",
+            videoList = listOf(video("1080p"), video("720p"), video("480p")),
+            videoState = listOf(Video.State.QUEUE, Video.State.QUEUE, Video.State.QUEUE),
+        )
+
+        val merged = HosterLoader.mergeRefreshedState(previous, refreshed, failedTitle = "720p")
+
+        assertEquals(
+            listOf(Video.State.ERROR, Video.State.ERROR, Video.State.QUEUE),
+            merged.videoState,
+        )
+    }
+
+    @Test
+    fun `manual retry only revives the clicked quality and keeps other failures`() {
+        val previous = HosterState.Ready(
+            name = "Voe",
+            videoList = listOf(video("1080p"), video("720p"), video("480p")),
+            videoState = listOf(Video.State.ERROR, Video.State.ERROR, Video.State.ERROR),
+        )
+        val refreshed = HosterState.Ready(
+            name = "Voe",
+            videoList = listOf(video("1080p"), video("720p"), video("480p")),
+            videoState = listOf(Video.State.QUEUE, Video.State.QUEUE, Video.State.QUEUE),
+        )
+
+        val merged = HosterLoader.mergeRefreshedState(
+            previous,
+            refreshed,
+            failedTitle = "720p",
+            markFailedError = false,
+        )
+
+        assertEquals(
+            listOf(Video.State.ERROR, Video.State.QUEUE, Video.State.ERROR),
+            merged.videoState,
+        )
+    }
+
+    @Test
+    fun `failover tries each quality once and ends instead of cycling`() {
+        val refreshed = HosterState.Ready(
+            name = "Voe",
+            videoList = listOf(video("1080p"), video("720p"), video("480p")),
+            videoState = listOf(Video.State.QUEUE, Video.State.QUEUE, Video.State.QUEUE),
+        )
+        var state = refreshed
+
+        for (failedTitle in listOf("1080p", "720p", "480p")) {
+            val failedIndex = state.videoList.indexOfFirst { it.videoTitle == failedTitle }
+            state = state.getChangedAt(failedIndex, state.videoList[failedIndex], Video.State.ERROR)
+            state = HosterLoader.mergeRefreshedState(
+                previous = state,
+                refreshed = refreshed,
+                failedTitle = failedTitle,
+            )
+            val next = HosterLoader.selectNextInOrder(listOf(state))
+            if (failedTitle == "480p") {
+                assertEquals(-1 to -1, next)
+            } else {
+                assertTrue(next != null && next.first == 0)
+                assertTrue(next.second > failedIndex)
+            }
+        }
     }
 
     @Test

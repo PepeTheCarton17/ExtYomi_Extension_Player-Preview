@@ -134,7 +134,8 @@ class HosterCache(
                 if (matchesVideo(video, original)) resolved else video
             }
             if (updated != entry.value) {
-                videos[key] = Entry(updated, clock(), entry.persisted)
+                // Resolved links are signed and expire: keep them in memory only, never on disk.
+                videos[key] = Entry(updated, clock(), persisted = false)
             }
         }
     }

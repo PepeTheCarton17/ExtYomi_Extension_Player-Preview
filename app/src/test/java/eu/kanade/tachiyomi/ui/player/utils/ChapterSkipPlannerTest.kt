@@ -241,6 +241,30 @@ class ChapterSkipPlannerTest {
     }
 
     @Test
+    fun `a slow seek in flight does not consume retries or fall back to the button`() {
+        val planner = ChapterSkipPlanner()
+        assertTrue(
+            planner.onPosition(1L, 75f, 1_440f, timedChaptersWithOpening, settings()) is
+                ChapterSkipPlanner.Action.SkipTo,
+        )
+        planner.onSeekStarted()
+
+        var position = 75f
+        repeat(20) {
+            position += 1f
+            assertTrue(
+                planner.onPosition(1L, position, 1_440f, timedChaptersWithOpening, settings()) is
+                    ChapterSkipPlanner.Action.None,
+            )
+        }
+
+        // When mpv finally reports the seek finished, a still-inside position retries.
+        planner.onSeekFinished()
+        val retry = planner.onPosition(1L, 96f, 1_440f, timedChaptersWithOpening, settings())
+        assertEquals(135f, (retry as? ChapterSkipPlanner.Action.SkipTo)?.position)
+    }
+
+    @Test
     fun `changing the episode clears a pending auto skip`() {
         val planner = ChapterSkipPlanner()
         assertTrue(

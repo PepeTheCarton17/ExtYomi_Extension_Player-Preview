@@ -1085,19 +1085,21 @@ class PlayerActivity : BaseActivity() {
     }
 
     internal fun event(eventId: Int) {
-        if (player.isExiting) return
-        when (eventId) {
-            MPVLib.mpvEventId.MPV_EVENT_START_FILE -> {
-                val startedId = synchronized(playbackHandoffLock) {
-                    if (playbackHandoffIds.isNotEmpty()) {
-                        playbackHandoffIds.removeFirst()
-                    } else {
-                        currentPlaybackId
-                    }
-                }
+        if (eventId == MPVLib.mpvEventId.MPV_EVENT_START_FILE) {
+            // Always consume the FIFO entry, even while the activity is paused; otherwise a
+            // skipped event leaves every following playback id one step behind.
+            val startedId = synchronized(playbackHandoffLock) {
+                if (playbackHandoffIds.isNotEmpty()) playbackHandoffIds.removeFirst() else null
+            }
+            if (startedId != null) {
                 currentMpvPlaybackId = startedId
                 currentFileStartedPlaybackId = startedId
             }
+            if (player.isExiting) return
+            return
+        }
+        if (player.isExiting) return
+        when (eventId) {
             MPVLib.mpvEventId.MPV_EVENT_FILE_LOADED -> {
                 val playbackId = currentMpvPlaybackId
                 if (playbackId != currentPlaybackId) return
@@ -1765,12 +1767,19 @@ class PlayerActivity : BaseActivity() {
         setupPlayerOrientation()
         if (player.isExiting || playbackId != currentPlaybackId) return
         setupChapters(playbackId)
-        // A downloaded file has none of the source's timestamps; use the ones saved at download
-        setupDownloadSegments(playbackId)
+        // A downloaded file has none of the source's timestamps; use the ones saved at download.
+        // A failure reading segments must never leave chapter skipping/tracks/AniSkip unready.
+        try {
+            setupDownloadSegments(playbackId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Failed to read downloaded chapter segments" }
+        }
         if (player.isExiting || playbackId != currentPlaybackId) return
         viewModel.onChaptersReady()
-        setupTracks(playbackId)
         chaptersReadyPlaybackId = playbackId
+        setupTracks(playbackId)
         if (!canRequestAniSkip(playbackId)) return
 
         // Request immediately instead of waiting for mpv's duration: some HLS qualities never
@@ -1845,10 +1854,8 @@ class PlayerActivity : BaseActivity() {
                 // response can be retried (for example when mpv reports the duration later).
                 aniSkipRequestedPlaybackId = playbackId
                 aniSkipUsedPlayerDuration = hadPlayerDuration
-                viewModel.setAniSkipTimestamps(localized, requestDuration)
+                viewModel.applyAniSkipTimestamps(localized, requestDuration)
             }
-            viewModel.resetChapterSkipState()
-            viewModel.setChapter(player.timePos?.toFloat() ?: viewModel.pos.value)
         }
     }
 

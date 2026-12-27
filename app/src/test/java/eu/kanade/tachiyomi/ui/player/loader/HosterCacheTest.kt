@@ -166,6 +166,20 @@ class HosterCacheTest {
     }
 
     @Test
+    fun `resolved links are kept in memory but not persisted in the snapshot`() {
+        val cache = cache()
+        val hoster = hoster("Voe")
+        val unresolved = video("https://page.example/1080", "1080p")
+        cache.putVideos(1L, hoster, listOf(unresolved), episodeUrl = "episode-1")
+        val resolved = unresolved.copy(videoUrl = "https://cdn.example/1080.mp4", initialized = true)
+
+        cache.rememberResolvedVideo(1L, hoster, "episode-1", unresolved, resolved)
+
+        val snapshot = cache.toSnapshot()
+        assertTrue(snapshot.videos.none { it.key.contains("episode-1") })
+    }
+
+    @Test
     fun `bounded maps evict the oldest entries`() {
         val cache = cache(maxEpisodes = 2)
         cache.putHosters(1L, "episode-1", listOf(hoster("Voe")))

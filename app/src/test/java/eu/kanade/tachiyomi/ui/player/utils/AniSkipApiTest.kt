@@ -83,4 +83,73 @@ class AniSkipApiTest {
 
         assertEquals(listOf(withoutLength, zeroLength), picked)
     }
+
+    @Test
+    fun `close upload durations are not merged into one mixed cut`() {
+        val mixedOp = stamp(SkipType.MIXED_OP, 0.0, 134.0, 1436.0613)
+        val op = stamp(SkipType.OP, 310.571, 400.571, 1443.984)
+        val recap = stamp(SkipType.RECAP, 132.773, 201.296, 1444.0)
+        val ed = stamp(SkipType.ED, 1387.996, 1500.0, 1500.146)
+        val mixedEd = stamp(SkipType.MIXED_ED, 1401.0, 1435.0, 1435.06)
+        val all = listOf(mixedOp, op, recap, ed, mixedEd)
+
+        val picked1436 = pickClosestLengthGroup(all, 1436L)
+        val openings1436 = picked1436.filter {
+            it.skipType != SkipType.ED && it.skipType != SkipType.MIXED_ED
+        }
+        assertEquals(listOf(mixedOp), openings1436)
+
+        val openings1444 = pickClosestLengthGroup(all, 1444L).filter {
+            it.skipType != SkipType.ED && it.skipType != SkipType.MIXED_ED
+        }
+        assertEquals(setOf(op, recap), openings1444.toSet())
+    }
+
+    @Test
+    fun `unknown length tie prefers the longer upload`() {
+        val shortEnding = stamp(SkipType.MIXED_ED, 1401.0, 1435.0, 1435.06)
+        val longEnding = stamp(SkipType.ED, 1387.996, 1500.0, 1500.146)
+
+        val picked = pickClosestLengthGroup(listOf(shortEnding, longEnding), 0L)
+
+        assertEquals(listOf(longEnding), picked)
+    }
+
+    @Test
+    fun `ending that finishes at its upload length extends to the real video end`() {
+        val ending = stamp(SkipType.ED, 1357.923, 1480.0, 1480.155)
+        val api = AniSkipApi()
+
+        val extended = api.normalizeStamps(listOf(ending), targetLength = 1_491L)
+        assertEquals(1_491.0, extended.single().end, 0.001)
+
+        val exact = api.normalizeStamps(listOf(ending), targetLength = 1_480L)
+        assertEquals(1_480.0, exact.single().end, 0.001)
+
+        val farCut = api.normalizeStamps(listOf(ending), targetLength = 1_540L)
+        assertEquals(1_480.0, farCut.single().end, 0.001)
+    }
+
+    @Test
+    fun `ending at the video duration is skipped as end of episode`() {
+        val ending = ChapterSkipPlanner.Chapter(
+            1_357.9f,
+            eu.kanade.tachiyomi.animesource.model.ChapterType.Ending,
+            "Ending",
+        )
+        val planner = ChapterSkipPlanner()
+        val action = planner.onPosition(
+            1L,
+            1_400f,
+            1_491f,
+            listOf(ending),
+            ChapterSkipPlanner.Settings(
+                openingMode = ChapterSkipMode.Off,
+                endingMode = ChapterSkipMode.AutoSkip,
+                countdownSeconds = 5,
+                hasNextEpisode = true,
+            ),
+        )
+        org.junit.jupiter.api.Assertions.assertTrue(action is ChapterSkipPlanner.Action.EndOfEpisode)
+    }
 }

@@ -82,6 +82,7 @@ class ChapterSkipPlanner {
         val target: Float,
         var lastPosition: Float,
         var attempts: Int = 1,
+        var seekInFlight: Boolean = false,
     )
 
     private var episodeKey: Any? = null
@@ -121,6 +122,21 @@ class ChapterSkipPlanner {
         lastShownChapter = null
     }
 
+    /** The app handed a seek to mpv; do not spam more seeks until playback restarts. */
+    @Synchronized
+    fun onSeekStarted() {
+        pendingAutoSkip?.seekInFlight = true
+    }
+
+    /** mpv restarted playback after a seek: the pending skip may retry if still inside. */
+    @Synchronized
+    fun onSeekFinished() {
+        pendingAutoSkip?.let { pending ->
+            pending.seekInFlight = false
+            pending.lastPosition = Float.NEGATIVE_INFINITY
+        }
+    }
+
     @Synchronized
     fun onPosition(
         episodeKey: Any?,
@@ -157,11 +173,14 @@ class ChapterSkipPlanner {
                     return none()
                 }
                 if (modeFor(pendingChapter, settings) == ChapterSkipMode.AutoSkip) {
+                    if (pending.seekInFlight) {
+                        // The exact seek may take seconds on a network stream; old positions keep
+                        // arriving while it runs. Do not send another seek that would restart it.
+                        return Action.None
+                    }
                     if (pending.attempts >= AUTO_SKIP_MAX_ATTEMPTS) {
                         // Stop retrying ignored seeks; offering the button avoids an endless
                         // skip loop while still letting the user skip manually.
-                        pendingAutoSkip = null
-                        handledChapterStarts += pendingChapter.start
                         countdown = null
                         lastShownChapter = pendingChapter
                         return Action.ShowSkipButton(pendingChapter)
@@ -337,7 +356,7 @@ class ChapterSkipPlanner {
         const val FORWARD_SEEK_TOLERANCE = 3f
 
         /** A chapter ending this close to the end of the video runs to the end. */
-        const val END_TOLERANCE = 1f
+        const val END_TOLERANCE = 2f
 
         /** Playback advance needed before retrying an automatic skip that stayed in the chapter. */
         const val AUTO_SKIP_RETRY_ADVANCE = 2f
