@@ -320,6 +320,14 @@ Regresion de 0.4.32 investigada con 3 agentes (ciclo de failover, fuente alterna
   fallos de `setupDownloadSegments` y fija `chaptersReadyPlaybackId` antes de pistas.
 - Cierre del ending: el `EndOfEpisode` sin autoplay y `playNextEpisodeAfterEnding` usan la mayor
   duracion conocida (`playbackEndSeconds`) para no dejar cola ni marcar visto con duracion 0.
+- Auditoria posterior (4 majors): la seleccion final de `runHosterVideoLinks` ya no descarta el
+  `Boolean` de `loadVideoSelection`: itera candidatos hasta cargar uno y recien entonces decide
+  fallback o error (limpiando `isLoadingEpisode`). `seekInFlight` se libera si el seek no emite
+  `PLAYBACK_RESTART` (timeout de 10 s, avance de posicion vieja >= 2.5 s o reanudacion de la
+  actividad) y reintenta; `resetState` limpia la sesion de fallback y un token de generacion invalida
+  busquedas de fallback en vuelo al cambiar de episodio/carrusel. `ChapterUtils` une intervalos
+  solapados por familia de forma independiente y resuelve solapes entre apertura y final recortando
+  el intervalo posterior, sin sombras ni shims dentro de otro tramo tipado.
 - Tests nuevos: solapamientos de capas/ending, `Other` interior/nombrado, agrupacion real de
   AniSkip y extension ED, seek lento en planner, failover que termina sin repetir, ERROR pegajoso y
   retry manual, snapshot sin enlaces resueltos.

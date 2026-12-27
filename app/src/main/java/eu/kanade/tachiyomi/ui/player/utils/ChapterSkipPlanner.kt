@@ -83,6 +83,8 @@ class ChapterSkipPlanner {
         var lastPosition: Float,
         var attempts: Int = 1,
         var seekInFlight: Boolean = false,
+        var seekOrigin: Float = lastPosition,
+        var seekStartedAtNanos: Long = 0L,
     )
 
     private var episodeKey: Any? = null
@@ -124,8 +126,12 @@ class ChapterSkipPlanner {
 
     /** The app handed a seek to mpv; do not spam more seeks until playback restarts. */
     @Synchronized
-    fun onSeekStarted() {
-        pendingAutoSkip?.seekInFlight = true
+    fun onSeekStarted(nowNanos: Long = System.nanoTime()) {
+        pendingAutoSkip?.let { pending ->
+            pending.seekInFlight = true
+            if (pending.lastPosition.isFinite()) pending.seekOrigin = pending.lastPosition
+            pending.seekStartedAtNanos = nowNanos
+        }
     }
 
     /** mpv restarted playback after a seek: the pending skip may retry if still inside. */
@@ -144,6 +150,7 @@ class ChapterSkipPlanner {
         duration: Float,
         chapters: List<Chapter>,
         settings: Settings,
+        nowNanos: Long = System.nanoTime(),
     ): Action {
         if (episodeKey != this.episodeKey) {
             this.episodeKey = episodeKey
@@ -165,19 +172,33 @@ class ChapterSkipPlanner {
                 handledChapterStarts += pending.chapterStart
                 pendingAutoSkip = null
             } else {
+                var seekAbandoned = false
+                if (pending.seekInFlight) {
+                    // The exact seek may take seconds on a network stream; old positions keep
+                    // arriving while it runs. Do not send another seek that would restart it, but
+                    // don't stay stuck forever if mpv never reports PLAYBACK_RESTART (ignored seek
+                    // or an event dropped while the activity was paused).
+                    val elapsedNanos = nowNanos - pending.seekStartedAtNanos
+                    val timedOut = elapsedNanos >= SEEK_IN_FLIGHT_TIMEOUT_NANOS
+                    val playbackAdvanced = elapsedNanos >= SEEK_IN_FLIGHT_MIN_ADVANCE_NANOS &&
+                        position >= pending.seekOrigin + AUTO_SKIP_RETRY_ADVANCE
+                    if (!timedOut && !playbackAdvanced) return Action.None
+                    pending.seekInFlight = false
+                    pending.lastPosition = Float.NEGATIVE_INFINITY
+                    seekAbandoned = true
+                }
                 val pendingChapter = chapterAt(position, duration, chapters)?.first
                 if (pendingChapter == null || pendingChapter.start != pending.chapterStart) {
-                    // Transient sample from earlier in the file (0, a keyframe before the chapter
-                    // or another chapter) while the seek is still in flight: keep the skip
-                    // pending and wait for playback to reach its target.
-                    return none()
-                }
-                if (modeFor(pendingChapter, settings) == ChapterSkipMode.AutoSkip) {
-                    if (pending.seekInFlight) {
-                        // The exact seek may take seconds on a network stream; old positions keep
-                        // arriving while it runs. Do not send another seek that would restart it.
-                        return Action.None
+                    if (!seekAbandoned) {
+                        // Transient sample from earlier in the file (0, a keyframe before the
+                        // chapter or another chapter): keep the skip pending and wait for
+                        // playback to reach its target.
+                        return none()
                     }
+                    // The seek never restarted and playback is elsewhere: let the normal handling
+                    // below evaluate the current chapter instead of waiting forever.
+                    pendingAutoSkip = null
+                } else if (modeFor(pendingChapter, settings) == ChapterSkipMode.AutoSkip) {
                     if (pending.attempts >= AUTO_SKIP_MAX_ATTEMPTS) {
                         // Stop retrying ignored seeks; offering the button avoids an endless
                         // skip loop while still letting the user skip manually.
@@ -197,10 +218,11 @@ class ChapterSkipPlanner {
                     // Still inside the pending chapter but playback hasn't advanced enough since
                     // the last attempt: report no action and keep the skip pending.
                     return Action.None
+                } else {
+                    // The mode or the chapter typing changed while pending: let the normal handling
+                    // below decide what to do.
+                    pendingAutoSkip = null
                 }
-                // The mode or the chapter typing changed while pending: let the normal handling
-                // below decide what to do.
-                pendingAutoSkip = null
             }
         }
 
@@ -363,5 +385,12 @@ class ChapterSkipPlanner {
 
         /** Maximum automatic SkipTo attempts, including the first, before falling back to the button. */
         const val AUTO_SKIP_MAX_ATTEMPTS = 6
+
+        /** If PLAYBACK_RESTART never arrives, consider the seek lost and retry after this time. */
+        const val SEEK_IN_FLIGHT_TIMEOUT_MS = 10_000L
+        private const val SEEK_IN_FLIGHT_TIMEOUT_NANOS = SEEK_IN_FLIGHT_TIMEOUT_MS * 1_000_000L
+
+        /** Old positions must keep advancing this long before they count as a lost seek. */
+        private const val SEEK_IN_FLIGHT_MIN_ADVANCE_NANOS = 2_500_000_000L
     }
 }

@@ -841,6 +841,7 @@ class PlayerActivity : BaseActivity() {
 
         player.isExiting = false
         viewModel.resumeStallWatchdog()
+        viewModel.onPlayerResumed()
         super.onResume()
 
         viewModel.currentVolume.update {

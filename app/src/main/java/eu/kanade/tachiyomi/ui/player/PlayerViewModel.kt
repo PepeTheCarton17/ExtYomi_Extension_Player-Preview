@@ -228,6 +228,7 @@ private const val CAROUSEL_SEARCH_RECENT_LIMIT = 8
 private const val CAROUSEL_MAX_WATCHED_SKIP_PAGES = 4
 private const val CAROUSEL_SUBTITLE_SCALE = 0.55
 private const val CAROUSEL_SUBTITLE_SYNC_TOLERANCE_SECONDS = 0.15
+private const val MAX_VIDEO_SELECTION_ATTEMPTS = 100
 
 class PlayerViewModelProviderFactory(
     private val activity: PlayerActivity,
@@ -1434,6 +1435,14 @@ class PlayerViewModel @JvmOverloads constructor(
         stallDetector.onLoadingProgress()
     }
 
+    /**
+     * The activity is visible again. A seek whose PLAYBACK_RESTART was dropped while paused must
+     * not leave the chapter skip waiting for an event that will never arrive.
+     */
+    fun onPlayerResumed() {
+        chapterSkipPlanner.onSeekFinished()
+    }
+
     /** mpv is ready to play the video handed to it as [playbackId] from [position]. */
     fun onPlaybackRestart(playbackId: Int, position: Float) {
         if (playbackId != this.playbackId) return
@@ -2272,6 +2281,7 @@ class PlayerViewModel @JvmOverloads constructor(
      */
     fun resetState() {
         cancelAutoSwitch()
+        resetFallbackSession()
         chapterSkippingReady = false
         _pausedState.update { _ -> false }
         _currentVideo.update { _ -> null }
@@ -2543,12 +2553,20 @@ class PlayerViewModel @JvmOverloads constructor(
     // play (see [onFallbackPlaybackFailed]). The queue is the remaining candidates for this episode.
     private val episodeSourceFallback = EpisodeSourceFallback()
     private val fallbackMutex = Mutex()
+    private val fallbackSessionToken = AtomicInteger(0)
+    @Volatile
     private var fallbackQueue: ArrayDeque<AnimeCatalogueSource>? = null
+    @Volatile
     private var fallbackAnime: Anime? = null
+    @Volatile
     private var fallbackEpisode: tachiyomi.domain.items.episode.model.Episode? = null
+    @Volatile
     private var fallbackResultAnime: Anime? = null
+    @Volatile
     private var fallbackResultEpisode: tachiyomi.domain.items.episode.model.Episode? = null
+    @Volatile
     private var playingFallback = false
+    @Volatile
     private var advancingFallback = false
 
     /** True while playback is coming from a fallback source (so the player can retry on failure). */
@@ -2566,13 +2584,19 @@ class PlayerViewModel @JvmOverloads constructor(
 
     private fun activePlaybackEpisodeUrl(): String = activePlaybackEpisode()?.url.orEmpty()
 
+    /**
+     * Clears the fallback session of the current episode. Bumping the token also invalidates any
+     * fallback search still in flight, so it cannot swap the source/results of the new episode.
+     */
     private fun resetFallbackSession() {
+        fallbackSessionToken.incrementAndGet()
         fallbackQueue = null
         fallbackAnime = null
         fallbackEpisode = null
         fallbackResultAnime = null
         fallbackResultEpisode = null
         playingFallback = false
+        advancingFallback = false
     }
 
     /**
@@ -2593,15 +2617,18 @@ class PlayerViewModel @JvmOverloads constructor(
             fallbackEpisode = episode
             fallbackQueue = ArrayDeque(episodeSourceFallback.orderedCandidates(anime))
         }
-        return loadNextFallbackFromQueue()
+        val expectedToken = fallbackSessionToken.get()
+        return loadNextFallbackFromQueue(expectedToken)
     }
 
     /**
      * Pops candidate sources until one yields playable hosters (state is swapped to it), else false.
      * Guarded by [fallbackMutex] so a load-time failure and a playback-time failure can't consume the
-     * queue at the same time.
+     * queue at the same time. A session reset while a search is suspended makes this abort without
+     * touching the new episode's state.
      */
-    private suspend fun loadNextFallbackFromQueue(): Boolean = fallbackMutex.withLock {
+    private suspend fun loadNextFallbackFromQueue(expectedToken: Int): Boolean = fallbackMutex.withLock {
+        if (expectedToken != fallbackSessionToken.get()) return@withLock false
         val queue = fallbackQueue ?: return@withLock false
         val anime = fallbackAnime ?: return@withLock false
         val episode = fallbackEpisode ?: return@withLock false
@@ -2610,8 +2637,10 @@ class PlayerViewModel @JvmOverloads constructor(
             activity.showToast(activity.stringResource(AYMR.strings.player_source_fallback_searching))
         }
         while (true) {
+            if (expectedToken != fallbackSessionToken.get()) return@withLock false
             val source = queue.removeFirstOrNull() ?: break
             val result = episodeSourceFallback.tryOne(source, anime, episode) ?: continue
+            if (expectedToken != fallbackSessionToken.get()) return@withLock false
             currentHosterList = result.hosters
             fallbackResultAnime = result.anime
             fallbackResultEpisode = result.episode
@@ -2622,6 +2651,7 @@ class PlayerViewModel @JvmOverloads constructor(
             )
             return@withLock true
         }
+        if (expectedToken != fallbackSessionToken.get()) return@withLock false
         playingFallback = false
         return@withLock false
     }
@@ -2633,19 +2663,22 @@ class PlayerViewModel @JvmOverloads constructor(
     fun onFallbackPlaybackFailed() {
         if (advancingFallback || fallbackQueue.isNullOrEmpty()) return
         advancingFallback = true
+        val sessionToken = fallbackSessionToken.get()
         // Stop intercepting further eof events for the failed source until the next one is loaded.
         playingFallback = false
         logcat { "F1 fallback: current source failed to play, advancing to next candidate" }
         viewModelScope.launchIO {
             try {
-                if (loadNextFallbackFromQueue()) {
-                    loadHosters(currentSource.value!!, currentHosterList.orEmpty(), -1, 0)
-                } else {
+                if (loadNextFallbackFromQueue(sessionToken)) {
+                    if (fallbackSessionToken.get() == sessionToken) {
+                        loadHosters(currentSource.value!!, currentHosterList.orEmpty(), -1, 0)
+                    }
+                } else if (fallbackSessionToken.get() == sessionToken) {
                     logcat { "F1 fallback: no more candidate sources to try" }
                     activity.showToast(activity.stringResource(AYMR.strings.no_available_videos))
                 }
             } finally {
-                advancingFallback = false
+                if (fallbackSessionToken.get() == sessionToken) advancingFallback = false
             }
         }
     }
@@ -3036,8 +3069,17 @@ class PlayerViewModel @JvmOverloads constructor(
                 }.awaitAll()
 
                 if (hasFoundPreferredVideo.compareAndSet(false, true)) {
-                    val (hosterIdx, videoIdx) = HosterLoader.selectBestVideo(hosterState.value)
-                    if (hosterIdx == -1) {
+                    var loaded = false
+                    var attempts = 0
+                    while (!loaded && attempts++ < MAX_VIDEO_SELECTION_ATTEMPTS) {
+                        val (hosterIdx, videoIdx) = HosterLoader.selectBestVideo(hosterState.value)
+                        if (hosterIdx == -1) break
+                        val video = (hosterState.value[hosterIdx] as HosterState.Ready).videoList[videoIdx]
+                        loaded = loadVideoSelection(source, video, hosterIdx, videoIdx)
+                        // A failed selection is marked ERROR by loadVideo; keep trying the rest of
+                        // the candidates instead of discarding the false result.
+                    }
+                    if (!loaded) {
                         // Every hoster failed to yield a playable video. Try the same episode from
                         // another installed source before giving up (opt-in fallback).
                         val fallbackAnime = currentAnime.value
@@ -3050,12 +3092,9 @@ class PlayerViewModel @JvmOverloads constructor(
                             runHosterVideoLinks(currentSource.value!!, currentHosterList.orEmpty(), -1, 0)
                             return@coroutineScope
                         }
+                        updateIsLoadingEpisode(false)
                         throw ExceptionWithStringResource("No available videos", AYMR.strings.no_available_videos)
                     }
-
-                    val video = (hosterState.value[hosterIdx] as HosterState.Ready).videoList[videoIdx]
-
-                    loadVideoSelection(source, video, hosterIdx, videoIdx)
                 }
             }
         } catch (e: CancellationException) {

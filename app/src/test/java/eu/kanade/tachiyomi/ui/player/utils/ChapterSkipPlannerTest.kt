@@ -243,24 +243,86 @@ class ChapterSkipPlannerTest {
     @Test
     fun `a slow seek in flight does not consume retries or fall back to the button`() {
         val planner = ChapterSkipPlanner()
+        val startNanos = 1_000_000_000L
         assertTrue(
-            planner.onPosition(1L, 75f, 1_440f, timedChaptersWithOpening, settings()) is
+            planner.onPosition(1L, 75f, 1_440f, timedChaptersWithOpening, settings(), startNanos) is
                 ChapterSkipPlanner.Action.SkipTo,
         )
-        planner.onSeekStarted()
+        planner.onSeekStarted(startNanos)
 
         var position = 75f
         repeat(20) {
             position += 1f
             assertTrue(
-                planner.onPosition(1L, position, 1_440f, timedChaptersWithOpening, settings()) is
-                    ChapterSkipPlanner.Action.None,
+                planner.onPosition(
+                    1L,
+                    position,
+                    1_440f,
+                    timedChaptersWithOpening,
+                    settings(),
+                    startNanos + 100_000_000L,
+                ) is ChapterSkipPlanner.Action.None,
             )
         }
 
         // When mpv finally reports the seek finished, a still-inside position retries.
         planner.onSeekFinished()
         val retry = planner.onPosition(1L, 96f, 1_440f, timedChaptersWithOpening, settings())
+        assertEquals(135f, (retry as? ChapterSkipPlanner.Action.SkipTo)?.position)
+    }
+
+    @Test
+    fun `a seek whose restart event never arrives is retried after the timeout`() {
+        val planner = ChapterSkipPlanner()
+        val startNanos = 1_000_000_000L
+        assertTrue(
+            planner.onPosition(1L, 75f, 1_440f, timedChaptersWithOpening, settings(), startNanos) is
+                ChapterSkipPlanner.Action.SkipTo,
+        )
+        planner.onSeekStarted(startNanos)
+
+        // Old positions arriving shortly after the seek do not cancel it.
+        assertTrue(
+            planner.onPosition(
+                1L,
+                96f,
+                1_440f,
+                timedChaptersWithOpening,
+                settings(),
+                startNanos + 1_000_000_000L,
+            ) is ChapterSkipPlanner.Action.None,
+        )
+
+        val retriedAt = startNanos + ChapterSkipPlanner.SEEK_IN_FLIGHT_TIMEOUT_MS * 1_000_000L
+        val retry = planner.onPosition(
+            1L,
+            97f,
+            1_440f,
+            timedChaptersWithOpening,
+            settings(),
+            retriedAt,
+        )
+        assertEquals(135f, (retry as? ChapterSkipPlanner.Action.SkipTo)?.position)
+    }
+
+    @Test
+    fun `stale positions advancing for seconds mean the seek was ignored`() {
+        val planner = ChapterSkipPlanner()
+        val startNanos = 1_000_000_000L
+        assertTrue(
+            planner.onPosition(1L, 75f, 1_440f, timedChaptersWithOpening, settings(), startNanos) is
+                ChapterSkipPlanner.Action.SkipTo,
+        )
+        planner.onSeekStarted(startNanos)
+
+        val retry = planner.onPosition(
+            1L,
+            80f,
+            1_440f,
+            timedChaptersWithOpening,
+            settings(),
+            startNanos + 3_000_000_000L,
+        )
         assertEquals(135f, (retry as? ChapterSkipPlanner.Action.SkipTo)?.position)
     }
 
