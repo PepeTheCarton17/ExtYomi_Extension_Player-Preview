@@ -132,12 +132,13 @@ class AniSkipApiTest {
     }
 
     @Test
-    fun `upload length comes from the selected stamps and rounds up`() {
-        val a = stamp(SkipType.ED, 1357.9, 1480.0, 1480.155)
-        val b = stamp(SkipType.OP, 0.0, 90.0, 1481.01)
+    fun `upload length uses the ending family and rounds up`() {
+        val ending = stamp(SkipType.ED, 1357.9, 1430.0, 1420.2)
+        val opening = stamp(SkipType.OP, 0.0, 90.0, 1481.01)
         val noLength = stamp(SkipType.OP, 0.0, 90.0)
 
-        assertEquals(1_482, uploadLengthSeconds(listOf(a, b, noLength)))
+        assertEquals(1_421, uploadLengthSeconds(listOf(ending, opening, noLength)))
+        assertEquals(1_482, uploadLengthSeconds(listOf(opening, noLength)))
         assertNull(uploadLengthSeconds(listOf(noLength)))
     }
 

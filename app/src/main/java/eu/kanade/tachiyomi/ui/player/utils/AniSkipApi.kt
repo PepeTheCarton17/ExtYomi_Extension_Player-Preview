@@ -265,7 +265,15 @@ data class AniSkipResult(
 )
 
 internal fun uploadLengthSeconds(stamps: List<Stamp>): Int? {
-    val longest = stamps.mapNotNull { it.episodeLength }.filter { it > 0.0 }.maxOrNull() ?: return null
+    fun positiveLengths(list: List<Stamp>): List<Double> =
+        list.mapNotNull { it.episodeLength }.filter { it > 0.0 }
+
+    // Opening and ending families can come from different uploads; the ending marks where the
+    // episode itself finishes, so prefer its upload length when one was selected.
+    val endingStamps = stamps.filter { it.skipType.toChapterType() == ChapterType.Ending }
+    val longest = positiveLengths(endingStamps).maxOrNull()
+        ?: positiveLengths(stamps).maxOrNull()
+        ?: return null
     return kotlin.math.ceil(longest).toInt().takeIf { it > 0 }
 }
 

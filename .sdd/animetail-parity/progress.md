@@ -306,8 +306,12 @@ como marcador de YourUpload en episodios sin video y el hoster VOE siguiente nun
   reproductor la usa como duracion de capitulos cuando ni mpv ni el episodio informan duracion, de
   modo que el salto de final cierra/avanza en vez de quedarse colgado; el boton de omitir final se
   oculta al saltar al final y el planner no lo vuelve a mostrar sobre el ultimo fotograma.
+- Auditoria: la duracion de subida de AniSkip solo se usa si mpv y el episodio no dieron duracion,
+  y se toma del grupo de ending (no mezcla aperturas de otro corte); el ending cerrado al final
+  oculta el boton durante seeks lentos o muestras viejas hasta un seek manual; `handOffToMpv`
+  siempre envia el `loadfile` tras encolarlo (nunca deja un id sin comando).
 - Tests nuevos: URLs de relleno/relativas y esquemas locales en `HosterLoaderTest`, duracion de
-  subida de AniSkip en `AniSkipApiTest` y final en el ultimo fotograma en `ChapterSkipPlannerTest`.
+  subida de AniSkip en `AniSkipApiTest` y final/seek lento en `ChapterSkipPlannerTest`.
 - App 0.4.35 / 220.
 
 ## 0.4.34 - Errores falsos en HLS y fuentes alternativas

@@ -1650,9 +1650,7 @@ class PlayerActivity : BaseActivity() {
                 command.getOrNull(1)?.let { playbackPaths[playbackId] = it }
                 playbackHandoffIds.addLast(playbackId)
             }
-            if (!player.isExiting) {
-                MPVLib.command(command)
-            }
+            MPVLib.command(command)
         }
     }
 
@@ -1906,13 +1904,9 @@ class PlayerActivity : BaseActivity() {
                 if (name == stamp.name) stamp else stamp.copy(name = name)
             }
             // mpv may never report a duration on some HLS streams and the extension may not know
-            // the episode length either. The AniSkip upload length then lets chapters know where
-            // the video ends, so ending skips close/advance instead of dangling at the last frame.
-            val chaptersDuration = if (hadPlayerDuration) {
-                requestDuration
-            } else {
-                maxOf(requestDuration ?: 0, outcome.episodeLengthSeconds ?: 0).takeIf { it > 0 }
-            }
+            // the episode length either. Only then use the AniSkip upload length so chapters know
+            // where the video ends, letting ending skips close/advance instead of dangling.
+            val chaptersDuration = requestDuration ?: outcome.episodeLengthSeconds
             currentCoroutineContext().ensureActive()
             if (generation != aniSkipRequestGeneration) return@launchIO
             if (player.isExiting || playbackId != currentPlaybackId) return@launchIO
