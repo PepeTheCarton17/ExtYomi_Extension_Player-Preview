@@ -40,8 +40,12 @@ class ChapterUtils {
             return when {
                 name.isEmpty() -> ChapterType.Other
                 "recap" in name || "resumen" in name || "recapitul" in name -> ChapterType.Recap
-                "ending" in name || "outro" in name || "credits" in name || "cierre" in name ||
-                    name == "final" || name.startsWith("final ") -> ChapterType.Ending
+                "ending" in name ||
+                    "outro" in name ||
+                    "credits" in name ||
+                    "cierre" in name ||
+                    name == "final" ||
+                    name.startsWith("final ") -> ChapterType.Ending
                 "opening" in name || "intro" in name || "apertura" in name -> ChapterType.Opening
                 else -> ChapterType.Other
             }

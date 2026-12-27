@@ -2554,18 +2554,25 @@ class PlayerViewModel @JvmOverloads constructor(
     private val episodeSourceFallback = EpisodeSourceFallback()
     private val fallbackMutex = Mutex()
     private val fallbackSessionToken = AtomicInteger(0)
+
     @Volatile
     private var fallbackQueue: ArrayDeque<AnimeCatalogueSource>? = null
+
     @Volatile
     private var fallbackAnime: Anime? = null
+
     @Volatile
     private var fallbackEpisode: tachiyomi.domain.items.episode.model.Episode? = null
+
     @Volatile
     private var fallbackResultAnime: Anime? = null
+
     @Volatile
     private var fallbackResultEpisode: tachiyomi.domain.items.episode.model.Episode? = null
+
     @Volatile
     private var playingFallback = false
+
     @Volatile
     private var advancingFallback = false
 
