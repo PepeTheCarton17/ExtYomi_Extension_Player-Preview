@@ -288,6 +288,57 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.32 - Recuperacion de calidades, cache y AniSkip HLS
+
+Auditoria con 3 agentes de exploracion (cascada de fallos, cache y AniSkip/HLS):
+- Cascada de fallos: `onPlaybackError` invalidaba la lista cacheada del hoster pero el auto-cambio
+  seguia usando el `HosterState` viejo (URLs caducadas), y `withUntriedFailed` marcaba `READY`
+  como `ERROR`. Ahora solo se marca la calidad fallida, se refresca el hoster afectado
+  (`refreshHosterForRetry`, con `EpisodeLoader.getHosters`+`loadHosterVideos(force=true)` para
+  `NO_HOSTER_LIST`) y `HosterLoader.mergeRefreshedState` conserva las calidades `READY` con su
+  enlace resuelto. `retryFailedVideo` ya no invalida todo el episodio; solo refresca su hoster.
+- Errores tardios: `PlayerActivity` registra el `playbackId` desde `MPV_EVENT_START_FILE` y
+  `PlayerObserver.efEvent` se procesa en la cola UI; errores/EOF del archivo anterior ya no matan
+  al candidato nuevo. `loadVideo` actualiza el `HosterState` mas reciente (sin pisar ERROR/LOAD_VIDEO
+  concurrentes), las selecciones de `runHosterVideoLinks` pasan por `videoSelectionMutex`, y
+  `resetState` limpia `_currentVideo`/seleccion pendiente.
+- Ultima calidad recordada: `lastVideoChoice`, `LastPlayedVideoStore` y el enlace resuelto en
+  `HosterCache` se guardan solo tras `PLAYBACK_RESTART` (no al resolver una calidad que luego
+  falla; un enlace muerto no queda cacheado). `loadEpisode` prefiere el video recordado del
+  episodio y usa el del episodio anterior como respaldo.
+- Auditoria: el handoff a mpv encola los `playbackId` en FIFO y `START_FILE` consume el id
+  correspondiente (un evento viejo ya no se atribuye a la calidad nueva); 429/formato no soportado
+  sigue saltando las calidades `QUEUE` del mismo hoster preservando las `READY`; un seek manual
+  cancela el auto-salto pendiente; la generacion de peticiones AniSkip evita respuestas viejas; el
+  cache refrescado conserva el orden crudo de la extension; SeekBar sin duracion estima escala o
+  no dibuja segmentos fuera de rango.
+- Cache: `HosterCache.rememberResolvedVideo` guarda el enlace resuelto de cada calidad; al refrescar
+  se fusiona y persiste la lista con los `READY` conservados. `VideoCacheProxy.checkedInfo` solo
+  borra bytes con evidencia confirmada (longitud positiva distinta o primeros bytes distintos);
+  403/429/errores de red/longitud desconocida conservan la cache. `videoCacheKey` usa indices/
+  titulos de respaldo si la seleccion esta vacia.
+- Duracion: `Episode.total_seconds` esta en milisegundos; se crea `episodeDurationSecondsFromMillis`
+  y se usa en AniSkip, `effectiveDurationSeconds`, `onEndOfFile`, EOF/auto-avance y SeekBar. Antes
+  HLS sin duracion consultaba AniSkip con ~1.440.000 s y un EOF normal se marcaba como fin prematuro.
+- AniSkip/HLS: la peticion se marca hecha solo tras fusionar timestamps, reintenta una vez si falla y
+  se permite refinar con la duracion real; las capas de capitulos se serializan (`@Synchronized`).
+  `AniSkipApi` agrupa por longitud por separado para apertura y final.
+- Saltos: `ChapterSkipPlanner` mantiene el salto pendiente hasta superar el fin del capitulo, ignora
+  muestras transitorias/retrocesos durante el seek, reintenta con limite y no lo mata al instante.
+  `seekTo` usa `absolute+exact` cuando es preciso. `ChapterUtils` elimina capitulos interiores al
+  tramo tipado. El SeekBar usa la duracion efectiva, muestra capitulos con duracion 0 y ya no
+  duplica segmentos.
+- Novelas JS: `require('@libs/pluginError')` devolvia `{}` (default desconocido), asi que plugins
+  oficiales que llaman `checkResponse/createPluginError` fallaban con `TypeError: not a function`.
+  Se implementa el modulo `@libs/pluginError` (PluginError, createPluginError, httpError,
+  checkResponse, isChallengeHtml, assertNoChallenge, isPluginError), se anaden constantes a
+  `@/types/constants`, el default desconocido devuelve `undefined` (activa fallbacks del bundle) y
+  `htmlparser2.Parser` tiene `pause/resume` no-op para plugins que leen capitulos con streaming.
+  JS del runtime validado con Node (`node --check` + require real).
+- Tests: `PlaybackDurationTest`, `VideoCacheProxyCheckedInfoTest`, `HosterLoaderTest`/`HosterCacheTest`
+  (merge refrescado, cache resuelta), planner/capitulos AniSkip.
+- App 0.4.32 / 217.
+
 ## 0.4.31 - Saltos automaticos fiables con AniSkip
 
 - El salto automatico usaba `seekToWithText`, que respeta `playerSmoothSeek` (por defecto

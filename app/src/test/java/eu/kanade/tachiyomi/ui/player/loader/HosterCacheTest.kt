@@ -150,6 +150,22 @@ class HosterCacheTest {
     }
 
     @Test
+    fun `remembering a resolved quality keeps it in the cached video list`() {
+        val cache = cache()
+        val hoster = hoster("Voe")
+        val unresolved = video("https://page.example/1080", "1080p")
+        val other = video("https://cdn.example/720.mp4", "720p")
+        cache.putVideos(1L, hoster, listOf(unresolved, other), episodeUrl = "episode-1")
+        val resolved = unresolved.copy(videoUrl = "https://cdn.example/1080.mp4", initialized = true)
+
+        cache.rememberResolvedVideo(1L, hoster, "episode-1", unresolved, resolved)
+
+        val cached = cache.getVideos(1L, hoster, "episode-1")
+        assertEquals(resolved, cached?.get(0))
+        assertEquals(other, cached?.get(1))
+    }
+
+    @Test
     fun `bounded maps evict the oldest entries`() {
         val cache = cache(maxEpisodes = 2)
         cache.putHosters(1L, "episode-1", listOf(hoster("Voe")))

@@ -30,7 +30,6 @@ import okio.ByteString.Companion.encodeUtf8
 import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -780,8 +779,9 @@ class VideoCacheProxy(
 
     /**
      * A video cached under a [cacheKey] may come back with another URL, such as a new token or the
-     * port of an extension's local server. Its size is checked with a one-byte request before the
-     * stored bytes are used; when it differs they belong to another file and are dropped.
+     * port of an extension's local server. Its size and first bytes are checked before the stored
+     * bytes are used; only confirmed differences drop them, while failed or inconclusive probes keep
+     * the cache as it is.
      */
     private fun checkedInfo(
         resource: VideoCacheStore.Resource,
@@ -791,43 +791,67 @@ class VideoCacheProxy(
     ): CachedResourceInfo? {
         if (info.url?.toHttpUrlOrNull()?.storageKey() == url.storageKey()) return info
         val length = try {
-            headLength(url, headers) ?: client.newCall(upstreamRequest(url, headers, 0, 0)).execute().use { response ->
-                if (response.code == PARTIAL_CONTENT) ByteRange.totalLength(response.header("Content-Range")) else null
-            }
+            probeLength(url, headers)
         } catch (_: IOException) {
             // Without a connection the stored bytes are all there is; a wrong size fails later.
             return info
         }
-        if (length != info.length || !startMatches(resource, info, url, headers)) {
-            resource.delete()
-            return null
+        val start = if (length != null && length == info.length) {
+            compareStart(resource, info, url, headers)
+        } else {
+            StartComparison.UNKNOWN
         }
-        return info.copy(url = url.toString()).also(resource::writeInfo)
+        return when (checkedInfoVerdict(info.length, length, start)) {
+            CheckedInfoVerdict.DELETE -> {
+                resource.delete()
+                null
+            }
+
+            CheckedInfoVerdict.UPDATE -> info.copy(url = url.toString()).also(resource::writeInfo)
+
+            CheckedInfoVerdict.SYNC_RETAIN -> info
+        }
+    }
+
+    // Returns the total size only when a successful response reports a reliable positive length.
+    private fun probeLength(url: HttpUrl, headers: Headers): Long? {
+        headLength(url, headers)?.let { return it }
+        return client.newCall(upstreamRequest(url, headers, 0, 0)).execute().use { response ->
+            when (response.code) {
+                PARTIAL_CONTENT -> ByteRange.totalLength(response.header("Content-Range"))?.takeIf { it > 0 }
+                OK -> response.body.contentLength().takeIf { it > 0 }
+                else -> null
+            }
+        }
     }
 
     // The same size doesn't prove it's the same file, so the first bytes are compared too. Only a
-    // few kilobytes: Mega's local server decrypts whatever is requested.
-    private fun startMatches(
+    // few kilobytes: Mega's local server decrypts whatever is requested. Missing cached bytes, HTTP
+    // errors and I/O failures are inconclusive and never count as a difference.
+    private fun compareStart(
         resource: VideoCacheStore.Resource,
         info: CachedResourceInfo,
         url: HttpUrl,
         headers: Headers,
-    ): Boolean {
-        // Without the cached start there's nothing to compare, so the blocks can't be trusted.
+    ): StartComparison {
         val cachedStart =
-            resource.readBlock(0, info.length) ?: resource.readPartialBlock(0, info.length) ?: return false
+            resource.readBlock(0, info.length) ?: resource.readPartialBlock(0, info.length)
+                ?: return StartComparison.UNKNOWN
         val sampleSize = minOf(IDENTITY_SAMPLE_BYTES, cachedStart.size)
+        if (sampleSize <= 0) return StartComparison.UNKNOWN
         val freshStart = try {
             client.newCall(upstreamRequest(url, headers, 0, sampleSize - 1L)).execute().use { response ->
-                if (!response.isSuccessful) return false
+                if (!response.isSuccessful) return StartComparison.UNKNOWN
                 response.body.source().readByteArray(sampleSize.toLong())
             }
-        } catch (_: EOFException) {
-            return false
         } catch (_: IOException) {
-            return true
+            return StartComparison.UNKNOWN
         }
-        return freshStart.contentEquals(cachedStart.copyOf(sampleSize))
+        return if (freshStart.contentEquals(cachedStart.copyOf(sampleSize))) {
+            StartComparison.MATCH
+        } else {
+            StartComparison.DIFFERENT
+        }
     }
 
     // Tried first: the local server of Mega answers it without contacting MEGA, while the
@@ -1114,4 +1138,40 @@ class VideoCacheProxy(
         private const val BYTES_PER_MEGABYTE = 1024L * 1024
         private val RETRY_DELAYS_MILLIS = listOf(500L, 1_000L, 2_000L)
     }
+}
+
+/** Outcome of checking a cached resource whose URL changed. */
+internal enum class CheckedInfoVerdict {
+    /** Keep the cached info and blocks untouched; the new URL couldn't be verified. */
+    SYNC_RETAIN,
+
+    /** The resource behind the new URL was confirmed to be a different file. */
+    DELETE,
+
+    /** Same file confirmed: keep the blocks and record the new URL. */
+    UPDATE,
+}
+
+/** Whether the leading bytes of the cached resource match the ones read from the new URL. */
+internal enum class StartComparison {
+    MATCH,
+    DIFFERENT,
+    UNKNOWN,
+}
+
+/**
+ * Decides what to do with cached bytes after probing a resource whose signed URL changed.
+ * Only confirmed evidence (a successful positive length that differs, or successfully read leading
+ * bytes that differ) deletes them; unknown or failed probes keep the cache untouched.
+ */
+internal fun checkedInfoVerdict(
+    cachedLength: Long,
+    probedLength: Long?,
+    start: StartComparison,
+): CheckedInfoVerdict = when {
+    probedLength == null || probedLength <= 0 -> CheckedInfoVerdict.SYNC_RETAIN
+    probedLength != cachedLength -> CheckedInfoVerdict.DELETE
+    start == StartComparison.DIFFERENT -> CheckedInfoVerdict.DELETE
+    start == StartComparison.MATCH -> CheckedInfoVerdict.UPDATE
+    else -> CheckedInfoVerdict.SYNC_RETAIN
 }
