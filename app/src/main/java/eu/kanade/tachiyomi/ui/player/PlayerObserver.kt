@@ -35,14 +35,12 @@ class PlayerObserver(val activity: PlayerActivity) :
     }
 
     override fun efEvent(err: String?) {
-        var errorMessage = err ?: "Error: File ended"
-        if (!httpError.isNullOrEmpty()) {
-            errorMessage += ": $httpError"
-            httpError = null
-        }
+        val errorMessage = err ?: "Error: File ended"
         logcat(LogPriority.ERROR) { errorMessage }
         // Handle on the UI queue: START_FILE/FILE_LOADED events are posted there too, so a late
         // error from the previous file is evaluated after (and can be told apart from) the new one.
+        // Only the END_FILE payload is used: mpv log lines (e.g. a retried HLS segment's HTTP
+        // error) belong to no specific file and must not contaminate later errors.
         activity.runOnUiThread {
             val handled = activity.handlePlaybackError(errorMessage)
             if (!handled) {
@@ -51,8 +49,6 @@ class PlayerObserver(val activity: PlayerActivity) :
         }
     }
 
-    private var httpError: String? = null
-
     override fun logMessage(prefix: String, level: Int, text: String) {
         val logPriority = when (level) {
             MPVLib.mpvLogLevel.MPV_LOG_LEVEL_FATAL, MPVLib.mpvLogLevel.MPV_LOG_LEVEL_ERROR -> LogPriority.ERROR
@@ -60,7 +56,6 @@ class PlayerObserver(val activity: PlayerActivity) :
             MPVLib.mpvLogLevel.MPV_LOG_LEVEL_INFO -> LogPriority.INFO
             else -> LogPriority.VERBOSE
         }
-        if (text.contains("HTTP error")) httpError = text
         logcat.logcat("mpv/$prefix", logPriority) { text }
     }
 }

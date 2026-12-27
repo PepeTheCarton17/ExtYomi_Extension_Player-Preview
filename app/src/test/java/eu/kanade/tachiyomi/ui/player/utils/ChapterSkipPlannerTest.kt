@@ -321,9 +321,30 @@ class ChapterSkipPlannerTest {
             1_440f,
             timedChaptersWithOpening,
             settings(),
-            startNanos + 3_000_000_000L,
+            startNanos + 7_000_000_000L,
         )
         assertEquals(135f, (retry as? ChapterSkipPlanner.Action.SkipTo)?.position)
+    }
+
+    @Test
+    fun `a seek that lands one second short of the target does not relaunch at once`() {
+        val planner = ChapterSkipPlanner()
+        val startNanos = 1_000_000_000L
+        assertTrue(
+            planner.onPosition(1L, 90f, 1_440f, timedChaptersWithOpening, settings(), startNanos) is
+                ChapterSkipPlanner.Action.SkipTo,
+        )
+        planner.onSeekStarted(startNanos)
+        planner.onSeekFinished(134f)
+
+        assertTrue(
+            planner.onPosition(1L, 134f, 1_440f, timedChaptersWithOpening, settings()) is
+                ChapterSkipPlanner.Action.None,
+        )
+        assertTrue(
+            planner.onPosition(1L, 135f, 1_440f, timedChaptersWithOpening, settings()) is
+                ChapterSkipPlanner.Action.None,
+        )
     }
 
     @Test

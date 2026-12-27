@@ -346,6 +346,12 @@ class PlayerViewModel @JvmOverloads constructor(
     private var autoSwitchJob: Job? = null
     private val stallDetector = PlaybackStallDetector(STALL_TIMEOUT_SECONDS)
     private val earlyEndDetector = PlaybackEarlyEndDetector()
+
+    @Volatile
+    private var playbackStartPosition = 0f
+
+    @Volatile
+    private var playbackProgressed = false
     private var stallWatchdogJob: Job? = null
     private var preloadedEpisodeId: Long? = null
     private var downloadedSwitchEpisodeId: Long? = null
@@ -1243,11 +1249,15 @@ class PlayerViewModel @JvmOverloads constructor(
         // An unasked jump to the last frame is not watched time; ignore it for progress/history.
         val totalSeconds = effectiveDurationSeconds()
         if (!earlyEndDetector.onPosition(pos, totalSeconds.takeIf { it > 0f })) return false
+        if (pos > playbackStartPosition + 0.25f) playbackProgressed = true
         onSecondReached(pos.toInt(), totalSeconds.toInt())
         _pos.update { pos }
         maybePreloadNextEpisode(pos)
         return true
     }
+
+    /** Whether the current file actually advanced playback (not just jumped to its last frame). */
+    fun hasPlaybackProgressed(): Boolean = playbackProgressed
 
     /**
      * Some containers (animated AVIF, for example) report an integer time-pos one second short of
@@ -1277,10 +1287,10 @@ class PlayerViewModel @JvmOverloads constructor(
         _skipIntroText.update { null }
         resetChaptersForFile()
         failedPlaybackId.set(-1)
+        playbackProgressed = false
         duration.update { 0f }
         val newPlaybackId = ++playbackId
-        pendingPlaybackChoicePlaybackId =
-            if (pendingPlaybackChoice != null || pendingResolvedVideo != null) newPlaybackId else -1
+        pendingPlaybackChoicePlaybackId = if (pendingPlaybackChoice != null) newPlaybackId else -1
         newPlaybackId
     }
 
@@ -1440,21 +1450,23 @@ class PlayerViewModel @JvmOverloads constructor(
      * not leave the chapter skip waiting for an event that will never arrive.
      */
     fun onPlayerResumed() {
-        chapterSkipPlanner.onSeekFinished()
+        chapterSkipPlanner.onSeekFinished(pos.value)
     }
 
     /** mpv is ready to play the video handed to it as [playbackId] from [position]. */
     fun onPlaybackRestart(playbackId: Int, position: Float) {
         if (playbackId != this.playbackId) return
         stallDetector.onPlaybackRestart(position)
-        earlyEndDetector.onPlaybackRestart(position, duration.value.takeIf { it > 0f })
-        chapterSkipPlanner.onSeekFinished()
+        // Use the same effective duration as position updates: HLS streams often report no
+        // duration, and without it every resume/seek jump looked like a jump to the last frame.
+        earlyEndDetector.onPlaybackRestart(position, effectiveDurationSeconds().takeIf { it > 0f })
+        chapterSkipPlanner.onSeekFinished(position)
         commitPendingPlaybackChoice(playbackId)
     }
 
     /**
-     * Only a quality that actually restarted playback is remembered: its resolved link is cached
-     * and it becomes the last played video. A link that fails before playing stays re-resolvable.
+     * Only a quality that actually restarted playback is remembered as the last played video. A
+     * link that fails before playing stays re-resolvable on the next attempt.
      */
     private fun commitPendingPlaybackChoice(playbackId: Int) {
         if (pendingPlaybackChoicePlaybackId != playbackId || committedPlaybackChoiceId == playbackId) return
@@ -1463,29 +1475,10 @@ class PlayerViewModel @JvmOverloads constructor(
         val choice = pendingPlaybackChoice
         val sourceId = pendingPlaybackChoiceSourceId
         val episodeUrl = pendingPlaybackChoiceEpisodeUrl
-        val resolvedHoster = pendingResolvedHoster
-        val resolvedOriginal = pendingResolvedOriginal
-        val resolvedVideo = pendingResolvedVideo
         pendingPlaybackChoice = null
         pendingPlaybackChoicePlaybackId = -1
-        pendingResolvedHoster = null
-        pendingResolvedOriginal = null
-        pendingResolvedVideo = null
         refreshedHostersInFailover.clear()
-        if (sourceId != null &&
-            episodeUrl != null &&
-            resolvedHoster != null &&
-            resolvedOriginal != null &&
-            resolvedVideo != null
-        ) {
-            HosterCache.shared().rememberResolvedVideo(
-                sourceId = sourceId,
-                hoster = resolvedHoster,
-                episodeUrl = episodeUrl,
-                original = resolvedOriginal,
-                resolved = resolvedVideo,
-            )
-        }
+        attemptedVideosInFailover.clear()
         if (choice == null) return
         if (incognitoMode || !playerPreferences.rememberLastVideo().get()) return
         lastVideoChoice = choice
@@ -1499,6 +1492,8 @@ class PlayerViewModel @JvmOverloads constructor(
         // Keep the reported position in sync with the new file before the first time-pos arrives;
         // otherwise a stale position from the previous episode can trigger chapter skips at once.
         _pos.update { seconds }
+        playbackStartPosition = seconds
+        playbackProgressed = false
         earlyEndDetector.onStartPosition(seconds)
     }
 
@@ -1512,12 +1507,16 @@ class PlayerViewModel @JvmOverloads constructor(
     fun onEndOfFile(playbackId: Int): Boolean {
         if (playbackId != this.playbackId || !playerPreferences.treatEarlyEndAsError().get()) return false
         // Some HLS streams never report a duration; fall back to the duration stored for the episode.
-        val expectedDuration = duration.value.takeIf { it > 0f }
-            ?: episodeDurationSecondsFromMillis(currentEpisode.value?.total_seconds ?: 0L).toFloat()
+        val mpvDuration = duration.value.takeIf { it > 0f }
+        val metadataDuration = activePlaybackEpisode()?.totalSeconds?.takeIf { it > 0 }
+            ?: currentEpisode.value?.total_seconds
+            ?: 0L
+        val metadataSeconds = episodeDurationSecondsFromMillis(metadataDuration).toFloat()
+        val expectedDuration = mpvDuration ?: metadataSeconds
         if (expectedDuration < 1f) return false
         // A spurious eof during a transition stays at the start; only an end after real progress counts.
         if (isLoadingEpisode.value && pos.value < 1f) return false
-        if (!earlyEndDetector.endedEarly(expectedDuration)) return false
+        if (!earlyEndDetector.endedEarly(expectedDuration, trustedDuration = mpvDuration != null)) return false
         // mpv pauses at the end of a file (keep-open), and the next video it loads would stay paused.
         if (playerPreferences.switchOnFailure().get()) unpause()
         onPlaybackError(playbackId, activity.stringResource(AYMR.strings.player_video_ended_early))
@@ -1542,9 +1541,6 @@ class PlayerViewModel @JvmOverloads constructor(
         if (pendingPlaybackChoicePlaybackId == playbackId) {
             pendingPlaybackChoice = null
             pendingPlaybackChoicePlaybackId = -1
-            pendingResolvedHoster = null
-            pendingResolvedOriginal = null
-            pendingResolvedVideo = null
         }
         stopStallWatchdog()
         activity.showToast(message)
@@ -1568,29 +1564,35 @@ class PlayerViewModel @JvmOverloads constructor(
         autoSwitchJob = viewModelScope.launchIO {
             videoSelectionMutex.withLock {
                 _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
+                val episodeUrl = activePlaybackEpisodeUrl()
                 val failedHoster = currentHosterList?.getOrNull(hosterIdx)
                     ?: hosterList.value.getOrNull(hosterIdx)
                 val failedHosterName = failedHoster?.hosterName
                     ?: (_hosterState.value.getOrNull(hosterIdx) as? HosterState.Ready)?.name
-                val wholeHoster = failedVideo != null && HosterLoader.failsWholeHoster(message)
                 if (failedVideo != null && hosterIdx >= 0) {
-                    if (wholeHoster) {
-                        // A rate limit or an unsupported format applies to the whole shared host.
-                        // The placeholder without a hoster list holds independent servers instead.
+                    attemptedVideosInFailover += failoverVideoKey(
+                        source.id,
+                        episodeUrl,
+                        failedHosterName,
+                        hosterIdx,
+                        failedVideo,
+                    )
+                }
+                val rateLimited = HosterLoader.isRateLimited(message)
+                if (failedVideo != null && hosterIdx >= 0) {
+                    if (rateLimited && failedHosterName != Hoster.NO_HOSTER_LIST) {
+                        // A real rate limit applies to the shared host: skip its untried qualities
+                        // for this chain, but never mark qualities that already played as failed.
                         val failedState = _hosterState.value.getOrNull(hosterIdx) as? HosterState.Ready
-                        if (failedState != null && failedHosterName != Hoster.NO_HOSTER_LIST) {
+                        if (failedState != null) {
                             _hosterState.updateAt(
                                 hosterIdx,
                                 HosterLoader.withUntriedFailed(failedState),
                             )
                         }
                     } else {
-                        val episodeUrl = activePlaybackEpisodeUrl()
                         val refreshKey = "${source.id}|$episodeUrl|${failedHosterName ?: hosterIdx}"
                         if (refreshedHostersInFailover.add(refreshKey)) {
-                            // Refresh the failed hoster once per failover chain before trying its
-                            // other qualities: cached links can be stale, but extracting again for
-                            // every failed quality only repeats work and resets failed states.
                             val refreshed = try {
                                 refreshHosterForRetry(
                                     source,
@@ -1604,25 +1606,43 @@ class PlayerViewModel @JvmOverloads constructor(
                                 logcat(LogPriority.ERROR, e) { "Failed to refresh the hoster after an error" }
                                 null
                             }
-                            if (refreshed == null &&
-                                failedHoster != null &&
-                                failedHosterName != Hoster.NO_HOSTER_LIST &&
-                                episodeUrl.isNotEmpty()
-                            ) {
-                                // Do not keep a resolved link that may be the failed one when the
-                                // fresh extraction could not be obtained.
-                                HosterCache.shared().invalidateVideos(source.id, failedHoster, episodeUrl)
+                            if (refreshed == null) {
+                                // Allow a later failed quality to retry the extraction once more.
+                                refreshedHostersInFailover.remove(refreshKey)
+                                if (failedHoster != null &&
+                                    failedHosterName != Hoster.NO_HOSTER_LIST &&
+                                    episodeUrl.isNotEmpty()
+                                ) {
+                                    HosterCache.shared().invalidateVideos(source.id, failedHoster, episodeUrl)
+                                }
                             }
                         }
                     }
                 }
-                val next = HosterLoader.selectNextInOrder(_hosterState.value)
-                var candidate = next
+                fun isAttempted(hosterIndex: Int, video: Video): Boolean {
+                    val hosterName = (_hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready)?.name
+                        ?: currentHosterList?.getOrNull(hosterIndex)?.hosterName
+                        ?: hosterList.value.getOrNull(hosterIndex)?.hosterName
+                    val key = failoverVideoKey(source.id, episodeUrl, hosterName, hosterIndex, video)
+                    return key in attemptedVideosInFailover
+                }
+                var candidate = HosterLoader.selectNextInOrder(_hosterState.value) { hIdx, video ->
+                    isAttempted(hIdx, video)
+                }
                 var attempts = 0
                 while (candidate != null && candidate.first != -1 && attempts++ < 50) {
                     val state = _hosterState.value[candidate.first] as HosterState.Ready
                     val candidateVideo = state.videoList.getOrNull(candidate.second)
                     val targetName = HosterLoader.switchTargetName(state, candidateVideo)
+                    if (candidateVideo != null) {
+                        attemptedVideosInFailover += failoverVideoKey(
+                            source.id,
+                            episodeUrl,
+                            state.name,
+                            candidate.first,
+                            candidateVideo,
+                        )
+                    }
                     activity.showToast(
                         activity.stringResource(AYMR.strings.player_hoster_switching, targetName),
                     )
@@ -1643,7 +1663,9 @@ class PlayerViewModel @JvmOverloads constructor(
                     }
                     if (loaded) return@withLock
                     // loadVideo marks the failed video as ERROR; keep trying the next candidate.
-                    candidate = HosterLoader.selectNextInOrder(_hosterState.value)
+                    candidate = HosterLoader.selectNextInOrder(_hosterState.value) { hIdx, video ->
+                        isAttempted(hIdx, video)
+                    }
                 }
 
                 val anime = currentAnime.value
@@ -1662,6 +1684,19 @@ class PlayerViewModel @JvmOverloads constructor(
 
     private fun sameVideoTitle(a: Video, b: Video): Boolean =
         a.videoTitle.trim().equals(b.videoTitle.trim(), ignoreCase = true)
+
+    private fun failoverVideoKey(
+        sourceId: Long,
+        episodeUrl: String,
+        hosterName: String?,
+        hosterIndex: Int,
+        video: Video,
+    ): String = listOf(
+        sourceId,
+        episodeUrl,
+        hosterName ?: hosterIndex,
+        video.videoTitle.trim().lowercase(),
+    ).joinToString("|")
 
     /** Updates one quality in the latest hoster state, without overwriting concurrent changes. */
     private fun updateHosterVideoState(
@@ -1685,10 +1720,9 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     /**
-     * Extracts fresh links for [hosterIndex] after [failedVideo] failed. Previously READY
-     * qualities keep their resolved link (so switching back uses the cached video), the failed
-     * quality is marked failed for automatic switching, and the refreshed list replaces the stale
-     * one in memory and in the hoster cache.
+     * Extracts fresh links for [hosterIndex] after [failedVideo] failed. The failed quality is
+     * marked failed for automatic switching and the fresh unresolved list replaces the stale one
+     * in memory and in the hoster cache.
      */
     private suspend fun refreshHosterForRetry(
         source: AnimeSource,
@@ -1742,40 +1776,21 @@ class PlayerViewModel @JvmOverloads constructor(
                 _hosterList.updateAt(hosterIndex, freshHoster)
             }
         }
-        val rawCached = HosterCache.shared().getVideos(source.id, freshHoster, episode.url)
-            ?: loaded.videoList
-        val mergedForCache = HosterLoader.mergeRefreshedState(
+        val merged = HosterLoader.mergeRefreshedState(
             previous = previous,
-            refreshed = loaded.copy(
-                videoList = rawCached,
-                videoState = List(rawCached.size) { Video.State.QUEUE },
-            ),
+            refreshed = loaded,
             failedTitle = failedVideo.videoTitle,
             markFailedError = markFailedError,
         )
         if (!incognitoMode) {
-            // Only unresolved lists belong on disk; resolved links stay in memory after playback.
             HosterCache.shared().putVideos(
                 sourceId = source.id,
                 hoster = freshHoster,
-                videoList = rawCached,
+                videoList = loaded.videoList,
                 persist = true,
                 episodeUrl = episode.url,
             )
         }
-        // Keep mergeRefreshedState's sticky ERROR/READY state exactly, just reordered like the
-        // priority-sorted list that HosterState uses.
-        val cachedByTitle = mergedForCache.videoList.mapIndexed { index, video ->
-            val state = mergedForCache.videoState.getOrElse(index) { Video.State.QUEUE }
-            video.videoTitle.trim().lowercase() to (video to state)
-        }.toMap()
-        val ordered = loaded.videoList.map { fresh ->
-            cachedByTitle[fresh.videoTitle.trim().lowercase()] ?: (fresh to Video.State.QUEUE)
-        }
-        val merged = loaded.copy(
-            videoList = ordered.map { it.first },
-            videoState = ordered.map { it.second },
-        )
         _hosterState.updateAt(hosterIndex, merged)
         return merged
     }
@@ -1983,7 +1998,7 @@ class PlayerViewModel @JvmOverloads constructor(
 
     fun seekBy(offset: Int, precise: Boolean = false) {
         chapterSkipPlanner.onUserSeek()
-        earlyEndDetector.onSeekRequested()
+        earlyEndDetector.onSeekRequested(target = null, duration = null)
         MPVLib.command(arrayOf("seek", offset.toString(), if (precise) "relative+exact" else "relative"))
     }
 
@@ -1998,7 +2013,7 @@ class PlayerViewModel @JvmOverloads constructor(
             ?: 0
         if (position < 0) return
         val target = if (total > 0) position.coerceAtMost(total) else position
-        earlyEndDetector.onSeekRequested()
+        earlyEndDetector.onSeekRequested(target.toFloat(), total.takeIf { it > 0 }?.toFloat())
         chapterSkipPlanner.onSeekStarted()
         MPVLib.command(arrayOf("seek", target.toString(), if (precise) "absolute+exact" else "absolute+keyframes"))
     }
@@ -2292,10 +2307,9 @@ class PlayerViewModel @JvmOverloads constructor(
         _currentVideo.update { _ -> null }
         pendingPlaybackChoice = null
         pendingPlaybackChoicePlaybackId = -1
-        pendingResolvedHoster = null
-        pendingResolvedOriginal = null
-        pendingResolvedVideo = null
         refreshedHostersInFailover.clear()
+        attemptedVideosInFailover.clear()
+        playbackProgressed = false
         _hosterState.update { _ -> emptyList() }
         _hosterList.update { _ -> emptyList() }
         _hosterExpandedList.update { _ -> emptyList() }
@@ -2548,10 +2562,8 @@ class PlayerViewModel @JvmOverloads constructor(
     private var pendingPlaybackChoiceEpisodeUrl: String? = null
     private var pendingPlaybackChoicePlaybackId = -1
     private var committedPlaybackChoiceId = -1
-    private var pendingResolvedHoster: Hoster? = null
-    private var pendingResolvedOriginal: Video? = null
-    private var pendingResolvedVideo: Video? = null
     private val refreshedHostersInFailover = ConcurrentHashMap.newKeySet<String>()
+    private val attemptedVideosInFailover = ConcurrentHashMap.newKeySet<String>()
 
     // Opt-in fallback: when the current source can't provide a PLAYABLE video, try the same episode from
     // other installed sources, one at a time, advancing to the next if the chosen one won't actually
@@ -2702,8 +2714,8 @@ class PlayerViewModel @JvmOverloads constructor(
         val sessionToken = synchronized(fallbackLock) {
             if (advancingFallback || fallbackQueue == null) return
             advancingFallback = true
-            // Stop intercepting further eof events for the failed source until the next one is loaded.
-            playingFallback = false
+            // Keep the fallback identity until the next candidate replaces it (or the queue is
+            // exhausted), so activePlayback* never mixes the fallback episode with the primary one.
             fallbackSessionToken.get()
         }
         logcat { "F1 fallback: current source failed to play, advancing to next candidate" }
@@ -2971,6 +2983,8 @@ class PlayerViewModel @JvmOverloads constructor(
     fun loadHosters(source: AnimeSource, hosterList: List<Hoster>, hosterIndex: Int, videoIndex: Int) {
         // The episode may have recovered its primary source after a previous fallback session.
         _currentSource.update { _ -> source }
+        refreshedHostersInFailover.clear()
+        attemptedVideosInFailover.clear()
         getHosterVideoLinksJob?.cancel()
         updateIsLoadingHosters(true)
         getHosterVideoLinksJob = viewModelScope.launchIO {
@@ -3277,13 +3291,6 @@ class PlayerViewModel @JvmOverloads constructor(
 
         val sourceId = currentSource.value?.id
         val episodeUrl = activePlaybackEpisodeUrl().takeIf { it.isNotEmpty() }
-        val hoster = currentHosterList?.getOrNull(hosterIndex)
-            ?: hosterList.value.getOrNull(hosterIndex)
-        pendingResolvedHoster = hoster?.takeIf {
-            source is AnimeHttpSource && sourceId != null && !episodeUrl.isNullOrEmpty()
-        }
-        pendingResolvedOriginal = if (pendingResolvedHoster != null) video else null
-        pendingResolvedVideo = if (pendingResolvedHoster != null) resolvedVideo else null
 
         _currentVideo.update { _ -> resolvedVideo }
         if (isCarouselMode.value) {
@@ -3369,6 +3376,7 @@ class PlayerViewModel @JvmOverloads constructor(
 
         // A manual choice takes over from an automatic failover still trying other videos.
         cancelAutoSwitch()
+        attemptedVideosInFailover.clear()
 
         viewModelScope.launchIO {
             videoSelectionMutex.withLock {
@@ -3401,9 +3409,8 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     /**
-     * Retries a video the user picked after it failed. Only that hoster's links are refreshed
-     * (preserving the resolved links of its other working qualities) and the clicked quality is
-     * played with the fresh list.
+     * Retries a video the user picked after it failed. That hoster's links are refreshed and the
+     * clicked quality is played with the fresh list.
      */
     private suspend fun retryFailedVideo(hosterIndex: Int, videoIndex: Int, failedVideo: Video): Boolean {
         val source = currentSource.value
@@ -4059,12 +4066,17 @@ class PlayerViewModel @JvmOverloads constructor(
                 .takeIf { it > 0 }?.toFloat()
             ?: 0f
 
-    /** Largest known end of the current video, so ending seeks never stop short of the real end. */
-    private fun playbackEndSeconds(): Int = listOf(
-        duration.value,
-        chapterDurationSeconds?.toFloat() ?: 0f,
-        episodeDurationSecondsFromMillis(currentEpisode.value?.total_seconds ?: 0L).toFloat(),
-    ).maxOrNull()?.toInt()?.coerceAtLeast(0) ?: 0
+    /**
+     * End of the current video: the duration mpv reported wins when available (some HLS streams
+     * report one), otherwise the best known estimate is used.
+     */
+    private fun playbackEndSeconds(): Int {
+        duration.value.takeIf { it > 0f }?.let { return it.toInt() }
+        return listOf(
+            chapterDurationSeconds?.toFloat() ?: 0f,
+            episodeDurationSecondsFromMillis(currentEpisode.value?.total_seconds ?: 0L).toFloat(),
+        ).maxOrNull()?.toInt()?.coerceAtLeast(0) ?: 0
+    }
 
     fun setChapter(position: Float) {
         getCurrentChapter(position)?.let { (_, chapter) ->
