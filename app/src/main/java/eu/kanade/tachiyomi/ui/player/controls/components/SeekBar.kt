@@ -93,9 +93,10 @@ fun SeekbarWithTimers(
             },
             modifier = Modifier.width(92.dp),
         )
+        val rangeEnd = duration.takeIf { it > 0f } ?: 1f
         Seeker(
-            value = position.coerceIn(0f, duration),
-            range = 0f..duration,
+            value = position.coerceIn(0f, rangeEnd),
+            range = 0f..rangeEnd,
             onValueChange = {
                 onValueChange(it)
             },
@@ -103,16 +104,20 @@ fun SeekbarWithTimers(
                 onValueChangeFinished()
             },
             readAheadValue = readAheadValue,
-            segments = chapters
-                .filter { it.start in 0f..duration }
-                .let {
-                    // add an extra segment at 0 if it doesn't exist.
-                    if (it.isNotEmpty() && it[0].start != 0f) {
-                        persistentListOf(Segment("", 0f)) + it
-                    } else {
-                        it
-                    } + it
-                },
+            segments = if (duration <= 0f) {
+                persistentListOf<Segment>()
+            } else {
+                chapters
+                    .filter { it.start in 0f..duration }
+                    .let {
+                        // add an extra segment at 0 if it doesn't exist.
+                        if (it.isNotEmpty() && it[0].start != 0f) {
+                            persistentListOf(Segment("", 0f)) + it
+                        } else {
+                            it
+                        }
+                    }
+            },
             modifier = Modifier.weight(1f),
             colors = SeekerDefaults.seekerColors(
                 progressColor = MaterialTheme.colorScheme.primary,

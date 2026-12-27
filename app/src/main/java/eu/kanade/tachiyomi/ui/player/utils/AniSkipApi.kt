@@ -18,6 +18,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import uy.kohesive.injekt.injectLazy
 import java.util.concurrent.TimeUnit
 
+private const val LENGTH_GROUP_TOLERANCE_SECONDS = 10.0
+private const val MERGE_GAP_TOLERANCE_SECONDS = 1.0
+
 class AniSkipApi {
     private val client = OkHttpClient.Builder()
         .callTimeout(12, TimeUnit.SECONDS)
@@ -58,44 +61,6 @@ class AniSkipApi {
             }
         } catch (_: Exception) {
             null
-        }
-    }
-
-    /**
-     * Results may cover several uploads of the episode with different durations and timings.
-     * Keep the cluster of entries whose episode length is closest to the actual video length,
-     * separately for openings and endings: API results can list an opening from one upload and
-     * an ending from another, and choosing a single cluster across both would drop one of them.
-     */
-    private fun pickClosestLengthGroup(stamps: List<Stamp>, targetLength: Long): List<Stamp> {
-        return stamps.groupBy { it.skipType.toChapterType().family() }.values.flatMap { familyStamps ->
-            pickClosestLengthGroupForFamily(familyStamps, targetLength)
-        }
-    }
-
-    private fun pickClosestLengthGroupForFamily(stamps: List<Stamp>, targetLength: Long): List<Stamp> {
-        val lengths = stamps.mapNotNull { it.episodeLength }.filter { it > 0.0 }.sorted()
-        if (lengths.isEmpty()) return stamps
-
-        val clusters = mutableListOf<MutableList<Double>>()
-        for (length in lengths) {
-            val last = clusters.lastOrNull()
-            if (last != null && length - last.last() <= LENGTH_GROUP_TOLERANCE_SECONDS) {
-                last.add(length)
-            } else {
-                clusters.add(mutableListOf(length))
-            }
-        }
-        val bestCluster = if (targetLength > 0) {
-            clusters.minByOrNull { cluster -> kotlin.math.abs(cluster.average() - targetLength.toDouble()) }
-        } else {
-            clusters.maxByOrNull { cluster -> cluster.size }
-        } ?: return stamps
-        val minLength = bestCluster.first() - 1.0
-        val maxLength = bestCluster.last() + 1.0
-        return stamps.filter { stamp ->
-            val len = stamp.episodeLength
-            len == null || (len >= minLength && len <= maxLength)
         }
     }
 
@@ -141,9 +106,6 @@ class AniSkipApi {
         return merged
     }
 
-    private fun ChapterType.family(): ChapterType =
-        if (this == ChapterType.Ending) ChapterType.Ending else ChapterType.Opening
-
     private fun ChapterType.mergeOpeningFamily(other: ChapterType): ChapterType = when {
         this == ChapterType.Opening || other == ChapterType.Opening -> ChapterType.Opening
         this == ChapterType.Recap || other == ChapterType.Recap -> ChapterType.Recap
@@ -156,11 +118,6 @@ class AniSkipApi {
         ChapterType.Recap -> "Recap"
         ChapterType.MixedOp -> "Mixed-op"
         ChapterType.Other -> ""
-    }
-
-    private companion object {
-        const val LENGTH_GROUP_TOLERANCE_SECONDS = 10.0
-        const val MERGE_GAP_TOLERANCE_SECONDS = 1.0
     }
 
     fun getMalIdFromAL(id: Long): Long {
@@ -220,6 +177,49 @@ class AniSkipApi {
         }
     }
 }
+
+/**
+ * Results may cover several uploads of the episode with different durations and timings.
+ * Keep the cluster of entries whose episode length is closest to the actual video length,
+ * separately for openings and endings: API results can list an opening from one upload and
+ * an ending from another, and choosing a single cluster across both would drop one of them.
+ * Entries without a positive episode length are only kept when the family has no lengths at all;
+ * otherwise they cannot be assigned to the selected upload and would mix timings.
+ */
+internal fun pickClosestLengthGroup(stamps: List<Stamp>, targetLength: Long): List<Stamp> {
+    return stamps.groupBy { it.skipType.toChapterType().family() }.values.flatMap { familyStamps ->
+        pickClosestLengthGroupForFamily(familyStamps, targetLength)
+    }
+}
+
+private fun pickClosestLengthGroupForFamily(stamps: List<Stamp>, targetLength: Long): List<Stamp> {
+    val lengths = stamps.mapNotNull { it.episodeLength }.filter { it > 0.0 }.sorted()
+    if (lengths.isEmpty()) return stamps
+
+    val clusters = mutableListOf<MutableList<Double>>()
+    for (length in lengths) {
+        val last = clusters.lastOrNull()
+        if (last != null && length - last.last() <= LENGTH_GROUP_TOLERANCE_SECONDS) {
+            last.add(length)
+        } else {
+            clusters.add(mutableListOf(length))
+        }
+    }
+    val bestCluster = if (targetLength > 0) {
+        clusters.minByOrNull { cluster -> kotlin.math.abs(cluster.average() - targetLength.toDouble()) }
+    } else {
+        clusters.maxByOrNull { cluster -> cluster.size }
+    } ?: return stamps
+    val minLength = bestCluster.first() - 1.0
+    val maxLength = bestCluster.last() + 1.0
+    return stamps.filter { stamp ->
+        val len = stamp.episodeLength
+        len != null && len > 0.0 && len >= minLength && len <= maxLength
+    }
+}
+
+private fun ChapterType.family(): ChapterType =
+    if (this == ChapterType.Ending) ChapterType.Ending else ChapterType.Opening
 
 @Serializable
 data class AniSkipResponse(

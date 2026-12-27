@@ -409,11 +409,17 @@ fun PlayerControls(
                         val invertDuration by playerPreferences.invertDuration().collectAsState()
                         val readAhead by viewModel.readAhead.collectAsState()
                         val preciseSeeking by gesturePreferences.playerSmoothSeek().collectAsState()
+                        val effectiveDuration = (
+                            duration.takeIf { it > 0f }
+                                ?: viewModel.effectiveDurationSeconds()
+                            ).takeIf { it > 0f }
+                            ?: chapters.maxOfOrNull { it.start + 1f }
+                            ?: 0f
                         SeekbarWithTimers(
                             playerPosition = position,
                             seekPosition = seekPosition,
                             isSeeking = isSeeking,
-                            duration = duration,
+                            duration = effectiveDuration,
                             readAheadValue = readAhead,
                             onValueChange = {
                                 viewModel.updateSeekPos(it)

@@ -63,8 +63,8 @@ class ChapterUtils {
                 // interval must not shadow it: otherwise the skip planner sees Other there and
                 // never skips the rest of the typed chapter.
                 val insideTypedInterval = typedStamps.any { stamp ->
-                    playerChapter.start > stamp.start.toFloat() + 0.5f &&
-                        playerChapter.start < stamp.end.toFloat() - 0.5f
+                    playerChapter.start > stamp.start.toFloat() + 0.05f &&
+                        playerChapter.start < stamp.end.toFloat() - 0.05f
                 }
                 !collidesWithTypedStart && !insideTypedInterval
             }.map {

@@ -10,6 +10,9 @@ class ChapterSkipPlannerTest {
     private val opening = ChapterSkipPlanner.Chapter(0f, ChapterType.Opening, "Opening")
     private val ending = ChapterSkipPlanner.Chapter(1_300f, ChapterType.Ending, "Ending")
     private val chapters = listOf(opening, ending)
+    private val timedOpening = ChapterSkipPlanner.Chapter(75f, ChapterType.Opening, "Opening")
+    private val timedEndShim = ChapterSkipPlanner.Chapter(135f, ChapterType.Other, "")
+    private val timedChaptersWithOpening = listOf(timedOpening, timedEndShim, ending)
 
     private fun settings(
         openingMode: ChapterSkipMode = ChapterSkipMode.AutoSkip,
@@ -125,6 +128,128 @@ class ChapterSkipPlannerTest {
         // Seeking back into an already skipped opening only offers the button.
         val back = planner.onPosition(1L, 80f, 1_440f, timedChapters, settings())
         assertTrue(back is ChapterSkipPlanner.Action.ShowSkipButton)
+    }
+
+    @Test
+    fun `auto skip ignores transient positions before the target and stays handled after it`() {
+        val planner = ChapterSkipPlanner()
+
+        val first = planner.onPosition(1L, 75f, 1_440f, timedChaptersWithOpening, settings())
+        assertEquals(135f, (first as? ChapterSkipPlanner.Action.SkipTo)?.position)
+
+        // Stale samples from before the opening while the precise seek is still in flight.
+        assertTrue(
+            planner.onPosition(1L, 0f, 1_440f, timedChaptersWithOpening, settings()) is
+                ChapterSkipPlanner.Action.None,
+        )
+        assertTrue(
+            planner.onPosition(1L, 20f, 1_440f, timedChaptersWithOpening, settings()) is
+                ChapterSkipPlanner.Action.None,
+        )
+
+        // Reaching the target marks the opening handled instead of skipping it again.
+        assertTrue(
+            planner.onPosition(1L, 136f, 1_440f, timedChaptersWithOpening, settings()) is
+                ChapterSkipPlanner.Action.None,
+        )
+        assertTrue(
+            planner.onPosition(1L, 80f, 1_440f, timedChaptersWithOpening, settings()) is
+                ChapterSkipPlanner.Action.ShowSkipButton,
+        )
+    }
+
+    @Test
+    fun `auto skip retries toward the same target while still inside the pending chapter`() {
+        val planner = ChapterSkipPlanner()
+        val first = planner.onPosition(1L, 75f, 1_440f, timedChaptersWithOpening, settings())
+        assertEquals(135f, (first as? ChapterSkipPlanner.Action.SkipTo)?.position)
+
+        val smallAdvance = planner.onPosition(1L, 77f, 1_440f, timedChaptersWithOpening, settings())
+        assertEquals(135f, (smallAdvance as? ChapterSkipPlanner.Action.SkipTo)?.position)
+
+        val nearEnd = planner.onPosition(1L, 134f, 1_440f, timedChaptersWithOpening, settings())
+        assertEquals(135f, (nearEnd as? ChapterSkipPlanner.Action.SkipTo)?.position)
+    }
+
+    @Test
+    fun `a transient backwards sample while auto skip is pending does not show the button`() {
+        val planner = ChapterSkipPlanner()
+        assertTrue(
+            planner.onPosition(1L, 75f, 1_440f, timedChaptersWithOpening, settings()) is
+                ChapterSkipPlanner.Action.SkipTo,
+        )
+        assertTrue(
+            planner.onPosition(1L, 80f, 1_440f, timedChaptersWithOpening, settings()) is
+                ChapterSkipPlanner.Action.SkipTo,
+        )
+
+        val transient = planner.onPosition(1L, 77f, 1_440f, timedChaptersWithOpening, settings())
+        assertTrue(transient is ChapterSkipPlanner.Action.None)
+
+        // The pending skip survived the backwards sample and retries after advancing again.
+        val retried = planner.onPosition(1L, 82f, 1_440f, timedChaptersWithOpening, settings())
+        assertEquals(135f, (retried as? ChapterSkipPlanner.Action.SkipTo)?.position)
+    }
+
+    @Test
+    fun `seeking back after leaving a skipped opening only shows the skip button`() {
+        val planner = ChapterSkipPlanner()
+        assertTrue(
+            planner.onPosition(1L, 75f, 1_440f, timedChaptersWithOpening, settings()) is
+                ChapterSkipPlanner.Action.SkipTo,
+        )
+        assertTrue(
+            planner.onPosition(1L, 136f, 1_440f, timedChaptersWithOpening, settings()) is
+                ChapterSkipPlanner.Action.None,
+        )
+
+        val back = planner.onPosition(1L, 80f, 1_440f, timedChaptersWithOpening, settings())
+        assertTrue(back is ChapterSkipPlanner.Action.ShowSkipButton)
+    }
+
+    @Test
+    fun `auto skip stops retrying after the attempt limit instead of looping forever`() {
+        val planner = ChapterSkipPlanner()
+        val actions = mutableListOf<ChapterSkipPlanner.Action>()
+        actions += planner.onPosition(1L, 75f, 1_440f, timedChaptersWithOpening, settings())
+        var position = 75f
+        repeat(20) {
+            position += 2f
+            actions += planner.onPosition(1L, position, 1_440f, timedChaptersWithOpening, settings())
+        }
+
+        val skips = actions.filterIsInstance<ChapterSkipPlanner.Action.SkipTo>()
+        assertEquals(ChapterSkipPlanner.AUTO_SKIP_MAX_ATTEMPTS, skips.size)
+        assertTrue(skips.all { it.position == 135f })
+        val firstButton = actions.indexOfFirst { it is ChapterSkipPlanner.Action.ShowSkipButton }
+        assertTrue(firstButton > 0)
+        assertTrue(actions.drop(firstButton).all { it is ChapterSkipPlanner.Action.ShowSkipButton })
+    }
+
+    @Test
+    fun `a manual user seek cancels a pending auto skip and offers the button`() {
+        val planner = ChapterSkipPlanner()
+        assertTrue(
+            planner.onPosition(1L, 75f, 1_440f, timedChaptersWithOpening, settings()) is
+                ChapterSkipPlanner.Action.SkipTo,
+        )
+
+        planner.onUserSeek()
+
+        val back = planner.onPosition(1L, 80f, 1_440f, timedChaptersWithOpening, settings())
+        assertTrue(back is ChapterSkipPlanner.Action.ShowSkipButton)
+    }
+
+    @Test
+    fun `changing the episode clears a pending auto skip`() {
+        val planner = ChapterSkipPlanner()
+        assertTrue(
+            planner.onPosition(1L, 75f, 1_440f, timedChaptersWithOpening, settings()) is
+                ChapterSkipPlanner.Action.SkipTo,
+        )
+
+        val nextEpisode = planner.onPosition(2L, 75f, 1_440f, timedChaptersWithOpening, settings())
+        assertEquals(135f, (nextEpisode as? ChapterSkipPlanner.Action.SkipTo)?.position)
     }
 
     @Test

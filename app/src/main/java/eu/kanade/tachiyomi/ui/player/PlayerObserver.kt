@@ -41,9 +41,11 @@ class PlayerObserver(val activity: PlayerActivity) :
             httpError = null
         }
         logcat(LogPriority.ERROR) { errorMessage }
-        val handled = activity.handlePlaybackError(errorMessage)
-        if (!handled) {
-            activity.runOnUiThread {
+        // Handle on the UI queue: START_FILE/FILE_LOADED events are posted there too, so a late
+        // error from the previous file is evaluated after (and can be told apart from) the new one.
+        activity.runOnUiThread {
+            val handled = activity.handlePlaybackError(errorMessage)
+            if (!handled) {
                 activity.toast(errorMessage, Toast.LENGTH_LONG)
             }
         }

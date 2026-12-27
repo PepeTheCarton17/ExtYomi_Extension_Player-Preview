@@ -120,6 +120,7 @@ class HosterLoader {
          */
         fun failsWholeHoster(errorMessage: String): Boolean =
             errorMessage.contains("unrecognized file format", ignoreCase = true) ||
+                errorMessage.contains("recognize file format", ignoreCase = true) ||
                 isRateLimited(errorMessage)
 
         /** Whether the host answered 429: asking it again for fresh links only extends the limit. */
@@ -129,16 +130,62 @@ class HosterLoader {
         // A bare "429" also shows up in the ports and URLs of the failing link
         private val RATE_LIMITED = Regex("""\bHTTP error 429\b""", RegexOption.IGNORE_CASE)
 
-        /** [state] with every video not tried yet marked as failed, so the next hoster is picked. */
+        /**
+         * [state] with videos that were never tried marked as failed. Videos that already played
+         * (`READY`) keep their state and cached link: one failed quality must not poison them.
+         */
         fun withUntriedFailed(state: HosterState.Ready): HosterState.Ready = state.copy(
             videoState = state.videoState.map { videoState ->
-                if (videoState == Video.State.QUEUE || videoState == Video.State.READY) {
-                    Video.State.ERROR
-                } else {
-                    videoState
-                }
+                if (videoState == Video.State.QUEUE) Video.State.ERROR else videoState
             },
         )
+
+        /**
+         * Combines a freshly extracted [refreshed] list with the previously [previous] state:
+         * qualities that were already `READY` keep their resolved link (so switching back reuses
+         * the cached video), the failed title is marked `ERROR` when [markFailedError] is true, and
+         * every other fresh quality starts as `QUEUE`.
+         */
+        fun mergeRefreshedState(
+            previous: HosterState.Ready?,
+            refreshed: HosterState.Ready,
+            failedTitle: String?,
+            markFailedError: Boolean = true,
+        ): HosterState.Ready {
+            if (previous == null) {
+                if (!markFailedError || failedTitle == null) return refreshed
+                val failedIdx = refreshed.videoList.indexOfFirst {
+                    it.videoTitle.trim().equals(failedTitle.trim(), ignoreCase = true)
+                }
+                if (failedIdx == -1) return refreshed
+                return refreshed.getChangedAt(
+                    failedIdx,
+                    refreshed.videoList[failedIdx],
+                    Video.State.ERROR,
+                )
+            }
+            val oldByTitle = mutableMapOf<String, Int>()
+            previous.videoList.forEachIndexed { index, video ->
+                oldByTitle.putIfAbsent(video.videoTitle.trim().lowercase(), index)
+            }
+            val failedKey = failedTitle?.trim()?.lowercase()
+            val videos = refreshed.videoList.toMutableList()
+            val states = MutableList(refreshed.videoList.size) { Video.State.QUEUE }
+            for (index in refreshed.videoList.indices) {
+                val titleKey = refreshed.videoList[index].videoTitle.trim().lowercase()
+                if (markFailedError && failedKey != null && titleKey == failedKey) {
+                    states[index] = Video.State.ERROR
+                    continue
+                }
+                val oldIndex = oldByTitle[titleKey] ?: continue
+                if (previous.videoState.getOrNull(oldIndex) != Video.State.READY) continue
+                val oldVideo = previous.videoList[oldIndex]
+                if (oldVideo.videoUrl.isEmpty()) continue
+                videos[index] = oldVideo
+                states[index] = Video.State.READY
+            }
+            return refreshed.copy(videoList = videos, videoState = states)
+        }
 
         private fun HosterState.Ready.indexOfFirstPlayable(predicate: (Video) -> Boolean): Int {
             return videoList.indices.firstOrNull { idx ->

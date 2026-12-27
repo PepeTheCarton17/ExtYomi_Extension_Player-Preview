@@ -109,6 +109,44 @@ class HosterCache(
         update { videos[videoKey(sourceId, hoster, episodeUrl)] = Entry(videoList, clock(), persist) }
     }
 
+    /**
+     * Keeps the resolved link of a quality in its cached video list so switching back to it (or
+     * reopening the episode) can play the cached resource without resolving it again. The rest of
+     * the list is kept as it is.
+     */
+    fun rememberResolvedVideo(
+        sourceId: Long,
+        hoster: Hoster,
+        episodeUrl: String,
+        original: Video,
+        resolved: Video,
+    ) {
+        val key = videoKey(sourceId, hoster, episodeUrl)
+        val current = synchronized(this) {
+            restoreIfNeeded()
+            videos[key]?.value
+        } ?: return
+        if (current.none { matchesVideo(it, original) }) return
+        if (current.none { matchesVideo(it, original) && it != resolved }) return
+        update {
+            val entry = videos[key] ?: return@update
+            val updated = entry.value.map { video ->
+                if (matchesVideo(video, original)) resolved else video
+            }
+            if (updated != entry.value) {
+                videos[key] = Entry(updated, clock(), entry.persisted)
+            }
+        }
+    }
+
+    private fun matchesVideo(candidate: Video, original: Video): Boolean {
+        val sameTitle = candidate.videoTitle.trim().equals(original.videoTitle.trim(), ignoreCase = true)
+        if (!sameTitle) return false
+        return candidate.videoUrl == original.videoUrl ||
+            !candidate.initialized ||
+            !original.initialized
+    }
+
     /** Drops the video list of a single [hoster], e.g. after one of its links failed to play. */
     fun invalidateVideos(sourceId: Long, hoster: Hoster, episodeUrl: String = "") {
         update {
