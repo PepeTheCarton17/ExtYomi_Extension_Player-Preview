@@ -109,45 +109,6 @@ class HosterCache(
         update { videos[videoKey(sourceId, hoster, episodeUrl)] = Entry(videoList, clock(), persist) }
     }
 
-    /**
-     * Keeps the resolved link of a quality in its cached video list so switching back to it (or
-     * reopening the episode) can play the cached resource without resolving it again. The rest of
-     * the list is kept as it is.
-     */
-    fun rememberResolvedVideo(
-        sourceId: Long,
-        hoster: Hoster,
-        episodeUrl: String,
-        original: Video,
-        resolved: Video,
-    ) {
-        val key = videoKey(sourceId, hoster, episodeUrl)
-        val current = synchronized(this) {
-            restoreIfNeeded()
-            videos[key]?.value
-        } ?: return
-        if (current.none { matchesVideo(it, original) }) return
-        if (current.none { matchesVideo(it, original) && it != resolved }) return
-        update {
-            val entry = videos[key] ?: return@update
-            val updated = entry.value.map { video ->
-                if (matchesVideo(video, original)) resolved else video
-            }
-            if (updated != entry.value) {
-                // Resolved links are signed and expire: keep them in memory only, never on disk.
-                videos[key] = Entry(updated, clock(), persisted = false)
-            }
-        }
-    }
-
-    private fun matchesVideo(candidate: Video, original: Video): Boolean {
-        val sameTitle = candidate.videoTitle.trim().equals(original.videoTitle.trim(), ignoreCase = true)
-        if (!sameTitle) return false
-        return candidate.videoUrl == original.videoUrl ||
-            !candidate.initialized ||
-            !original.initialized
-    }
-
     /** Drops the video list of a single [hoster], e.g. after one of its links failed to play. */
     fun invalidateVideos(sourceId: Long, hoster: Hoster, episodeUrl: String = "") {
         update {
@@ -215,18 +176,28 @@ class HosterCache(
 
     /** Adds the unexpired entries of [snapshot], skipping any list that no longer parses. */
     fun restore(snapshot: HosterCacheSnapshot) = synchronized(this) {
-        snapshot.hosters.restoreInto(hosters, hosterTtl()) { it.toHosterList() }
-        snapshot.videos.restoreInto(videos, videoTtl()) { it.toVideoList() }
+        snapshot.hosters.restoreInto(hosters, hosterTtl(), parse = { it.toHosterList() })
+        // Older versions could persist resolved links (initialized = true), which expire like
+        // any signed URL; drop those lists so the extension resolves fresh links instead.
+        snapshot.videos.restoreInto(
+            videos,
+            videoTtl(),
+            parse = { it.toVideoList() },
+            accept = { list -> list.none { it.initialized } },
+        )
     }
 
     private fun <T> List<HosterCacheSnapshot.Entry>.restoreInto(
         target: BoundedMap<String, Entry<T>>,
         ttl: Duration,
         parse: (String) -> T,
+        accept: (T) -> Boolean = { true },
     ) {
         filter { clock() - it.storedAt < ttl.inWholeMilliseconds }.forEach { stored ->
             try {
-                target[stored.key] = Entry(parse(stored.list), stored.storedAt)
+                val value = parse(stored.list)
+                if (!accept(value)) return@forEach
+                target[stored.key] = Entry(value, stored.storedAt)
             } catch (e: Exception) {
                 logcat(LogPriority.WARN, e) { "Skipping unreadable cached hoster list" }
             }

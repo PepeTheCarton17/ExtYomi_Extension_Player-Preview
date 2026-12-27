@@ -10,7 +10,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import kotlin.coroutines.cancellation.CancellationException
 
 class HosterLoader {
@@ -78,10 +81,15 @@ class HosterLoader {
          * @return the indices of the hoster & video, `null` when an earlier hoster is still
          * loading, or `(-1, -1)` when every hoster settled without a playable video.
          */
-        fun selectNextInOrder(hosterState: List<HosterState>): Pair<Int, Int>? {
+        fun selectNextInOrder(
+            hosterState: List<HosterState>,
+            excluded: (Int, Video) -> Boolean = { _, _ -> false },
+        ): Pair<Int, Int>? {
             hosterState.forEachIndexed { hosterIdx, state ->
                 if (state !is HosterState.Ready) return@forEachIndexed
-                val videoIdx = state.indexOfFirstPlayable { it.preferred }
+                val videoIdx = state.indexOfFirstPlayable { video ->
+                    video.preferred && !excluded(hosterIdx, video)
+                }
                 if (videoIdx != -1) return hosterIdx to videoIdx
             }
 
@@ -90,7 +98,9 @@ class HosterLoader {
                     is HosterState.Loading -> return null
 
                     is HosterState.Ready -> {
-                        val videoIdx = state.indexOfFirstPlayable { it.canPlay() }
+                        val videoIdx = state.indexOfFirstPlayable { video ->
+                            video.canPlay() && !excluded(hosterIdx, video)
+                        }
                         if (videoIdx != -1) return hosterIdx to videoIdx
                     }
 
@@ -131,19 +141,23 @@ class HosterLoader {
         private val RATE_LIMITED = Regex("""\bHTTP error 429\b""", RegexOption.IGNORE_CASE)
 
         /**
-         * Marks the whole [state] as failed, used only when the error applies to the shared host
-         * (rate limit or unsupported format). Sources without a hoster list contain independent
-         * servers in one placeholder entry, so they must not call this for one server's failure.
+         * [state] with the untried videos marked as failed for this failover chain. Qualities that
+         * already played (`READY`) keep their state: one quality failing must never mark a working
+         * quality as broken.
          */
         fun withUntriedFailed(state: HosterState.Ready): HosterState.Ready = state.copy(
-            videoState = state.videoState.map { Video.State.ERROR },
+            videoState = state.videoState.map { videoState ->
+                if (videoState == Video.State.QUEUE) Video.State.ERROR else videoState
+            },
         )
 
         /**
-         * Combines a freshly extracted [refreshed] list with the previously [previous] state:
-         * qualities that were already `READY` keep their resolved link (so switching back reuses
-         * the cached video), the failed title is marked `ERROR` when [markFailedError] is true, and
-         * every other fresh quality starts as `QUEUE`.
+         * Combines a freshly extracted [refreshed] list with the previously [previous] state.
+         * The fresh links are always kept (signed URLs expire, especially HLS ones): the failed
+         * title is marked `ERROR` when [markFailedError] is true and every other fresh quality
+         * starts as `QUEUE` so stale failures from an earlier attempt cannot poison it. A manual
+         * retry (markFailedError = false) revives only the clicked title and keeps the other
+         * previously failed qualities as `ERROR`.
          */
         fun mergeRefreshedState(
             previous: HosterState.Ready?,
@@ -151,57 +165,26 @@ class HosterLoader {
             failedTitle: String?,
             markFailedError: Boolean = true,
         ): HosterState.Ready {
-            if (previous == null) {
-                if (!markFailedError || failedTitle == null) return refreshed
-                val failedIdx = refreshed.videoList.indexOfFirst {
-                    it.videoTitle.trim().equals(failedTitle.trim(), ignoreCase = true)
-                }
-                if (failedIdx == -1) return refreshed
-                return refreshed.getChangedAt(
-                    failedIdx,
-                    refreshed.videoList[failedIdx],
-                    Video.State.ERROR,
-                )
-            }
             val oldByTitle = mutableMapOf<String, Int>()
-            previous.videoList.forEachIndexed { index, video ->
+            previous?.videoList?.forEachIndexed { index, video ->
                 oldByTitle.putIfAbsent(video.videoTitle.trim().lowercase(), index)
             }
             val failedKey = failedTitle?.trim()?.lowercase()
-            val videos = refreshed.videoList.toMutableList()
             val states = MutableList(refreshed.videoList.size) { Video.State.QUEUE }
             for (index in refreshed.videoList.indices) {
                 val titleKey = refreshed.videoList[index].videoTitle.trim().lowercase()
-                val isClickedRetry = !markFailedError && failedKey != null && titleKey == failedKey
-                if (markFailedError && failedKey != null && titleKey == failedKey) {
-                    states[index] = Video.State.ERROR
+                if (failedKey != null && titleKey == failedKey) {
+                    states[index] = if (markFailedError) Video.State.ERROR else Video.State.QUEUE
                     continue
                 }
-                if (isClickedRetry) {
-                    // Manual retry of one failed quality: only that fresh entry becomes playable.
-                    states[index] = Video.State.QUEUE
-                    continue
-                }
-                val oldIndex = oldByTitle[titleKey] ?: continue
-                when (previous.videoState.getOrNull(oldIndex)) {
-                    Video.State.ERROR -> {
-                        // Qualities that already failed in this failover chain stay failed until
-                        // the user retries them; resurrecting them caused an endless cycle.
+                if (!markFailedError) {
+                    val oldIndex = oldByTitle[titleKey]
+                    if (oldIndex != null && previous?.videoState?.getOrNull(oldIndex) == Video.State.ERROR) {
                         states[index] = Video.State.ERROR
                     }
-
-                    Video.State.READY -> {
-                        val oldVideo = previous.videoList[oldIndex]
-                        if (oldVideo.videoUrl.isNotEmpty()) {
-                            videos[index] = oldVideo
-                            states[index] = Video.State.READY
-                        }
-                    }
-
-                    else -> Unit
                 }
             }
-            return refreshed.copy(videoList = videos, videoState = states)
+            return refreshed.copy(videoState = states)
         }
 
         private fun HosterState.Ready.indexOfFirstPlayable(predicate: (Video) -> Boolean): Int {
@@ -378,21 +361,26 @@ class HosterLoader {
         }
 
         suspend fun getResolvedVideo(source: AnimeSource?, video: Video): Video? {
-            val resolvedVideo = if (source is AnimeHttpSource && !video.initialized) {
-                try {
-                    source.resolveVideo(video)
-                } catch (e: Exception) {
-                    if (e is CancellationException) {
-                        throw e
+            if (source is AnimeHttpSource && !video.initialized) {
+                // Resolving can hit a transient network/signing failure; one retry avoids marking
+                // a working HLS quality as broken on a single blip.
+                repeat(2) { attempt ->
+                    try {
+                        val resolved = source.resolveVideo(video)
+                        if (resolved != null && resolved.videoUrl.isNotEmpty()) {
+                            return resolved.copy(initialized = true)
+                        }
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        logcat(LogPriority.WARN, e) {
+                            "Failed to resolve video '${video.videoTitle}' (attempt ${attempt + 1})"
+                        }
                     }
-
-                    null
+                    if (attempt == 0) delay(250)
                 }
-            } else {
-                video
+                return null
             }
-
-            return resolvedVideo?.copy(initialized = true)
+            return video.copy(initialized = true)
         }
     }
 }

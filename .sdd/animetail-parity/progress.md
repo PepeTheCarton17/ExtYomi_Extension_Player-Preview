@@ -288,6 +288,46 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.34 - Errores falsos en HLS y fuentes alternativas
+
+Investigado con 3 agentes el reporte de calidades HLS marcadas como fallidas aunque la extension
+funciona y fuentes alternativas fallidas mientras reproducian:
+- Fin anticipado falso en HLS: `onPlaybackRestart` recibia solo `duration.value` (null en HLS sin
+  duracion) mientras `onPosition` usaba `effectiveDurationSeconds`; cualquier salto de reanudacion o
+  AniSkip >30 s se tomaba como salto al ultimo frame, `jumpedFrom` envenenaba el resto del video y
+  el EOF normal llamaba a `onPlaybackError` -> calidad ERROR y fallback. Ahora ambos usan la
+  duracion efectiva, sin duracion conocida no se inventa salto al ultimo frame, un falso salto se
+  limpia si la reproduccion continua desde su aterrizaje, y un seek explicito al final (ending)
+  marca `seekingToEnd` para que el EOF posterior no sea error. Con duracion solo de metadatos se
+  exige una diferencia >50% antes de declarar fin anticipado.
+- Fuentes alternativas: `endFile` solo considera broken stream si el playback actual no avanzo
+  (`hasPlaybackProgressed`), no por `loading` con pistas pendientes; `onFallbackPlaybackFailed`
+  conserva la identidad fallback durante la busqueda y no se dispara por EOF normal.
+- Calidades/failover: `withUntriedFailed` preserva READY (solo marca QUEUE); los errores de formato
+  o enlaces caducados refrescan el hoster (incluido `NO_HOSTER_LIST`) en vez de saltar el refresco;
+  el refresco usa siempre la lista fresca sin enlaces resueltos viejos; `mergeRefreshedState`
+  resetea a QUEUE los fallos previos en auto-failover y conserva otros ERROR solo en retry manual;
+  un set `attemptedVideosInFailover` evita repetir calidades en la misma cadena sin envenenar el
+  estado visible; si el refresco falla se permite reintentar en otra calidad.
+- Cache y errores: se elimino el cache de enlaces resueltos que mutaba la lista cruda y podia
+  persistir/reutilizar URLs firmadas caducadas; al restaurar snapshots se descartan listas con
+  videos `initialized=true`. `PlayerObserver` ya no concatena el ultimo log HTTP global a cualquier
+  `END_FILE` (evitaba falsos 429 de otro archivo). `getResolvedVideo` reintenta una vez fallos
+  transitorios de resolucion.
+- FIFO/mpv: `START_FILE` vuelve a usar `currentPlaybackId` si el FIFO esta vacio, `handOffToMpv`
+  agrega y envia el loadfile bajo el mismo lock, `FILE_LOADED` resincroniza al ultimo playback si
+  mpv coalescio dos loadfiles, y al volver del fondo se recupera un `FILE_LOADED` perdido.
+- AniSkip: `onSeekFinished` ya no pone `lastPosition=-Infinity` (no relanza seeks por time-pos
+  redondeado), recibe la posicion real del restart y sube el abandono de seek lento a 6 s/12 s.
+- Auditoria previa a publicar: no se limpian `attemptedVideosInFailover`/`refreshedHostersInFailover`
+  en `PLAYBACK_RESTART` (evita que el ciclo A->B->A vuelva tras arrancar una calidad); se limpia la
+  cadena al cargar hosters, cambiar episodio o elegir calidad manualmente. El resync de
+  `FILE_LOADED` comprueba la ruta real de mpv contra la del playback actual y `START_FILE` solo usa
+  `currentPlaybackId` si ese playback ya fue entregado a mpv; `onPlayerResumed` pasa la posicion real
+  de mpv al planner.
+- App 0.4.34 / 219. Tests nuevos/actualizados de `PlaybackEarlyEndDetector`, failover sin ciclo
+  con exclusion de intentados, refresco fresco, preservacion de READY, cache y planner.
+
 ## 0.4.33 - Fin del bucle de calidades, fallback real y cierre de AniSkip
 
 Regresion de 0.4.32 investigada con 3 agentes (ciclo de failover, fuente alternativa y AniSkip):

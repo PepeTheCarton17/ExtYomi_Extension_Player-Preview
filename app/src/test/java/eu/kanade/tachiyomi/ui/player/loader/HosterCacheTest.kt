@@ -150,33 +150,21 @@ class HosterCacheTest {
     }
 
     @Test
-    fun `remembering a resolved quality keeps it in the cached video list`() {
-        val cache = cache()
+    fun `restoring drops legacy resolved video lists`() {
         val hoster = hoster("Voe")
-        val unresolved = video("https://page.example/1080", "1080p")
-        val other = video("https://cdn.example/720.mp4", "720p")
-        cache.putVideos(1L, hoster, listOf(unresolved, other), episodeUrl = "episode-1")
-        val resolved = unresolved.copy(videoUrl = "https://cdn.example/1080.mp4", initialized = true)
+        val writer = cache()
+        writer.putVideos(
+            1L,
+            hoster,
+            listOf(video("https://cdn.example/1080.mp4").copy(initialized = true)),
+            episodeUrl = "episode-1",
+        )
+        val snapshot = writer.toSnapshot()
 
-        cache.rememberResolvedVideo(1L, hoster, "episode-1", unresolved, resolved)
+        val reader = cache()
+        reader.restore(snapshot)
 
-        val cached = cache.getVideos(1L, hoster, "episode-1")
-        assertEquals(resolved, cached?.get(0))
-        assertEquals(other, cached?.get(1))
-    }
-
-    @Test
-    fun `resolved links are kept in memory but not persisted in the snapshot`() {
-        val cache = cache()
-        val hoster = hoster("Voe")
-        val unresolved = video("https://page.example/1080", "1080p")
-        cache.putVideos(1L, hoster, listOf(unresolved), episodeUrl = "episode-1")
-        val resolved = unresolved.copy(videoUrl = "https://cdn.example/1080.mp4", initialized = true)
-
-        cache.rememberResolvedVideo(1L, hoster, "episode-1", unresolved, resolved)
-
-        val snapshot = cache.toSnapshot()
-        assertTrue(snapshot.videos.none { it.key.contains("episode-1") })
+        assertNull(reader.getVideos(1L, hoster, "episode-1"))
     }
 
     @Test

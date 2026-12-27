@@ -46,7 +46,7 @@ class HosterLoaderTest {
     }
 
     @Test
-    fun `whole hoster failure marks every quality failed`() {
+    fun `whole hoster failure keeps already ready qualities`() {
         val state = HosterState.Ready(
             name = "Voe",
             videoList = listOf(video("1080p"), video("720p")),
@@ -55,11 +55,11 @@ class HosterLoaderTest {
 
         val updated = HosterLoader.withUntriedFailed(state)
 
-        assertEquals(listOf(Video.State.ERROR, Video.State.ERROR), updated.videoState)
+        assertEquals(listOf(Video.State.READY, Video.State.ERROR), updated.videoState)
     }
 
     @Test
-    fun `refreshing a hoster keeps previously failed qualities failed`() {
+    fun `refreshing a hoster resets fresh qualities and keeps only the new failure`() {
         val previous = HosterState.Ready(
             name = "Voe",
             videoList = listOf(video("1080p"), video("720p"), video("480p")),
@@ -74,7 +74,7 @@ class HosterLoaderTest {
         val merged = HosterLoader.mergeRefreshedState(previous, refreshed, failedTitle = "720p")
 
         assertEquals(
-            listOf(Video.State.ERROR, Video.State.ERROR, Video.State.QUEUE),
+            listOf(Video.State.QUEUE, Video.State.ERROR, Video.State.QUEUE),
             merged.videoState,
         )
     }
@@ -113,16 +113,20 @@ class HosterLoaderTest {
             videoState = listOf(Video.State.QUEUE, Video.State.QUEUE, Video.State.QUEUE),
         )
         var state = refreshed
+        val attempted = mutableSetOf<String>()
 
         for (failedTitle in listOf("1080p", "720p", "480p")) {
             val failedIndex = state.videoList.indexOfFirst { it.videoTitle == failedTitle }
+            attempted += failedTitle.lowercase()
             state = state.getChangedAt(failedIndex, state.videoList[failedIndex], Video.State.ERROR)
             state = HosterLoader.mergeRefreshedState(
                 previous = state,
                 refreshed = refreshed,
                 failedTitle = failedTitle,
             )
-            val next = HosterLoader.selectNextInOrder(listOf(state))
+            val next = HosterLoader.selectNextInOrder(listOf(state)) { _, video ->
+                video.videoTitle.lowercase() in attempted
+            }
             if (failedTitle == "480p") {
                 assertEquals(-1 to -1, next)
             } else {
@@ -132,7 +136,7 @@ class HosterLoaderTest {
     }
 
     @Test
-    fun `refreshing a hoster preserves resolved qualities and marks the failed one error`() {
+    fun `refreshing a hoster uses fresh links and marks the failed one error`() {
         val old1080 = Video(videoUrl = "https://resolved.example/1080", videoTitle = "1080p", initialized = true)
         val old720 = Video(videoUrl = "https://resolved.example/720", videoTitle = "720p", initialized = true)
         val previous = HosterState.Ready(
@@ -151,18 +155,18 @@ class HosterLoaderTest {
 
         val merged = HosterLoader.mergeRefreshedState(previous, refreshed, failedTitle = "720p")
 
-        assertEquals(old1080, merged.videoList[0])
-        assertEquals(Video.State.READY, merged.videoState[0])
+        assertEquals("https://fresh/1080", merged.videoList[0].videoUrl)
+        assertEquals(Video.State.QUEUE, merged.videoState[0])
         assertEquals("https://fresh/720", merged.videoList[1].videoUrl)
         assertEquals(Video.State.ERROR, merged.videoState[1])
     }
 
     @Test
-    fun `manual retry keeps the refreshed link for the clicked quality`() {
-        val old1080 = Video(videoUrl = "https://resolved.example/1080", videoTitle = "1080p", initialized = true)
+    fun `manual retry revives the clicked quality with its fresh link`() {
+        val old720 = Video(videoUrl = "https://resolved.example/720", videoTitle = "720p", initialized = true)
         val previous = HosterState.Ready(
             name = "Voe",
-            videoList = listOf(old1080, video("720p")),
+            videoList = listOf(video("1080p"), old720),
             videoState = listOf(Video.State.READY, Video.State.ERROR),
         )
         val refreshed = HosterState.Ready(
@@ -178,8 +182,7 @@ class HosterLoaderTest {
             markFailedError = false,
         )
 
-        assertEquals(old1080, merged.videoList[0])
-        assertEquals(Video.State.READY, merged.videoState[0])
+        assertEquals(Video.State.QUEUE, merged.videoState[0])
         assertEquals("https://fresh/720", merged.videoList[1].videoUrl)
         assertEquals(Video.State.QUEUE, merged.videoState[1])
     }

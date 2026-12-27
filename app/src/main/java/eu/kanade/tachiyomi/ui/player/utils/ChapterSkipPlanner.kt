@@ -136,10 +136,10 @@ class ChapterSkipPlanner {
 
     /** mpv restarted playback after a seek: the pending skip may retry if still inside. */
     @Synchronized
-    fun onSeekFinished() {
-        pendingAutoSkip?.let { pending ->
+    fun onSeekFinished(position: Float? = null) {
+        pendingAutoSkip?.takeIf { it.seekInFlight }?.let { pending ->
             pending.seekInFlight = false
-            pending.lastPosition = Float.NEGATIVE_INFINITY
+            if (position != null && position.isFinite()) pending.lastPosition = position
         }
     }
 
@@ -387,10 +387,10 @@ class ChapterSkipPlanner {
         const val AUTO_SKIP_MAX_ATTEMPTS = 6
 
         /** If PLAYBACK_RESTART never arrives, consider the seek lost and retry after this time. */
-        const val SEEK_IN_FLIGHT_TIMEOUT_MS = 10_000L
+        const val SEEK_IN_FLIGHT_TIMEOUT_MS = 12_000L
         private const val SEEK_IN_FLIGHT_TIMEOUT_NANOS = SEEK_IN_FLIGHT_TIMEOUT_MS * 1_000_000L
 
         /** Old positions must keep advancing this long before they count as a lost seek. */
-        private const val SEEK_IN_FLIGHT_MIN_ADVANCE_NANOS = 2_500_000_000L
+        private const val SEEK_IN_FLIGHT_MIN_ADVANCE_NANOS = 6_000_000_000L
     }
 }

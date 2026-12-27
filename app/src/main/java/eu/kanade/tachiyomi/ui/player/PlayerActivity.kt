@@ -162,6 +162,7 @@ class PlayerActivity : BaseActivity() {
     // a queued event from the previous file can never be attributed to the new quality.
     private val playbackHandoffLock = Any()
     private val playbackHandoffIds = ArrayDeque<Int>()
+    private val playbackPaths = HashMap<Int, String>()
 
     @Volatile
     private var currentMpvPlaybackId = -1
@@ -841,7 +842,10 @@ class PlayerActivity : BaseActivity() {
 
         player.isExiting = false
         viewModel.resumeStallWatchdog()
-        viewModel.onPlayerResumed()
+        val resumedPosition = runCatching { MPVLib.getPropertyDouble("time-pos") }.getOrNull()?.toFloat()
+            ?: player.timePos?.toFloat()
+        viewModel.onPlayerResumed(resumedPosition)
+        ensureCurrentFileLoaded()
         super.onResume()
 
         viewModel.currentVolume.update {
@@ -1090,7 +1094,12 @@ class PlayerActivity : BaseActivity() {
             // Always consume the FIFO entry, even while the activity is paused; otherwise a
             // skipped event leaves every following playback id one step behind.
             val startedId = synchronized(playbackHandoffLock) {
-                if (playbackHandoffIds.isNotEmpty()) playbackHandoffIds.removeFirst() else null
+                val currentId = currentPlaybackId
+                when {
+                    playbackHandoffIds.isNotEmpty() -> playbackHandoffIds.removeFirst()
+                    playbackPaths.containsKey(currentId) -> currentId
+                    else -> null
+                }
             }
             if (startedId != null) {
                 currentMpvPlaybackId = startedId
@@ -1102,8 +1111,36 @@ class PlayerActivity : BaseActivity() {
         if (player.isExiting) return
         when (eventId) {
             MPVLib.mpvEventId.MPV_EVENT_FILE_LOADED -> {
-                val playbackId = currentMpvPlaybackId
-                if (playbackId != currentPlaybackId) return
+                val expectedId = currentPlaybackId
+                var playbackId = currentMpvPlaybackId
+                if (playbackId != expectedId) {
+                    // If mpv coalesced two loadfiles into one START_FILE, resync to the latest
+                    // handed file, but only when mpv's actual path matches that file (a late
+                    // FILE_LOADED of the previous file must never be applied to the new one).
+                    val expectedPath = synchronized(playbackHandoffLock) {
+                        playbackPaths[expectedId]
+                    }
+                    val actualPath = runCatching { MPVLib.getPropertyString("path") }.getOrNull()
+                    if (expectedPath.isNullOrEmpty() || actualPath != expectedPath) return
+                    val canResync = synchronized(playbackHandoffLock) {
+                        if (currentPlaybackId != expectedId ||
+                            playbackPaths[expectedId] != actualPath
+                        ) {
+                            return
+                        }
+                        if (playbackHandoffIds.contains(expectedId)) {
+                            playbackHandoffIds.clear()
+                            true
+                        } else {
+                            playbackHandoffIds.isEmpty()
+                        }
+                    }
+                    if (!canResync) return
+                    playbackId = expectedId
+                    currentMpvPlaybackId = playbackId
+                    currentFileStartedPlaybackId = playbackId
+                }
+                if (currentPlaybackId != expectedId) return
                 currentFileStartedPlaybackId = playbackId
                 fileLoadedJob?.cancel()
                 fileLoadedJob = viewModel.viewModelScope.launchIO { fileLoaded(playbackId) }
@@ -1112,10 +1149,10 @@ class PlayerActivity : BaseActivity() {
             MPVLib.mpvEventId.MPV_EVENT_PLAYBACK_RESTART -> {
                 if (currentFileStartedPlaybackId != currentPlaybackId) return
                 player.isExiting = false
-                viewModel.onPlaybackRestart(
-                    currentPlaybackId,
-                    player.timePos?.toFloat() ?: viewModel.pos.value,
-                )
+                val position = runCatching { MPVLib.getPropertyDouble("time-pos") }.getOrNull()?.toFloat()
+                    ?: player.timePos?.toFloat()
+                    ?: viewModel.pos.value
+                viewModel.onPlaybackRestart(currentPlaybackId, position)
             }
         }
     }
@@ -1463,6 +1500,14 @@ class PlayerActivity : BaseActivity() {
         )
     }
 
+    /** Recovers a FILE_LOADED that was dropped while the activity was in the background. */
+    private fun ensureCurrentFileLoaded() {
+        val playbackId = currentPlaybackId
+        if (player.isExiting || currentFileStartedPlaybackId != playbackId) return
+        if (chaptersReadyPlaybackId == playbackId || fileLoadedJob?.isActive == true) return
+        fileLoadedJob = viewModel.viewModelScope.launchIO { fileLoaded(playbackId) }
+    }
+
     private fun resetFilePlaybackJobs() {
         synchronized(this) {
             fileLoadedJob?.cancel()
@@ -1474,6 +1519,9 @@ class PlayerActivity : BaseActivity() {
             aniSkipUsedPlayerDuration = false
             aniSkipRequestGeneration++
             currentFileStartedPlaybackId = -1
+            synchronized(playbackHandoffLock) {
+                playbackPaths.clear()
+            }
         }
     }
 
@@ -1590,8 +1638,12 @@ class PlayerActivity : BaseActivity() {
     }
 
     private fun handOffToMpv(playbackId: Int, command: Array<String>) {
-        synchronized(playbackHandoffLock) { playbackHandoffIds.addLast(playbackId) }
-        MPVLib.command(command)
+        // Keep the FIFO order identical to the order mpv receives the loadfile commands.
+        synchronized(playbackHandoffLock) {
+            command.getOrNull(1)?.let { playbackPaths[playbackId] = it }
+            playbackHandoffIds.addLast(playbackId)
+            MPVLib.command(command)
+        }
     }
 
     /**
@@ -2024,7 +2076,12 @@ class PlayerActivity : BaseActivity() {
             // finished loading/playing (loading is still true). A genuinely watched video ends with
             // loading=false, and a spurious mid-load eof sits at pos≈0 — neither matches this. When it
             // does, move on to the next candidate source.
-            val brokenStream = loading && dur >= 1f && pos >= dur - FALLBACK_END_TOLERANCE_SECONDS
+            // A file that actually advanced playback (even only for a few seconds) is not a
+            // broken stream: loading can still be true while tracks are being added.
+            val brokenStream = loading &&
+                dur >= 1f &&
+                pos >= dur - FALLBACK_END_TOLERANCE_SECONDS &&
+                !viewModel.hasPlaybackProgressed()
             if (brokenStream) {
                 viewModel.onFallbackPlaybackFailed()
                 return
