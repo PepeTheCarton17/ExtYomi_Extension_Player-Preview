@@ -249,6 +249,16 @@ class ChapterSkipPlanner {
         if (chapter.start in handledChapterStarts) {
             pendingAutoSkip = null
             countdown = null
+            // An ending that was already skipped reaches the end of the video; do not show its
+            // skip button again over the final frame just because no end shim closes the chapter.
+            if (
+                chapter.type == ChapterType.Ending &&
+                duration > 0f &&
+                position >= duration - END_TOLERANCE &&
+                (end == null || end >= duration - END_TOLERANCE)
+            ) {
+                return none()
+            }
             lastShownChapter = chapter
             return Action.ShowSkipButton(chapter)
         }

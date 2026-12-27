@@ -360,6 +360,19 @@ class ChapterSkipPlannerTest {
     }
 
     @Test
+    fun `an ending that reaches the end does not show its skip button again at the final frame`() {
+        val planner = ChapterSkipPlanner()
+        val endingAtEnd = ChapterSkipPlanner.Chapter(1_355f, ChapterType.Ending, "Ending")
+        val settings = settings(openingMode = ChapterSkipMode.Off, endingMode = ChapterSkipMode.AutoSkip)
+
+        val skip = planner.onPosition(1L, 1_355f, 1_440f, listOf(endingAtEnd), settings)
+        assertTrue(skip is ChapterSkipPlanner.Action.EndOfEpisode)
+
+        val atEnd = planner.onPosition(1L, 1_440f, 1_440f, listOf(endingAtEnd), settings)
+        assertTrue(atEnd is ChapterSkipPlanner.Action.None)
+    }
+
+    @Test
     fun `the skip button still skips an opening after its chapter list changes`() {
         val planner = ChapterSkipPlanner()
         val openingEnd = ChapterSkipPlanner.Chapter(90f, ChapterType.Other, "")

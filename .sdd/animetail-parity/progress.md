@@ -288,6 +288,28 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.35 - mpv sigue activo tras fallos y cierre de AniSkip
+
+Causa raiz encontrada en el log real de 0.4.34: la libreria mpv-android-lib crea el motor con
+`idle=once`, asi que tras el primer archivo que termina o falla el bucle de reproduccion de mpv se
+apaga; los `loadfile` siguientes (calidades, failover, episodio siguiente) se aceptan pero nunca se
+reproducen y todo acaba en el error de 30 s. Ademas, la extension devolvia `/embed/novideo.mp4`
+como marcador de YourUpload en episodios sin video y el hoster VOE siguiente nunca llegaba a abrir.
+- mpv: `AniyomiMPVView` sobrescribe `idle=yes` tras crear la instancia para mantener vivo el motor
+  durante toda la sesion (cambios de calidad, failover, autoplay). `handOffToMpv` envia el comando
+  nativo bajo un lock propio sin mantener `playbackHandoffLock` durante la llamada a `MPV.command`,
+  conservando el orden FIFO sin bloquear los eventos de la UI.
+- Enlaces invalidos: `HosterLoader.normalizePlayableVideoUrl` rechaza URLs vacias, `null`, relativas
+  o marcadores `/embed/novideo.mp4` antes de entregarlas a mpv; el failover pasa a la siguiente
+  calidad al instante en lugar de esperar al error del reproductor.
+- AniSkip: `AniSkipApi.getResultWithLength` conserva la duracion de subida del grupo elegido y el
+  reproductor la usa como duracion de capitulos cuando ni mpv ni el episodio informan duracion, de
+  modo que el salto de final cierra/avanza en vez de quedarse colgado; el boton de omitir final se
+  oculta al saltar al final y el planner no lo vuelve a mostrar sobre el ultimo fotograma.
+- Tests nuevos: URLs de relleno/relativas y esquemas locales en `HosterLoaderTest`, duracion de
+  subida de AniSkip en `AniSkipApiTest` y final en el ultimo fotograma en `ChapterSkipPlannerTest`.
+- App 0.4.35 / 220.
+
 ## 0.4.34 - Errores falsos en HLS y fuentes alternativas
 
 Investigado con 3 agentes el reporte de calidades HLS marcadas como fallidas aunque la extension

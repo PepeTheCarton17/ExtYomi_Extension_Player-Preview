@@ -117,6 +117,7 @@ import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.utils.AniSkipApi
+import eu.kanade.tachiyomi.ui.player.utils.AniSkipResult
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipPlanner
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils
@@ -3986,7 +3987,7 @@ class PlayerViewModel @JvmOverloads constructor(
      * AniSkip is keyed by MAL id, so it needs a MAL/AniList track (or an AniList→MAL conversion).
      * The network call is blocking, so it runs on IO instead of the player thread.
      */
-    suspend fun aniSkipResponse(playerDuration: Int?): List<TimeStamp>? {
+    suspend fun aniSkipResponse(playerDuration: Int?): AniSkipResult? {
         val anime = currentAnime.value ?: return null
         val episode = currentEpisode.value ?: return null
         // Some qualities never report a duration: AniSkip accepts 0 and returns every uploaded
@@ -3997,7 +3998,7 @@ class PlayerViewModel @JvmOverloads constructor(
         return withContext(Dispatchers.IO) {
             val tracks = getTracks.await(anime.id)
             val trackerManager = Injekt.get<TrackerManager>()
-            var stamps: List<TimeStamp>? = null
+            var result: AniSkipResult? = null
             for (track in tracks) {
                 val malId = when (val tracker = trackerManager.get(track.trackerId)) {
                     is MyAnimeList -> track.remoteId
@@ -4005,21 +4006,21 @@ class PlayerViewModel @JvmOverloads constructor(
                     else -> null
                 }
                 if (malId == null || malId <= 0) continue
-                stamps = AniSkipApi().getResult(malId.toInt(), episodeNumber, duration.toLong())
-                if (stamps != null) break
+                result = AniSkipApi().getResultWithLength(malId.toInt(), episodeNumber, duration.toLong())
+                if (result != null) break
             }
-            if (stamps == null) {
+            if (result == null) {
                 // No tracker (or the tracked entry has no MAL id): resolve by title so AniSkip still
                 // works for people who don't use MAL/AniList.
                 val malId = AniSkipApi().findMalId(anime.title)
                 if (malId > 0) {
-                    stamps = AniSkipApi().getResult(malId.toInt(), episodeNumber, duration.toLong())
+                    result = AniSkipApi().getResultWithLength(malId.toInt(), episodeNumber, duration.toLong())
                 }
                 if (tracks.isEmpty()) {
                     logcat { "AniSkip: no tracks for anime ${anime.id}; title lookup malId=$malId" }
                 }
             }
-            stamps
+            result
         }
     }
 
@@ -4169,7 +4170,9 @@ class PlayerViewModel @JvmOverloads constructor(
                 if (playerPreferences.autoplayEnabled().get() && hasNextEpisode.value) {
                     playNextEpisodeAfterEnding()
                 } else {
-                    updateSkipIntroButton(action.chapter.type)
+                    // The ending runs to the end of the video: hide its button before seeking so
+                    // it does not stay over the final frame.
+                    _skipIntroText.update { _ -> null }
                     // Let the video end; mpv keeps the last frame (keep-open)
                     seekToWithText(
                         seekValue = playbackEndSeconds(),
