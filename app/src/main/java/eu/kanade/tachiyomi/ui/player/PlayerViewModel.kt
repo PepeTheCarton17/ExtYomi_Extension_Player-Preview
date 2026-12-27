@@ -2282,6 +2282,11 @@ class PlayerViewModel @JvmOverloads constructor(
     fun resetState() {
         cancelAutoSwitch()
         resetFallbackSession()
+        currentAnime.value?.let { anime ->
+            runCatching { sourceManager.getOrStub(anime.source) }.getOrNull()?.let { primarySource ->
+                _currentSource.update { _ -> primarySource }
+            }
+        }
         chapterSkippingReady = false
         _pausedState.update { _ -> false }
         _currentVideo.update { _ -> null }
@@ -2553,6 +2558,7 @@ class PlayerViewModel @JvmOverloads constructor(
     // play (see [onFallbackPlaybackFailed]). The queue is the remaining candidates for this episode.
     private val episodeSourceFallback = EpisodeSourceFallback()
     private val fallbackMutex = Mutex()
+    private val fallbackLock = Any()
     private val fallbackSessionToken = AtomicInteger(0)
 
     @Volatile
@@ -2596,14 +2602,16 @@ class PlayerViewModel @JvmOverloads constructor(
      * fallback search still in flight, so it cannot swap the source/results of the new episode.
      */
     private fun resetFallbackSession() {
-        fallbackSessionToken.incrementAndGet()
-        fallbackQueue = null
-        fallbackAnime = null
-        fallbackEpisode = null
-        fallbackResultAnime = null
-        fallbackResultEpisode = null
-        playingFallback = false
-        advancingFallback = false
+        synchronized(fallbackLock) {
+            fallbackSessionToken.incrementAndGet()
+            fallbackQueue = null
+            fallbackAnime = null
+            fallbackEpisode = null
+            fallbackResultAnime = null
+            fallbackResultEpisode = null
+            playingFallback = false
+            advancingFallback = false
+        }
     }
 
     /**
@@ -2619,13 +2627,24 @@ class PlayerViewModel @JvmOverloads constructor(
         // A shared external URL is not an anime title to search for; falling back to extensions
         // only opens an unrelated episode.
         if (anime.source == ExternalVideoSource.ID) return false
-        if (fallbackQueue == null) {
-            fallbackAnime = anime
-            fallbackEpisode = episode
-            fallbackQueue = ArrayDeque(episodeSourceFallback.orderedCandidates(anime))
+        val sessionToken = synchronized(fallbackLock) { fallbackSessionToken.get() }
+        val needsQueue = synchronized(fallbackLock) {
+            sessionToken == fallbackSessionToken.get() && fallbackQueue == null
         }
-        val expectedToken = fallbackSessionToken.get()
-        return loadNextFallbackFromQueue(expectedToken)
+        if (needsQueue) {
+            val candidates = episodeSourceFallback.orderedCandidates(anime)
+            val queued = synchronized(fallbackLock) {
+                if (sessionToken != fallbackSessionToken.get()) return@synchronized false
+                if (fallbackQueue == null) {
+                    fallbackAnime = anime
+                    fallbackEpisode = episode
+                    fallbackQueue = ArrayDeque(candidates)
+                }
+                true
+            }
+            if (!queued) return false
+        }
+        return loadNextFallbackFromQueue(sessionToken)
     }
 
     /**
@@ -2635,31 +2654,43 @@ class PlayerViewModel @JvmOverloads constructor(
      * touching the new episode's state.
      */
     private suspend fun loadNextFallbackFromQueue(expectedToken: Int): Boolean = fallbackMutex.withLock {
-        if (expectedToken != fallbackSessionToken.get()) return@withLock false
-        val queue = fallbackQueue ?: return@withLock false
-        val anime = fallbackAnime ?: return@withLock false
-        val episode = fallbackEpisode ?: return@withLock false
+        val (queue, anime, episode) = synchronized(fallbackLock) {
+            if (expectedToken != fallbackSessionToken.get()) return@withLock false
+            val q = fallbackQueue ?: return@withLock false
+            val a = fallbackAnime ?: return@withLock false
+            val e = fallbackEpisode ?: return@withLock false
+            Triple(q, a, e)
+        }
         if (queue.isNotEmpty()) {
+            val active = synchronized(fallbackLock) { expectedToken == fallbackSessionToken.get() }
+            if (!active) return@withLock false
             updateIsLoadingEpisode(true)
             activity.showToast(activity.stringResource(AYMR.strings.player_source_fallback_searching))
         }
         while (true) {
-            if (expectedToken != fallbackSessionToken.get()) return@withLock false
-            val source = queue.removeFirstOrNull() ?: break
+            val source = synchronized(fallbackLock) {
+                if (expectedToken != fallbackSessionToken.get()) return@withLock false
+                queue.removeFirstOrNull()
+            } ?: break
             val result = episodeSourceFallback.tryOne(source, anime, episode) ?: continue
-            if (expectedToken != fallbackSessionToken.get()) return@withLock false
-            currentHosterList = result.hosters
-            fallbackResultAnime = result.anime
-            fallbackResultEpisode = result.episode
-            _currentSource.update { _ -> result.source }
-            playingFallback = true
+            val applied = synchronized(fallbackLock) {
+                if (expectedToken != fallbackSessionToken.get()) return@synchronized false
+                currentHosterList = result.hosters
+                fallbackResultAnime = result.anime
+                fallbackResultEpisode = result.episode
+                _currentSource.update { _ -> result.source }
+                playingFallback = true
+                true
+            }
+            if (!applied) return@withLock false
             activity.showToast(
                 activity.stringResource(AYMR.strings.player_source_fallback_toast, result.source.name),
             )
             return@withLock true
         }
-        if (expectedToken != fallbackSessionToken.get()) return@withLock false
-        playingFallback = false
+        synchronized(fallbackLock) {
+            if (expectedToken == fallbackSessionToken.get()) playingFallback = false
+        }
         return@withLock false
     }
 
@@ -2668,24 +2699,36 @@ class PlayerViewModel @JvmOverloads constructor(
      * nothing). Advances to the next candidate source and reloads, or surfaces the error if exhausted.
      */
     fun onFallbackPlaybackFailed() {
-        if (advancingFallback || fallbackQueue.isNullOrEmpty()) return
-        advancingFallback = true
-        val sessionToken = fallbackSessionToken.get()
-        // Stop intercepting further eof events for the failed source until the next one is loaded.
-        playingFallback = false
+        val sessionToken = synchronized(fallbackLock) {
+            if (advancingFallback || fallbackQueue == null) return
+            advancingFallback = true
+            // Stop intercepting further eof events for the failed source until the next one is loaded.
+            playingFallback = false
+            fallbackSessionToken.get()
+        }
         logcat { "F1 fallback: current source failed to play, advancing to next candidate" }
         viewModelScope.launchIO {
             try {
                 if (loadNextFallbackFromQueue(sessionToken)) {
-                    if (fallbackSessionToken.get() == sessionToken) {
-                        loadHosters(currentSource.value!!, currentHosterList.orEmpty(), -1, 0)
+                    synchronized(fallbackLock) {
+                        if (sessionToken == fallbackSessionToken.get()) {
+                            currentSource.value?.let { source ->
+                                loadHosters(source, currentHosterList.orEmpty(), -1, 0)
+                            }
+                        }
                     }
-                } else if (fallbackSessionToken.get() == sessionToken) {
-                    logcat { "F1 fallback: no more candidate sources to try" }
-                    activity.showToast(activity.stringResource(AYMR.strings.no_available_videos))
+                } else {
+                    val active = synchronized(fallbackLock) { sessionToken == fallbackSessionToken.get() }
+                    if (active) {
+                        logcat { "F1 fallback: no more candidate sources to try" }
+                        updateIsLoadingEpisode(false)
+                        activity.showToast(activity.stringResource(AYMR.strings.no_available_videos))
+                    }
                 }
             } finally {
-                if (fallbackSessionToken.get() == sessionToken) advancingFallback = false
+                synchronized(fallbackLock) {
+                    if (fallbackSessionToken.get() == sessionToken) advancingFallback = false
+                }
             }
         }
     }
@@ -2926,6 +2969,8 @@ class PlayerViewModel @JvmOverloads constructor(
      * Set the video list for hosters.
      */
     fun loadHosters(source: AnimeSource, hosterList: List<Hoster>, hosterIndex: Int, videoIndex: Int) {
+        // The episode may have recovered its primary source after a previous fallback session.
+        _currentSource.update { _ -> source }
         getHosterVideoLinksJob?.cancel()
         updateIsLoadingHosters(true)
         getHosterVideoLinksJob = viewModelScope.launchIO {

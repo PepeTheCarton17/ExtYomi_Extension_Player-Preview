@@ -328,6 +328,12 @@ Regresion de 0.4.32 investigada con 3 agentes (ciclo de failover, fuente alterna
   busquedas de fallback en vuelo al cambiar de episodio/carrusel. `ChapterUtils` une intervalos
   solapados por familia de forma independiente y resuelve solapes entre apertura y final recortando
   el intervalo posterior, sin sombras ni shims dentro de otro tramo tipado.
+- Segunda reauditoria: `loadHosters` actualiza `_currentSource` y `resetState` restaura la fuente
+  primaria del anime, asi el episodio siguiente tras un fallback no conserva la fuente alternativa.
+  `onFallbackPlaybackFailed` ya no retorna con la cola vacia: muestra `no_available_videos` y limpia
+  `isLoadingEpisode` cuando se agotan los candidatos. El token de sesion y el commit del fallback se
+  protegen con `fallbackLock` (sin mantenerlo durante `tryOne`) para que un reset no pueda ser
+  sobrescrito por una busqueda vieja.
 - Tests nuevos: solapamientos de capas/ending, `Other` interior/nombrado, agrupacion real de
   AniSkip y extension ED, seek lento en planner, failover que termina sin repetir, ERROR pegajoso y
   retry manual, snapshot sin enlaces resueltos.
