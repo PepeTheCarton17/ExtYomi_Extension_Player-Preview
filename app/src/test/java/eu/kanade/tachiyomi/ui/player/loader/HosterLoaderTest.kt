@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.player.loader
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -125,8 +126,7 @@ class HosterLoaderTest {
             if (failedTitle == "480p") {
                 assertEquals(-1 to -1, next)
             } else {
-                assertTrue(next != null && next.first == 0)
-                assertTrue(next.second > failedIndex)
+                assertTrue(next != null && next.first == 0 && next.second > failedIndex)
             }
         }
     }
