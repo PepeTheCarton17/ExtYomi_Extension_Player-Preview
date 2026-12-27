@@ -90,6 +90,7 @@ class ChapterSkipPlanner {
     private var episodeKey: Any? = null
     private var lastPosition: Float? = null
     private val handledChapterStarts = mutableSetOf<Float>()
+    private val closedAtEndStarts = mutableSetOf<Float>()
     private var countdown: Countdown? = null
     private var pendingAutoSkip: PendingAutoSkip? = null
 
@@ -106,6 +107,7 @@ class ChapterSkipPlanner {
         episodeKey = null
         lastPosition = null
         handledChapterStarts.clear()
+        closedAtEndStarts.clear()
         countdown = null
         pendingAutoSkip = null
         lastShownChapter = null
@@ -117,6 +119,7 @@ class ChapterSkipPlanner {
      */
     @Synchronized
     fun onUserSeek() {
+        closedAtEndStarts.clear()
         val pending = pendingAutoSkip ?: return
         pendingAutoSkip = null
         handledChapterStarts += pending.chapterStart
@@ -156,6 +159,7 @@ class ChapterSkipPlanner {
             this.episodeKey = episodeKey
             lastPosition = null
             handledChapterStarts.clear()
+            closedAtEndStarts.clear()
             countdown = null
             pendingAutoSkip = null
             lastShownChapter = null
@@ -249,6 +253,22 @@ class ChapterSkipPlanner {
         if (chapter.start in handledChapterStarts) {
             pendingAutoSkip = null
             countdown = null
+            // A chapter already closed by an end-of-episode skip must not show its button again
+            // while slow/stale positions arrive before the end seek completes. A manual user seek
+            // clears this set so going back into the ending can still offer the button.
+            if (chapter.start in closedAtEndStarts) {
+                return none()
+            }
+            // An ending that was already skipped reaches the end of the video; do not show its
+            // skip button again over the final frame just because no end shim closes the chapter.
+            if (
+                chapter.type == ChapterType.Ending &&
+                duration > 0f &&
+                position >= duration - END_TOLERANCE &&
+                (end == null || end >= duration - END_TOLERANCE)
+            ) {
+                return none()
+            }
             lastShownChapter = chapter
             return Action.ShowSkipButton(chapter)
         }
@@ -347,7 +367,10 @@ class ChapterSkipPlanner {
 
     private fun skip(chapter: Chapter, end: Float?, duration: Float): Action = when {
         end == null -> Action.ShowSkipButton(chapter)
-        duration > 0f && end >= duration - END_TOLERANCE -> Action.EndOfEpisode(chapter)
+        duration > 0f && end >= duration - END_TOLERANCE -> {
+            closedAtEndStarts += chapter.start
+            Action.EndOfEpisode(chapter)
+        }
         else -> Action.SkipTo(chapter, end)
     }
 

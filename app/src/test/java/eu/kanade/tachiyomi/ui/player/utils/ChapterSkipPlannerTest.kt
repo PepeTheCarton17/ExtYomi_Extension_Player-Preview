@@ -360,6 +360,42 @@ class ChapterSkipPlannerTest {
     }
 
     @Test
+    fun `an ending that reaches the end does not show its skip button again at the final frame`() {
+        val planner = ChapterSkipPlanner()
+        val endingAtEnd = ChapterSkipPlanner.Chapter(1_355f, ChapterType.Ending, "Ending")
+        val settings = settings(openingMode = ChapterSkipMode.Off, endingMode = ChapterSkipMode.AutoSkip)
+
+        val skip = planner.onPosition(1L, 1_355f, 1_440f, listOf(endingAtEnd), settings)
+        assertTrue(skip is ChapterSkipPlanner.Action.EndOfEpisode)
+
+        val atEnd = planner.onPosition(1L, 1_440f, 1_440f, listOf(endingAtEnd), settings)
+        assertTrue(atEnd is ChapterSkipPlanner.Action.None)
+    }
+
+    @Test
+    fun `an ending closed at the end stays hidden while stale positions arrive`() {
+        val planner = ChapterSkipPlanner()
+        val endingAtEnd = ChapterSkipPlanner.Chapter(1_355f, ChapterType.Ending, "Ending")
+        val settings = settings(openingMode = ChapterSkipMode.Off, endingMode = ChapterSkipMode.AutoSkip)
+
+        val skip = planner.onPosition(1L, 1_355f, 1_440f, listOf(endingAtEnd), settings)
+        assertTrue(skip is ChapterSkipPlanner.Action.EndOfEpisode)
+
+        // A slow end seek can keep reporting positions inside the ending: no button flash.
+        assertTrue(
+            planner.onPosition(1L, 1_360f, 1_440f, listOf(endingAtEnd), settings) is
+                ChapterSkipPlanner.Action.None,
+        )
+
+        // A manual seek back into the ending offers the button again.
+        planner.onUserSeek()
+        assertTrue(
+            planner.onPosition(1L, 1_360f, 1_440f, listOf(endingAtEnd), settings) is
+                ChapterSkipPlanner.Action.ShowSkipButton,
+        )
+    }
+
+    @Test
     fun `the skip button still skips an opening after its chapter list changes`() {
         val planner = ChapterSkipPlanner()
         val openingEnd = ChapterSkipPlanner.Chapter(90f, ChapterType.Other, "")

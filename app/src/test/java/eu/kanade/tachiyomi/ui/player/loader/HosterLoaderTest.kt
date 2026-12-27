@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -185,5 +186,39 @@ class HosterLoaderTest {
         assertEquals(Video.State.QUEUE, merged.videoState[0])
         assertEquals("https://fresh/720", merged.videoList[1].videoUrl)
         assertEquals(Video.State.QUEUE, merged.videoState[1])
+    }
+
+    @Test
+    fun `placeholder and relative hoster urls are rejected before playback`() {
+        assertNull(HosterLoader.normalizePlayableVideoUrl("/embed/novideo.mp4"))
+        assertNull(HosterLoader.normalizePlayableVideoUrl("null"))
+        assertNull(HosterLoader.normalizePlayableVideoUrl("   "))
+        assertNull(HosterLoader.normalizePlayableVideoUrl("https://cdn.example/embed/novideo.mp4"))
+        assertNull(HosterLoader.normalizePlayableVideoUrl("about:blank"))
+        assertNull(HosterLoader.normalizePlayableVideoUrl("javascript:alert(1)"))
+    }
+
+    @Test
+    fun `absolute hoster urls and local media schemes stay playable`() {
+        assertEquals(
+            "https://cdn.example/video.mp4",
+            HosterLoader.normalizePlayableVideoUrl("https://cdn.example/video.mp4"),
+        )
+        assertEquals(
+            "https://cdn.example/video.mp4",
+            HosterLoader.normalizePlayableVideoUrl("//cdn.example/video.mp4"),
+        )
+        assertEquals(
+            "http://127.0.0.1:8090/stream/1",
+            HosterLoader.normalizePlayableVideoUrl("http://127.0.0.1:8090/stream/1"),
+        )
+        assertEquals(
+            "content://media/external/video/1",
+            HosterLoader.normalizePlayableVideoUrl("content://media/external/video/1"),
+        )
+        assertEquals(
+            "magnet:?xt=urn:btih:abc",
+            HosterLoader.normalizePlayableVideoUrl("magnet:?xt=urn:btih:abc"),
+        )
     }
 }

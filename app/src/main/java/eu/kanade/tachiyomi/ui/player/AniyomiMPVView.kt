@@ -220,6 +220,11 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet) : BaseMPVView(c
             mpv.setOptionString("icc-cache-dir", cacheDir)
             initOptions("gpu")
         }
+        // The library constructor sets --idle=once. With that mode mpv's playback loop exits
+        // after the first file ends or fails to open, and every later loadfile (quality change,
+        // failover, next episode) is accepted but never played. Keep the loop alive for the
+        // whole session; the player owns one libmpv instance across all videos.
+        instance.setOptionString("idle", "yes")
         instance.setOptionString("force-window", "no")
         instance.setPropertyBoolean("pause", true)
         instance.setPropertyBoolean("keep-open", true)

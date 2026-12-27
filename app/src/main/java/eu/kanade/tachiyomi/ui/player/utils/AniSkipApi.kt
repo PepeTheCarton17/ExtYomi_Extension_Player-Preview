@@ -30,7 +30,14 @@ class AniSkipApi {
     private val json: Json by injectLazy()
 
     // credits: https://github.com/saikou-app/saikou/blob/main/app/src/main/java/ani/saikou/others/AniSkip.kt
-    fun getResult(malId: Int, episodeNumber: Int, episodeLength: Long): List<TimeStamp>? {
+    fun getResult(malId: Int, episodeNumber: Int, episodeLength: Long): List<TimeStamp>? =
+        getResultWithLength(malId, episodeNumber, episodeLength)?.stamps
+
+    /**
+     * Same as [getResult], also returning the upload length reported by the selected skip group.
+     * Players can use it as the video duration when neither mpv nor the episode provides one.
+     */
+    fun getResultWithLength(malId: Int, episodeNumber: Int, episodeLength: Long): AniSkipResult? {
         val length = episodeLength.coerceAtLeast(0L)
         val primary = fetchSkipTimes(malId, episodeNumber, length)
         val raw = if (!primary.isNullOrEmpty() || length == 0L) {
@@ -41,8 +48,9 @@ class AniSkipApi {
             fetchSkipTimes(malId, episodeNumber, 0L)
         }
         val rawStamps = raw?.takeIf { it.isNotEmpty() } ?: return null
-        return normalizeStamps(pickClosestLengthGroup(rawStamps, length), length)
-            .takeIf { it.isNotEmpty() }
+        val selected = pickClosestLengthGroup(rawStamps, length)
+        val stamps = normalizeStamps(selected, length).takeIf { it.isNotEmpty() } ?: return null
+        return AniSkipResult(stamps = stamps, episodeLengthSeconds = uploadLengthSeconds(selected))
     }
 
     private fun fetchSkipTimes(
@@ -249,6 +257,25 @@ private fun pickClosestLengthGroupForFamily(stamps: List<Stamp>, targetLength: L
 
 private fun ChapterType.family(): ChapterType =
     if (this == ChapterType.Ending) ChapterType.Ending else ChapterType.Opening
+
+/** Normalized AniSkip timestamps plus the upload length of the selected group, if reported. */
+data class AniSkipResult(
+    val stamps: List<TimeStamp>,
+    val episodeLengthSeconds: Int?,
+)
+
+internal fun uploadLengthSeconds(stamps: List<Stamp>): Int? {
+    fun positiveLengths(list: List<Stamp>): List<Double> =
+        list.mapNotNull { it.episodeLength }.filter { it > 0.0 }
+
+    // Opening and ending families can come from different uploads; the ending marks where the
+    // episode itself finishes, so prefer its upload length when one was selected.
+    val endingStamps = stamps.filter { it.skipType.toChapterType() == ChapterType.Ending }
+    val longest = positiveLengths(endingStamps).maxOrNull()
+        ?: positiveLengths(stamps).maxOrNull()
+        ?: return null
+    return kotlin.math.ceil(longest).toInt().takeIf { it > 0 }
+}
 
 @Serializable
 data class AniSkipResponse(

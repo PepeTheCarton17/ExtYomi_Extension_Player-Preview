@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.utils
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 class AniSkipApiTest {
@@ -128,6 +129,17 @@ class AniSkipApiTest {
 
         val farCut = api.normalizeStamps(listOf(ending), targetLength = 1_540L)
         assertEquals(1_480.0, farCut.single().end, 0.001)
+    }
+
+    @Test
+    fun `upload length uses the ending family and rounds up`() {
+        val ending = stamp(SkipType.ED, 1357.9, 1430.0, 1420.2)
+        val opening = stamp(SkipType.OP, 0.0, 90.0, 1481.01)
+        val noLength = stamp(SkipType.OP, 0.0, 90.0)
+
+        assertEquals(1_421, uploadLengthSeconds(listOf(ending, opening, noLength)))
+        assertEquals(1_482, uploadLengthSeconds(listOf(opening, noLength)))
+        assertNull(uploadLengthSeconds(listOf(noLength)))
     }
 
     @Test

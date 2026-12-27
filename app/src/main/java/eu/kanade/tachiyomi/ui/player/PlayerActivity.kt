@@ -72,7 +72,6 @@ import eu.kanade.tachiyomi.animesource.model.ChapterType
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.HttpServer
 import eu.kanade.tachiyomi.animesource.model.SerializableHoster.Companion.serialize
-import eu.kanade.tachiyomi.animesource.model.TimeStamp
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
@@ -92,6 +91,7 @@ import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
+import eu.kanade.tachiyomi.ui.player.utils.AniSkipResult
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
 import eu.kanade.tachiyomi.ui.player.utils.DownloadSegmentStamps
 import eu.kanade.tachiyomi.ui.player.utils.episodeDurationSecondsFromMillis
@@ -163,6 +163,11 @@ class PlayerActivity : BaseActivity() {
     private val playbackHandoffLock = Any()
     private val playbackHandoffIds = ArrayDeque<Int>()
     private val playbackPaths = HashMap<Int, String>()
+
+    // Serializes the native loadfile calls with the FIFO order above. Deliberately separate from
+    // playbackHandoffLock: MPV.command is a synchronous native call, and event() on the UI thread
+    // must never wait for it while handling START_FILE/FILE_LOADED.
+    private val playbackCommandLock = Any()
 
     @Volatile
     private var currentMpvPlaybackId = -1
@@ -1638,10 +1643,13 @@ class PlayerActivity : BaseActivity() {
     }
 
     private fun handOffToMpv(playbackId: Int, command: Array<String>) {
-        // Keep the FIFO order identical to the order mpv receives the loadfile commands.
-        synchronized(playbackHandoffLock) {
-            command.getOrNull(1)?.let { playbackPaths[playbackId] = it }
-            playbackHandoffIds.addLast(playbackId)
+        // Keep the FIFO order identical to the order mpv receives the loadfile commands without
+        // holding playbackHandoffLock across the synchronous native call.
+        synchronized(playbackCommandLock) {
+            synchronized(playbackHandoffLock) {
+                command.getOrNull(1)?.let { playbackPaths[playbackId] = it }
+                playbackHandoffIds.addLast(playbackId)
+            }
             MPVLib.command(command)
         }
     }
@@ -1881,24 +1889,28 @@ class PlayerActivity : BaseActivity() {
         val generation = ++aniSkipRequestGeneration
         aniSkipJob?.cancel()
         aniSkipJob = viewModel.viewModelScope.launchIO {
-            var stamps: List<TimeStamp>? = null
+            var response: AniSkipResult? = null
             for (attempt in 0..1) {
                 if (generation != aniSkipRequestGeneration) return@launchIO
                 if (player.isExiting || playbackId != currentPlaybackId) return@launchIO
                 if (viewModel.currentEpisode.value?.id != episodeId) return@launchIO
-                stamps = runCatching { viewModel.aniSkipResponse(requestDuration) }.getOrNull()
-                if (!stamps.isNullOrEmpty()) break
+                response = runCatching { viewModel.aniSkipResponse(requestDuration) }.getOrNull()
+                if (!response?.stamps.isNullOrEmpty()) break
                 if (attempt == 0) delay(1_500)
             }
-            val result = stamps?.takeIf { it.isNotEmpty() } ?: return@launchIO
+            val outcome = response?.takeIf { !it.stamps.isNullOrEmpty() } ?: return@launchIO
+            val localized = outcome.stamps.map { stamp ->
+                val name = stamp.type.getStringRes()?.let(::stringResource) ?: stamp.name
+                if (name == stamp.name) stamp else stamp.copy(name = name)
+            }
+            // mpv may never report a duration on some HLS streams and the extension may not know
+            // the episode length either. Only then use the AniSkip upload length so chapters know
+            // where the video ends, letting ending skips close/advance instead of dangling.
+            val chaptersDuration = requestDuration ?: outcome.episodeLengthSeconds
             currentCoroutineContext().ensureActive()
             if (generation != aniSkipRequestGeneration) return@launchIO
             if (player.isExiting || playbackId != currentPlaybackId) return@launchIO
             if (viewModel.currentEpisode.value?.id != episodeId) return@launchIO
-            val localized = result.map { stamp ->
-                val name = stamp.type.getStringRes()?.let(::stringResource) ?: stamp.name
-                if (name == stamp.name) stamp else stamp.copy(name = name)
-            }
             synchronized(this@PlayerActivity) {
                 if (generation != aniSkipRequestGeneration) return@launchIO
                 if (player.isExiting || playbackId != currentPlaybackId) return@launchIO
@@ -1907,7 +1919,7 @@ class PlayerActivity : BaseActivity() {
                 // response can be retried (for example when mpv reports the duration later).
                 aniSkipRequestedPlaybackId = playbackId
                 aniSkipUsedPlayerDuration = hadPlayerDuration
-                viewModel.applyAniSkipTimestamps(localized, requestDuration)
+                viewModel.applyAniSkipTimestamps(localized, chaptersDuration)
             }
         }
     }

@@ -367,8 +367,14 @@ class HosterLoader {
                 repeat(2) { attempt ->
                     try {
                         val resolved = source.resolveVideo(video)
-                        if (resolved != null && resolved.videoUrl.isNotEmpty()) {
-                            return resolved.copy(initialized = true)
+                        val playableUrl = normalizePlayableVideoUrl(resolved?.videoUrl)
+                        if (resolved != null && playableUrl != null) {
+                            return resolved.copy(videoUrl = playableUrl, initialized = true)
+                        }
+                        if (resolved != null) {
+                            logcat(LogPriority.WARN) {
+                                "Video '${video.videoTitle}' resolved to an unplayable URL; skipping it"
+                            }
                         }
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
@@ -380,7 +386,42 @@ class HosterLoader {
                 }
                 return null
             }
-            return video.copy(initialized = true)
+            val playableUrl = normalizePlayableVideoUrl(video.videoUrl)
+            if (playableUrl == null) {
+                logcat(LogPriority.WARN) {
+                    "Video '${video.videoTitle}' has an unplayable URL; skipping it"
+                }
+                return null
+            }
+            return video.copy(videoUrl = playableUrl, initialized = true)
+        }
+
+        /**
+         * Returns a URL mpv can open, or null for placeholders some hosters return when a video is
+         * unavailable (relative paths such as `/embed/novideo.mp4`, the literal `null`, etc.).
+         * Rejecting them here lets playback move to the next quality immediately instead of
+         * handing an invalid path to mpv.
+         */
+        internal fun normalizePlayableVideoUrl(url: String?): String? {
+            val trimmed = url?.trim().orEmpty()
+            if (trimmed.isEmpty()) return null
+            val candidate = if (trimmed.startsWith("//")) "https:$trimmed" else trimmed
+            val lower = candidate.lowercase()
+            if (lower == "null" || lower.startsWith("about:") || lower.startsWith("javascript:")) {
+                return null
+            }
+            if (candidate.startsWith("/")) return null
+            val scheme = candidate.substringBefore(':', missingDelimiterValue = "")
+            if (
+                scheme.isEmpty() ||
+                !scheme.first().isLetter() ||
+                scheme.any { !it.isLetterOrDigit() && it !in "+-." }
+            ) {
+                return null
+            }
+            val path = lower.substringBefore('?').substringBefore('#')
+            if (path == "novideo.mp4" || path.endsWith("/novideo.mp4")) return null
+            return candidate
         }
     }
 }
