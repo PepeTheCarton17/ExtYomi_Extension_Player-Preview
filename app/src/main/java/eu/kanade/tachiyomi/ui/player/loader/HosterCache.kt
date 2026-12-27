@@ -176,7 +176,7 @@ class HosterCache(
 
     /** Adds the unexpired entries of [snapshot], skipping any list that no longer parses. */
     fun restore(snapshot: HosterCacheSnapshot) = synchronized(this) {
-        snapshot.hosters.restoreInto(hosters, hosterTtl()) { it.toHosterList() }
+        snapshot.hosters.restoreInto(hosters, hosterTtl(), parse = { it.toHosterList() })
         // Older versions could persist resolved links (initialized = true), which expire like
         // any signed URL; drop those lists so the extension resolves fresh links instead.
         snapshot.videos.restoreInto(
