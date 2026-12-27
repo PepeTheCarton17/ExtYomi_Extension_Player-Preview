@@ -1449,8 +1449,8 @@ class PlayerViewModel @JvmOverloads constructor(
      * The activity is visible again. A seek whose PLAYBACK_RESTART was dropped while paused must
      * not leave the chapter skip waiting for an event that will never arrive.
      */
-    fun onPlayerResumed() {
-        chapterSkipPlanner.onSeekFinished(pos.value)
+    fun onPlayerResumed(position: Float? = null) {
+        chapterSkipPlanner.onSeekFinished(position?.takeIf { it.isFinite() })
     }
 
     /** mpv is ready to play the video handed to it as [playbackId] from [position]. */
@@ -1477,8 +1477,8 @@ class PlayerViewModel @JvmOverloads constructor(
         val episodeUrl = pendingPlaybackChoiceEpisodeUrl
         pendingPlaybackChoice = null
         pendingPlaybackChoicePlaybackId = -1
-        refreshedHostersInFailover.clear()
-        attemptedVideosInFailover.clear()
+        // The failover attempt/refresh sets belong to this episode/session: a quality that already
+        // started and failed later must not become selectable again on the next PLAYBACK_RESTART.
         if (choice == null) return
         if (incognitoMode || !playerPreferences.rememberLastVideo().get()) return
         lastVideoChoice = choice
@@ -3374,9 +3374,11 @@ class PlayerViewModel @JvmOverloads constructor(
         hosterState.videoList.getOrNull(videoIndex) ?: return
         hosterState.videoState.getOrNull(videoIndex) ?: return
 
-        // A manual choice takes over from an automatic failover still trying other videos.
+        // A manual choice takes over from an automatic failover still trying other videos and
+        // starts a fresh failover chain.
         cancelAutoSwitch()
         attemptedVideosInFailover.clear()
+        refreshedHostersInFailover.clear()
 
         viewModelScope.launchIO {
             videoSelectionMutex.withLock {

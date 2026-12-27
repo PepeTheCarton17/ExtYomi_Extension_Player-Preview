@@ -319,6 +319,12 @@ funciona y fuentes alternativas fallidas mientras reproducian:
   mpv coalescio dos loadfiles, y al volver del fondo se recupera un `FILE_LOADED` perdido.
 - AniSkip: `onSeekFinished` ya no pone `lastPosition=-Infinity` (no relanza seeks por time-pos
   redondeado), recibe la posicion real del restart y sube el abandono de seek lento a 6 s/12 s.
+- Auditoria previa a publicar: no se limpian `attemptedVideosInFailover`/`refreshedHostersInFailover`
+  en `PLAYBACK_RESTART` (evita que el ciclo A->B->A vuelva tras arrancar una calidad); se limpia la
+  cadena al cargar hosters, cambiar episodio o elegir calidad manualmente. El resync de
+  `FILE_LOADED` comprueba la ruta real de mpv contra la del playback actual y `START_FILE` solo usa
+  `currentPlaybackId` si ese playback ya fue entregado a mpv; `onPlayerResumed` pasa la posicion real
+  de mpv al planner.
 - App 0.4.34 / 219. Tests nuevos/actualizados de `PlaybackEarlyEndDetector`, failover sin ciclo
   con exclusion de intentados, refresco fresco, preservacion de READY, cache y planner.
 
