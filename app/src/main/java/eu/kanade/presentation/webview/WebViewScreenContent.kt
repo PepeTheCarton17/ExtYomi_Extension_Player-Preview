@@ -2,8 +2,14 @@ package eu.kanade.presentation.webview
 
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.os.Message
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +24,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -26,14 +35,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import com.kevinnzou.web.AccompanistWebChromeClient
 import com.kevinnzou.web.AccompanistWebViewClient
 import com.kevinnzou.web.LoadingState
+import com.kevinnzou.web.WebContent
 import com.kevinnzou.web.WebView
-import com.kevinnzou.web.rememberWebViewNavigator
-import com.kevinnzou.web.rememberWebViewState
+import com.kevinnzou.web.WebViewNavigator
+import com.kevinnzou.web.WebViewState
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.WarningBanner
@@ -41,31 +52,76 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.util.system.getHtml
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.setUserAgent
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+
+class WebViewWindow(webContent: WebContent, val navigator: WebViewNavigator) {
+    var state by mutableStateOf(WebViewState(webContent))
+    var popupMessage: Message? = null
+        private set
+    var webView: WebView? = null
+
+    constructor(popupMessage: Message, navigator: WebViewNavigator) : this(WebContent.NavigatorOnly, navigator) {
+        this.popupMessage = popupMessage
+    }
+}
 
 @Composable
 fun WebViewScreenContent(
     onNavigateUp: () -> Unit,
     initialTitle: String?,
     url: String,
+    defaultUserAgentProvider: () -> String,
     onShare: (String) -> Unit,
     onOpenInBrowser: (String) -> Unit,
     onClearCookies: (String) -> Unit,
     headers: Map<String, String> = emptyMap(),
     onUrlChange: (String) -> Unit = {},
 ) {
-    val state = rememberWebViewState(url = url, additionalHttpHeaders = headers)
-    val navigator = rememberWebViewNavigator()
-    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    val windowStack = remember {
+        mutableStateListOf(
+            WebViewWindow(
+                WebContent.Url(url = url, additionalHttpHeaders = headers),
+                WebViewNavigator(coroutineScope),
+            ),
+        )
+    }
+    val destroyedWebViews = remember { mutableSetOf<WebView>() }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            windowStack.forEach { window ->
+                window.webView?.let { webView ->
+                    if (destroyedWebViews.add(webView)) webView.destroy()
+                }
+            }
+            windowStack.clear()
+        }
+    }
+
+    val currentWindow = windowStack.last()
+    val navigator = currentWindow.navigator
+
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
 
     var currentUrl by remember { mutableStateOf(url) }
     var showCloudflareHelp by remember { mutableStateOf(false) }
+    var isActive by remember { mutableStateOf(true) }
+
+    DisposableEffect(Unit) {
+        onDispose { isActive = false }
+    }
+
+    val headersHost = remember { url.toUri().host }
 
     val webClient = remember {
         object : AccompanistWebViewClient() {
@@ -101,69 +157,177 @@ fun WebViewScreenContent(
                 view: WebView?,
                 request: WebResourceRequest?,
             ): Boolean {
-                val target = request?.url?.toString() ?: return false
+                val requestUrl = request?.url ?: return false
+                val target = requestUrl.toString()
+
                 // Don't attempt to open blobs as webpages
                 if (target.startsWith("blob:http")) return false
+
                 // Ignore intent urls
                 if (target.startsWith("intent://")) return true
-                // Let the WebView follow redirects and resolve DNS itself. Calling loadUrl here
-                // and then super() loads every redirect twice and breaks sites that rely on it.
+
+                // Only send source headers to the source itself
+                if (!requestUrl.host.equals(headersHost, ignoreCase = true)) return false
+
+                // Let the WebView handle same-host navigation itself when there are no headers to add.
                 if (headers.isEmpty()) return false
-                view?.loadUrl(target, headers)
+
+                // Only open valid web urls
+                if (target.startsWith("http") || target.startsWith("https")) {
+                    if (target != view?.url) {
+                        view?.loadUrl(target, headers)
+                        return true
+                    }
+                }
+
+                return false
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                // Not handling it kills the app along with the page
+                logcat(LogPriority.ERROR) {
+                    "WebView renderer gone: crashed=${detail.didCrash()}, " +
+                        "priority=${detail.rendererPriorityAtExit()}, url=$currentUrl"
+                }
+                view.context.toast(MR.strings.information_webview_crashed, Toast.LENGTH_LONG)
+                onNavigateUp()
                 return true
             }
         }
     }
+
+    val webChromeClient = remember {
+        object : AccompanistWebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message,
+            ): Boolean {
+                // if it wasn't initiated by a user gesture, we should ignore it like a normal browser would
+                if (isUserGesture) {
+                    windowStack.add(WebViewWindow(resultMsg, WebViewNavigator(coroutineScope)))
+                    return true
+                }
+                return false
+            }
+
+            override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
+                if (!isActive) {
+                    result.confirm()
+                    return true
+                }
+                return super.onJsAlert(view, url, message, result)
+            }
+
+            override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
+                if (!isActive) {
+                    result.cancel()
+                    return true
+                }
+                return super.onJsConfirm(view, url, message, result)
+            }
+
+            override fun onJsPrompt(
+                view: WebView,
+                url: String?,
+                message: String?,
+                defaultValue: String?,
+                result: JsPromptResult,
+            ): Boolean {
+                if (!isActive) {
+                    result.cancel()
+                    return true
+                }
+                return super.onJsPrompt(view, url, message, defaultValue, result)
+            }
+        }
+    }
+
+    fun initializePopup(webView: WebView, message: Message): WebView {
+        val transport = message.obj as WebView.WebViewTransport
+        transport.webView = webView
+        message.sendToTarget()
+        return webView
+    }
+
+    val popState = remember<() -> Unit> {
+        {
+            if (windowStack.size == 1) {
+                onNavigateUp()
+            } else {
+                windowStack.removeAt(windowStack.lastIndex)
+            }
+        }
+    }
+
+    BackHandler(enabled = windowStack.size > 1, onBack = popState)
 
     Scaffold(
         topBar = {
             Box {
                 Column {
                     AppBar(
-                        title = state.pageTitle ?: initialTitle,
+                        title = currentWindow.state.pageTitle ?: initialTitle,
                         subtitle = currentUrl,
                         navigateUp = onNavigateUp,
                         navigationIcon = Icons.Outlined.Close,
                         actions = {
                             AppBarActions(
-                                persistentListOf(
-                                    AppBar.Action(
-                                        title = stringResource(MR.strings.action_webview_back),
-                                        icon = Icons.Outlined.ArrowBack,
-                                        onClick = {
-                                            if (navigator.canGoBack) {
-                                                navigator.navigateBack()
-                                            }
-                                        },
-                                        enabled = navigator.canGoBack,
-                                    ),
-                                    AppBar.Action(
-                                        title = stringResource(MR.strings.action_webview_forward),
-                                        icon = Icons.Outlined.ArrowForward,
-                                        onClick = {
-                                            if (navigator.canGoForward) {
-                                                navigator.navigateForward()
-                                            }
-                                        },
-                                        enabled = navigator.canGoForward,
-                                    ),
-                                    AppBar.OverflowAction(
-                                        title = stringResource(MR.strings.action_webview_refresh),
-                                        onClick = { navigator.reload() },
-                                    ),
-                                    AppBar.OverflowAction(
-                                        title = stringResource(MR.strings.action_share),
-                                        onClick = { onShare(currentUrl) },
-                                    ),
-                                    AppBar.OverflowAction(
-                                        title = stringResource(MR.strings.action_open_in_browser),
-                                        onClick = { onOpenInBrowser(currentUrl) },
-                                    ),
-                                    AppBar.OverflowAction(
-                                        title = stringResource(MR.strings.pref_clear_cookies),
-                                        onClick = { onClearCookies(currentUrl) },
-                                    ),
-                                ),
+                                persistentListOf<AppBar.AppBarAction>().builder()
+                                    .apply {
+                                        if (windowStack.size > 1) {
+                                            add(
+                                                0,
+                                                AppBar.Action(
+                                                    title = stringResource(MR.strings.action_webview_close_tab),
+                                                    icon = Icons.Outlined.Close,
+                                                    onClick = popState,
+                                                ),
+                                            )
+                                        }
+                                        addAll(
+                                            listOf(
+                                                AppBar.Action(
+                                                    title = stringResource(MR.strings.action_webview_back),
+                                                    icon = Icons.Outlined.ArrowBack,
+                                                    onClick = {
+                                                        if (navigator.canGoBack) {
+                                                            navigator.navigateBack()
+                                                        }
+                                                    },
+                                                    enabled = navigator.canGoBack,
+                                                ),
+                                                AppBar.Action(
+                                                    title = stringResource(MR.strings.action_webview_forward),
+                                                    icon = Icons.Outlined.ArrowForward,
+                                                    onClick = {
+                                                        if (navigator.canGoForward) {
+                                                            navigator.navigateForward()
+                                                        }
+                                                    },
+                                                    enabled = navigator.canGoForward,
+                                                ),
+                                                AppBar.OverflowAction(
+                                                    title = stringResource(MR.strings.action_webview_refresh),
+                                                    onClick = { navigator.reload() },
+                                                ),
+                                                AppBar.OverflowAction(
+                                                    title = stringResource(MR.strings.action_share),
+                                                    onClick = { onShare(currentUrl) },
+                                                ),
+                                                AppBar.OverflowAction(
+                                                    title = stringResource(MR.strings.action_open_in_browser),
+                                                    onClick = { onOpenInBrowser(currentUrl) },
+                                                ),
+                                                AppBar.OverflowAction(
+                                                    title = stringResource(MR.strings.pref_clear_cookies),
+                                                    onClick = { onClearCookies(currentUrl) },
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                    .build(),
                             )
                         },
                     )
@@ -185,14 +349,14 @@ fun WebViewScreenContent(
                         }
                     }
                 }
-                when (val loadingState = state.loadingState) {
+                when (val loadingState = currentWindow.state.loadingState) {
                     is LoadingState.Initializing -> LinearProgressIndicator(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter),
                     )
                     is LoadingState.Loading -> LinearProgressIndicator(
-                        progress = { (loadingState as? LoadingState.Loading)?.progress ?: 1f },
+                        progress = { loadingState.progress },
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter),
@@ -202,27 +366,58 @@ fun WebViewScreenContent(
             }
         },
     ) { contentPadding ->
-        WebView(
-            state = state,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding),
-            navigator = navigator,
-            onCreated = { webView ->
-                webView.setDefaultSettings()
+        // We need to key the WebView composable to the window object since simply updating the WebView composable will
+        // not cause it to re-invoke the WebView factory and render the new current window's WebView. This lets us
+        // completely reset the WebView composable when the current window switches.
+        key(currentWindow) {
+            WebView(
+                state = currentWindow.state,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(contentPadding),
+                navigator = navigator,
+                onCreated = { webView ->
+                    webView.setDefaultSettings()
 
-                // Debug mode (chrome://inspect/#devices)
-                if (BuildConfig.DEBUG &&
-                    0 != webView.context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE
-                ) {
-                    WebView.setWebContentsDebuggingEnabled(true)
-                }
+                    // Debug mode (chrome://inspect/#devices)
+                    if (BuildConfig.DEBUG &&
+                        0 != webView.context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE
+                    ) {
+                        WebView.setWebContentsDebuggingEnabled(true)
+                    }
 
-                headers["user-agent"]?.let {
-                    webView.setUserAgent(it)
-                }
-            },
-            client = webClient,
-        )
+                    // Header names keep the source's case, e.g. "User-Agent"
+                    val userAgent = headers.entries
+                        .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
+                        ?.value
+                        ?.takeIf { it.isNotBlank() }
+                    webView.setUserAgent(userAgent ?: defaultUserAgentProvider())
+                },
+                onDispose = { webView ->
+                    val window = windowStack.find { it.webView == webView }
+                    if (window == null) {
+                        // If we couldn't find any window on the stack that owns this WebView, it means that we can
+                        // safely dispose of it because the window containing it has been closed.
+                        if (destroyedWebViews.add(webView)) webView.destroy()
+                    } else {
+                        // The composable is being disposed but the WebView object is not.
+                        // When the WebView element is recomposed, we will want the WebView to resume from its state
+                        // before it was unmounted, we won't want it to reset back to its original target.
+                        window.state.content = WebContent.NavigatorOnly
+                    }
+                },
+                client = webClient,
+                chromeClient = webChromeClient,
+                factory = { context ->
+                    currentWindow.webView
+                        ?: WebView(context).also { webView ->
+                            currentWindow.webView = webView
+                            currentWindow.popupMessage?.let {
+                                initializePopup(webView, it)
+                            }
+                        }
+                },
+            )
+        }
     }
 }

@@ -288,6 +288,7 @@
     <string name="action_webview_back">Back</string>
     <string name="action_webview_forward">Forward</string>
     <string name="action_webview_refresh">Refresh</string>
+    <string name="action_webview_close_tab">Close tab</string>
     <string name="action_start_downloading_now">Start downloading now</string>
     <string name="action_not_now">Not now</string>
     <string name="action_add_anyway">Add anyway</string>
@@ -1331,6 +1332,8 @@
     <string name="information_webview_required">WebView is required for the app to function</string>
     <!-- Do not translate "WebView" -->
     <string name="information_webview_outdated">Please update the WebView app for better compatibility</string>
+    <!-- Do not translate "WebView" -->
+    <string name="information_webview_crashed">WebView stopped working and the page was closed</string>
     <string name="chapter_settings_updated">Updated default chapter settings</string>
 
     <!-- Download Notification -->
@@ -1463,6 +1466,7 @@
     <string name="changelog_0_4_17_2">Extensions: an installed extension keeps its original repository label instead of switching repositories during updates, and trusting an extension stays valid across updates signed with the same key.</string>
     <string name="changelog_0_4_18_1">Home: active categories and Movies/Series rows now load automatically across anime, manga, novels and every installed movie/series extension, even when extension filters are slow.</string>
     <string name="changelog_0_4_18_2">Extensions: installed extensions whose repository signing key was missing are recognized again after repairing it, so Migrate no longer shows them as not installed.</string>
+    <string name="changelog_0_4_37_1">WebView/Cloudflare: portadas las mejoras de Mihon del 23-dic. Los challenges se detectan con cf-mitigated, las peticiones concurrentes al mismo host comparten un solo WebView con bloqueo por host, Cloudflare interactivo se aborta al instante, las peticiones no-GET resuelven el challenge en la raíz y el WebView se limpia y destruye correctamente (incluido si muere el renderer). Las cookies de terceros quedan habilitadas de verdad. El User-Agent por defecto se deriva del WebView instalado (mínimo Chrome 149) con marcas GREASE/Sec-CH-UA, versión exacta y hints de dispositivo/form factor coherentes. Pantalla WebView: headers filtrados con toWebViewHeaders y enviados solo al host de la fuente fuera del hilo principal, User-Agent case-insensitive con fallback, soporte de múltiples ventanas/popups, cierre de pestaña y aviso si el renderer muere. Plugins JS: fetch ahora propaga errores de red/Cloudflare en lugar de ignorarlos.</string>
     <string name="changelog_0_4_36_1">Extensions: opening or searching an extension no longer closes the app on an HTTP error. The error code extensions use to handle it (for example, reporting that the query or filter does not exist or returning an empty list) is preserved, and the screen shows the error instead of closing, even when an incompatible extension fails. Crash screen: no longer crashes from nested scrolling and appears again with the failure details. Crash/sharing logs: shared crash reports now include only the last 24 hours (up to 2 MB) instead of days of history, and the saved log can be cleared from the crash screen and directly next to Share crash logs in Advanced settings.</string>
     <string name="changelog_0_4_35_1">Player: fixed the cause of every quality, alternative source and next episode stalling after a video failed or ended (the mpv engine was left inactive after the first file). The engine now stays active for the whole session, placeholder or relative hoster links such as /embed/novideo.mp4 are skipped immediately to try the next option, and quality hand-offs no longer block mpv events. AniSkip: endings use the episode upload length when the video reports no duration, close/advance the episode correctly and no longer leave the skip-ending button over the final frame.</string>
     <string name="changelog_0_4_34_1">Player: fixed false errors on HLS qualities and alternative sources that were actually playing (the early-end detector no longer mistakes resuming, AniSkip seeks or the end of an HLS stream without duration for a broken video). Qualities that already worked are no longer marked as failed; when a server fails fresh links are extracted before discarding it, without reusing expired resolved links or mixing HTTP logs from another file into errors. Failed qualities are not retried in the same failover chain and event recovery after returning from the background was improved.</string>

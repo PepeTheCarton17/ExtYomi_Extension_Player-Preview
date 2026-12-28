@@ -7,7 +7,10 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.core.net.toUri
+import androidx.lifecycle.lifecycleScope
 import eu.kanade.presentation.webview.WebViewScreenContent
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
@@ -17,14 +20,20 @@ import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import eu.kanade.tachiyomi.util.system.toShareIntent
+import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.view.setComposeContent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.screens.LoadingScreen
 import uy.kohesive.injekt.injectLazy
 
 class WebViewActivity : BaseActivity() {
@@ -34,6 +43,7 @@ class WebViewActivity : BaseActivity() {
     private val network: NetworkHelper by injectLazy()
 
     private var assistUrl: String? = null
+    private val headers = MutableStateFlow<Map<String, String>?>(null)
 
     init {
         registerSecureActivity(this)
@@ -58,36 +68,52 @@ class WebViewActivity : BaseActivity() {
             return
         }
 
-        val url = intent.extras?.getString(URL_KEY) ?: return
+        val extras = intent.extras ?: return
+        val url = extras.getString(URL_KEY) ?: return
+        val initialTitle = extras.getString(TITLE_KEY)
+        val sourceId = extras.getLong(SOURCE_KEY)
         assistUrl = url
-        var headers = emptyMap<String, String>()
-        (sourceManager.get(intent.extras!!.getLong(SOURCE_KEY)) as? HttpSource)?.let { source ->
-            try {
-                headers = source.headers.toMultimap().mapValues { it.value.getOrNull(0) ?: "" }
-            } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e) { "Failed to build headers" }
-            }
-        }
-        (animeSourceManager.get(intent.extras!!.getLong(SOURCE_KEY)) as? AnimeHttpSource)?.let { animeSource ->
-            try {
-                headers = animeSource.headers.toMultimap().mapValues { it.value.getOrNull(0) ?: "" }
-            } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e) { "Failed to build headers" }
+
+        lifecycleScope.launch {
+            headers.value = withContext(Dispatchers.IO) {
+                buildHeaders(sourceId)
             }
         }
 
         setComposeContent {
-            WebViewScreenContent(
-                onNavigateUp = { finish() },
-                initialTitle = intent.extras?.getString(TITLE_KEY),
-                url = url,
-                headers = headers,
-                onUrlChange = { assistUrl = it },
-                onShare = this::shareWebpage,
-                onOpenInBrowser = this::openInBrowser,
-                onClearCookies = this::clearCookies,
-            )
+            val currentHeaders by headers.collectAsState()
+            val loadedHeaders = currentHeaders
+            if (loadedHeaders == null) {
+                LoadingScreen()
+            } else {
+                WebViewScreenContent(
+                    onNavigateUp = { finish() },
+                    initialTitle = initialTitle,
+                    url = url,
+                    defaultUserAgentProvider = network::defaultUserAgentProvider,
+                    headers = loadedHeaders,
+                    onUrlChange = { assistUrl = it },
+                    onShare = this::shareWebpage,
+                    onOpenInBrowser = this::openInBrowser,
+                    onClearCookies = this::clearCookies,
+                )
+            }
         }
+    }
+
+    private fun buildHeaders(sourceId: Long): Map<String, String> {
+        var headers = emptyMap<String, String>()
+        try {
+            (sourceManager.get(sourceId) as? HttpSource)?.headers?.toWebViewHeaders()?.let { headers = it }
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Failed to build headers" }
+        }
+        try {
+            (animeSourceManager.get(sourceId) as? AnimeHttpSource)?.headers?.toWebViewHeaders()?.let { headers = it }
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Failed to build headers" }
+        }
+        return headers
     }
 
     override fun onProvideAssistContent(outContent: AssistContent) {
