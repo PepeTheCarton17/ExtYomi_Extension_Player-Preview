@@ -1,17 +1,25 @@
 package eu.kanade.tachiyomi.ui.history.anime
 
+import android.app.Application
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Immutable
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.entries.anime.interactor.UpdateAnime
+import eu.kanade.domain.history.HistoryContent
+import eu.kanade.domain.history.HistoryEntry
+import eu.kanade.domain.history.toHistoryEntry
+import eu.kanade.domain.items.episode.interactor.SetSeenStatus
 import eu.kanade.domain.track.anime.interactor.AddAnimeTracks
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.presentation.history.anime.AnimeHistoryUiModel
+import eu.kanade.tachiyomi.ui.history.PendingHistoryRemoval
+import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -41,7 +50,9 @@ import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.history.anime.interactor.GetAnimeHistory
 import tachiyomi.domain.history.anime.interactor.GetNextEpisodes
 import tachiyomi.domain.history.anime.interactor.RemoveAnimeHistory
+import tachiyomi.domain.history.anime.model.AnimeHistoryEntry
 import tachiyomi.domain.history.anime.model.AnimeHistoryWithRelations
+import tachiyomi.domain.items.episode.interactor.GetEpisode
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
@@ -49,15 +60,18 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 class AnimeHistoryScreenModel(
+    private val context: Application = Injekt.get(),
     private val addTracks: AddAnimeTracks = Injekt.get(),
     private val getCategories: GetAnimeCategories = Injekt.get(),
     private val getDuplicateLibraryAnime: GetDuplicateLibraryAnime = Injekt.get(),
     private val getHistory: GetAnimeHistory = Injekt.get(),
     private val getAnime: GetAnime = Injekt.get(),
+    private val getEpisode: GetEpisode = Injekt.get(),
     private val getNextEpisodes: GetNextEpisodes = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
     private val removeHistory: RemoveAnimeHistory = Injekt.get(),
     private val setAnimeCategories: SetAnimeCategories = Injekt.get(),
+    private val setSeenStatus: SetSeenStatus = Injekt.get(),
     private val updateAnime: UpdateAnime = Injekt.get(),
     val snackbarHostState: SnackbarHostState = SnackbarHostState(),
     private val sourceManager: AnimeSourceManager = Injekt.get(),
@@ -71,6 +85,10 @@ class AnimeHistoryScreenModel(
     private val _query: MutableStateFlow<String?> = MutableStateFlow(null)
     val query: StateFlow<String?> = _query.asStateFlow()
 
+    val pendingRemoval = PendingHistoryRemoval()
+
+    private var latestEntries: List<HistoryEntry> = emptyList()
+
     init {
         screenModelScope.launch {
             _query.collectLatest { query ->
@@ -83,6 +101,26 @@ class AnimeHistoryScreenModel(
                     .map { it.toAnimeHistoryUiModels() }
                     .flowOn(Dispatchers.IO)
                     .collect { newList -> mutableState.update { it.copy(list = newList) } }
+            }
+        }
+
+        screenModelScope.launch {
+            _query.collectLatest { query ->
+                getHistory.subscribeEntries(query ?: "")
+                    .distinctUntilChanged()
+                    .map { it.toHistoryEntries() }
+                    .catch { error ->
+                        logcat(LogPriority.ERROR, error)
+                        _events.send(Event.InternalError)
+                    }
+                    .flowOn(Dispatchers.IO)
+                    .combine(pendingRemoval.hiddenIds) { entries, hiddenIds ->
+                        latestEntries = entries
+                        entries.toHistoryContent(hiddenIds, query)
+                    }
+                    .collect { content ->
+                        mutableState.update { it.copy(historyContent = content) }
+                    }
             }
         }
     }
@@ -105,6 +143,20 @@ class AnimeHistoryScreenModel(
                     else -> null
                 }
             }
+    }
+
+    private fun List<AnimeHistoryEntry>.toHistoryEntries(): List<HistoryEntry> {
+        return filter { standaloneSourceId < 0 || it.coverData.sourceId == standaloneSourceId }
+            .map { it.toHistoryEntry(sourceManager.getOrStub(it.coverData.sourceId).name) }
+    }
+
+    private fun List<HistoryEntry>.toHistoryContent(
+        hiddenIds: Set<Long>,
+        searchQuery: String?,
+    ): HistoryContent {
+        val content = HistoryContent.from(filterNot { it.historyId in hiddenIds })
+        // Searching narrows the list down, so a carousel of unrelated titles would only get in the way.
+        return if (searchQuery.isNullOrBlank()) content else content.copy(continueEntries = emptyList())
     }
 
     suspend fun getNextEpisode(): Episode? {
@@ -131,6 +183,61 @@ class AnimeHistoryScreenModel(
     fun removeAllFromHistory(animeId: Long) {
         screenModelScope.launchIO {
             removeHistory.await(animeId)
+        }
+    }
+
+    /** Marks the episodes as seen like the updates screen does. */
+    fun markEpisodesSeen(animeId: Long, episodeIds: List<Long>) {
+        if (episodeIds.isEmpty()) return
+        screenModelScope.launchIO {
+            try {
+                val episodes = episodeIds.mapNotNull { getEpisode.await(it) }
+                if (episodes.isEmpty()) return@launchIO
+                val result = setSeenStatus.await(seen = true, episodes = episodes.toTypedArray())
+                if (result is SetSeenStatus.Result.InternalError) {
+                    logcat(LogPriority.ERROR, result.error)
+                    _events.send(Event.InternalError)
+                    return@launchIO
+                }
+                val sourceId = getAnime.await(animeId)?.source ?: return@launchIO
+                VideoCacheProxy.clearFinishedEpisodes(context, sourceId, episodes.map { it.url })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e)
+                _events.send(Event.InternalError)
+            }
+        }
+    }
+
+    /** Hides the rows right away; [commitRemoval] or [restoreHistory] settles them once the snackbar closes. */
+    fun removeFromHistory(historyIds: List<Long>) {
+        if (historyIds.isEmpty()) return
+        pendingRemoval.hide(historyIds)
+        _events.trySend(Event.EntriesRemoved(historyIds))
+    }
+
+    fun removeTitleFromHistory(animeId: Long) {
+        val historyIds = latestEntries.filter { it.titleId == animeId }.map { it.historyId }
+        removeFromHistory(historyIds)
+    }
+
+    fun restoreHistory(historyIds: List<Long>) {
+        pendingRemoval.release(historyIds)
+    }
+
+    fun commitRemoval(historyIds: List<Long>) {
+        screenModelScope.launchIO {
+            try {
+                removeHistory.awaitEntries(historyIds)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e)
+                _events.send(Event.InternalError)
+            } finally {
+                pendingRemoval.release(historyIds)
+            }
         }
     }
 
@@ -251,6 +358,7 @@ class AnimeHistoryScreenModel(
         val searchQuery: String? = null,
         val list: List<AnimeHistoryUiModel>? = null,
         val dialog: Dialog? = null,
+        val historyContent: HistoryContent? = null,
     )
 
     sealed interface Dialog {
@@ -265,6 +373,7 @@ class AnimeHistoryScreenModel(
     }
 
     sealed interface Event {
+        data class EntriesRemoved(val historyIds: List<Long>) : Event
         data class OpenEpisode(val episode: Episode?) : Event
         data object InternalError : Event
         data object HistoryCleared : Event

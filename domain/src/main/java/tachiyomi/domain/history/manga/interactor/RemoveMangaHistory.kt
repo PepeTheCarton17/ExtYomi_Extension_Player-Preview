@@ -15,6 +15,10 @@ class RemoveMangaHistory(
         repository.resetMangaHistory(history.id)
     }
 
+    suspend fun awaitEntries(historyIds: Collection<Long>) {
+        historyIds.forEach { repository.resetMangaHistory(it) }
+    }
+
     suspend fun await(mangaId: Long) {
         repository.resetHistoryByMangaId(mangaId)
     }

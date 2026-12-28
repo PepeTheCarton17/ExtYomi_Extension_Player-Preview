@@ -5,10 +5,13 @@ import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.Navigator
@@ -19,6 +22,7 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.HomeTabsMode
 import eu.kanade.domain.ui.model.NavTab
 import eu.kanade.presentation.components.TabbedScreen
+import eu.kanade.presentation.history.LocalHistoryRowSwipe
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.history.anime.AnimeHistoryScreenModel
@@ -95,19 +99,25 @@ data object HistoriesTab : Tab {
         // sits at index 0 (even), so feed the manga query into the anime slot there when anime is hidden.
         val mangaOnly = !showAnime
 
-        TabbedScreen(
-            titleRes = MR.strings.label_recent_manga,
-            tabs = tabs,
-            state = rememberPagerState(mode.defaultIndex.coerceAtMost(tabs.lastIndex)) { tabs.size },
-            mangaSearchQuery = mangaSearchQuery,
-            onChangeMangaSearchQuery = mangaHistoryScreenModel::search,
-            animeSearchQuery = if (mangaOnly) mangaSearchQuery else animeSearchQuery,
-            onChangeAnimeSearchQuery = if (mangaOnly) {
-                mangaHistoryScreenModel::search
-            } else {
-                animeHistoryScreenModel::search
-            },
-        )
+        var rowSwiping by remember { mutableStateOf(false) }
+        val onRowSwipe = remember { { swiping: Boolean -> rowSwiping = swiping } }
+
+        CompositionLocalProvider(LocalHistoryRowSwipe provides onRowSwipe) {
+            TabbedScreen(
+                titleRes = MR.strings.label_recent_manga,
+                tabs = tabs,
+                state = rememberPagerState(mode.defaultIndex.coerceAtMost(tabs.lastIndex)) { tabs.size },
+                userScrollEnabled = !rowSwiping,
+                mangaSearchQuery = mangaSearchQuery,
+                onChangeMangaSearchQuery = mangaHistoryScreenModel::search,
+                animeSearchQuery = if (mangaOnly) mangaSearchQuery else animeSearchQuery,
+                onChangeAnimeSearchQuery = if (mangaOnly) {
+                    mangaHistoryScreenModel::search
+                } else {
+                    animeHistoryScreenModel::search
+                },
+            )
+        }
 
         LaunchedEffect(Unit) {
             (context as? MainActivity)?.ready = true

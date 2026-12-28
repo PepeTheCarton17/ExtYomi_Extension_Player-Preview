@@ -1067,4 +1067,11 @@
     <string name="carousel_share">Share</string>
     <string name="carousel_downloading">Downloading…</string>
     <string name="carousel_downloaded">Downloaded</string>
+    <string name="history_continue_watching">Continue watching</string>
+    <string name="history_episode_number">Ep. %1$s</string>
+    <string name="history_remaining_hours">%1$d h %2$02d min</string>
+    <string name="history_remaining_minutes">%1$d min</string>
+    <string name="history_remaining_under_minute">&lt;1 min</string>
+    <string name="history_seen">Seen</string>
+    <string name="history_time_left">%1$s left</string>
 </resources>

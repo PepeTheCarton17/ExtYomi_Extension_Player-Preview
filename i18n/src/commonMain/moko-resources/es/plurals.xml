@@ -107,4 +107,14 @@
         <item quantity="one">%d capítulo</item>
         <item quantity="other">%d capítulos</item>
     </plurals>
+    <plurals name="history_day_titles">
+        <item quantity="one">%1$d título</item>
+        <item quantity="many">%1$d títulos</item>
+        <item quantity="other">%1$d títulos</item>
+    </plurals>
+    <plurals name="history_selected_count">
+        <item quantity="one">%1$d seleccionado</item>
+        <item quantity="many">%1$d seleccionados</item>
+        <item quantity="other">%1$d seleccionados</item>
+    </plurals>
 </resources>

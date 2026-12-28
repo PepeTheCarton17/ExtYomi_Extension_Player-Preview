@@ -28,6 +28,13 @@ data class AppChangelogEntry(
 object AppChangelog {
     val entries: List<AppChangelogEntry> = listOf(
         AppChangelogEntry(
+            versionCode = 223,
+            versionName = "0.4.38",
+            changes = listOf(
+                MR.strings.changelog_0_4_38_1,
+            ),
+        ),
+        AppChangelogEntry(
             versionCode = 222,
             versionName = "0.4.37",
             changes = listOf(

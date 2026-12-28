@@ -25,10 +25,11 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 class MangaDownloadQueueScreenModel(
+    private val novelOnly: Boolean = false,
     private val downloadManager: MangaDownloadManager = Injekt.get(),
 ) : ScreenModel {
 
-    private val _state = MutableStateFlow(emptyList<MangaDownloadHeaderItem>())
+    private val _state = MutableStateFlow(buildDownloadList(downloadManager.queueState.value))
     val state = _state.asStateFlow()
 
     lateinit var controllerBinding: DownloadListBinding
@@ -118,17 +119,24 @@ class MangaDownloadQueueScreenModel(
     init {
         screenModelScope.launch {
             downloadManager.queueState
-                .map { downloads ->
-                    downloads
-                        .groupBy { it.source }
-                        .map { entry ->
-                            MangaDownloadHeaderItem(entry.key.id, entry.key.name, entry.value.size).apply {
-                                addSubItems(0, entry.value.map { MangaDownloadItem(it, this) })
-                            }
-                        }
-                }
+                .map(::buildDownloadList)
                 .collect { newList -> _state.update { newList } }
         }
+    }
+
+    private fun buildDownloadList(downloads: List<MangaDownload>): List<MangaDownloadHeaderItem> {
+        return downloads
+            .filter { it.manga.isNovel == novelOnly }
+            .groupBy { it.source }
+            .map { entry ->
+                MangaDownloadHeaderItem(entry.key.id, entry.key.name, entry.value.size).apply {
+                    addSubItems(0, entry.value.map { MangaDownloadItem(it, this) })
+                }
+            }
+    }
+
+    private fun isVisible(download: MangaDownload): Boolean {
+        return download.manga.isNovel == novelOnly
     }
 
     override fun onDispose() {
@@ -154,11 +162,22 @@ class MangaDownloadQueueScreenModel(
     }
 
     fun clearQueue() {
-        downloadManager.clearQueue()
+        val visibleDownloads = downloadManager.queueState.value.filter(::isVisible)
+        if (visibleDownloads.isNotEmpty()) {
+            downloadManager.cancelQueuedDownloads(visibleDownloads)
+        }
     }
 
     fun reorder(downloads: List<MangaDownload>) {
-        downloadManager.reorderQueue(downloads)
+        val fullQueue = downloadManager.queueState.value
+        val merged = mergeVisibleDownloads(
+            fullQueue = fullQueue,
+            reorderedVisible = downloads,
+            novelOnly = novelOnly,
+        )
+        if (merged != fullQueue) {
+            downloadManager.reorderQueue(merged)
+        }
     }
 
     fun cancel(downloads: List<MangaDownload>) {
@@ -189,6 +208,7 @@ class MangaDownloadQueueScreenModel(
      * @param download the download whose status has changed.
      */
     fun onStatusChange(download: MangaDownload) {
+        if (!isVisible(download)) return
         when (download.status) {
             MangaDownload.State.DOWNLOADING -> {
                 launchProgressJob(download)
@@ -257,6 +277,7 @@ class MangaDownloadQueueScreenModel(
      * @param download the download whose page has been downloaded.
      */
     fun onUpdateDownloadedPages(download: MangaDownload) {
+        if (!isVisible(download)) return
         getHolder(download)?.notifyDownloadedPages()
     }
 
@@ -268,5 +289,31 @@ class MangaDownloadQueueScreenModel(
      */
     private fun getHolder(download: MangaDownload): MangaDownloadHolder? {
         return controllerBinding.root.findViewHolderForItemId(download.chapter.id) as? MangaDownloadHolder
+    }
+}
+
+/**
+ * Replaces the visible (manga or novel) entries of [fullQueue] with [reorderedVisible] in the same
+ * slots the visible entries originally occupied, leaving every entry of the other kind untouched.
+ *
+ * Entries that are no longer queued are dropped and newly queued visible entries keep their place.
+ */
+internal fun mergeVisibleDownloads(
+    fullQueue: List<MangaDownload>,
+    reorderedVisible: List<MangaDownload>,
+    novelOnly: Boolean,
+): List<MangaDownload> {
+    val isVisible = { download: MangaDownload -> download.manga.isNovel == novelOnly }
+    val visibleInQueue = fullQueue.filter(isVisible)
+    if (visibleInQueue.isEmpty()) return fullQueue
+
+    val currentVisibleById = visibleInQueue.associateBy { it.chapter.id }
+    val ordered = reorderedVisible
+        .mapNotNull { currentVisibleById[it.chapter.id] }
+        .distinctBy { it.chapter.id }
+    val orderedIds = ordered.mapTo(mutableSetOf()) { it.chapter.id }
+    val replacement = (ordered + visibleInQueue.filter { it.chapter.id !in orderedIds }).iterator()
+    return fullQueue.map { download ->
+        if (isVisible(download) && replacement.hasNext()) replacement.next() else download
     }
 }
