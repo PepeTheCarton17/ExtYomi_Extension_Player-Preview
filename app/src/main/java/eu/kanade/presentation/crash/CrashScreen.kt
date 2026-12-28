@@ -16,7 +16,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.tachiyomi.util.CrashLogUtil
+import eu.kanade.tachiyomi.util.system.FileLogcatLogger
+import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -45,6 +49,13 @@ fun CrashScreen(
         },
         rejectText = stringResource(MR.strings.crash_screen_restart_application),
         onRejectClick = onRestartClick,
+        extraActionText = stringResource(MR.strings.log_viewer_action_clear),
+        onExtraActionClick = {
+            scope.launch {
+                withContext(Dispatchers.IO) { FileLogcatLogger.clear(context) }
+                context.toast(MR.strings.log_viewer_cleared)
+            }
+        },
     ) {
         Box(
             modifier = Modifier

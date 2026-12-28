@@ -307,6 +307,11 @@ cerrarse sin crash.
   mostrarse y se puede compartir el registro.
 - Visor de registros: la accion de borrar registro pasa de menu oculto a boton visible en la barra
   superior (con confirmacion).
+- Compartir registro de fallos: `FileLogcatLogger.copyForSharing` usa `copyRecent`, que solo
+  incluye entradas de las ultimas 24 h y como maximo 2 MB, conservando entradas completas (cabecera
+  y stack trace juntos). El registro guardado se puede borrar desde la propia pantalla de crash y
+  desde un acceso directo junto a "Compartir los registros de fallos" en Ajustes avanzados.
+- Test nuevo: `FileLogcatLoggerTest` cubre el filtro por antiguedad y el recorte por tamano.
 - App 0.4.36 / 221.
 
 ## 0.4.35 - mpv sigue activo tras fallos y cierre de AniSkip
