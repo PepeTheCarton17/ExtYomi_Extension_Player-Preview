@@ -27,7 +27,6 @@ import eu.kanade.presentation.history.HistoryDeleteDialog
 import eu.kanade.presentation.history.HistoryScreen
 import eu.kanade.presentation.history.manga.MangaHistoryScreen
 import eu.kanade.presentation.util.LocalNavigateUp
-import eu.kanade.presentation.util.isTabletUi
 import eu.kanade.tachiyomi.ui.browse.manga.migration.search.MigrateMangaDialog
 import eu.kanade.tachiyomi.ui.browse.manga.migration.search.MigrateMangaDialogScreenModel
 import eu.kanade.tachiyomi.ui.category.CategoriesTab
@@ -73,8 +72,7 @@ fun Screen.mangaHistoryTab(
 
     val uiPreferences = remember { Injekt.get<UiPreferences>() }
     val historyDesign by uiPreferences.historyDesign().collectPreferenceAsState()
-    val largeScreen = isTabletUi()
-    val legacyHistory = historyDesign == HistoryDesign.SYSTEM_DEFAULT || largeScreen
+    val legacyHistory = historyDesign == HistoryDesign.SYSTEM_DEFAULT
     val layout = when (historyDesign) {
         HistoryDesign.DETAILED -> HistoryLayout.Detailed
         HistoryDesign.COMPACT, HistoryDesign.SYSTEM_DEFAULT -> HistoryLayout.Compact

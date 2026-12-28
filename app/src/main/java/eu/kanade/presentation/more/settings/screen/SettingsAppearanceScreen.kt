@@ -77,7 +77,6 @@ import eu.kanade.presentation.more.settings.screen.appearance.NavBarOrderScreen
 import eu.kanade.presentation.more.settings.screen.browse.ExploreSectionsScreen
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
-import eu.kanade.presentation.util.isTabletUi
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.main.AppIconManager
 import eu.kanade.tachiyomi.util.system.toast
@@ -121,30 +120,20 @@ object SettingsAppearanceScreen : SearchableSettings {
     private fun getHistoryDesignGroup(
         uiPreferences: UiPreferences,
     ): Preference.PreferenceGroup {
-        val largeScreen = isTabletUi()
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_history_design),
-            preferenceItems = buildList<Preference.PreferenceItem<out Any>> {
-                add(
-                    Preference.PreferenceItem.ListPreference(
-                        preference = uiPreferences.historyDesign(),
-                        entries = persistentMapOf(
-                            HistoryDesign.COMPACT to stringResource(MR.strings.history_design_compact),
-                            HistoryDesign.DETAILED to stringResource(MR.strings.history_design_detailed),
-                            HistoryDesign.SYSTEM_DEFAULT to stringResource(MR.strings.history_design_system_default),
-                        ),
-                        title = stringResource(MR.strings.pref_history_design),
-                        onValueChanged = { true },
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.historyDesign(),
+                    entries = persistentMapOf(
+                        HistoryDesign.COMPACT to stringResource(MR.strings.history_design_compact),
+                        HistoryDesign.DETAILED to stringResource(MR.strings.history_design_detailed),
+                        HistoryDesign.SYSTEM_DEFAULT to stringResource(MR.strings.history_design_system_default),
                     ),
-                )
-                if (largeScreen) {
-                    add(
-                        Preference.PreferenceItem.InfoPreference(
-                            title = stringResource(MR.strings.history_design_large_screen_note),
-                        ),
-                    )
-                }
-            }.toImmutableList(),
+                    title = stringResource(MR.strings.pref_history_design),
+                    onValueChanged = { true },
+                ),
+            ),
         )
     }
 

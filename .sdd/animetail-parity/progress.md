@@ -288,6 +288,14 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.40 - Historial nuevo adaptado a pantallas grandes
+
+- Corrige 0.4.39: en pantallas grandes ya NO se vuelve al historial legacy; se adapta el diseno
+  nuevo (Compacto y Detallado) con cuadricula adaptable (2 columnas desde 720dp, 3 desde 1120dp),
+  uso de todo el ancho, cabecera de dia sin rail en cuadricula y fila horizontal de Continuar
+  con varias tarjetas en pantallas anchas. Se quita el aviso de Apariencia que decia que se usaba
+  el predeterminado. App 0.4.40 / 225.
+
 ## 0.4.39 - Historial en pantallas grandes y navegacion de Explorar
 
 - Historial: en pantallas grandes (`isTabletUi()`) se usa automaticamente el historial
