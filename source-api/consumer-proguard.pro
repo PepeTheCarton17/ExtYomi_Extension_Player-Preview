@@ -20,6 +20,10 @@
 -keep class eu.kanade.tachiyomi.animesource.CarouselMutedChannel { *; }
 -keep class eu.kanade.tachiyomi.animesource.CarouselPage { *; }
 
+# Extensions catch HttpException and read its `code` (compiled to getCode()I). Keep the whole
+# class intact so R8 cannot strip the getter that extension error handling depends on.
+-keep class eu.kanade.tachiyomi.network.HttpException { *; }
+
 # Extensions that use a local HTTP server (HttpServer) bundle NanoHTTPD; R8 must not strip it.
 -keep class fi.iki.elonen.** { *; }
 

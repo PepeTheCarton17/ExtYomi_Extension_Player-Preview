@@ -99,9 +99,34 @@ object SettingsAdvancedScreen : SearchableSettings {
         val scope = rememberCoroutineScope()
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
+        var showClearLogsDialog by rememberSaveable { mutableStateOf(false) }
 
         val basePreferences = remember { Injekt.get<BasePreferences>() }
         val networkPreferences = remember { Injekt.get<NetworkPreferences>() }
+
+        if (showClearLogsDialog) {
+            AlertDialog(
+                onDismissRequest = { showClearLogsDialog = false },
+                title = { Text(stringResource(MR.strings.log_viewer_action_clear)) },
+                text = { Text(stringResource(MR.strings.log_viewer_clear_confirm)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showClearLogsDialog = false
+                            FileLogcatLogger.clear(context)
+                            context.toast(MR.strings.log_viewer_cleared)
+                        },
+                    ) {
+                        Text(stringResource(MR.strings.action_ok))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearLogsDialog = false }) {
+                        Text(stringResource(MR.strings.action_cancel))
+                    }
+                },
+            )
+        }
 
         return listOf(
             Preference.PreferenceItem.TextPreference(
@@ -112,6 +137,11 @@ object SettingsAdvancedScreen : SearchableSettings {
                         CrashLogUtil(context).dumpLogs()
                     }
                 },
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(MR.strings.log_viewer_action_clear),
+                subtitle = stringResource(MR.strings.pref_clear_crash_logs_summary),
+                onClick = { showClearLogsDialog = true },
             ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(MR.strings.pref_log_viewer),

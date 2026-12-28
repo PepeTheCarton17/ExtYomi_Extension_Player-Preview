@@ -13,6 +13,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.io.RandomAccessFile
+import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -101,9 +102,10 @@ class FileLogcatLogger(
          * How much of the log goes into a shared crash log: enough for the recent history while
          * keeping the file under common upload limits.
          */
-        private const val SHARED_BYTES = 5L * 1024 * 1024
+        private const val SHARED_BYTES = 2L * 1024 * 1024
 
-        private const val COPY_BUFFER_BYTES = 8 * 1024
+        /** Crash reports only include the most recent day of logs, not days of old sessions. */
+        internal const val SHARED_MAX_AGE_MILLIS = 24L * 60 * 60 * 1000
 
         fun currentFile(context: Context): File = File(context.filesDir, "logs/app.log")
 
@@ -138,59 +140,93 @@ class FileLogcatLogger(
             if (current.exists()) RandomAccessFile(current, "rw").use { it.setLength(0) }
         }
 
-        /** Writes the newest part of the log to [out], see [copyNewest]. */
+        /**
+         * Writes the recent part of the log to [out]: entries newer than [SHARED_MAX_AGE_MILLIS]
+         * and at most [SHARED_BYTES], keeping whole log entries (never cutting a header from its
+         * stack trace). The writer thread may rotate the files meanwhile: missing files are
+         * skipped.
+         */
         fun copyForSharing(context: Context, out: OutputStream) {
-            copyNewest(logFiles(context), SHARED_BYTES, out)
+            copyRecent(
+                files = logFiles(context),
+                maxBytes = SHARED_BYTES,
+                maxAgeMillis = SHARED_MAX_AGE_MILLIS,
+                nowMillis = System.currentTimeMillis(),
+                out = out,
+            )
         }
 
         /**
-         * Writes the last [maxBytes] of [files] (oldest first) to [out], starting at a line
-         * boundary. The writer thread may rotate the files meanwhile: each is opened before any
-         * is read, which keeps reading it valid after a rename or delete, and one already rotated
-         * away before it was opened is skipped.
+         * Writes [files] (oldest first) to [out], keeping only entries whose header timestamp is
+         * within [maxAgeMillis] of [nowMillis] and trimming the oldest whole entries to fit
+         * [maxBytes]. Lines without a header (stack traces, dropped-message notices) stay attached
+         * to the entry before them.
          */
-        internal fun copyNewest(files: List<File>, maxBytes: Long, out: OutputStream) {
-            val inputs = files.mapNotNull { file ->
-                try {
-                    FileInputStream(file)
-                } catch (_: FileNotFoundException) {
-                    null
+        internal fun copyRecent(
+            files: List<File>,
+            maxBytes: Long,
+            maxAgeMillis: Long,
+            nowMillis: Long,
+            out: OutputStream,
+        ) {
+            val cutoff = nowMillis - maxAgeMillis
+            val entries = ArrayDeque<ByteArray>()
+            var keptBytes = 0L
+            var current = StringBuilder()
+            var currentTimestamp: Long? = null
+            val timestampFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US).apply {
+                isLenient = false
+            }
+
+            fun flushEntry() {
+                if (current.isEmpty()) return
+                val bytes = current.toString().toByteArray(Charsets.UTF_8)
+                current = StringBuilder()
+                val timestamp = currentTimestamp
+                if (timestamp != null && timestamp < cutoff) return
+                entries.addLast(bytes)
+                keptBytes += bytes.size
+                while (keptBytes > maxBytes && entries.size > 1) {
+                    keptBytes -= entries.removeFirst().size
                 }
             }
-            try {
-                val sizes = inputs.map { it.channel.size() }
-                var remaining = maxBytes
-                val starts = LongArray(inputs.size)
-                for (i in inputs.indices.reversed()) {
-                    starts[i] = (sizes[i] - remaining).coerceAtLeast(0)
-                    remaining = (remaining - sizes[i]).coerceAtLeast(0)
+
+            for (file in files) {
+                val input = try {
+                    FileInputStream(file)
+                } catch (_: FileNotFoundException) {
+                    continue
                 }
-                inputs.forEachIndexed { i, input ->
-                    if (starts[i] >= sizes[i]) return@forEachIndexed
-                    // From the byte before the cut, so that a cut right after a line break keeps
-                    // the next line whole
-                    input.channel.position((starts[i] - 1).coerceAtLeast(0))
-                    val buffered = input.buffered()
-                    if (starts[i] > 0) {
-                        // Skip to the end of the line the cut falls into
-                        while (true) {
-                            val byte = buffered.read()
-                            if (byte == -1 || byte == '\n'.code) break
+                input.bufferedReader(Charsets.UTF_8).use { reader ->
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        val timestamp = parseEntryTimestamp(line, timestampFormat)
+                        if (timestamp != null) {
+                            flushEntry()
+                            currentTimestamp = timestamp
                         }
-                    }
-                    // The current file keeps growing while it is copied: never read past the size
-                    // seen when the files were opened.
-                    var remaining = sizes[i] - starts[i]
-                    val buffer = ByteArray(COPY_BUFFER_BYTES)
-                    while (remaining > 0) {
-                        val read = buffered.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                        if (read <= 0) break
-                        out.write(buffer, 0, read)
-                        remaining -= read
+                        current.append(line).append('\n')
                     }
                 }
-            } finally {
-                inputs.forEach { runCatching { it.close() } }
+                flushEntry()
+                currentTimestamp = null
+            }
+            entries.forEach { out.write(it) }
+        }
+
+        private fun parseEntryTimestamp(line: String, format: SimpleDateFormat): Long? {
+            // "2026-12-24 01:07:31.944 -0600 12345 thread E/Tag: message"
+            if (line.length < 30 || line[29] != ' ') return null
+            if (line[4] != '-' || line[7] != '-' || line[10] != ' ' ||
+                line[13] != ':' || line[16] != ':' || line[19] != '.' || line[23] != ' '
+            ) {
+                return null
+            }
+            if (line[24] != '+' && line[24] != '-') return null
+            return try {
+                format.parse(line.substring(0, 29))?.time
+            } catch (_: ParseException) {
+                null
             }
         }
     }

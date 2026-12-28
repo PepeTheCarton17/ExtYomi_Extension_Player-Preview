@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -128,8 +129,9 @@ class LogViewerScreen : Screen() {
                                         scope.launch { CrashLogUtil(context).dumpLogs() }
                                     },
                                 ),
-                                AppBar.OverflowAction(
+                                AppBar.Action(
                                     title = stringResource(MR.strings.log_viewer_action_clear),
+                                    icon = Icons.Outlined.DeleteSweep,
                                     onClick = { showClearDialog = true },
                                 ),
                             ),

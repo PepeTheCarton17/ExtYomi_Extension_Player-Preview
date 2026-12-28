@@ -288,6 +288,32 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.36 - Errores de extensiones, pantalla de crash y borrado de registros
+
+Causa raiz del cierre sin pantalla de crash en 0.4.35: R8 eliminaba el getter `HttpException.getCode()`
+(la clase quedaba en `seeds.txt` pero el metodo desaparecia de `usage.txt`). Las extensiones compiladas
+aparte capturan `HttpException` y leen `code` (llamada a `getCode()I`), asi que un 403/404/416 normal
+de una extension (por ejemplo, consulta/filtro desconocido) lanzaba `NoSuchMethodError`, que es un
+`Error` y no lo capturaba `catch (e: Exception)` de `SourcePagingSource`. Ademas, la pantalla de crash
+de 0.4.26 anadia `verticalScroll` a un `Text` dentro del `Column` que ya tiene `verticalScroll` en
+`InfoScreen`: el proceso `:error_handler` tambien moria por `IllegalStateException` y la app parecia
+cerrarse sin crash.
+- R8: `-keep class eu.kanade.tachiyomi.network.HttpException { *; }` en `app/proguard-rules.pro` y
+  `source-api/consumer-proguard.pro` para conservar `getCode()` y el constructor que usan las
+  extensiones.
+- Paginacion manga/anime: `load` captura `Throwable` (repropagando `CancellationException`) para que
+  un `Error` de una extension rota se muestre como error de la lista en vez de tumbar la app.
+- Crash: `CrashScreen` elimina el scroll anidado y usa `fillMaxWidth`; la pantalla de crash vuelve a
+  mostrarse y se puede compartir el registro.
+- Visor de registros: la accion de borrar registro pasa de menu oculto a boton visible en la barra
+  superior (con confirmacion).
+- Compartir registro de fallos: `FileLogcatLogger.copyForSharing` usa `copyRecent`, que solo
+  incluye entradas de las ultimas 24 h y como maximo 2 MB, conservando entradas completas (cabecera
+  y stack trace juntos). El registro guardado se puede borrar desde la propia pantalla de crash y
+  desde un acceso directo junto a "Compartir los registros de fallos" en Ajustes avanzados.
+- Test nuevo: `FileLogcatLoggerTest` cubre el filtro por antiguedad y el recorte por tamano.
+- App 0.4.36 / 221.
+
 ## 0.4.35 - mpv sigue activo tras fallos y cierre de AniSkip
 
 Causa raiz encontrada en el log real de 0.4.34: la libreria mpv-android-lib crea el motor con

@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
+import kotlinx.coroutines.CancellationException
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.items.episode.model.NoEpisodesException
 import tachiyomi.domain.source.anime.repository.AnimeSourcePagingSourceType
@@ -46,7 +47,11 @@ abstract class AnimeSourcePagingSource(
                     .takeIf { it.animes.isNotEmpty() }
                     ?: throw NoEpisodesException()
             }
-        } catch (e: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Extensions are loaded at runtime; broken or outdated ones can throw Errors such as
+            // NoSuchMethodError/NoClassDefFoundError. Show the paging error instead of closing the app.
             return LoadResult.Error(e)
         }
 
