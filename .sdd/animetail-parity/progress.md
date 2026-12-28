@@ -288,6 +288,36 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.37 - Paridad WebView/Cloudflare con Mihon (2026-12-23)
+
+Portado el bloque WebView/Cloudflare de `mihonapp/mihon@f0c8cca` conservando las particularidades
+de ExtYomi (Voyager, plugins JS/Lua, headers solo al host de la fuente, bloqueo de `blob:`/`intent://`
+y sin tocar el resolver externo).
+- `WebViewUtil`: UA por defecto desde la version del WebView instalado (min. Chrome 149),
+  `setAcceptThirdPartyCookies(this, true)` real, `setUserAgent` con version exacta, marcas GREASE y
+  hints de dispositivo/form factor, guardas `WebViewFeature`; se conservan todas las APIs locales.
+  `NetworkPreferences` usa ese UA por defecto; `AndroidCookieJar` toma `CookieManager` de forma lazy.
+- `CloudflareInterceptor`: deteccion `cf-mitigated: challenge` + `Server`, lock RW por host con
+  recheck de `cf_clearance`, listener `cloudflare-challenge` en mundo aislado con fallback
+  `addJavascriptInterface`, raiz para peticiones no-GET, `onReceivedHttpError`, `onRenderProcessGone`,
+  limpieza/destruccion y borrado de `cf_clearance` al fallar. Mantiene la firma local sin
+  `CoroutineScope`; el puente/mundo se renombra a `extyomi`.
+- `WebViewInterceptor`: `prepareWebView()` protegido (comprueba WebView y avisa con `launchUI`) y
+  `createWebView()` existente.
+- Pantalla WebView: `WebViewScreenContent` con pila de ventanas/popups, `onCreateWindow` con gesto
+  de usuario, guards JS con `isActive`, `onRenderProcessGone`, `onDispose`, UA case-insensitive con
+  fallback y headers solo al host fuente (se conservan `blob:http` e `intent://`).
+  `WebViewActivity`/`WebViewScreenModel` construyen headers con `toWebViewHeaders()` en IO (sin
+  `Origin`), usan `StateFlow`/`LoadingScreen`, conservan los SourceManager locales y pasan
+  `defaultUserAgentProvider`; `WebViewScreen` comprueba `supportsWebView`.
+- Plugins/Lua: `NovelPluginLibrary` (wrapper JS `fetch`) y `ShosetsuPluginRuntime` usan
+  `NetworkHelper.client` (heredan el interceptor) y `CookieManager`; el wrapper JS ahora propaga
+  `r.error` para no perder fallos de red/Cloudflare. No se toca `TextWebView` ni el resolver externo.
+- Menores: `<queries>` declara `com.android.chrome` para el spoof de `X-Requested-With`; strings
+  `information_webview_crashed` y `action_webview_close_tab` en base/es.
+- Tests: `WebViewUtilTest` (marcas Chrome 157/158 y hints telefono/tablet/Windows/macOS/Linux).
+- App 0.4.37 / 222.
+
 ## 0.4.36 - Errores de extensiones, pantalla de crash y borrado de registros
 
 Causa raiz del cierre sin pantalla de crash en 0.4.35: R8 eliminaba el getter `HttpException.getCode()`

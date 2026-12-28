@@ -46,6 +46,8 @@
         </intent>
         <!-- Optional resolver extension, bound explicitly by package. Not an install permission. -->
         <package android:name="com.pepethecarton17.extyomi.resolver" />
+        <!-- Used by WebViewUtil.spoofedPackageName so X-Requested-With uses Chrome on Android 11+. -->
+        <package android:name="com.android.chrome" />
     </queries>
 
     <application

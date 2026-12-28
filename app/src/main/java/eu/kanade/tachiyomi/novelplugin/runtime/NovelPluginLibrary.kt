@@ -1547,7 +1547,10 @@ internal class NovelPluginLibrary(
             console.log('[FETCH] Calling ' + String(url).split('?')[0]);
             var jsonStr = await __fetch(url, init || {});
             var r = JSON.parse(jsonStr);
-            console.log('[FETCH] Response status=' + r.status + ', ok=' + r.ok);
+            console.log('[FETCH] Response status=' + r.status + ', ok=' + r.ok + (r.error ? ', error=' + r.error : ''));
+            if (r.error) {
+                throw new Error(r.error);
+            }
             var isBinary = !!(r.headers && (r.headers['x-binary-base64'] === 'true' || r.headers['x-binary-base64'] === true));
             return {
                 ok: !!r.ok,
