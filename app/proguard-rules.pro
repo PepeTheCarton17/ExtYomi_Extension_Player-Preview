@@ -46,6 +46,10 @@
 -keep,allowoptimization class com.arthenica.** { public protected *; }
 
 # From extensions-lib
+# Extensions catch HttpException and read its `code` (compiled to getCode()I). If R8 removes or
+# rewrites the getter, a normal HTTP error in an extension becomes a NoSuchMethodError that kills
+# the app instead of letting the extension handle the error.
+-keep class eu.kanade.tachiyomi.network.HttpException { *; }
 -keep,allowoptimization class eu.kanade.tachiyomi.network.interceptor.RateLimitInterceptorKt { public protected *; }
 -keep,allowoptimization class eu.kanade.tachiyomi.network.interceptor.SpecificHostRateLimitInterceptorKt { public protected *; }
 -keep,allowoptimization class eu.kanade.tachiyomi.network.NetworkHelper { public protected *; }
