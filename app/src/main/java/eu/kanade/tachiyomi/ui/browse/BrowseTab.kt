@@ -37,9 +37,15 @@ import cafe.adriel.voyager.navigator.tab.TabOptions
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.ExploreSection
+import eu.kanade.domain.ui.model.ExploreSectionGroup
 import eu.kanade.domain.ui.model.ExploreSwipeMode
 import eu.kanade.domain.ui.model.HomeFeedStyle
 import eu.kanade.domain.ui.model.NavTab
+import eu.kanade.domain.ui.model.exploreSectionEnabled
+import eu.kanade.domain.ui.model.orderedExploreSections
+import eu.kanade.domain.ui.model.resolveDefaultExploreSection
+import eu.kanade.domain.ui.model.visibleExploreSections
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.components.TabbedScreen
@@ -91,49 +97,52 @@ data object BrowseTab : Tab {
             )
         }
 
-    // Explore's pages are built inside Content(); these fields let onReselect know which media
-    // (anime/manga/novel), whether the Home feed page is first, and whether that page is showing.
+    // Explore's pages are built inside Content(); these fields let onReselect know the page and
+    // media currently shown, whether grouping is active, and which sections each page hosts.
     private var currentPage = 0
     private var currentMedia = 0
-    private var showsHomePage = false
     private var groupedExplore = false
-    private var appsPageIndex = -1
+    private var pages: List<ExplorePagePlan> = emptyList()
 
     override suspend fun onReselect(navigator: Navigator) {
-        // The Home feed lives at the start of Explore by default. Re-tapping Explore there must
-        // open the feed's own search instead of a global source search.
-        if (showsHomePage && currentPage == 0) {
+        val plan = pages.getOrNull(currentPage)
+        if (plan == null) {
+            // Unknown page falls back to anime, like the old behaviour.
+            navigator.push(GlobalAnimeSearchScreen())
+            return
+        }
+        // The Home feed can sit anywhere in Explore. Re-tapping Explore there must open the feed's
+        // own search instead of a global source search.
+        if (ExploreSection.Home in plan.sections) {
             if (HomeFeedTab.feedSearchQuery.value == null) {
                 HomeFeedTab.feedSearchQuery.value = ""
             }
             return
         }
         // "Apps" is not a media page; there is nothing to search there.
-        if (currentPage == appsPageIndex) return
+        if (ExploreSection.StandaloneApps in plan.sections) return
 
-        when (if (groupedExplore) currentMedia else flatMediaForPage(currentPage)) {
+        val media = if (groupedExplore && plan.group != null) {
+            val groupMedia = plan.sections.mapNotNull { it.media }
+            if (currentMedia in groupMedia) currentMedia else groupMedia.firstOrNull()
+        } else {
+            plan.sections.firstOrNull()?.media
+        }
+        when (media) {
             1 -> navigator.push(GlobalMangaSearchScreen())
             2 -> navigator.push(GlobalMangaSearchScreen(novelOnly = true))
-            // The Home page and any unknown page fall back to anime, like the old behaviour.
             else -> navigator.push(GlobalAnimeSearchScreen())
         }
     }
 
-    /** Media index (0 anime, 1 manga, 2 novel) of a flat Explore page, or null if it has none. */
-    private fun flatMediaForPage(page: Int): Int? {
-        val offset = if (showsHomePage) 1 else 0
-        val relative = page - offset
-        return if (relative in 0..8) relative % 3 else null
-    }
-
-    private val switchToTabNumberChannel = Channel<Int>(1, BufferOverflow.DROP_OLDEST)
+    private val switchToSectionChannel = Channel<ExploreSection>(1, BufferOverflow.DROP_OLDEST)
 
     fun showExtension() {
-        switchToTabNumberChannel.trySend(4) // Manga extensions: tab no. 4
+        switchToSectionChannel.trySend(ExploreSection.ExtensionsManga)
     }
 
     fun showAnimeExtension() {
-        switchToTabNumberChannel.trySend(3) // Anime extensions: tab no. 3
+        switchToSectionChannel.trySend(ExploreSection.ExtensionsAnime)
     }
 
     @Composable
@@ -154,27 +163,48 @@ data object BrowseTab : Tab {
         val animeExtensionsScreenModel = rememberScreenModel { AnimeExtensionsScreenModel() }
         val animeExtensionsState by animeExtensionsScreenModel.state.collectAsState()
 
-        // Explore also hosts the new Home feed (first tab) and, optionally, the standalone apps.
-        // If the Home tab is already enabled in the navigation bar, Explore does not repeat it.
+        // Explore also hosts the new Home feed and, optionally, the standalone apps. Both keep
+        // their own visibility preference; the helper skips Home while it is in the bottom bar and
+        // standalone apps inside generated apps.
         val uiPreferences: UiPreferences = remember { Injekt.get<UiPreferences>() }
         val exploreShowNewHome by uiPreferences.exploreShowNewHome().collectPreferenceAsState()
         val navTabs by uiPreferences.bottomNavTabs().collectPreferenceAsState()
-        val showNewHome = exploreShowNewHome && NavTab.Home.prefKey !in navTabs
         val homeFeedStyle by uiPreferences.homeFeedStyle().collectPreferenceAsState()
         val nekoyomiHome = homeFeedStyle == HomeFeedStyle.NEKOYOMI
         val showStandaloneApps by uiPreferences.exploreShowStandaloneApps().collectPreferenceAsState()
+        val exploreHiddenSections by uiPreferences.exploreHiddenSections().collectPreferenceAsState()
+        val exploreOrder by uiPreferences.exploreOrder().collectPreferenceAsState()
+        val exploreDefaultSection by uiPreferences.exploreDefaultSection().collectPreferenceAsState()
         val invertSwipe by uiPreferences.exploreInvertSwipe().collectPreferenceAsState()
         val groupMedia by uiPreferences.exploreGroupMedia().collectPreferenceAsState()
         val exploreSwipeMode by uiPreferences.exploreSwipeMode().collectPreferenceAsState()
-        // Shared by the three grouped tabs so switching anime/manga/novel in one also switches the
-        // others, and so re-tapping Explore searches the media the user is looking at.
-        var mediaIndex by remember { mutableIntStateOf(currentMedia) }
-        LaunchedEffect(mediaIndex) { currentMedia = mediaIndex }
 
-        // Order grouped by function: all Sources, then all Extensions, then all Migrate (each in
-        // anime/manga/novel order). The extension tabs carry their own search binding (see
-        // TabContent.onChangeSearchQuery), so this order no longer depends on the legacy
-        // currentPage % 2 parity in TabbedScreen.
+        val standalone = StandaloneScope.isActive
+        val visibleSections = visibleExploreSections(
+            order = exploreOrder,
+            showNewHome = exploreShowNewHome,
+            showStandaloneApps = showStandaloneApps,
+            hiddenSections = exploreHiddenSections,
+            homeInBottomNav = NavTab.Home.prefKey in navTabs,
+            standalone = standalone,
+        ).ifEmpty {
+            // If the only enabled section is Home and it also lives in the bottom bar, keep it
+            // here instead of falling back to a section the user hid.
+            orderedExploreSections(exploreOrder)
+                .filter { section ->
+                    (!standalone || section != ExploreSection.StandaloneApps) &&
+                        exploreSectionEnabled(
+                            section = section,
+                            showNewHome = exploreShowNewHome,
+                            showStandaloneApps = showStandaloneApps,
+                            hiddenSections = exploreHiddenSections,
+                        )
+                }
+                .ifEmpty { listOf(ExploreSection.Home) }
+        }
+
+        // Each media tab carries its own search binding (see TabContent.onChangeSearchQuery), so
+        // their order no longer depends on the legacy currentPage % 2 parity in TabbedScreen.
         val animeSources = animeSourcesTab()
         val mangaSources = mangaSourcesTab()
         val novelSources = novelSourcesTab()
@@ -185,12 +215,10 @@ data object BrowseTab : Tab {
         val migrateManga = migrateMangaSourceTab()
         val migrateNovel = migrateNovelSourceTab()
 
-        // Explore groups sources, extensions and migrate into one tab each and swipes between
-        // anime/manga/novels, like the unified library. The flat nine tabs remain available.
-        val tabs = buildList {
-            if (showNewHome) {
+        val sectionTabs = buildList {
+            if (ExploreSection.Home in visibleSections) {
                 add(
-                    homeFeedTab(
+                    ExploreSection.Home to homeFeedTab(
                         nekoyomi = nekoyomiHome,
                         searchQuery = HomeFeedTab.feedSearchQuery.value,
                         onChangeSearchQuery = { HomeFeedTab.feedSearchQuery.value = it },
@@ -203,82 +231,109 @@ data object BrowseTab : Tab {
                     ),
                 )
             }
-            if (groupMedia) {
-                add(
-                    groupedMediaTab(
-                        titleRes = MR.strings.label_sources,
-                        mediaTabs = listOf(animeSources, mangaSources, novelSources),
-                        invertSwipe = invertSwipe,
-                        swipeMedia = exploreSwipeMode == ExploreSwipeMode.MEDIA,
-                        selectedMedia = mediaIndex,
-                        onMediaSelected = { mediaIndex = it },
-                    ),
-                )
-                add(
-                    groupedMediaTab(
-                        titleRes = MR.strings.label_extensions,
-                        mediaTabs = listOf(animeExtensions, mangaExtensions, novelExtensions),
-                        invertSwipe = invertSwipe,
-                        swipeMedia = exploreSwipeMode == ExploreSwipeMode.MEDIA,
-                        selectedMedia = mediaIndex,
-                        onMediaSelected = { mediaIndex = it },
-                    ),
-                )
-                add(
-                    groupedMediaTab(
-                        titleRes = MR.strings.label_migration,
-                        mediaTabs = listOf(migrateAnime, migrateManga, migrateNovel),
-                        invertSwipe = invertSwipe,
-                        swipeMedia = exploreSwipeMode == ExploreSwipeMode.MEDIA,
-                        selectedMedia = mediaIndex,
-                        onMediaSelected = { mediaIndex = it },
-                    ),
-                )
-            } else {
-                addAll(
-                    listOf(
-                        animeSources,
-                        mangaSources,
-                        novelSources,
-                        animeExtensions,
-                        mangaExtensions,
-                        novelExtensions,
-                        migrateAnime,
-                        migrateManga,
-                        migrateNovel,
-                    ),
-                )
+            add(ExploreSection.SourcesAnime to animeSources)
+            add(ExploreSection.SourcesManga to mangaSources)
+            add(ExploreSection.SourcesNovel to novelSources)
+            add(ExploreSection.ExtensionsAnime to animeExtensions)
+            add(ExploreSection.ExtensionsManga to mangaExtensions)
+            add(ExploreSection.ExtensionsNovel to novelExtensions)
+            add(ExploreSection.MigrateAnime to migrateAnime)
+            add(ExploreSection.MigrateManga to migrateManga)
+            add(ExploreSection.MigrateNovel to migrateNovel)
+            if (ExploreSection.StandaloneApps in visibleSections) {
+                add(ExploreSection.StandaloneApps to standaloneAppsTab())
             }
-            // A generated standalone app must not offer a way to generate more apps.
-            if (!StandaloneScope.isActive && showStandaloneApps) add(standaloneAppsTab())
-        }.toImmutableList()
-        // Source-extension shortcuts address the flat order; offset them by the new Home tab and
-        // collapse them into the grouped tab when grouping is on.
-        val tabOffset = if (showNewHome) 1 else 0
+        }.toMap()
 
-        val state = rememberPagerState { tabs.size }
+        // Flat mode: one page per visible section. Grouped mode: sections sharing a group collapse
+        // into one page placed where its first member appears; Home/Apps stay individual pages.
+        val pagePlans = if (groupMedia) {
+            val groupedSections = LinkedHashMap<ExploreSectionGroup, MutableList<ExploreSection>>()
+            visibleSections.forEach { section ->
+                section.group?.let { group ->
+                    groupedSections.getOrPut(group) { mutableListOf() }.add(section)
+                }
+            }
+            buildList {
+                val emittedGroups = mutableSetOf<ExploreSectionGroup>()
+                visibleSections.forEach { section ->
+                    val group = section.group
+                    if (group == null) {
+                        add(ExplorePagePlan(sections = listOf(section), group = null))
+                    } else if (emittedGroups.add(group)) {
+                        add(
+                            ExplorePagePlan(
+                                sections = groupedSections[group].orEmpty(),
+                                group = group,
+                            ),
+                        )
+                    }
+                }
+            }
+        } else {
+            visibleSections.map { ExplorePagePlan(sections = listOf(it), group = null) }
+        }
+
+        val defaultSection = resolveDefaultExploreSection(exploreDefaultSection, visibleSections)
+        val defaultPage = pagePlans.indexOfFirst { plan ->
+            defaultSection != null && defaultSection in plan.sections
+        }.coerceAtLeast(0)
+        // Shared by the grouped tabs so switching anime/manga/novel in one also switches the
+        // others, and so re-tapping Explore searches the media the user is looking at.
+        val initialMedia = defaultSection?.media ?: currentMedia
+        var mediaIndex by remember { mutableIntStateOf(initialMedia) }
+        LaunchedEffect(mediaIndex) { currentMedia = mediaIndex }
+
+        val tabs = buildList {
+            pagePlans.forEach { plan ->
+                val group = plan.group
+                if (group == null) {
+                    add(sectionTabs.getValue(plan.sections.first()))
+                } else {
+                    add(
+                        groupedMediaTab(
+                            titleRes = group.titleRes,
+                            mediaTabs = plan.sections.mapNotNull { section ->
+                                val media = section.media ?: return@mapNotNull null
+                                val tabContent = sectionTabs[section] ?: return@mapNotNull null
+                                MediaTab(media = media, tab = tabContent)
+                            },
+                            invertSwipe = invertSwipe,
+                            swipeMedia = exploreSwipeMode == ExploreSwipeMode.MEDIA,
+                            selectedMedia = mediaIndex,
+                            onMediaSelected = { mediaIndex = it },
+                        ),
+                    )
+                }
+            }
+        }.toImmutableList()
+        val homePageIndex = pagePlans.indexOfFirst { ExploreSection.Home in it.sections }
+
+        val state = rememberPagerState(initialPage = defaultPage) { tabs.size }
         // Keep onReselect aware of the page and media currently shown by Explore.
-        LaunchedEffect(state.currentPage, showNewHome, groupMedia, tabs.size) {
-            showsHomePage = showNewHome
+        LaunchedEffect(state.currentPage, groupMedia, pagePlans) {
             groupedExplore = groupMedia
-            appsPageIndex = if (!StandaloneScope.isActive && showStandaloneApps) tabs.lastIndex else -1
+            pages = pagePlans
             currentPage = state.currentPage
             if (!groupMedia) {
-                flatMediaForPage(state.currentPage)?.let {
-                    currentMedia = it
-                    mediaIndex = it
+                val media = pagePlans.getOrNull(state.currentPage)?.sections?.firstOrNull()?.media
+                if (media != null) {
+                    currentMedia = media
+                    mediaIndex = media
                 }
             }
         }
-        // Turning the Home tab on/off changes the number of pages; keep the index in range.
+        // Turning sections on/off changes the number of pages; keep the index in range.
         LaunchedEffect(tabs.size) {
             if (state.currentPage > tabs.lastIndex) {
                 state.scrollToPage(tabs.lastIndex.coerceAtLeast(0))
             }
         }
-        // Leave the feed's inline search when the user moves to another Explore tab.
-        LaunchedEffect(state.currentPage, showNewHome) {
-            if (showNewHome && state.currentPage != 0) {
+        // Leave the feed's inline search when the user moves to another Explore page or hides Home.
+        LaunchedEffect(state.currentPage, homePageIndex, exploreShowNewHome) {
+            if (!exploreShowNewHome) {
+                HomeFeedTab.feedSearchQuery.value = null
+            } else if (homePageIndex >= 0 && state.currentPage != homePageIndex) {
                 HomeFeedTab.feedSearchQuery.value = null
             }
         }
@@ -294,20 +349,28 @@ data object BrowseTab : Tab {
             scrollable = true,
             reverseLayout = invertSwipe,
         )
-        LaunchedEffect(groupMedia, tabOffset, tabs.size) {
-            switchToTabNumberChannel.receiveAsFlow()
-                .collectLatest { flatIndex ->
-                    val target = if (groupMedia) {
-                        val groupIndex = when (flatIndex) {
-                            in 3..5 -> 1
-                            in 6..8 -> 2
-                            else -> 0
+        // Extension shortcuts target their own section; when hidden, fall back to the first visible
+        // extension page (or to the first member of the grouped Extensions tab).
+        LaunchedEffect(groupMedia, pagePlans) {
+            switchToSectionChannel.receiveAsFlow()
+                .collectLatest { targetSection ->
+                    val targetPlan = pagePlans.firstOrNull { targetSection in it.sections }
+                        ?: pagePlans.firstOrNull { plan ->
+                            plan.sections.any { it.group == ExploreSectionGroup.Extensions }
                         }
-                        groupIndex + tabOffset
-                    } else {
-                        flatIndex + tabOffset
+                        ?: return@collectLatest
+                    val targetPage = pagePlans.indexOf(targetPlan).coerceIn(0, tabs.lastIndex)
+                    if (groupMedia && targetPlan.group == ExploreSectionGroup.Extensions) {
+                        val membersMedia = targetPlan.sections.mapNotNull { it.media }
+                        val targetMedia = targetSection.media
+                        val media = if (targetMedia != null && targetMedia in membersMedia) {
+                            targetMedia
+                        } else {
+                            membersMedia.firstOrNull()
+                        }
+                        if (media != null) mediaIndex = media
                     }
-                    state.scrollToPage(target.coerceIn(0, tabs.lastIndex))
+                    state.scrollToPage(targetPage)
                 }
         }
 
@@ -362,38 +425,50 @@ private fun homeFeedTab(
 )
 
 /**
- * One Explore tab that hosts the anime/manga/novel variants of the same panel (sources, extensions
- * or migrate) behind a chip row and a horizontal pager, sharing the app bar with the current media.
+ * One Explore tab that hosts the visible anime/manga/novel variants of the same panel (sources,
+ * extensions or migrate) behind a chip row and a horizontal pager, sharing the app bar with the
+ * current media.
  */
 @Composable
 private fun groupedMediaTab(
     titleRes: StringResource,
-    mediaTabs: List<TabContent>,
+    mediaTabs: List<MediaTab>,
     invertSwipe: Boolean,
     swipeMedia: Boolean,
     selectedMedia: Int,
     onMediaSelected: (Int) -> Unit,
 ): TabContent {
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState { mediaTabs.size }
-    val currentIndex = pagerState.currentPage.coerceIn(0, mediaTabs.lastIndex)
-    // The three groups share one media selection: anime/manga/novel stays in sync across Sources,
+    fun targetIndex(media: Int): Int =
+        mediaTabs.indexOfFirst { it.media == media }.let { if (it >= 0) it else 0 }
+    // Start on the chip of the shared media when this group has it, otherwise on its first member.
+    val pagerState = rememberPagerState(initialPage = targetIndex(selectedMedia)) { mediaTabs.size }
+    val currentIndex = pagerState.currentPage.coerceIn(0, mediaTabs.lastIndex.coerceAtLeast(0))
+    val current = mediaTabs.getOrNull(currentIndex)?.tab ?: mediaTabs.first().tab
+    val mediaKey = mediaTabs.map { it.media }
+    // The groups share one media selection: anime/manga/novel stays in sync across Sources,
     // Extensions and Migrate, including when Explore is re-tapped to open the right search.
-    LaunchedEffect(selectedMedia) {
-        val target = selectedMedia.coerceIn(0, mediaTabs.lastIndex)
+    LaunchedEffect(selectedMedia, mediaKey) {
+        val target = targetIndex(selectedMedia)
         if (pagerState.currentPage != target) pagerState.animateScrollToPage(target)
     }
+    // Hiding a section can shrink the group; keep the inner pager within bounds.
+    LaunchedEffect(mediaTabs.size) {
+        if (mediaTabs.isNotEmpty() && pagerState.currentPage > mediaTabs.lastIndex) {
+            pagerState.scrollToPage(mediaTabs.lastIndex)
+        }
+    }
+    val settledPage = pagerState.settledPage
     var reportedInitialPage by remember { mutableStateOf(false) }
-    LaunchedEffect(pagerState.currentPage) {
+    LaunchedEffect(settledPage) {
         if (reportedInitialPage) {
-            onMediaSelected(pagerState.currentPage.coerceIn(0, mediaTabs.lastIndex))
+            mediaTabs.getOrNull(settledPage)?.let { onMediaSelected(it.media) }
         } else {
-            // The pager starts at 0 before selectedMedia is applied; don't overwrite the shared
-            // selection with that transient page.
+            // The pager is already composed on its initial target; don't overwrite the shared
+            // selection from the other groups during the first composition.
             reportedInitialPage = true
         }
     }
-    val current = mediaTabs[currentIndex]
     return TabContent(
         titleRes = titleRes,
         searchEnabled = current.searchEnabled,
@@ -410,14 +485,14 @@ private fun groupedMediaTab(
                         .consumeHorizontalDrags(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    mediaTabs.forEachIndexed { index, tab ->
+                    mediaTabs.forEachIndexed { index, mediaTab ->
                         FilterChip(
                             modifier = Modifier.weight(1f),
                             selected = index == currentIndex,
                             onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
                             label = {
                                 Text(
-                                    text = stringResource(mediaLabel(index)),
+                                    text = stringResource(mediaLabel(mediaTab.media)),
                                     maxLines = 1,
                                 )
                             },
@@ -434,12 +509,22 @@ private fun groupedMediaTab(
                     // is chosen with the chips above.
                     userScrollEnabled = swipeMedia,
                 ) { page ->
-                    mediaTabs[page].content(padding, snackbar)
+                    mediaTabs.getOrNull(page)?.let { it.tab.content(padding, snackbar) }
                 }
             }
         },
     )
 }
+
+private data class ExplorePagePlan(
+    val sections: List<ExploreSection>,
+    val group: ExploreSectionGroup?,
+)
+
+private data class MediaTab(
+    val media: Int,
+    val tab: TabContent,
+)
 
 private fun Modifier.consumeHorizontalDrags(): Modifier = pointerInput(Unit) {
     detectHorizontalDragGestures { change, _ -> change.consume() }

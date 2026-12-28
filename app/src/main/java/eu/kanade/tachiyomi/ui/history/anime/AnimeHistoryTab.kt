@@ -27,6 +27,7 @@ import eu.kanade.presentation.history.HistoryDeleteDialog
 import eu.kanade.presentation.history.HistoryScreen
 import eu.kanade.presentation.history.anime.AnimeHistoryScreen
 import eu.kanade.presentation.util.LocalNavigateUp
+import eu.kanade.presentation.util.isTabletUi
 import eu.kanade.tachiyomi.ui.browse.anime.migration.anime.season.MigrateSeasonSelectScreen
 import eu.kanade.tachiyomi.ui.browse.anime.migration.search.MigrateAnimeDialog
 import eu.kanade.tachiyomi.ui.browse.anime.migration.search.MigrateAnimeDialogScreenModel
@@ -70,7 +71,8 @@ fun Screen.animeHistoryTab(
 
     val uiPreferences = remember { Injekt.get<UiPreferences>() }
     val historyDesign by uiPreferences.historyDesign().collectPreferenceAsState()
-    val legacyHistory = historyDesign == HistoryDesign.SYSTEM_DEFAULT
+    val largeScreen = isTabletUi()
+    val legacyHistory = historyDesign == HistoryDesign.SYSTEM_DEFAULT || largeScreen
     val layout = when (historyDesign) {
         HistoryDesign.DETAILED -> HistoryLayout.Detailed
         HistoryDesign.COMPACT, HistoryDesign.SYSTEM_DEFAULT -> HistoryLayout.Compact

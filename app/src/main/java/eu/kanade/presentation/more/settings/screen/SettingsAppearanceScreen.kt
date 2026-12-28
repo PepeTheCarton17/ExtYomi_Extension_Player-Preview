@@ -74,8 +74,10 @@ import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguageScreen
 import eu.kanade.presentation.more.settings.screen.appearance.NavBarOrderScreen
+import eu.kanade.presentation.more.settings.screen.browse.ExploreSectionsScreen
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
+import eu.kanade.presentation.util.isTabletUi
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.main.AppIconManager
 import eu.kanade.tachiyomi.util.system.toast
@@ -119,20 +121,30 @@ object SettingsAppearanceScreen : SearchableSettings {
     private fun getHistoryDesignGroup(
         uiPreferences: UiPreferences,
     ): Preference.PreferenceGroup {
+        val largeScreen = isTabletUi()
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_history_design),
-            preferenceItems = persistentListOf(
-                Preference.PreferenceItem.ListPreference(
-                    preference = uiPreferences.historyDesign(),
-                    entries = persistentMapOf(
-                        HistoryDesign.COMPACT to stringResource(MR.strings.history_design_compact),
-                        HistoryDesign.DETAILED to stringResource(MR.strings.history_design_detailed),
-                        HistoryDesign.SYSTEM_DEFAULT to stringResource(MR.strings.history_design_system_default),
+            preferenceItems = buildList<Preference.PreferenceItem<out Any>> {
+                add(
+                    Preference.PreferenceItem.ListPreference(
+                        preference = uiPreferences.historyDesign(),
+                        entries = persistentMapOf(
+                            HistoryDesign.COMPACT to stringResource(MR.strings.history_design_compact),
+                            HistoryDesign.DETAILED to stringResource(MR.strings.history_design_detailed),
+                            HistoryDesign.SYSTEM_DEFAULT to stringResource(MR.strings.history_design_system_default),
+                        ),
+                        title = stringResource(MR.strings.pref_history_design),
+                        onValueChanged = { true },
                     ),
-                    title = stringResource(MR.strings.pref_history_design),
-                    onValueChanged = { true },
-                ),
-            ),
+                )
+                if (largeScreen) {
+                    add(
+                        Preference.PreferenceItem.InfoPreference(
+                            title = stringResource(MR.strings.history_design_large_screen_note),
+                        ),
+                    )
+                }
+            }.toImmutableList(),
         )
     }
 
@@ -462,29 +474,19 @@ object SettingsAppearanceScreen : SearchableSettings {
     private fun getExploreGroup(
         uiPreferences: UiPreferences,
     ): Preference.PreferenceGroup {
+        val navigator = LocalNavigator.currentOrThrow
         val exploreSwipeMode by uiPreferences.exploreSwipeMode().collectAsState()
         val grouped by uiPreferences.exploreGroupMedia().collectAsState()
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.pref_category_explore),
             preferenceItems = buildList<Preference.PreferenceItem<out Any>> {
                 add(
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = uiPreferences.exploreShowNewHome(),
-                        title = stringResource(AYMR.strings.pref_explore_show_new_home),
-                        subtitle = stringResource(AYMR.strings.pref_explore_show_new_home_summary),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(AYMR.strings.pref_explore_sections),
+                        subtitle = stringResource(AYMR.strings.pref_explore_sections_summary),
+                        onClick = { navigator.push(ExploreSectionsScreen()) },
                     ),
                 )
-                if (!StandaloneScope.isActive) {
-                    add(
-                        Preference.PreferenceItem.SwitchPreference(
-                            preference = uiPreferences.exploreShowStandaloneApps(),
-                            title = stringResource(AYMR.strings.pref_explore_show_standalone_apps),
-                            subtitle = stringResource(
-                                AYMR.strings.pref_explore_show_standalone_apps_summary,
-                            ),
-                        ),
-                    )
-                }
                 add(
                     Preference.PreferenceItem.SwitchPreference(
                         preference = uiPreferences.exploreInvertSwipe(),

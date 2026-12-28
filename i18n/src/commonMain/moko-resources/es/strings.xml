@@ -1388,4 +1388,6 @@
     <string name="history_design_compact">Compacto (normal)</string>
     <string name="history_design_detailed">Detallado</string>
     <string name="history_design_system_default">Volver al sistema de Historial predeterminado</string>
+    <string name="history_design_large_screen_note">En pantallas grandes se usa automáticamente el Historial predeterminado.</string>
+    <string name="changelog_0_4_39_1">Historial: en pantallas grandes se usa automáticamente el historial predeterminado, mejor adaptado. Explorar: nueva Navegación de Explorar en Más &gt; Ajustes &gt; Explorar para reordenar los apartados y elegir cuál se abre por defecto; en Apariencia &gt; Explorar, Apartados de Explorar permite ocultar o desactivar secciones (incluidos Inicio y Apps independientes) y las ocultas dejan de aparecer en la navegación.</string>
 </resources>
