@@ -11,7 +11,7 @@ import kotlin.math.absoluteValue
 private const val SIDE_SCALE = 0.88f
 private const val SIDE_ALPHA = 0.6f
 private val CenteredElevation = 12.dp
-private val CardShape = RoundedCornerShape(24.dp)
+internal val ContinueCardCornerShape = RoundedCornerShape(24.dp)
 
 /** Shrinks, fades and drops the shadow of a page as it leaves the center, following the drag. */
 fun Modifier.coverFlowEffect(pagerState: PagerState, page: Int): Modifier = graphicsLayer {
@@ -21,6 +21,6 @@ fun Modifier.coverFlowEffect(pagerState: PagerState, page: Int): Modifier = grap
     scaleY = scale
     alpha = lerp(1f, SIDE_ALPHA, distance)
     shadowElevation = lerp(CenteredElevation.toPx(), 0f, distance)
-    shape = CardShape
+    shape = ContinueCardCornerShape
     clip = true
 }
