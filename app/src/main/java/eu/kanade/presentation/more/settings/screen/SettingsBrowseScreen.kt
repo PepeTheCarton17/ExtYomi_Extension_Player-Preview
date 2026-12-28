@@ -12,6 +12,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.browse.AnimeExtensionReposScreen
+import eu.kanade.presentation.more.settings.screen.browse.ExploreNavigationScreen
 import eu.kanade.presentation.more.settings.screen.browse.MangaExtensionReposScreen
 import eu.kanade.presentation.more.settings.screen.browse.NovelExtensionReposScreen
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
@@ -61,6 +62,16 @@ object SettingsBrowseScreen : SearchableSettings {
         )
 
         return listOf(
+            Preference.PreferenceGroup(
+                title = stringResource(AYMR.strings.pref_explore_navigation_group),
+                preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(AYMR.strings.pref_explore_navigation_style),
+                        subtitle = stringResource(AYMR.strings.pref_explore_navigation_style_summary),
+                        onClick = { navigator.push(ExploreNavigationScreen()) },
+                    ),
+                ),
+            ),
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.label_sources),
                 preferenceItems = persistentListOf(

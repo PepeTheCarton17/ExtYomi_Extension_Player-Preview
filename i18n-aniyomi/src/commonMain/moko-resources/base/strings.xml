@@ -879,6 +879,16 @@
     <string name="home_feed_carousel_rows">Carousel rows</string>
     <string name="home_feed_carousel_rows_summary">Peeking cards that slide as a carousel; turn off for the classic row</string>
     <string name="pref_category_explore">Explore</string>
+    <string name="pref_explore_navigation_group">Navigation</string>
+    <string name="pref_explore_navigation_style">Explore navigation</string>
+    <string name="pref_explore_navigation_style_summary">Reorder Explore sections and choose which one opens by default</string>
+    <string name="pref_explore_navigation_hint">Drag to reorder. Mark the section that opens when you enter Explore.</string>
+    <string name="pref_explore_reorder">Reorder %1$s</string>
+    <string name="pref_explore_move_up">Move up</string>
+    <string name="pref_explore_move_down">Move down</string>
+    <string name="pref_explore_sections">Explore sections</string>
+    <string name="pref_explore_sections_summary">Choose which sections show in Explore</string>
+    <string name="pref_explore_sections_hint">Uncheck to hide a section from Explore. Hidden sections also disappear from Explore navigation. At least one section must remain visible.</string>
     <string name="pref_explore_show_new_home">Show new Home</string>
     <string name="pref_explore_show_new_home_summary">Adds the recommendation feed as the first Explore tab</string>
     <string name="pref_explore_show_standalone_apps">Show standalone apps</string>

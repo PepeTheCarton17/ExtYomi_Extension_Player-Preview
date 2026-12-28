@@ -1527,4 +1527,6 @@
     <string name="history_design_compact">Compact (default)</string>
     <string name="history_design_detailed">Detailed</string>
     <string name="history_design_system_default">Return to the default history system</string>
+    <string name="history_design_large_screen_note">On large screens the default History is used automatically.</string>
+    <string name="changelog_0_4_39_1">History: on large screens the default History is used automatically, as it fits large layouts better. Explore: new Explore navigation in More > Settings > Explore to reorder sections and choose which one opens by default; in Appearance > Explore, Explore sections lets you hide or disable sections (including Home and Standalone apps), and hidden sections no longer appear in Explore navigation.</string>
 </resources>

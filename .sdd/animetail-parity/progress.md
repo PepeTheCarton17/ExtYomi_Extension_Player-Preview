@@ -288,6 +288,19 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.39 - Historial en pantallas grandes y navegacion de Explorar
+
+- Historial: en pantallas grandes (`isTabletUi()`) se usa automaticamente el historial
+  predeterminado (legacy), mejor adaptado, con aviso en Ajustes > Apariencia > Diseno de Historial.
+- Explorar: nuevo modelo `ExploreSection` (Inicio, fuentes/extensiones/migracion por tipo y Apps
+  independientes) con prefs `exploreHiddenSections`, `exploreOrder` y `exploreDefaultSection`.
+- Ajustes > Explorar: grupo Navegacion con `ExploreNavigationScreen` para arrastrar el orden y
+  elegir el apartado predeterminado al abrir (solo muestra apartados visibles; sin desactivar).
+- Ajustes > Apariencia > Explorar: `ExploreSectionsScreen` para ocultar/desactivar apartados,
+  incluidos Inicio y Apps independientes; los ocultos desaparecen tambien de la navegacion y se
+  impide dejar Explorar sin apartados visibles.
+- `BrowseTab` respeta orden, ocultos, predeterminado y modo agrupado; App 0.4.39 / 224.
+
 ## 0.4.38 - Nuevo diseno de historial (Animetail) y cola de descargas
 
 - Historial: portado el rediseno de Animetail latest (d23b15f0) con logica pura en `app/.../domain/history`
