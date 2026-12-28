@@ -3,6 +3,7 @@ package eu.kanade.domain.ui
 import eu.kanade.domain.ui.model.AppIcon
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.ExploreSwipeMode
+import eu.kanade.domain.ui.model.HistoryDesign
 import eu.kanade.domain.ui.model.HomeFeedSort
 import eu.kanade.domain.ui.model.HomeFeedStyle
 import eu.kanade.domain.ui.model.HomeTabsMode
@@ -143,6 +144,9 @@ class UiPreferences(
 
     // Which Manga/Anime sub-tabs are shown (and the default) in Updates/History/Browse.
     fun homeTabsMode() = preferenceStore.getEnum("home_tabs_mode", HomeTabsMode.ALL)
+
+    // Design of the History screen; SYSTEM_DEFAULT keeps the legacy history.
+    fun historyDesign() = preferenceStore.getEnum("pref_history_design", HistoryDesign.COMPACT)
 
     // Scope of a generated standalone app: the single extension it is built around.
     fun standaloneSourceId() = preferenceStore.getLong("standalone_source_id", -1L)

@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.data.download.manga
 
 import android.content.Context
+import eu.kanade.tachiyomi.data.download.DownloadQueueKind
+import eu.kanade.tachiyomi.data.download.DownloadQueueTracker
 import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
 import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.source.model.Page
@@ -126,6 +128,7 @@ class MangaDownloadManager(
             add(0, toAdd)
             reorderQueue(this)
         }
+        DownloadQueueTracker.markQueued(toAdd.queueKind())
         startDownloads()
     }
 
@@ -146,7 +149,17 @@ class MangaDownloadManager(
      * @param autoStart whether to start the downloader after enqueing the chapters.
      */
     fun downloadChapters(manga: Manga, chapters: List<Chapter>, autoStart: Boolean = true) {
+        val queuedChapterIds = queueState.value.mapTo(mutableSetOf()) { it.chapter.id }
         downloader.queueChapters(manga, chapters, autoStart)
+        // Automatic library updates queue with autoStart disabled; only user downloads pick the queue tab.
+        val addedDownload = autoStart &&
+            queueState.value.any {
+                it.manga.isNovel == manga.isNovel && it.chapter.id !in queuedChapterIds
+            }
+        if (addedDownload) {
+            val kind = if (manga.isNovel) DownloadQueueKind.NOVEL else DownloadQueueKind.MANGA
+            DownloadQueueTracker.markQueued(kind)
+        }
     }
 
     /**
@@ -160,7 +173,12 @@ class MangaDownloadManager(
             addAll(0, downloads)
             reorderQueue(this)
         }
+        DownloadQueueTracker.markQueued(downloads.map { it.queueKind() })
         if (!MangaDownloadJob.isRunning(context)) startDownloads()
+    }
+
+    private fun MangaDownload.queueKind(): DownloadQueueKind {
+        return if (manga.isNovel) DownloadQueueKind.NOVEL else DownloadQueueKind.MANGA
     }
 
     /**

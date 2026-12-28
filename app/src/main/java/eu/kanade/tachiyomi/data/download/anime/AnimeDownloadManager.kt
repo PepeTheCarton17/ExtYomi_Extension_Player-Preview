@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.data.download.anime
 import android.content.Context
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.data.download.DownloadQueueKind
+import eu.kanade.tachiyomi.data.download.DownloadQueueTracker
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import eu.kanade.tachiyomi.util.size
 import kotlinx.coroutines.flow.Flow
@@ -126,6 +128,7 @@ class AnimeDownloadManager(
             add(0, toAdd)
             reorderQueue(this)
         }
+        DownloadQueueTracker.markQueued(DownloadQueueKind.ANIME)
         startDownloads()
     }
 
@@ -154,7 +157,12 @@ class AnimeDownloadManager(
         video: Video? = null,
     ) {
         val filteredEpisodes = getEpisodesToDownload(episodes)
+        val queuedEpisodeIds = queueState.value.mapTo(mutableSetOf()) { it.episode.id }
         downloader.queueEpisodes(anime, filteredEpisodes, autoStart, alt, video)
+        // Automatic library updates queue with autoStart disabled; only user downloads pick the queue tab.
+        if (autoStart && queueState.value.any { it.episode.id !in queuedEpisodeIds }) {
+            DownloadQueueTracker.markQueued(DownloadQueueKind.ANIME)
+        }
     }
 
     /**
@@ -168,6 +176,7 @@ class AnimeDownloadManager(
             addAll(0, downloads)
             reorderQueue(this)
         }
+        DownloadQueueTracker.markQueued(DownloadQueueKind.ANIME)
         if (!AnimeDownloadJob.isRunning(context)) startDownloads()
     }
 

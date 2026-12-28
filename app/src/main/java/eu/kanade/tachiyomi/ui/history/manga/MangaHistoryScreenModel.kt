@@ -6,12 +6,18 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.entries.manga.interactor.UpdateManga
+import eu.kanade.domain.history.HistoryContent
+import eu.kanade.domain.history.HistoryEntry
+import eu.kanade.domain.history.toHistoryEntry
+import eu.kanade.domain.items.chapter.interactor.SetReadStatus
 import eu.kanade.domain.track.manga.interactor.AddMangaTracks
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.presentation.history.manga.MangaHistoryUiModel
+import eu.kanade.tachiyomi.ui.history.PendingHistoryRemoval
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -41,7 +48,9 @@ import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.history.manga.interactor.GetMangaHistory
 import tachiyomi.domain.history.manga.interactor.GetNextChapters
 import tachiyomi.domain.history.manga.interactor.RemoveMangaHistory
+import tachiyomi.domain.history.manga.model.MangaHistoryEntry
 import tachiyomi.domain.history.manga.model.MangaHistoryWithRelations
+import tachiyomi.domain.items.chapter.interactor.GetChapter
 import tachiyomi.domain.items.chapter.model.Chapter
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.manga.service.MangaSourceManager
@@ -56,11 +65,13 @@ class MangaHistoryScreenModel(
     private val getCategories: GetMangaCategories = Injekt.get(),
     private val getDuplicateLibraryManga: GetDuplicateLibraryManga = Injekt.get(),
     private val getHistory: GetMangaHistory = Injekt.get(),
+    private val getChapter: GetChapter = Injekt.get(),
     private val getManga: GetManga = Injekt.get(),
     private val getNextChapters: GetNextChapters = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
     private val removeHistory: RemoveMangaHistory = Injekt.get(),
     private val setMangaCategories: SetMangaCategories = Injekt.get(),
+    private val setReadStatus: SetReadStatus = Injekt.get(),
     private val updateManga: UpdateManga = Injekt.get(),
     val snackbarHostState: SnackbarHostState = SnackbarHostState(),
     private val sourceManager: MangaSourceManager = Injekt.get(),
@@ -74,6 +85,10 @@ class MangaHistoryScreenModel(
     private val _query: MutableStateFlow<String?> = MutableStateFlow(null)
     val query: StateFlow<String?> = _query.asStateFlow()
 
+    val pendingRemoval = PendingHistoryRemoval()
+
+    private var latestEntries: List<HistoryEntry> = emptyList()
+
     init {
         screenModelScope.launch {
             _query.collectLatest { query ->
@@ -85,6 +100,26 @@ class MangaHistoryScreenModel(
                     .map { it.toHistoryUiModels() }
                     .flowOn(Dispatchers.IO)
                     .collect { newList -> mutableState.update { it.copy(list = newList) } }
+            }
+        }
+
+        screenModelScope.launch {
+            _query.collectLatest { query ->
+                getHistory.subscribeEntries(query ?: "")
+                    .distinctUntilChanged()
+                    .map { it.toHistoryEntries() }
+                    .catch { error ->
+                        logcat(LogPriority.ERROR, error)
+                        _events.send(Event.InternalError)
+                    }
+                    .flowOn(Dispatchers.IO)
+                    .combine(pendingRemoval.hiddenIds) { entries, hiddenIds ->
+                        latestEntries = entries
+                        entries.toHistoryContent(hiddenIds, query)
+                    }
+                    .collect { content ->
+                        mutableState.update { it.copy(historyContent = content) }
+                    }
             }
         }
     }
@@ -112,6 +147,23 @@ class MangaHistoryScreenModel(
             }
     }
 
+    private fun List<MangaHistoryEntry>.toHistoryEntries(): List<HistoryEntry> {
+        // Split by the persisted is_novel flag carried on each row (no runtime source classification),
+        // so novels don't leak into the manga history during the cold-start source-loading race.
+        return filter { it.isNovel == novelOnly }
+            .filter { standaloneSourceId < 0 || it.coverData.sourceId == standaloneSourceId }
+            .map { it.toHistoryEntry(sourceManager.getOrStub(it.coverData.sourceId).name) }
+    }
+
+    private fun List<HistoryEntry>.toHistoryContent(
+        hiddenIds: Set<Long>,
+        searchQuery: String?,
+    ): HistoryContent {
+        val content = HistoryContent.from(filterNot { it.historyId in hiddenIds })
+        // Searching narrows the list down, so a carousel of unrelated titles would only get in the way.
+        return if (searchQuery.isNullOrBlank()) content else content.copy(continueEntries = emptyList())
+    }
+
     suspend fun getNextChapter(): Chapter? {
         return withIOContext { getNextChapters.await(onlyUnread = false).firstOrNull() }
     }
@@ -136,6 +188,58 @@ class MangaHistoryScreenModel(
     fun removeAllFromHistory(mangaId: Long) {
         screenModelScope.launchIO {
             removeHistory.await(mangaId)
+        }
+    }
+
+    /** Marks the chapters as read like the updates screen does. */
+    fun markChaptersRead(mangaId: Long, chapterIds: List<Long>) {
+        if (chapterIds.isEmpty()) return
+        screenModelScope.launchIO {
+            try {
+                val chapters = chapterIds.mapNotNull { getChapter.await(it) }
+                if (chapters.isEmpty()) return@launchIO
+                val result = setReadStatus.await(read = true, chapters = chapters.toTypedArray())
+                if (result is SetReadStatus.Result.InternalError) {
+                    logcat(LogPriority.ERROR, result.error)
+                    _events.send(Event.InternalError)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e)
+                _events.send(Event.InternalError)
+            }
+        }
+    }
+
+    /** Hides the rows right away; [commitRemoval] or [restoreHistory] settles them once the snackbar closes. */
+    fun removeFromHistory(historyIds: List<Long>) {
+        if (historyIds.isEmpty()) return
+        pendingRemoval.hide(historyIds)
+        _events.trySend(Event.EntriesRemoved(historyIds))
+    }
+
+    fun removeTitleFromHistory(mangaId: Long) {
+        val historyIds = latestEntries.filter { it.titleId == mangaId }.map { it.historyId }
+        removeFromHistory(historyIds)
+    }
+
+    fun restoreHistory(historyIds: List<Long>) {
+        pendingRemoval.release(historyIds)
+    }
+
+    fun commitRemoval(historyIds: List<Long>) {
+        screenModelScope.launchIO {
+            try {
+                removeHistory.awaitEntries(historyIds)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e)
+                _events.send(Event.InternalError)
+            } finally {
+                pendingRemoval.release(historyIds)
+            }
         }
     }
 
@@ -262,6 +366,7 @@ class MangaHistoryScreenModel(
         val searchQuery: String? = null,
         val list: List<MangaHistoryUiModel>? = null,
         val dialog: Dialog? = null,
+        val historyContent: HistoryContent? = null,
     )
 
     sealed interface Dialog {
@@ -276,6 +381,7 @@ class MangaHistoryScreenModel(
     }
 
     sealed interface Event {
+        data class EntriesRemoved(val historyIds: List<Long>) : Event
         data class OpenChapter(val chapter: Chapter?) : Event
         data object InternalError : Event
         data object HistoryCleared : Event

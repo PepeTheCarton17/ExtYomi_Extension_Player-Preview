@@ -47,7 +47,7 @@ fun TabbedScreen(
     onChangeAnimeSearchQuery: (String?) -> Unit = {},
     // Flips the direction of the page swipe without changing the tab order.
     reverseLayout: Boolean = false,
-
+    userScrollEnabled: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -153,6 +153,7 @@ fun TabbedScreen(
                 state = state,
                 verticalAlignment = Alignment.Top,
                 reverseLayout = reverseLayout,
+                userScrollEnabled = userScrollEnabled,
             ) { page ->
                 tabs[page].content(
                     PaddingValues(bottom = contentPadding.calculateBottomPadding()),

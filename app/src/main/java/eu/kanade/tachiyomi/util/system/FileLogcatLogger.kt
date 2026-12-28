@@ -217,8 +217,13 @@ class FileLogcatLogger(
         private fun parseEntryTimestamp(line: String, format: SimpleDateFormat): Long? {
             // "2026-12-24 01:07:31.944 -0600 12345 thread E/Tag: message"
             if (line.length < 30 || line[29] != ' ') return null
-            if (line[4] != '-' || line[7] != '-' || line[10] != ' ' ||
-                line[13] != ':' || line[16] != ':' || line[19] != '.' || line[23] != ' '
+            if (line[4] != '-' ||
+                line[7] != '-' ||
+                line[10] != ' ' ||
+                line[13] != ':' ||
+                line[16] != ':' ||
+                line[19] != '.' ||
+                line[23] != ' '
             ) {
                 return null
             }

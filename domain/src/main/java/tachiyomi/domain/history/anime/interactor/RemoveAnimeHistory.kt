@@ -15,6 +15,10 @@ class RemoveAnimeHistory(
         repository.resetAnimeHistory(history.id)
     }
 
+    suspend fun awaitEntries(historyIds: Collection<Long>) {
+        historyIds.forEach { repository.resetAnimeHistory(it) }
+    }
+
     suspend fun await(animeId: Long) {
         repository.resetHistoryByAnimeId(animeId)
     }

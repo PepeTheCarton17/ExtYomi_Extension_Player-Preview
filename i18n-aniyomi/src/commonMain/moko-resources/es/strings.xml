@@ -986,4 +986,11 @@
     <string name="carousel_share">Compartir</string>
     <string name="carousel_downloading">Descargando…</string>
     <string name="carousel_downloaded">Descargado</string>
+    <string name="history_continue_watching">Continuar viendo</string>
+    <string name="history_episode_number">Ep. %1$s</string>
+    <string name="history_remaining_hours">%1$d h %2$02d min</string>
+    <string name="history_remaining_minutes">%1$d min</string>
+    <string name="history_remaining_under_minute">&lt;1 min</string>
+    <string name="history_seen">Visto</string>
+    <string name="history_time_left">Quedan %1$s</string>
 </resources>

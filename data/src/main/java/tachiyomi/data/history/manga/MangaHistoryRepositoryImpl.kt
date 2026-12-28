@@ -6,6 +6,7 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.handlers.manga.MangaDatabaseHandler
 import tachiyomi.domain.history.manga.model.MangaHistory
+import tachiyomi.domain.history.manga.model.MangaHistoryEntry
 import tachiyomi.domain.history.manga.model.MangaHistoryUpdate
 import tachiyomi.domain.history.manga.model.MangaHistoryWithRelations
 import tachiyomi.domain.history.manga.repository.MangaHistoryRepository
@@ -18,6 +19,12 @@ class MangaHistoryRepositoryImpl(
     override fun getMangaHistory(query: String): Flow<List<MangaHistoryWithRelations>> {
         return handler.subscribeToList {
             historyViewQueries.history(query, MangaHistoryMapper::mapMangaHistoryWithRelations)
+        }
+    }
+
+    override fun getMangaHistoryEntries(query: String): Flow<List<MangaHistoryEntry>> {
+        return handler.subscribeToList {
+            historyViewQueries.getHistoryEntries(query, MangaHistoryMapper::mapMangaHistoryEntry)
         }
     }
 

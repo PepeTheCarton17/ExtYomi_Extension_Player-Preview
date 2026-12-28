@@ -2,6 +2,7 @@ package tachiyomi.domain.history.manga.interactor
 
 import kotlinx.coroutines.flow.Flow
 import tachiyomi.domain.history.manga.model.MangaHistory
+import tachiyomi.domain.history.manga.model.MangaHistoryEntry
 import tachiyomi.domain.history.manga.model.MangaHistoryWithRelations
 import tachiyomi.domain.history.manga.repository.MangaHistoryRepository
 
@@ -15,5 +16,9 @@ class GetMangaHistory(
 
     fun subscribe(query: String): Flow<List<MangaHistoryWithRelations>> {
         return repository.getMangaHistory(query)
+    }
+
+    fun subscribeEntries(query: String): Flow<List<MangaHistoryEntry>> {
+        return repository.getMangaHistoryEntries(query)
     }
 }

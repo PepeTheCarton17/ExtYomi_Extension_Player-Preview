@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -38,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -60,6 +62,10 @@ import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.NestedMenuItem
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.data.download.DownloadQueueKind
+import eu.kanade.tachiyomi.data.download.DownloadQueueTracker
+import eu.kanade.tachiyomi.data.download.selectInitialQueuePage
+import eu.kanade.tachiyomi.data.download.selectPendingQueueKind
 import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadHeaderItem
 import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadQueueScreenModel
 import eu.kanade.tachiyomi.ui.download.anime.animeDownloadTab
@@ -67,6 +73,7 @@ import eu.kanade.tachiyomi.ui.download.manga.MangaDownloadHeaderItem
 import eu.kanade.tachiyomi.ui.download.manga.MangaDownloadQueueScreenModel
 import eu.kanade.tachiyomi.ui.download.manga.mangaDownloadTab
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
@@ -94,18 +101,98 @@ data object DownloadsTab : Tab {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val animeScreenModel = rememberScreenModel { AnimeDownloadQueueScreenModel() }
-        val mangaScreenModel = rememberScreenModel { MangaDownloadQueueScreenModel() }
+        val mangaScreenModel = rememberScreenModel { MangaDownloadQueueScreenModel(novelOnly = false) }
+        val novelScreenModel = rememberScreenModel(tag = "novel-download-queue") {
+            MangaDownloadQueueScreenModel(novelOnly = true)
+        }
         val animeDownloadList by animeScreenModel.state.collectAsState()
         val mangaDownloadList by mangaScreenModel.state.collectAsState()
+        val novelDownloadList by novelScreenModel.state.collectAsState()
         val animeDownloadCount by remember {
             derivedStateOf { animeDownloadList.sumOf { it.subItems.size } }
         }
         val mangaDownloadCount by remember {
             derivedStateOf { mangaDownloadList.sumOf { it.subItems.size } }
         }
+        val novelDownloadCount by remember {
+            derivedStateOf { novelDownloadList.sumOf { it.subItems.size } }
+        }
 
-        val state = rememberPagerState { 2 }
+        val trackerState by DownloadQueueTracker.state.collectAsState()
+        val animeHasDownloads = animeDownloadList.isNotEmpty()
+        val mangaHasDownloads = mangaDownloadList.isNotEmpty()
+        val novelHasDownloads = novelDownloadList.isNotEmpty()
+        val pendingKinds = remember(animeHasDownloads, mangaHasDownloads, novelHasDownloads) {
+            buildSet {
+                if (animeHasDownloads) add(DownloadQueueKind.ANIME)
+                if (mangaHasDownloads) add(DownloadQueueKind.MANGA)
+                if (novelHasDownloads) add(DownloadQueueKind.NOVEL)
+            }
+        }
+        val initialPage = remember {
+            selectInitialQueuePage(
+                pendingKinds = pendingKinds,
+                lastQueuedKind = trackerState.lastQueuedKind,
+                order = trackerState.order,
+            )
+        }
+        val state = rememberPagerState(initialPage = initialPage) { QUEUE_TAB_COUNT }
+        val currentDownloadCount = when (state.currentPage) {
+            TAB_ANIME -> animeDownloadCount
+            TAB_MANGA -> mangaDownloadCount
+            TAB_NOVEL -> novelDownloadCount
+            else -> 0
+        }
         val snackbarHostState = remember { SnackbarHostState() }
+
+        // Follow the queue automatically until the user picks or drags a tab manually.
+        var autoFollow by remember { mutableStateOf(true) }
+        var autoScrolling by remember { mutableStateOf(false) }
+        var initialPageApplied by remember { mutableStateOf(false) }
+
+        LaunchedEffect(pendingKinds, trackerState, autoFollow) {
+            if (!autoFollow || pendingKinds.isEmpty()) return@LaunchedEffect
+            if (!initialPageApplied) {
+                initialPageApplied = true
+                val initial = selectInitialQueuePage(
+                    pendingKinds = pendingKinds,
+                    lastQueuedKind = trackerState.lastQueuedKind,
+                    order = trackerState.order,
+                )
+                if (state.currentPage != initial) {
+                    autoScrolling = true
+                    try {
+                        state.animateScrollToPage(initial)
+                    } finally {
+                        autoScrolling = false
+                    }
+                }
+                return@LaunchedEffect
+            }
+            val currentKind = DownloadQueueKind.entries.getOrNull(state.currentPage) ?: return@LaunchedEffect
+            if (currentKind in pendingKinds) return@LaunchedEffect
+            val nextKind = selectPendingQueueKind(
+                pendingKinds = pendingKinds,
+                lastQueuedKind = trackerState.lastQueuedKind,
+                order = trackerState.order,
+            ) ?: return@LaunchedEffect
+            autoScrolling = true
+            try {
+                state.animateScrollToPage(nextKind.ordinal)
+            } finally {
+                autoScrolling = false
+            }
+        }
+
+        LaunchedEffect(state) {
+            snapshotFlow { state.isScrollInProgress }
+                .distinctUntilChanged()
+                .collect { isScrolling ->
+                    if (isScrolling && !autoScrolling) {
+                        autoFollow = false
+                    }
+                }
+        }
 
         val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
         var fabExpanded by remember { mutableStateOf(true) }
@@ -142,10 +229,10 @@ data object DownloadsTab : Tab {
                                 modifier = Modifier.weight(1f, false),
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (animeDownloadCount > 0) {
+                            if (currentDownloadCount > 0) {
                                 val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
                                 Pill(
-                                    text = "$animeDownloadCount",
+                                    text = "$currentDownloadCount",
                                     modifier = Modifier.padding(start = 4.dp),
                                     color = MaterialTheme.colorScheme.onBackground
                                         .copy(alpha = pillAlpha),
@@ -157,8 +244,9 @@ data object DownloadsTab : Tab {
                     navigateUp = navigator::pop,
                     actions = {
                         when (state.currentPage) {
-                            0 -> AnimeActions(animeScreenModel, animeDownloadList)
-                            1 -> MangaActions(mangaScreenModel, mangaDownloadList)
+                            TAB_ANIME -> AnimeActions(animeScreenModel, animeDownloadList)
+                            TAB_MANGA -> MangaActions(mangaScreenModel, mangaDownloadList)
+                            TAB_NOVEL -> MangaActions(novelScreenModel, novelDownloadList)
                         }
                     },
                     scrollBehavior = scrollBehavior,
@@ -167,8 +255,9 @@ data object DownloadsTab : Tab {
             floatingActionButton = {
                 AnimatedVisibility(
                     visible = when (state.currentPage) {
-                        0 -> animeDownloadList.isNotEmpty()
-                        1 -> mangaDownloadList.isNotEmpty()
+                        TAB_ANIME -> animeDownloadList.isNotEmpty()
+                        TAB_MANGA -> mangaDownloadList.isNotEmpty()
+                        TAB_NOVEL -> novelDownloadList.isNotEmpty()
                         else -> false
                     },
                     enter = fadeIn(),
@@ -176,15 +265,22 @@ data object DownloadsTab : Tab {
                 ) {
                     val animeIsRunning by animeScreenModel.isDownloaderRunning.collectAsState()
                     val mangaIsRunning by mangaScreenModel.isDownloaderRunning.collectAsState()
+                    val isAnimePage = state.currentPage == TAB_ANIME
+                    val isRunning = if (isAnimePage) animeIsRunning else mangaIsRunning
                     ExtendedFloatingActionButton(
                         text = {
                             val id = when (state.currentPage) {
-                                0 -> if (animeIsRunning) {
+                                TAB_ANIME -> if (animeIsRunning) {
                                     AYMR.strings.action_stop
                                 } else {
                                     AYMR.strings.action_continue
                                 }
-                                1 -> if (mangaIsRunning) {
+                                TAB_MANGA -> if (mangaIsRunning) {
+                                    MR.strings.action_pause
+                                } else {
+                                    MR.strings.action_resume
+                                }
+                                TAB_NOVEL -> if (mangaIsRunning) {
                                     MR.strings.action_pause
                                 } else {
                                     MR.strings.action_resume
@@ -194,33 +290,27 @@ data object DownloadsTab : Tab {
                             Text(text = stringResource(id))
                         },
                         icon = {
-                            val icon = when (state.currentPage) {
-                                0 -> if (animeIsRunning) {
-                                    Icons.Outlined.Pause
-                                } else {
-                                    Icons.Filled.PlayArrow
-                                }
-                                1 -> if (mangaIsRunning) {
-                                    Icons.Outlined.Pause
-                                } else {
-                                    Icons.Filled.PlayArrow
-                                }
-                                else -> Icons.Filled.PlayArrow
-                            }
+                            val icon = if (isRunning) Icons.Outlined.Pause else Icons.Filled.PlayArrow
                             Icon(imageVector = icon, contentDescription = null)
                         },
                         onClick = {
                             when (state.currentPage) {
-                                0 -> if (animeIsRunning) {
+                                TAB_ANIME -> if (animeIsRunning) {
                                     animeScreenModel.pauseDownloads()
                                 } else {
                                     animeScreenModel.startDownloads()
                                 }
 
-                                1 -> if (mangaIsRunning) {
+                                TAB_MANGA -> if (mangaIsRunning) {
                                     mangaScreenModel.pauseDownloads()
                                 } else {
                                     mangaScreenModel.startDownloads()
+                                }
+
+                                TAB_NOVEL -> if (mangaIsRunning) {
+                                    novelScreenModel.pauseDownloads()
+                                } else {
+                                    novelScreenModel.startDownloads()
                                 }
                             }
                         },
@@ -242,8 +332,11 @@ data object DownloadsTab : Tab {
                 ) {
                     listOf(
                         Tab(
-                            selected = state.currentPage == 0,
-                            onClick = { scope.launch { state.animateScrollToPage(0) } },
+                            selected = state.currentPage == TAB_ANIME,
+                            onClick = {
+                                autoFollow = false
+                                scope.launch { state.animateScrollToPage(TAB_ANIME) }
+                            },
                             text = {
                                 TabText(
                                     text = stringResource(AYMR.strings.label_anime),
@@ -253,12 +346,29 @@ data object DownloadsTab : Tab {
                             unselectedContentColor = MaterialTheme.colorScheme.onSurface,
                         ),
                         Tab(
-                            selected = state.currentPage == 1,
-                            onClick = { scope.launch { state.animateScrollToPage(1) } },
+                            selected = state.currentPage == TAB_MANGA,
+                            onClick = {
+                                autoFollow = false
+                                scope.launch { state.animateScrollToPage(TAB_MANGA) }
+                            },
                             text = {
                                 TabText(
-                                    text = stringResource(AYMR.strings.manga),
+                                    text = stringResource(AYMR.strings.label_manga),
                                     badgeCount = mangaDownloadCount,
+                                )
+                            },
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        Tab(
+                            selected = state.currentPage == TAB_NOVEL,
+                            onClick = {
+                                autoFollow = false
+                                scope.launch { state.animateScrollToPage(TAB_NOVEL) }
+                            },
+                            text = {
+                                TabText(
+                                    text = stringResource(AYMR.strings.label_novel),
+                                    badgeCount = novelDownloadCount,
                                 )
                             },
                             unselectedContentColor = MaterialTheme.colorScheme.onSurface,
@@ -273,14 +383,22 @@ data object DownloadsTab : Tab {
                     pageNestedScrollConnection = nestedScrollConnection,
                 ) { page ->
                     when (page) {
-                        0 -> animeDownloadTab(
+                        TAB_ANIME -> animeDownloadTab(
                             nestedScrollConnection,
                         ).content(
                             PaddingValues(bottom = contentPadding.calculateBottomPadding()),
                             snackbarHostState,
                         )
-                        1 -> mangaDownloadTab(
+                        TAB_MANGA -> mangaDownloadTab(
                             nestedScrollConnection,
+                            novelOnly = false,
+                        ).content(
+                            PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+                            snackbarHostState,
+                        )
+                        TAB_NOVEL -> mangaDownloadTab(
+                            nestedScrollConnection,
+                            novelOnly = true,
                         ).content(
                             PaddingValues(bottom = contentPadding.calculateBottomPadding()),
                             snackbarHostState,
@@ -459,3 +577,8 @@ data object DownloadsTab : Tab {
         }
     }
 }
+
+private const val QUEUE_TAB_COUNT = 3
+private const val TAB_ANIME = 0
+private const val TAB_MANGA = 1
+private const val TAB_NOVEL = 2

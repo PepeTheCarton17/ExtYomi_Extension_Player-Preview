@@ -2,6 +2,7 @@ package tachiyomi.domain.history.manga.repository
 
 import kotlinx.coroutines.flow.Flow
 import tachiyomi.domain.history.manga.model.MangaHistory
+import tachiyomi.domain.history.manga.model.MangaHistoryEntry
 import tachiyomi.domain.history.manga.model.MangaHistoryUpdate
 import tachiyomi.domain.history.manga.model.MangaHistoryWithRelations
 import java.util.Date
@@ -9,6 +10,8 @@ import java.util.Date
 interface MangaHistoryRepository {
 
     fun getMangaHistory(query: String): Flow<List<MangaHistoryWithRelations>>
+
+    fun getMangaHistoryEntries(query: String): Flow<List<MangaHistoryEntry>>
 
     /** Emits after any local history write so device sync can diff its synced history state. */
     fun getSyncChangeSignal(): Flow<Unit>

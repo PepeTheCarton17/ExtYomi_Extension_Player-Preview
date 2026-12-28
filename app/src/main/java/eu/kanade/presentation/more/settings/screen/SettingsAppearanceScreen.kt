@@ -61,6 +61,7 @@ import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppIcon
 import eu.kanade.domain.ui.model.ExploreSwipeMode
+import eu.kanade.domain.ui.model.HistoryDesign
 import eu.kanade.domain.ui.model.HomeTabsMode
 import eu.kanade.domain.ui.model.NavBarLabelMode
 import eu.kanade.domain.ui.model.StandaloneHomeMode
@@ -106,10 +107,32 @@ object SettingsAppearanceScreen : SearchableSettings {
         return listOf(
             getThemeGroup(uiPreferences = uiPreferences),
             getGeneralGroup(uiPreferences = uiPreferences),
+            getHistoryDesignGroup(uiPreferences = uiPreferences),
             getNavigationGroup(uiPreferences = uiPreferences),
             getExploreGroup(uiPreferences = uiPreferences),
             getDateTimeGroup(uiPreferences = uiPreferences),
             getCoverBackdropGroup(uiPreferences = uiPreferences),
+        )
+    }
+
+    @Composable
+    private fun getHistoryDesignGroup(
+        uiPreferences: UiPreferences,
+    ): Preference.PreferenceGroup {
+        return Preference.PreferenceGroup(
+            title = stringResource(MR.strings.pref_history_design),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.historyDesign(),
+                    entries = persistentMapOf(
+                        HistoryDesign.COMPACT to stringResource(MR.strings.history_design_compact),
+                        HistoryDesign.DETAILED to stringResource(MR.strings.history_design_detailed),
+                        HistoryDesign.SYSTEM_DEFAULT to stringResource(MR.strings.history_design_system_default),
+                    ),
+                    title = stringResource(MR.strings.pref_history_design),
+                    onValueChanged = { true },
+                ),
+            ),
         )
     }
 

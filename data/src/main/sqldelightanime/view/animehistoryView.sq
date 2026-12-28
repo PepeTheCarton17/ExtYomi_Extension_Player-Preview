@@ -59,3 +59,32 @@ FROM animehistoryView
 WHERE animehistoryView.seenAt > 0
 ORDER BY seenAt DESC
 LIMIT 1;
+
+getAnimeHistoryEntries:
+SELECT
+    animehistory._id AS id,
+    animes._id AS animeId,
+    episodes._id AS episodeId,
+    animes.title AS title,
+    animes.thumbnail_url AS thumbnailUrl,
+    animes.source AS sourceId,
+    animes.favorite AS favorite,
+    animes.cover_last_modified AS coverLastModified,
+    animes.background_url AS backgroundUrl,
+    animes.background_last_modified AS backgroundLastModified,
+    episodes.episode_number AS episodeNumber,
+    episodes.name AS episodeName,
+    animehistory.last_seen AS seenAt,
+    episodes.seen AS episodeSeen,
+    episodes.last_second_seen AS lastSecondSeen,
+    episodes.total_seconds AS totalSeconds,
+    episodes.preview_url AS previewUrl,
+    animes.episode_flags AS episodeFlags
+FROM animehistory
+JOIN episodes
+ON episodes._id = animehistory.episode_id
+JOIN animes
+ON animes._id = episodes.anime_id
+WHERE animehistory.last_seen > 0
+AND lower(animes.title) LIKE ('%' || :query || '%')
+ORDER BY animehistory.last_seen DESC;

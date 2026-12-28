@@ -288,6 +288,23 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.38 - Nuevo diseno de historial (Animetail) y cola de descargas
+
+- Historial: portado el rediseno de Animetail latest (d23b15f0) con logica pura en `app/.../domain/history`
+  y pantalla nueva en `presentation/history` (modo Compacto por defecto y Detallado con carrusel
+  Continuar, timeline por dias, seleccion multiple, swipe con deshacer, hoja de acciones, marcar
+  visto/leido, favoritos y detalles). Incluye novelas usando el mismo diseno de manga con
+  `novelOnly`; el historial anterior sigue disponible desde Ajustes > Apariencia > Diseno de
+  Historial (`HistoryDesign`: COMPACT por defecto, DETAILED, SYSTEM_DEFAULT).
+- Datos: nuevas queries `getHistoryEntries`/`getAnimeHistoryEntries` (sin migracion de esquema),
+  modelos `MangaHistoryEntry`/`AnimeHistoryEntry` con progreso/estado y `isNovel`, metodos
+  `subscribeEntries`/`awaitEntries`; el historial legacy y la sincronizacion quedan intactos.
+- Cola de descargas: pestanas Anime/Manga/Novelas con strings correctas (`label_manga` en vez de
+  `manga`), `DownloadQueueTracker` para recordar la ultima descarga pulsada, apertura en esa
+  pestana y seguimiento automatico de la cola hasta vaciarla (swipe/click manual lo desactiva),
+  filtrado manga/novela por `manga.isNovel` con reordenado que conserva los huecos del otro tipo.
+- App 0.4.38 / 223.
+
 ## 0.4.37 - Paridad WebView/Cloudflare con Mihon (2026-12-23)
 
 Portado el bloque WebView/Cloudflare de `mihonapp/mihon@f0c8cca` conservando las particularidades

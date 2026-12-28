@@ -17,17 +17,20 @@ import tachiyomi.i18n.aniyomi.AYMR
 @Composable
 fun Screen.mangaDownloadTab(
     nestedScrollConnection: NestedScrollConnection,
+    novelOnly: Boolean = false,
 ): TabContent {
     val navigator = LocalNavigator.currentOrThrow
     val scope = rememberCoroutineScope()
-    val screenModel = rememberScreenModel { MangaDownloadQueueScreenModel() }
+    val screenModel = rememberScreenModel(tag = "novel-download-queue".takeIf { novelOnly }) {
+        MangaDownloadQueueScreenModel(novelOnly = novelOnly)
+    }
     val downloadList by screenModel.state.collectAsState()
     val downloadCount by remember {
         derivedStateOf { downloadList.sumOf { it.subItems.size } }
     }
 
     return TabContent(
-        titleRes = AYMR.strings.label_manga,
+        titleRes = if (novelOnly) AYMR.strings.label_novel else AYMR.strings.label_manga,
         searchEnabled = false,
         content = { contentPadding, _ ->
             DownloadQueueScreen(
