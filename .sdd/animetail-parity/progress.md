@@ -288,6 +288,21 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.41 - Extensiones en segundo plano (evita ANR al abrir en WSA)
+
+- `MangaExtensionManager` y `AnimeExtensionManager` ya no cargan las extensiones de forma sincrona
+  en el constructor: la carga inicial corre en `Dispatchers.IO` con `ExtensionInitialization` y
+  `isInitialized` solo pasa a `true` al terminar (tambien si falla). Injekt ya no retiene el lock
+  del singleton mientras una extension inicializa WebView u otro codigo lento, que congelaba el
+  hilo principal y los workers (ANR `SystemJobService` en WSA).
+- `installedExtensionsFlow`/`untrustedExtensionsFlow` se actualizan junto a sus mapas bajo el mismo
+  lock, y `AndroidMangaSourceManager`/`AndroidAnimeSourceManager` esperan
+  `extensionManager.isInitialized` antes de publicar fuentes y marcarse como inicializados (sin
+  emision vacia prematura).
+- `MangaLibraryUpdateJob`/`AnimeLibraryUpdateJob`, las pantallas de Biblioteca e Historial esperan
+  `sourceManager.isInitialized` antes de mapear fuentes; recargas completas serializadas con `Mutex`.
+- Tests nuevos: `ExtensionInitializationTest`. App 0.4.41 / 226.
+
 ## 0.4.40 - Historial nuevo adaptado a pantallas grandes
 
 - Corrige 0.4.39: en pantallas grandes ya NO se vuelve al historial legacy; se adapta el diseno

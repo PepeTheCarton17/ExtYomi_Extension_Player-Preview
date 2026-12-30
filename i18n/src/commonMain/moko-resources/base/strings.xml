@@ -1529,4 +1529,5 @@
     <string name="history_design_system_default">Return to the default history system</string>
     <string name="changelog_0_4_39_1">History: on large screens the default History is used automatically, as it fits large layouts better. Explore: new Explore navigation in More > Settings > Explore to reorder sections and choose which one opens by default; in Appearance > Explore, Explore sections lets you hide or disable sections (including Home and Standalone apps), and hidden sections no longer appear in Explore navigation.</string>
     <string name="changelog_0_4_40_1">History: the new Compact and Detailed designs are now adapted to large screens with a multi-column grid, a horizontal Continue row and full width usage; the new design stays active on tablets instead of falling back to the default history.</string>
+    <string name="changelog_0_4_41_1">Startup: extensions now load in the background instead of blocking app launch during startup, preventing freezes and not-responding errors on slow environments such as WSA when an extension takes long to initialize.</string>
 </resources>

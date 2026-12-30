@@ -39,6 +39,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import logcat.LogPriority
@@ -160,6 +161,8 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
      * @param categoryId the ID of the category to update, or -1 if no category specified.
      */
     private suspend fun addAnimeToQueue(categoryId: Long, isAutoUpdate: Boolean) {
+        // Extensions load asynchronously; wait for the source map to include them.
+        sourceManager.isInitialized.first { it }
         val libraryAnime = getLibraryAnime.await()
 
         val listToUpdate = if (categoryId != -1L) {

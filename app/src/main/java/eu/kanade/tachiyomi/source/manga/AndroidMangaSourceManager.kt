@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -62,6 +63,10 @@ class AndroidMangaSourceManager(
 
     init {
         scope.launch {
+            // Extensions load asynchronously so the manager can be constructed without blocking.
+            // Wait for that load before publishing the source map, otherwise the first emission
+            // would only contain local sources and mark the manager as initialized too early.
+            extensionManager.isInitialized.first { it }
             combine(
                 extensionManager.installedExtensionsFlow,
                 pluginManager.catalog,
