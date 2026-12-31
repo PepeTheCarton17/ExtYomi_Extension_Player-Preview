@@ -200,7 +200,7 @@ class AppModule(val app: Application) : InjektModule {
         addSingletonFactory { AnimeCoverCache(app) }
         addSingletonFactory { AnimeBackgroundCache(app) }
 
-        addSingletonFactory { NetworkHelper(app, get()) }
+        addSingletonFactory { NetworkHelper(app, get(), get()) }
         addSingletonFactory { LocalHttpServerHolder(get()) }
         addSingletonFactory { eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController(app, get()) }
         addSingletonFactory { eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaPlayback(app) }
