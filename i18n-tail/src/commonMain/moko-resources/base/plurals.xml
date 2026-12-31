@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="eh_retry_toast">
+        <item quantity="zero">Retrying 0 failed pages…</item>
+        <item quantity="one">Retrying %1$d failed page…</item>
+        <item quantity="other">Retrying %1$d failed pages…</item>
+    </plurals>
+    <plurals name="notification_new_episodes_downloaded">
+        <item quantity="one">%1$d new episode downloaded</item>
+        <item quantity="other">%1$d new episodes downloaded</item>
+    </plurals>
+    <plurals name="pref_download_slots_any_source_summary">
+        <item quantity="one">%1$d episode downloads at a time</item>
+        <item quantity="other">Up to %1$d episodes download at the same time, from any source</item>
+    </plurals>
+    <plurals name="pref_download_slots_per_source_summary">
+        <item quantity="one">%1$d episode downloads at a time</item>
+        <item quantity="other">Up to %1$d episodes download at the same time, each from a different source. Episodes of the same source download one at a time</item>
+    </plurals>
+    <plurals name="cast_queue_upcoming_count">
+        <item quantity="one">%1$d episode to play</item>
+        <item quantity="other">%1$d episodes to play</item>
+    </plurals>
+    <plurals name="cast_queue_history_count">
+        <item quantity="one">%1$d in history</item>
+        <item quantity="other">%1$d in history</item>
+    </plurals>
+    <plurals name="library_update_skipped">
+        <item quantity="one">%1$d entry skipped</item>
+        <item quantity="other">%1$d entries skipped</item>
+    </plurals>
+    <plurals name="downloads_episode_count">
+        <item quantity="one">%d episode</item>
+        <item quantity="other">%d episodes</item>
+    </plurals>
+    <plurals name="downloads_chapter_count">
+        <item quantity="one">%d chapter</item>
+        <item quantity="other">%d chapters</item>
+    </plurals>
+    <plurals name="downloads_title_count">
+        <item quantity="one">%d title</item>
+        <item quantity="other">%d titles</item>
+    </plurals>
+    <plurals name="cast_devices_available">
+        <item quantity="one">%1$d device available</item>
+        <item quantity="other">%1$d devices available</item>
+    </plurals>
+    <plurals name="updates_subtitle_new">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
+    <plurals name="updates_group_more_episodes">
+        <item quantity="one">+%1$d episode</item>
+        <item quantity="other">+%1$d episodes</item>
+    </plurals>
+    <plurals name="updates_group_more_chapters">
+        <item quantity="one">+%1$d chapter</item>
+        <item quantity="other">+%1$d chapters</item>
+    </plurals>
+    <plurals name="history_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+</resources>

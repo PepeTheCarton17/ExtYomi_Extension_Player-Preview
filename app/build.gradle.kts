@@ -208,6 +208,7 @@ kotlin {
 dependencies {
     implementation(projects.i18n)
     implementation(projects.i18nAniyomi)
+    implementation(projects.i18nTail)
     implementation(projects.core.archive)
     implementation(projects.core.common)
     implementation(projects.coreMetadata)
@@ -317,6 +318,9 @@ dependencies {
         exclude(module = "image-decoder")
     }
     implementation(libs.image.decoder)
+    implementation(libs.mpreg.image.decoder)
+    implementation(libs.webgpuviewer)
+    implementation(libs.bundles.cast)
 
     // UI libraries
     implementation(libs.material)
