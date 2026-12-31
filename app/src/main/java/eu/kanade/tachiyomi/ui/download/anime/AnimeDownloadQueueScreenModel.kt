@@ -92,6 +92,9 @@ class AnimeDownloadQueueScreenModel(
                             reorder(otherSeries + selectedSeries)
                         }
                     }
+                    R.id.retry_download -> {
+                        downloadManager.retryDownloads(listOf(item.download))
+                    }
                     R.id.cancel_download -> {
                         cancel(listOf(item.download))
                     }
@@ -194,7 +197,10 @@ class AnimeDownloadQueueScreenModel(
                 onUpdateProgress(download)
                 onUpdateDownloadedPages(download)
             }
-            AnimeDownload.State.ERROR -> cancelProgressJob(download)
+            AnimeDownload.State.ERROR -> {
+                cancelProgressJob(download)
+                onUpdateProgress(download)
+            }
             else -> {
                 /* unused */
             }

@@ -1,9 +1,12 @@
 package eu.kanade.tachiyomi.util.system
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager.NetworkCallback
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.BatteryManager
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 
@@ -30,6 +33,16 @@ fun Context.activeNetworkState(): NetworkState {
             capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true,
         isCellular = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true,
     )
+}
+
+/**
+ * Whether the device is plugged in, the same condition WorkManager's "requires charging" constraint
+ * sees.
+ */
+fun Context.isCharging(): Boolean {
+    val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return false
+    val status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+    return status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
 }
 
 fun Context.networkStateFlow() = callbackFlow {

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.download.library
 
+import android.app.Application
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.items.chapter.interactor.SetReadStatus
@@ -8,6 +9,8 @@ import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadProvider
+import eu.kanade.tachiyomi.data.download.anime.KeptOriginalVideo
+import eu.kanade.tachiyomi.data.download.anime.KeptVideo
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadProvider
@@ -18,6 +21,7 @@ import eu.kanade.tachiyomi.ui.download.library.model.DownloadMediaKind
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadTitle
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadTitleDetails
 import eu.kanade.tachiyomi.util.size
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
@@ -30,7 +34,9 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.merge
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.anime.model.asAnimeCover
 import tachiyomi.domain.entries.anime.repository.AnimeRepository
@@ -115,8 +121,18 @@ class DownloadTitleScreenModel(
         val source = animeSourceManager.get(anime.source) ?: animeSourceManager.getOrStub(anime.source)
         val entries = getEpisodesByAnimeId.await(anime.id).mapNotNull { episode ->
             val dir = runCatching {
-                animeDownloadProvider.findEpisodeDir(episode.name, episode.scanlator, anime.title, source)
+                animeDownloadProvider.findEpisodeDir(
+                    episode.name,
+                    episode.scanlator,
+                    episode.url,
+                    anime.title,
+                    source,
+                )
             }.getOrNull() ?: return@mapNotNull null
+            val children = runCatching { dir.listFiles().orEmpty() }.getOrDefault(emptyList())
+            val keptOriginalBytes = children
+                .firstOrNull { it.isFile && KeptOriginalVideo.isKeptOriginal(it.name) }
+                ?.let { runCatching { it.length() }.getOrNull() }
             DownloadEntry(
                 id = episode.id,
                 sourceOrder = episode.sourceOrder,
@@ -132,6 +148,7 @@ class DownloadTitleScreenModel(
                 previewUrl = episode.previewUrl,
                 filePath = runCatching { dir.uri.toString() }.getOrDefault(episode.name),
                 fileName = dir.name ?: episode.name,
+                keptOriginalBytes = keptOriginalBytes,
             )
         }
         val title = DownloadTitle(
@@ -232,6 +249,31 @@ class DownloadTitleScreenModel(
                 reload.tryEmit(Unit)
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to delete downloaded entries" }
+            }
+        }
+    }
+
+    /**
+     * Leaves each of [ids] with only the [keep] video, for converted episodes whose original was
+     * kept.
+     */
+    fun keepVideos(ids: Set<Long>, keep: KeptVideo) {
+        if (ids.isEmpty() || kind != DownloadMediaKind.ANIME) return
+        screenModelScope.launchIO {
+            try {
+                val (anime, source) = animeWithSource() ?: return@launchIO
+                val episodes = getEpisodesByAnimeId.await(anime.id).filter { it.id in ids }
+                val (_, dirs) = animeDownloadProvider.findEpisodeDirs(episodes, anime, source)
+                val kept = dirs.map { KeptOriginalVideo.keepOnly(it, keep) }.all { it }
+                if (!kept) {
+                    withUIContext {
+                        Injekt.get<Application>().toast(TLMR.strings.downloads_keep_video_failed)
+                    }
+                }
+                delay(250)
+                reload.tryEmit(Unit)
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to change kept videos" }
             }
         }
     }

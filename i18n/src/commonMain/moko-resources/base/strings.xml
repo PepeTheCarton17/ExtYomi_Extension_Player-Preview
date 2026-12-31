@@ -651,6 +651,8 @@
     <string name="auto_download_while_reading">Auto download while reading</string>
     <string name="download_ahead_info">Only works if the current chapter + the next one are already downloaded.</string>
     <string name="save_chapter_as_cbz">Save as CBZ archive</string>
+    <string name="pref_include_download_filename_hash">Include hash in filenames</string>
+    <string name="pref_include_download_filename_hash_summary">Appends a partial URL hash to downloaded folder and file names to resolve conflicts between duplicate names</string>
     <string name="split_tall_images">Split tall images</string>
     <string name="split_tall_images_summary">Improves reader performance</string>
 

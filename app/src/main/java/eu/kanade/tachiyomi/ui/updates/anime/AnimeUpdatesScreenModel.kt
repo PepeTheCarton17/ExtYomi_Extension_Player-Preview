@@ -88,10 +88,13 @@ class AnimeUpdatesScreenModel(
                     _events.send(Event.InternalError)
                 }
                 .collectLatest { updates ->
+                    val episodeUrls = updates
+                        .mapNotNull { update -> getEpisode.await(update.episodeId)?.let { it.id to it.url } }
+                        .toMap()
                     mutableState.update {
                         it.copy(
                             isLoading = false,
-                            items = updates.toUpdateItems(),
+                            items = updates.toUpdateItems(episodeUrls),
                         )
                     }
                 }
@@ -104,13 +107,16 @@ class AnimeUpdatesScreenModel(
         }
     }
 
-    private fun List<AnimeUpdatesWithRelations>.toUpdateItems(): PersistentList<AnimeUpdatesItem> {
+    private fun List<AnimeUpdatesWithRelations>.toUpdateItems(
+        episodeUrls: Map<Long, String>,
+    ): PersistentList<AnimeUpdatesItem> {
         return this
             .map { update ->
                 val activeDownload = downloadManager.getQueuedDownloadOrNull(update.episodeId)
                 val downloaded = downloadManager.isEpisodeDownloaded(
                     update.episodeName,
                     update.scanlator,
+                    episodeUrls[update.episodeId].orEmpty(),
                     update.animeTitle,
                     update.sourceId,
                 )
@@ -164,8 +170,11 @@ class AnimeUpdatesScreenModel(
             when (action) {
                 EpisodeDownloadAction.START -> {
                     downloadEpisodes(items)
-                    if (items.any { it.downloadStateProvider() == AnimeDownload.State.ERROR }) {
-                        downloadManager.startDownloads()
+                    val failedIds = items
+                        .filter { it.downloadStateProvider() == AnimeDownload.State.ERROR }
+                        .map { it.update.episodeId }
+                    if (failedIds.isNotEmpty()) {
+                        downloadManager.retryEpisodeDownloads(failedIds)
                     }
                 }
                 EpisodeDownloadAction.START_NOW -> {
