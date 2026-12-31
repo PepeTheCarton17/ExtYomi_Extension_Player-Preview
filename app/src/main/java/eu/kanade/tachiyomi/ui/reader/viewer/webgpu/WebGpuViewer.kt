@@ -434,7 +434,8 @@ open class WebGpuViewer(
                     ?: page.prevChapter?.let { prevChapter ->
                         prevChapter.pages?.lastIndex?.let { lastIndex ->
                             candidates.find {
-                                it is ViewerReaderPage && it.page.chapter.chapter.id == prevChapter.chapter.id &&
+                                it is ViewerReaderPage &&
+                                    it.page.chapter.chapter.id == prevChapter.chapter.id &&
                                     it.page.index == lastIndex
                             }
                         }
@@ -445,7 +446,8 @@ open class WebGpuViewer(
                 val prevChapterId = page.prevChapter?.chapter?.id
                 page.prevChapter?.pages?.lastIndex?.let { lastIndex ->
                     candidates.find {
-                        it is ViewerReaderPage && it.page.chapter.chapter.id == prevChapterId &&
+                        it is ViewerReaderPage &&
+                            it.page.chapter.chapter.id == prevChapterId &&
                             it.page.index == lastIndex
                     }
                 }
@@ -743,7 +745,8 @@ open class WebGpuViewer(
 
         if (page.spreadPosition == partnerPosition) {
             val prev = page.prev as? ViewerReaderPage ?: return page
-            if (prev.page.chapter == page.page.chapter && prev.spreadPosition == anchorPosition &&
+            if (prev.page.chapter == page.page.chapter &&
+                prev.spreadPosition == anchorPosition &&
                 canPairShapes(prev, page)
             ) {
                 return prev
@@ -1389,7 +1392,9 @@ open class WebGpuViewer(
                         cleanupImage(preview)
                         viewerState.invalidate()
                     }
-                    if (pageInCache(page) && !page.isDecoded && page.state == PageState.IDLE &&
+                    if (pageInCache(page) &&
+                        !page.isDecoded &&
+                        page.state == PageState.IDLE &&
                         page.page.status == Page.State.READY
                     ) {
                         queueForDecode(page, prioritize = currentPage?.let { pageKey(it) == pageKey(page) } ?: false)

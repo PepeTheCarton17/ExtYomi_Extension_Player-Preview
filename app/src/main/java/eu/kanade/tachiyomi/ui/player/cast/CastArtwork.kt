@@ -37,7 +37,8 @@ sealed interface CastArtwork {
                 url.startsWith(
                     "http://",
                     ignoreCase = true,
-                ) || url.startsWith("https://", ignoreCase = true) -> Web(url)
+                ) ||
+                    url.startsWith("https://", ignoreCase = true) -> Web(url)
 
                 // Local sources store plain paths as well as file and content URIs.
                 url.startsWith("/") -> OnDevice(File(url).toURI().toString(), coverVersion)

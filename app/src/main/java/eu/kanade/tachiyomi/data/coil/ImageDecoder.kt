@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.data.coil
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import androidx.core.graphics.createBitmap
-import ca.mpreg.imagedecoder.ImageDecoder as MpregImageDecoder
 import coil3.Canvas
 import coil3.Image
 import coil3.ImageLoader
@@ -20,6 +19,7 @@ import okio.BufferedSource
 import tachiyomi.core.common.util.system.ImageUtil
 import kotlin.math.min
 import kotlin.math.sqrt
+import ca.mpreg.imagedecoder.ImageDecoder as MpregImageDecoder
 
 /**
  * A [Decoder] that uses [ImageDecoder] to decode image formats not supported

@@ -95,11 +95,12 @@ internal fun WebGpuViewerSettings(screenModel: ReaderSettingsScreenModel) {
 
     val dualPageView by prefs.dualPageView().collectAsState()
     val configuration = LocalConfiguration.current
-    val isDual = isPaged && when (dualPageView) {
-        ReaderPreferences.DualPageView.NEVER -> false
-        ReaderPreferences.DualPageView.ALWAYS -> true
-        ReaderPreferences.DualPageView.WIDE -> configuration.screenWidthDp > configuration.screenHeightDp
-    }
+    val isDual = isPaged &&
+        when (dualPageView) {
+            ReaderPreferences.DualPageView.NEVER -> false
+            ReaderPreferences.DualPageView.ALWAYS -> true
+            ReaderPreferences.DualPageView.WIDE -> configuration.screenWidthDp > configuration.screenHeightDp
+        }
     val isSingle = isPaged && !isDual
 
     if (isPaged) {

@@ -634,8 +634,11 @@ class AnimeDownloader(
                 getOrDownloadVideoFile(download, tmpDir, retryVideoFailures = !canSwitchVideo)
             }
             // Like afterVideoFailure: another server doesn't fix a local failure such as a full disk
-            if (!canSwitchVideo && !isDownloadSuccessful(download, tmpDir) &&
-                error?.isVideoFailure() != false && preferences.tryOtherServers().get() && pickNextVideo()
+            if (!canSwitchVideo &&
+                !isDownloadSuccessful(download, tmpDir) &&
+                error?.isVideoFailure() != false &&
+                preferences.tryOtherServers().get() &&
+                pickNextVideo()
             ) {
                 canSwitchVideo = true
                 issueLog.add(

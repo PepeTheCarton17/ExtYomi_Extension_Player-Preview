@@ -654,7 +654,8 @@ class CastManager(
         CastBackend.DIRECT -> directController?.state?.value?.media != null
 
         else -> castSession?.remoteMediaClient?.let { client ->
-            client.hasMediaSession() && client.playerState != MediaStatus.PLAYER_STATE_IDLE &&
+            client.hasMediaSession() &&
+                client.playerState != MediaStatus.PLAYER_STATE_IDLE &&
                 client.playerState != MediaStatus.PLAYER_STATE_UNKNOWN
         } == true
     }

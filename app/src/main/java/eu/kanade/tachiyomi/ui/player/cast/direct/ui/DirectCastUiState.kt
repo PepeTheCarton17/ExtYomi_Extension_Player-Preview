@@ -102,8 +102,11 @@ data class DirectCastUiState(
                 hasPrevious = queue.previous != null || position > 0,
                 hasNext = queue.next != null,
                 nextStartsInSeconds = remaining.takeIf {
-                    autoplay && queue.next != null && status == CastPlaybackStatus.PLAYING &&
-                        duration > 0 && it <= NEXT_ANNOUNCE_SECONDS
+                    autoplay &&
+                        queue.next != null &&
+                        status == CastPlaybackStatus.PLAYING &&
+                        duration > 0 &&
+                        it <= NEXT_ANNOUNCE_SECONDS
                 },
             )
         }
