@@ -19,7 +19,7 @@ class HistoryRemovalCoordinatorTest {
         val deleted = mutableListOf<List<Long>>()
         val restored = mutableListOf<RemovedHistoryEntry>()
         val coordinator = HistoryRemovalCoordinator(
-            scope = backgroundScope,
+            scope = this,
             pendingRemoval = pending,
             deleteEntries = { deleted += it.toList() },
             restoreEntry = { restored += it },
@@ -43,7 +43,7 @@ class HistoryRemovalCoordinatorTest {
         val pending = PendingHistoryRemoval()
         val events = mutableListOf<String>()
         val coordinator = HistoryRemovalCoordinator(
-            scope = backgroundScope,
+            scope = this,
             pendingRemoval = pending,
             deleteEntries = { events += "delete:${it.joinToString(",")}" },
             restoreEntry = { events += "restore:${it.historyId}:${it.itemId}:${it.viewedAt}" },
@@ -70,7 +70,7 @@ class HistoryRemovalCoordinatorTest {
         val pending = PendingHistoryRemoval()
         val restored = mutableListOf<RemovedHistoryEntry>()
         val coordinator = HistoryRemovalCoordinator(
-            scope = backgroundScope,
+            scope = this,
             pendingRemoval = pending,
             deleteEntries = {},
             restoreEntry = { restored += it },
