@@ -106,7 +106,14 @@ internal object DownloadLibraryColors {
 
     val imagePlaceholder = Color(0xFF101722)
     val titleSizeBadge = Color(0xE9131724)
+    val playBadge = Color(0xBD0B1422)
+    val durationBadge = Color(0xD90B1422)
     val progressTrack = Color(0x70000000)
+
+    val artworkScrim = Color(0x400B1420)
+    val artworkDurationBadge = Color(0xA6080D16)
+    val artworkMenuBackground = Color(0x8C080D16)
+    val artworkPlayBackground = Color(0x99080D16)
 
     val storageInk = Color(0xFF111522)
     val storageNeutral = Color(0xFF727D9D)

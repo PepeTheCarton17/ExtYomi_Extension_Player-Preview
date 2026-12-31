@@ -22,6 +22,20 @@ class DownloadPreferences(
         true,
     )
 
+    fun downloadedEpisodeColumns() = preferenceStore.getInt("downloaded_episode_columns", 1)
+
+    fun downloadedEpisodeCardOverlay() = preferenceStore.getBoolean(
+        "downloaded_episode_card_overlay",
+        true,
+    )
+
+    fun downloadedChapterColumns() = preferenceStore.getInt("downloaded_chapter_columns", 1)
+
+    fun downloadedChapterCardOverlay() = preferenceStore.getBoolean(
+        "downloaded_chapter_card_overlay",
+        true,
+    )
+
     /**
      * When episodes queued by the library update may download, on top of [downloadOnlyOverWifi]:
      * [tachiyomi.domain.library.service.LibraryPreferences.DEVICE_NETWORK_NOT_METERED] and/or

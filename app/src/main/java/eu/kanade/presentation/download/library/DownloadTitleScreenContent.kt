@@ -25,13 +25,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Bookmark
@@ -41,6 +44,7 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -57,6 +61,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -79,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -101,6 +107,7 @@ import eu.kanade.tachiyomi.ui.download.library.model.DownloadDetailsState
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadEntry
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadMediaKind
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadTitleDetails
+import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
@@ -108,6 +115,9 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.icons.MaterialSymbols
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.collectAsState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 @Composable
 fun DownloadTitleScreenContent(
@@ -132,7 +142,26 @@ fun DownloadTitleScreenContent(
     var deletingAll by remember { mutableStateOf(false) }
     var detailEntryId by remember { mutableStateOf<Long?>(null) }
 
-    val lazyListState = rememberLazyListState()
+    val context = LocalContext.current
+    val preferences = remember(context) { Injekt.get<DownloadPreferences>() }
+    val layoutPreference = remember(preferences, kind) {
+        if (kind == DownloadMediaKind.ANIME) {
+            preferences.downloadedEpisodeColumns()
+        } else {
+            preferences.downloadedChapterColumns()
+        }
+    }
+    val overlayPreference = remember(preferences, kind) {
+        if (kind == DownloadMediaKind.ANIME) {
+            preferences.downloadedEpisodeCardOverlay()
+        } else {
+            preferences.downloadedChapterCardOverlay()
+        }
+    }
+    val preferredColumns by layoutPreference.collectAsState()
+    val overlay by overlayPreference.collectAsState()
+
+    val lazyGridState = rememberLazyGridState()
     val filtered = remember(entries, filter, order) { filterAndSortEntries(entries, filter, order) }
     val next = remember(entries) { nextEntry(entries) }
     val finishedCount = remember(entries) { entries.count { it.finished } }
@@ -287,97 +316,141 @@ fun DownloadTitleScreenContent(
                     modifier = Modifier.padding(padding),
                 )
             } else {
-                LazyColumn(
-                    state = lazyListState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
-                ) {
-                    item(key = "hero") {
-                        DownloadedTitleHero(
-                            details = details,
-                            kind = kind,
-                            toolbarInset = padding.calculateTopPadding(),
-                            next = next,
-                            finishedCount = finishedCount,
-                            onOpenEntry = onOpenEntry,
-                            onOpenTitle = onOpenTitle,
-                            onDeleteAll = {
-                                deleteTargets = entries
-                                deletingAll = true
-                            },
-                            onKeepVideos = entries
-                                .filter { it.keptOriginalBytes != null }
-                                .takeIf { it.isNotEmpty() }
-                                ?.let { converted ->
-                                    { keep: KeptVideo ->
-                                        onKeepVideo(converted.mapTo(mutableSetOf()) { it.id }, keep)
-                                    }
-                                },
-                        )
-                    }
-                    if (details.description?.isNotBlank() == true || details.genres.isNotEmpty()) {
-                        item(key = "synopsis") {
-                            DownloadedTitleSynopsis(details)
-                        }
-                    }
-                    if (entries.isNotEmpty()) {
-                        item(key = "filter") {
-                            DownloadedItemsHeader(
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val maxColumns = (maxWidth / (144.dp * LocalDensity.current.fontScale))
+                        .toInt()
+                        .coerceIn(1, 4)
+                    val gallery = preferredColumns > 0
+                    val columns = if (gallery) preferredColumns.coerceIn(1, maxColumns) else 1
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        state = lazyGridState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
+                    ) {
+                        item(key = "hero", span = { GridItemSpan(maxLineSpan) }) {
+                            DownloadedTitleHero(
+                                details = details,
                                 kind = kind,
-                                count = filtered.size,
-                                total = entries.size,
-                                filter = filter,
-                                order = order,
-                                onFilter = { filter = it },
-                                onOrder = { order = it },
-                                onReset = {
-                                    filter = DownloadEntryFilter.ALL
-                                    order = DownloadEntryOrder.SOURCE
+                                toolbarInset = padding.calculateTopPadding(),
+                                next = next,
+                                finishedCount = finishedCount,
+                                onOpenEntry = onOpenEntry,
+                                onOpenTitle = onOpenTitle,
+                                onDeleteAll = {
+                                    deleteTargets = entries
+                                    deletingAll = true
                                 },
+                                onKeepVideos = entries
+                                    .filter { it.keptOriginalBytes != null }
+                                    .takeIf { it.isNotEmpty() }
+                                    ?.let { converted ->
+                                        { keep: KeptVideo ->
+                                            onKeepVideo(converted.mapTo(mutableSetOf()) { it.id }, keep)
+                                        }
+                                    },
                             )
                         }
-                    }
-                    if (filtered.isEmpty()) {
-                        item(key = "empty") {
-                            DownloadedItemsEmpty(
-                                kind = kind,
-                                noItems = entries.isEmpty(),
-                                filtered = filter != DownloadEntryFilter.ALL,
-                                onShowAll = { filter = DownloadEntryFilter.ALL },
-                            )
+                        if (details.description?.isNotBlank() == true || details.genres.isNotEmpty()) {
+                            item(key = "synopsis", span = { GridItemSpan(maxLineSpan) }) {
+                                DownloadedTitleSynopsis(details)
+                            }
                         }
-                    }
-                    items(filtered, key = { it.id }, contentType = { "entry" }) { entry ->
-                        DownloadedEntryRow(
-                            entry = entry,
-                            kind = kind,
-                            cover = details.title.cover,
-                            resuming = entry.id == next?.id && entry.started && !entry.finished,
-                            selected = entry.id in selected,
-                            selecting = selected.isNotEmpty(),
-                            onClick = {
-                                if (selected.isNotEmpty()) {
-                                    selected = if (entry.id in selected) selected - entry.id else selected + entry.id
+                        if (entries.isNotEmpty()) {
+                            item(key = "filter", span = { GridItemSpan(maxLineSpan) }) {
+                                DownloadedItemsHeader(
+                                    kind = kind,
+                                    count = filtered.size,
+                                    total = entries.size,
+                                    filter = filter,
+                                    order = order,
+                                    preferredColumns = preferredColumns,
+                                    visibleColumns = columns,
+                                    maxColumns = maxColumns,
+                                    onFilter = { filter = it },
+                                    onOrder = { order = it },
+                                    onLayout = layoutPreference::set,
+                                    overlay = overlay,
+                                    onOverlay = { overlayPreference.set(!overlay) },
+                                    onReset = {
+                                        filter = DownloadEntryFilter.ALL
+                                        order = DownloadEntryOrder.SOURCE
+                                    },
+                                )
+                            }
+                        }
+                        if (filtered.isEmpty()) {
+                            item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                                DownloadedItemsEmpty(
+                                    kind = kind,
+                                    noItems = entries.isEmpty(),
+                                    filtered = filter != DownloadEntryFilter.ALL,
+                                    onShowAll = { filter = DownloadEntryFilter.ALL },
+                                )
+                            }
+                        }
+                        items(
+                            items = filtered,
+                            key = { it.id },
+                            contentType = { "entry" },
+                        ) { entry ->
+                            val resuming = entry.id == next?.id && entry.started && !entry.finished
+                            val selectedEntry = entry.id in selected
+                            val selecting = selected.isNotEmpty()
+                            val onToggleSelection: () -> Unit = {
+                                selected = if (entry.id in selected) {
+                                    selected - entry.id
                                 } else {
-                                    onOpenEntry(entry)
+                                    selected + entry.id
                                 }
-                            },
-                            onLongClick = {
-                                selected = if (entry.id in selected) selected - entry.id else selected + entry.id
-                            },
-                            onToggleSelection = {
-                                selected = if (entry.id in selected) selected - entry.id else selected + entry.id
-                            },
-                            onOpen = { onOpenEntry(entry) },
-                            onToggleFinished = { onSetFinished(setOf(entry.id), !entry.finished) },
-                            onToggleBookmark = { onSetBookmarked(setOf(entry.id), !entry.bookmarked) },
-                            onKeepVideo = { keep -> onKeepVideo(setOf(entry.id), keep) },
-                            onDelete = {
+                            }
+                            val onClick: () -> Unit = {
+                                if (selecting) onToggleSelection() else onOpenEntry(entry)
+                            }
+                            val onDelete: () -> Unit = {
                                 deleteTargets = listOf(entry)
                                 deletingAll = false
-                            },
-                            onShowDetails = { detailEntryId = entry.id },
-                        )
+                            }
+                            if (gallery) {
+                                DownloadedEntryCard(
+                                    entry = entry,
+                                    kind = kind,
+                                    cover = details.title.cover,
+                                    resuming = resuming,
+                                    selected = selectedEntry,
+                                    selecting = selecting,
+                                    overlay = overlay,
+                                    compact = columns > 1,
+                                    onClick = onClick,
+                                    onLongClick = onToggleSelection,
+                                    onToggleSelection = onToggleSelection,
+                                    onOpen = { onOpenEntry(entry) },
+                                    onToggleFinished = { onSetFinished(setOf(entry.id), !entry.finished) },
+                                    onToggleBookmark = { onSetBookmarked(setOf(entry.id), !entry.bookmarked) },
+                                    onKeepVideo = { keep -> onKeepVideo(setOf(entry.id), keep) },
+                                    onDelete = onDelete,
+                                    onShowDetails = { detailEntryId = entry.id },
+                                )
+                            } else {
+                                DownloadedEntryRow(
+                                    entry = entry,
+                                    kind = kind,
+                                    cover = details.title.cover,
+                                    resuming = resuming,
+                                    selected = selectedEntry,
+                                    selecting = selecting,
+                                    onClick = onClick,
+                                    onLongClick = onToggleSelection,
+                                    onToggleSelection = onToggleSelection,
+                                    onOpen = { onOpenEntry(entry) },
+                                    onToggleFinished = { onSetFinished(setOf(entry.id), !entry.finished) },
+                                    onToggleBookmark = { onSetBookmarked(setOf(entry.id), !entry.bookmarked) },
+                                    onKeepVideo = { keep -> onKeepVideo(setOf(entry.id), keep) },
+                                    onDelete = onDelete,
+                                    onShowDetails = { detailEntryId = entry.id },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -725,20 +798,29 @@ private fun DownloadedItemsHeader(
     total: Int,
     filter: DownloadEntryFilter,
     order: DownloadEntryOrder,
+    preferredColumns: Int,
+    visibleColumns: Int,
+    maxColumns: Int,
     onFilter: (DownloadEntryFilter) -> Unit,
     onOrder: (DownloadEntryOrder) -> Unit,
+    onLayout: (Int) -> Unit,
+    overlay: Boolean,
+    onOverlay: () -> Unit,
     onReset: () -> Unit,
 ) {
     val filterActive = filter != DownloadEntryFilter.ALL
     val orderActive = order != DownloadEntryOrder.SOURCE
+    val anime = kind == DownloadMediaKind.ANIME
     val countLabel = if (filterActive) {
         stringResource(MR.strings.downloads_showing_items, count, total)
     } else {
         downloadCountText(kind, count)
     }
+    val viewLabel = if (anime) TLMR.strings.downloads_episode_view else TLMR.strings.downloads_chapter_view
+    val perRowLabel = if (anime) TLMR.strings.downloads_episodes_per_row else TLMR.strings.downloads_chapters_per_row
     DownloadsSectionHeader(
         title = stringResource(
-            if (kind == DownloadMediaKind.ANIME) {
+            if (anime) {
                 AYMR.strings.downloaded_episodes
             } else {
                 MR.strings.downloaded_chapters
@@ -747,7 +829,7 @@ private fun DownloadedItemsHeader(
         count = countLabel,
         onReset = onReset.takeIf { orderActive || (filterActive && count > 0) },
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        controlsPerRow = 2,
+        controlsPerRow = 3,
     ) {
         DownloadsFilterControl(
             label = if (filterActive) {
@@ -757,6 +839,7 @@ private fun DownloadedItemsHeader(
             },
             icon = Icons.Outlined.FilterList,
             active = filterActive,
+            compact = anime,
         ) { close ->
             DownloadEntryFilter.entries.forEach { option ->
                 DownloadsFilterOption(stringResource(option.label()), close, option == filter) {
@@ -772,11 +855,42 @@ private fun DownloadedItemsHeader(
             },
             icon = Icons.AutoMirrored.Outlined.Sort,
             active = orderActive,
+            compact = anime,
         ) { close ->
             DownloadEntryOrder.entries.forEach { option ->
                 DownloadsFilterOption(stringResource(option.label()), close, option == order) {
                     onOrder(option)
                 }
+            }
+        }
+        DownloadsFilterControl(
+            label = stringResource(viewLabel),
+            icon = if (preferredColumns > 0) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.ViewList,
+            active = false,
+            compact = true,
+        ) { close ->
+            DownloadsFilterOption(
+                stringResource(MR.strings.action_display_list),
+                close,
+                selected = preferredColumns == 0,
+                onClick = { onLayout(0) },
+            )
+            for (columns in 1..maxColumns) {
+                DownloadsFilterOption(
+                    stringResource(perRowLabel, columns),
+                    close,
+                    selected = preferredColumns > 0 && visibleColumns == columns,
+                    onClick = { onLayout(columns) },
+                )
+            }
+            if (preferredColumns > 0) {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                DownloadsFilterOption(
+                    stringResource(TLMR.strings.downloads_episode_card_overlay),
+                    close,
+                    selected = overlay,
+                    onClick = onOverlay,
+                )
             }
         }
     }
@@ -815,6 +929,112 @@ private fun bookmarkActionLabel(kind: DownloadMediaKind, bookmarked: Boolean): S
 }
 
 @Composable
+private fun downloadedEntryStatus(entry: DownloadEntry, kind: DownloadMediaKind): String = when {
+    entry.started && !entry.finished && kind == DownloadMediaKind.ANIME -> stringResource(
+        MR.strings.downloads_resume_watch,
+        DateUtils.formatElapsedTime(entry.position / 1000),
+    )
+    entry.started && !entry.finished -> stringResource(
+        MR.strings.downloads_resume_read,
+        entry.position + 1,
+    )
+    entry.finished -> stringResource(
+        if (kind == DownloadMediaKind.ANIME) MR.strings.downloads_watched else MR.strings.downloads_read,
+    )
+    else -> stringResource(MR.strings.downloads_filter_unfinished)
+}
+
+@Composable
+private fun downloadedEntryFileInfo(entry: DownloadEntry): String = listOfNotNull(
+    downloadSizeText(entry.bytes),
+    entry.scanlator?.takeIf(String::isNotBlank),
+    entry.keptOriginalBytes?.let {
+        stringResource(TLMR.strings.downloads_kept_original, downloadSizeText(it))
+    },
+).joinToString(" · ")
+
+@Composable
+private fun DownloadedEntryMenu(
+    entry: DownloadEntry,
+    kind: DownloadMediaKind,
+    onShowDetails: () -> Unit,
+    onOpen: () -> Unit,
+    onToggleFinished: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onKeepVideo: (KeptVideo) -> Unit,
+    onDelete: () -> Unit,
+    iconTint: Color = LocalContentColor.current,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                Icons.Outlined.MoreVert,
+                contentDescription = stringResource(MR.strings.downloads_more_actions),
+                tint = iconTint,
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            val close = { expanded = false }
+            EntryAction(
+                stringResource(MR.strings.downloads_item_details),
+                Icons.Outlined.Info,
+                close,
+                onShowDetails,
+            )
+            EntryAction(
+                stringResource(
+                    if (kind == DownloadMediaKind.ANIME) {
+                        AYMR.strings.action_play
+                    } else {
+                        MR.strings.downloads_read_now
+                    },
+                ),
+                if (kind == DownloadMediaKind.ANIME) {
+                    Icons.Outlined.PlayArrow
+                } else if (kind == DownloadMediaKind.NOVEL) {
+                    Icons.Outlined.AutoStories
+                } else {
+                    Icons.Outlined.Book
+                },
+                close,
+                onOpen,
+            )
+            EntryAction(
+                stringResource(finishedActionLabel(kind, !entry.finished)),
+                Icons.Outlined.Check,
+                close,
+                onToggleFinished,
+            )
+            EntryAction(
+                stringResource(bookmarkActionLabel(kind, !entry.bookmarked)),
+                Icons.Outlined.Bookmark,
+                close,
+                onToggleBookmark,
+            )
+            if (kind == DownloadMediaKind.ANIME && entry.keptOriginalBytes != null) {
+                EntryAction(
+                    stringResource(TLMR.strings.downloads_delete_kept_original),
+                    Icons.Outlined.DeleteSweep,
+                    close,
+                ) { onKeepVideo(KeptVideo.CONVERTED) }
+                EntryAction(
+                    stringResource(TLMR.strings.downloads_restore_kept_original),
+                    Icons.Outlined.Restore,
+                    close,
+                ) { onKeepVideo(KeptVideo.ORIGINAL) }
+            }
+            EntryAction(
+                stringResource(MR.strings.action_delete),
+                MaterialSymbols.Rounded.Delete,
+                close,
+                onDelete,
+            )
+        }
+    }
+}
+
+@Composable
 private fun DownloadedEntryRow(
     entry: DownloadEntry,
     kind: DownloadMediaKind,
@@ -838,27 +1058,8 @@ private fun DownloadedEntryRow(
         resuming -> colors.surfaceContainerHigh
         else -> colors.surfaceContainerLow
     }
-    val status = when {
-        entry.started && !entry.finished && kind == DownloadMediaKind.ANIME -> stringResource(
-            MR.strings.downloads_resume_watch,
-            DateUtils.formatElapsedTime(entry.position / 1000),
-        )
-        entry.started && !entry.finished -> stringResource(
-            MR.strings.downloads_resume_read,
-            entry.position + 1,
-        )
-        entry.finished -> stringResource(
-            if (kind == DownloadMediaKind.ANIME) MR.strings.downloads_watched else MR.strings.downloads_read,
-        )
-        else -> stringResource(MR.strings.downloads_filter_unfinished)
-    }
-    val fileInfo = listOfNotNull(
-        downloadSizeText(entry.bytes),
-        entry.scanlator?.takeIf(String::isNotBlank),
-        entry.keptOriginalBytes?.let {
-            stringResource(TLMR.strings.downloads_kept_original, downloadSizeText(it))
-        },
-    ).joinToString(" · ")
+    val status = downloadedEntryStatus(entry, kind)
+    val fileInfo = downloadedEntryFileInfo(entry)
 
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Surface(
@@ -941,70 +1142,240 @@ private fun DownloadedEntryRow(
                         )
                     }
                 } else {
-                    var expanded by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton(onClick = { expanded = true }) {
-                            Icon(
-                                Icons.Outlined.MoreVert,
-                                contentDescription = stringResource(MR.strings.downloads_more_actions),
+                    DownloadedEntryMenu(
+                        entry = entry,
+                        kind = kind,
+                        onShowDetails = onShowDetails,
+                        onOpen = onOpen,
+                        onToggleFinished = onToggleFinished,
+                        onToggleBookmark = onToggleBookmark,
+                        onKeepVideo = onKeepVideo,
+                        onDelete = onDelete,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadedEntryCard(
+    entry: DownloadEntry,
+    kind: DownloadMediaKind,
+    cover: Any,
+    resuming: Boolean,
+    selected: Boolean,
+    selecting: Boolean,
+    overlay: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onToggleSelection: () -> Unit,
+    onOpen: () -> Unit,
+    onToggleFinished: () -> Unit,
+    onToggleBookmark: () -> Unit,
+    onKeepVideo: (KeptVideo) -> Unit,
+    onDelete: () -> Unit,
+    onShowDetails: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val rowColor = when {
+        selected -> colors.secondaryContainer
+        resuming -> colors.surfaceContainerHigh
+        else -> colors.surfaceContainerLow
+    }
+    val ink = DownloadLibraryColors.ink(kind)
+    val accent = DownloadLibraryColors.accent(kind)
+    val status = downloadedEntryStatus(entry, kind)
+    val fileInfo = downloadedEntryFileInfo(entry)
+    val selectLabel = stringResource(MR.strings.downloads_select)
+    val progress = if (entry.started && !entry.finished && entry.total > 0L) {
+        (entry.position.toFloat() / entry.total.toFloat()).coerceIn(0f, 1f)
+    } else {
+        null
+    }
+    val actions: @Composable () -> Unit = {
+        if (selecting) {
+            IconButton(onClick = onToggleSelection) {
+                Icon(
+                    if (selected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                    contentDescription = selectLabel,
+                    tint = DownloadLibraryColors.foreground,
+                )
+            }
+        } else {
+            DownloadedEntryMenu(
+                entry = entry,
+                kind = kind,
+                onShowDetails = onShowDetails,
+                onOpen = onOpen,
+                onToggleFinished = onToggleFinished,
+                onToggleBookmark = onToggleBookmark,
+                onKeepVideo = onKeepVideo,
+                onDelete = onDelete,
+                iconTint = DownloadLibraryColors.foreground,
+            )
+        }
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Surface(
+            color = rowColor,
+            shape = MaterialTheme.shapes.large,
+            border = if (selected || resuming) {
+                BorderStroke(1.dp, colors.primary.copy(alpha = if (selected) 1f else 0.45f))
+            } else {
+                null
+            },
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp)
+                .semantics { this.selected = selected },
+        ) {
+            Column(
+                modifier = Modifier.combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = selectLabel,
+                ),
+            ) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val minimum = if (compact) 130.dp else 160.dp
+                    val minHeight = (94.dp * LocalDensity.current.fontScale).coerceAtLeast(minimum)
+                    val artworkHeight = (maxWidth / 1.82f).coerceIn(minHeight, maxOf(minHeight, 240.dp))
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .height(artworkHeight)
+                            .background(DownloadLibraryColors.imagePlaceholder),
+                    ) {
+                        DownloadCover(cover, Modifier.matchParentSize())
+                        Box(Modifier.matchParentSize().background(DownloadLibraryColors.artworkScrim))
+                        Box(
+                            Modifier.matchParentSize().background(
+                                Brush.verticalGradient(
+                                    0.42f to Color.Transparent,
+                                    0.75f to ink.copy(alpha = 0.80f),
+                                    1f to ink,
+                                ),
+                            ),
+                        )
+                        if (overlay) {
+                            Box(Modifier.align(Alignment.TopEnd).padding(2.dp)) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = DownloadLibraryColors.artworkMenuBackground,
+                                    contentColor = DownloadLibraryColors.foreground,
+                                ) {
+                                    actions()
+                                }
+                            }
+                            if (kind == DownloadMediaKind.ANIME && !selecting) {
+                                Surface(
+                                    modifier = Modifier.align(Alignment.Center),
+                                    shape = CircleShape,
+                                    color = DownloadLibraryColors.artworkPlayBackground,
+                                    contentColor = DownloadLibraryColors.foreground,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        DownloadLibraryColors.foreground.copy(alpha = 0.38f),
+                                    ),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.padding(10.dp).size(20.dp),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = entry.name,
+                                modifier = Modifier.align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 12.dp, bottom = 9.dp),
+                                style = if (compact) {
+                                    MaterialTheme.typography.titleSmall
+                                } else {
+                                    MaterialTheme.typography.titleLarge
+                                },
+                                fontWeight = FontWeight.Bold,
+                                color = DownloadLibraryColors.foreground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            val close = { expanded = false }
-                            EntryAction(
-                                stringResource(MR.strings.downloads_item_details),
-                                Icons.Outlined.Info,
-                                close,
-                                onShowDetails,
+                    }
+                }
+                Box(Modifier.fillMaxWidth().background(DownloadLibraryColors.panel(kind))) {
+                    Column(Modifier.fillMaxWidth()) {
+                        if (progress != null && kind == DownloadMediaKind.ANIME) {
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier.fillMaxWidth().height(3.dp),
+                                gapSize = 0.dp,
+                                color = accent,
+                                trackColor = accent.copy(alpha = 0.16f),
                             )
-                            EntryAction(
-                                stringResource(
-                                    if (kind == DownloadMediaKind.ANIME) {
-                                        AYMR.strings.action_play
-                                    } else {
-                                        MR.strings.downloads_read_now
-                                    },
-                                ),
-                                if (kind == DownloadMediaKind.ANIME) {
-                                    Icons.Outlined.PlayArrow
-                                } else if (kind == DownloadMediaKind.NOVEL) {
-                                    Icons.Outlined.AutoStories
-                                } else {
-                                    Icons.Outlined.Book
-                                },
-                                close,
-                                onOpen,
-                            )
-                            EntryAction(
-                                stringResource(finishedActionLabel(kind, !entry.finished)),
-                                Icons.Outlined.Check,
-                                close,
-                                onToggleFinished,
-                            )
-                            EntryAction(
-                                stringResource(bookmarkActionLabel(kind, !entry.bookmarked)),
-                                Icons.Outlined.Bookmark,
-                                close,
-                                onToggleBookmark,
-                            )
-                            if (kind == DownloadMediaKind.ANIME && entry.keptOriginalBytes != null) {
-                                EntryAction(
-                                    stringResource(TLMR.strings.downloads_delete_kept_original),
-                                    Icons.Outlined.DeleteSweep,
-                                    close,
-                                ) { onKeepVideo(KeptVideo.CONVERTED) }
-                                EntryAction(
-                                    stringResource(TLMR.strings.downloads_restore_kept_original),
-                                    Icons.Outlined.Restore,
-                                    close,
-                                ) { onKeepVideo(KeptVideo.ORIGINAL) }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(
+                                start = 14.dp,
+                                top = 11.5.dp,
+                                bottom = 11.5.dp,
+                                end = if (overlay) 14.dp else 4.dp,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (!overlay) {
+                                    Text(
+                                        entry.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = DownloadLibraryColors.foreground,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (entry.finished) {
+                                        Icon(
+                                            Icons.Outlined.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                            tint = DownloadLibraryColors.foreground,
+                                        )
+                                    }
+                                    Text(
+                                        status,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (entry.started && !entry.finished) {
+                                            accent
+                                        } else {
+                                            DownloadLibraryColors.foreground
+                                        },
+                                    )
+                                    if (entry.bookmarked) {
+                                        Icon(
+                                            Icons.Outlined.Bookmark,
+                                            contentDescription = stringResource(MR.strings.action_filter_bookmarked),
+                                            modifier = Modifier.size(14.dp),
+                                            tint = accent,
+                                        )
+                                    }
+                                }
+                                if (fileInfo.isNotBlank()) {
+                                    Text(
+                                        fileInfo,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = DownloadLibraryColors.foreground.copy(alpha = 0.78f),
+                                    )
+                                }
                             }
-                            EntryAction(
-                                stringResource(MR.strings.action_delete),
-                                MaterialSymbols.Rounded.Delete,
-                                close,
-                                onDelete,
-                            )
+                            if (!overlay) actions()
                         }
                     }
                 }
