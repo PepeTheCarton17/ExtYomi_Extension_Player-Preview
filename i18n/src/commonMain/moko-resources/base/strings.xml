@@ -1533,4 +1533,5 @@
     <string name="changelog_0_4_41_2">History: the swipe-to-remove gesture is removed from the new History (both Compact and Detailed), so horizontal swipes switch between Anime, Manga and Novels without accidentally deleting entries. Deleting remains available from the actions sheet, selection mode and the delete buttons.</string>
     <string name="changelog_0_4_41_3">Library: the compact extra actions box (pin, group into series, group cover, change category) now appears below or beside the selected entry instead of jumping up to the category strip.</string>
     <string name="changelog_0_4_41_4">Stability: loading extension icons and package info now tolerates system package-manager failures (such as system_server restarting) without closing the app.</string>
+    <string name="changelog_0_4_42_1">History: fixed deleting several entries from selection mode. Selected rows are now removed from the database right away and stay deleted even when closing the screen while the undo notice is visible; Undo restores them.</string>
 </resources>

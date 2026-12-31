@@ -61,7 +61,7 @@ fun Screen.animeHistoryTab(
     context: Context,
     fromMore: Boolean,
 ): TabContent {
-    val snackbarHostState = SnackbarHostState()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val navigator = LocalNavigator.currentOrThrow
     val screenModel = rememberScreenModel { AnimeHistoryScreenModel() }

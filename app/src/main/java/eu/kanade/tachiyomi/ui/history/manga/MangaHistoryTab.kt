@@ -61,7 +61,7 @@ fun Screen.mangaHistoryTab(
     // When true this is the novel-only history feed shown alongside the manga one.
     novelOnly: Boolean = false,
 ): TabContent {
-    val snackbarHostState = SnackbarHostState()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val navigator = LocalNavigator.currentOrThrow
     val screenModel = rememberScreenModel(tag = "novel-history".takeIf { novelOnly }) {

@@ -324,6 +324,21 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
   disponibles y se actualizan cuando llega la emisión de extensiones. Tests nuevos en
   `ExtensionInitializationTest`.
 
+## 0.4.42 - Borrado multiple del Historial
+
+- `HistoryRemovalCoordinator` persiste el borrado en cuanto se pulsa Eliminar (o se borra una fila)
+  en lugar de esperar a que termine el snackbar de deshacer: oculta las filas al instante, encola
+  el reset en un scope IO independiente del `screenModelScope` y deshace solo si se pulsa Deshacer,
+  restaurando cada entrada con su `itemId` y `viewedAt` mediante `UpsertMangaHistory` /
+  `UpsertAnimeHistory`. Si se sale de la pantalla con el snackbar visible el borrado ya quedó
+  guardado; antes el commit se cancelaba con el modelo/actividad y las filas volvían a aparecer.
+- Las operaciones de borrar/deshacer/confirmar se encadenan en orden para que un Deshacer inmediato
+  no compita con el reset pendiente.
+- `MangaHistoryTab` y `AnimeHistoryTab` recuerdan su `SnackbarHostState` con `remember` (antes se
+  recreaba al recomponer la pestaña y el snackbar podía quedar desligado del host).
+- Test nuevo: `HistoryRemovalCoordinatorTest` (borrado inmediato, deshacer tras borrar y deshacer
+  parcial). App 0.4.42 / 227.
+
 ## 0.4.40 - Historial nuevo adaptado a pantallas grandes
 
 - Corrige 0.4.39: en pantallas grandes ya NO se vuelve al historial legacy; se adapta el diseno
