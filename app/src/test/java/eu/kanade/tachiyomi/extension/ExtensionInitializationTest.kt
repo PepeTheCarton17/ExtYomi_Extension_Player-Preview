@@ -5,8 +5,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -91,5 +95,21 @@ class ExtensionInitializationTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun `waiters stop waiting after the timeout when a load never finishes`() = runBlocking {
+        val initialized = MutableStateFlow(false)
+        assertFalse(initialized.awaitInitializedOrTimeout(timeoutMillis = 10))
+    }
+
+    @Test
+    fun `waiters continue as soon as initialization finishes`() = runBlocking {
+        val initialized = MutableStateFlow(false)
+        launch {
+            yield()
+            initialized.value = true
+        }
+        assertTrue(initialized.awaitInitializedOrTimeout(timeoutMillis = 1_000))
     }
 }

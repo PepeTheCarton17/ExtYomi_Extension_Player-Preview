@@ -314,8 +314,15 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Crash externo `DeadSystemRuntimeException` (POCO, Android 15, 0.4.40): al morir
   `system_server`, `PackageManager.getPackageInfo` lanzó `DeadSystemException` durante la
   composición de `MangaSourceIcon` al leer el icono de una extensión. `MangaExtensionLoader` y
-  `AnimeExtensionLoader` capturan fallos `RuntimeException` del `PackageManager` y devuelven null;
-  `getAppIconForSource` ya no usa `!!` y tolera fallos al cargar el icono.
+  `AnimeExtensionLoader` capturan fallos `RuntimeException` del `PackageManager` (también al listar
+  paquetes o leer archivos privados) y devuelven null; `getAppIconForSource` ya no usa `!!` y
+  tolera fallos al cargar el icono.
+- Revisión del PR de ANR: `getInstalledExtensionSigners` protege también el archivo privado, y
+  `AndroidMangaSourceManager`/`AndroidAnimeSourceManager` esperan la carga inicial con
+  `awaitInitializedOrTimeout` (30 s) para que una extensión colgada no deje Biblioteca, Historial
+  ni los jobs de actualización esperando para siempre; si vence el plazo publican las fuentes
+  disponibles y se actualizan cuando llega la emisión de extensiones. Tests nuevos en
+  `ExtensionInitializationTest`.
 
 ## 0.4.40 - Historial nuevo adaptado a pantallas grandes
 

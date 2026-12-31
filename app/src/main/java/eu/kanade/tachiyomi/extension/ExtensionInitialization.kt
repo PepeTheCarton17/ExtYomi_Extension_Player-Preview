@@ -6,7 +6,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal const val EXTENSION_INITIALIZATION_TIMEOUT_MILLIS = 30_000L
 
 /**
  * Runs the initial extension load away from the calling thread and exposes when it has finished.
@@ -41,3 +45,13 @@ internal class ExtensionInitialization(
         }
     }
 }
+
+/**
+ * Waits for the initial extension load with a deadline, so a third-party extension that never
+ * returns from its constructor cannot leave source-dependent screens and jobs waiting forever.
+ * Returns false when the wait timed out; sources can still be published with what is loaded and
+ * updated later when the extension flow emits.
+ */
+internal suspend fun StateFlow<Boolean>.awaitInitializedOrTimeout(
+    timeoutMillis: Long = EXTENSION_INITIALIZATION_TIMEOUT_MILLIS,
+): Boolean = withTimeoutOrNull(timeoutMillis) { first { it } } == true

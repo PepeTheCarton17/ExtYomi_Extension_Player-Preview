@@ -334,7 +334,9 @@ class AnimeExtensionManager(
         }.getOrNull()
         val privateFile = File(File(context.filesDir, "exts"), "$pkgName.ext")
         val privateInfo = if (privateFile.isFile) {
-            context.packageManager.getPackageArchiveInfo(privateFile.absolutePath, flags)
+            runCatching {
+                context.packageManager.getPackageArchiveInfo(privateFile.absolutePath, flags)
+            }.getOrNull()
         } else {
             null
         }
