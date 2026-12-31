@@ -2,16 +2,15 @@
 
 <div align="center">
 
-<img src=".github/assets/logo.png" alt="ExtYomi anime player, manga and novel reader app logo" width="112">
-
 # ExtYomi
 
 **An open-source anime player, manga reader and novel reader for Android, based on Nekoyomi.**
 
 Play external videos inside the app and organize large libraries, group related titles, migrate multiple entries at once, find online subtitles and customize the app around your workflow.
 
-| Stable | Preview |
-| --- | --- |
+| <img src=".github/assets/logo.png" alt="ExtYomi Stable logo" width="96"> | <img src=".github/assets/logo-preview.png" alt="ExtYomi Preview logo" width="96"> |
+| :---: | :---: |
+| **Stable** | **Preview** |
 | [![Latest stable release](https://img.shields.io/github/v/release/PepeTheCarton17/ExtYomi_Extension_Player?style=flat-square&label=stable)](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player/releases/latest) | [![Latest preview release](https://img.shields.io/github/v/release/PepeTheCarton17/ExtYomi_Extension_Player-Preview?style=flat-square&label=preview)](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases/latest) |
 | [⬇ Download stable APK](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player/releases/latest) | [⬇ Download preview APK](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases/latest) |
 

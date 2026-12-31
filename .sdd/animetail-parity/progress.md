@@ -341,8 +341,10 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 
 ## 0.4.43 - Marca ExtYomi, README y creditos
 
-- Icono: el icono correcto (pausa) se usa en todos los sabores y densidades, incluidos los iconos
-  gris y monocromo; `.github/assets/logo.png` usa el mismo icono en lugar del logo antiguo.
+- Iconos: Estable conserva su icono de play con puntero (foreground adaptativo original); se
+  reconstruyen sus PNG legados y las variantes gris y monocromo para quitar la huella de Nekoyomi.
+  Preview conserva el icono de pausa. El README muestra ambos iconos por canal en lugar del logo
+  antiguo.
 - Acerca de: el enlace de GitHub apunta al repositorio de la variante instalada (Preview o Estable)
   mediante `GITHUB_REPO` y se retira el enlace al Discord de Nekoyomi.
 - Textos: las menciones visibles a Nekoyomi en todas las traducciones de `i18n` e `i18n-aniyomi`
