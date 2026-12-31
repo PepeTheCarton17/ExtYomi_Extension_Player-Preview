@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.player.loader
 
+import android.content.Context
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.items.episode.model.toSEpisode
 import eu.kanade.domain.source.service.SourcePreferences
@@ -47,6 +48,33 @@ class EpisodeLoader {
                 source.id,
                 recordNames = !isDownloaded && source is AnimeHttpSource,
             )
+        }
+
+        /**
+         * Compatibility entry point for the cast sources ported from Animetail. Shares the cache
+         * and priority handling of [getHosters]; [useCache] false drops the cached episode first.
+         */
+        suspend fun getHosters(
+            context: Context,
+            episode: Episode,
+            anime: Anime,
+            source: AnimeSource,
+            useCache: Boolean = true,
+        ): List<Hoster> {
+            if (!useCache && source is AnimeHttpSource) {
+                HosterCache.shared().invalidateEpisode(source.id, episode.url)
+            }
+            return getHosters(episode, anime, source)
+        }
+
+        /** Drops the cached hoster and video lists of [episode], so the next load hits the source. */
+        fun invalidateCache(context: Context, episode: Episode, source: AnimeSource) {
+            HosterCache.shared().invalidateEpisode(source.id, episode.url)
+        }
+
+        /** Drops the cached video list of [hoster], e.g. after one of its links failed to play. */
+        fun invalidateCache(context: Context, hoster: Hoster, source: AnimeSource) {
+            HosterCache.shared().invalidateVideos(source.id, hoster)
         }
 
         /** Applies the global and per-source hoster priority to an already loaded list. */

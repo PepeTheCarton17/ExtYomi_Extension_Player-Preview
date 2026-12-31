@@ -1,7 +1,5 @@
 package eu.kanade.tachiyomi.ui.player.cast.components
 
-import android.content.Intent
-import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.scaleIn
@@ -34,9 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.CastControls
-import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
 import eu.kanade.tachiyomi.ui.player.cast.dlna.openDlnaControls
 import eu.kanade.tachiyomi.ui.player.cast.openCastControls
 import kotlinx.coroutines.launch

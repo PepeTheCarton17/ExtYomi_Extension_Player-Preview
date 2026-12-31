@@ -38,8 +38,6 @@ import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
-import eu.kanade.tachiyomi.util.LocalHttpServerHolder
-import eu.kanade.tachiyomi.util.LocalHttpServerService
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
@@ -51,6 +49,7 @@ import kotlinx.coroutines.withContext
 import tachiyomi.domain.source.anime.model.AnimeSource
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
@@ -104,7 +103,6 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                 playerPreferences = playerPreferences,
                 basePreferences = basePreferences,
             ),
-            getCastServerGroup(),
         )
     }
 
@@ -656,6 +654,8 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
         basePreferences: BasePreferences,
     ): Preference.PreferenceGroup {
         val alwaysUseExternalPlayer = playerPreferences.alwaysUseExternalPlayer()
+        val alwaysPlayOnCast = playerPreferences.alwaysPlayOnCast()
+        val castEnabled by playerPreferences.enableCast().collectAsState()
         val externalPlayerPreference = playerPreferences.externalPlayerPreference()
 
         val pm = basePreferences.context.packageManager
@@ -677,34 +677,16 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                     preference = alwaysUseExternalPlayer,
                     title = stringResource(AYMR.strings.pref_always_use_external_player),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = alwaysPlayOnCast,
+                    title = stringResource(TLMR.strings.pref_always_play_on_cast),
+                    subtitle = stringResource(TLMR.strings.pref_always_play_on_cast_summary),
+                    enabled = castEnabled,
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = externalPlayerPreference,
                     entries = (mapOf("" to "None") + packageNamesMap).toPersistentMap(),
                     title = stringResource(AYMR.strings.pref_external_player_preference),
-                ),
-            ),
-        )
-    }
-
-    @Composable
-    private fun getCastServerGroup(): Preference.PreferenceGroup {
-        val context = LocalContext.current
-        val holder = remember { Injekt.get<LocalHttpServerHolder>() }
-        return Preference.PreferenceGroup(
-            title = stringResource(AYMR.strings.pref_category_castserver),
-            preferenceItems = persistentListOf(
-                Preference.PreferenceItem.EditTextPreference(
-                    preference = holder.port(),
-                    title = stringResource(AYMR.strings.pref_cast_server_port),
-                    onValueChanged = { value ->
-                        val port = value.toIntOrNull()
-                        if (port == null || port !in 1024..65535) {
-                            false
-                        } else {
-                            LocalHttpServerService.stop(context)
-                            true
-                        }
-                    },
                 ),
             ),
         )

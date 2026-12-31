@@ -156,8 +156,8 @@ class LocalHttpServerService : Service() {
 
     private fun buildNotification() = NotificationCompat.Builder(this, CHANNEL_ID)
         .setContentText(stringResource(TLMR.strings.server_local_notification_serving))
-        .setSmallIcon(R.drawable.cast_ic_notification_0)
-        .addAction(R.drawable.quantum_ic_stop_white_24, stringResource(AYMR.strings.action_stop), stopPendingIntent())
+        .setSmallIcon(R.drawable.ic_cast_20dp)
+        .addAction(R.drawable.ic_close_24dp, stringResource(AYMR.strings.action_stop), stopPendingIntent())
         .setOngoing(true)
         .build()
 

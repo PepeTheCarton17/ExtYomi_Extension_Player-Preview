@@ -112,7 +112,7 @@ class CastProxyService : Service() {
 
     private fun buildNotification() = NotificationCompat.Builder(this, CHANNEL_ID)
         .setContentText(stringResource(TLMR.strings.cast_now_casting))
-        .setSmallIcon(R.drawable.cast_ic_notification_0)
+        .setSmallIcon(R.drawable.ic_cast_20dp)
         .setContentIntent(controlsPendingIntent())
         .setOngoing(true)
         .build()

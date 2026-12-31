@@ -2,7 +2,6 @@ package eu.kanade.tachiyomi.ui.player.cast
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
 import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaStatus
@@ -17,7 +16,6 @@ import com.google.android.gms.cast.framework.media.NotificationAction
 import com.google.android.gms.cast.framework.media.NotificationActionsProvider
 import com.google.android.gms.cast.framework.media.NotificationOptions
 import com.google.android.gms.common.images.WebImage
-import eu.kanade.tachiyomi.R
 
 open class CastOptionsProvider : OptionsProvider {
 

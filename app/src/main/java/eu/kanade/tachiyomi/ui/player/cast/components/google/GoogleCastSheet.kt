@@ -32,7 +32,6 @@ import eu.kanade.tachiyomi.ui.player.cast.dlna.rememberDlnaPicker
 import eu.kanade.tachiyomi.ui.player.cast.openCastControls
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.pluralStringResource
-import tachiyomi.presentation.core.i18n.stringResource
 
 /** [eu.kanade.tachiyomi.ui.player.cast.components.CastSheet] for Google Cast. */
 @Composable
