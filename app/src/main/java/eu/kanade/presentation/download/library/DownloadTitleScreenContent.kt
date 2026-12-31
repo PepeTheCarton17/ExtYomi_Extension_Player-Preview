@@ -30,7 +30,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.Sort
@@ -101,8 +103,11 @@ import eu.kanade.tachiyomi.data.coil.useBackground
 import eu.kanade.tachiyomi.data.download.anime.KeptVideo
 import eu.kanade.tachiyomi.ui.download.library.domain.DownloadEntryFilter
 import eu.kanade.tachiyomi.ui.download.library.domain.DownloadEntryOrder
+import eu.kanade.tachiyomi.ui.download.library.domain.chapterProgress
 import eu.kanade.tachiyomi.ui.download.library.domain.filterAndSortEntries
+import eu.kanade.tachiyomi.ui.download.library.domain.mediaCodecName
 import eu.kanade.tachiyomi.ui.download.library.domain.nextEntry
+import eu.kanade.tachiyomi.ui.download.library.domain.videoProgress
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadDetailsState
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadEntry
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadMediaKind
@@ -123,9 +128,11 @@ import uy.kohesive.injekt.api.get
 fun DownloadTitleScreenContent(
     kind: DownloadMediaKind,
     state: DownloadDetailsState,
+    metadataReader: DownloadEntryMetadataReader,
     onNavigateUp: () -> Unit,
     onOpenTitle: () -> Unit,
     onOpenEntry: (DownloadEntry) -> Unit,
+    onOpenEntryExternally: (DownloadEntry) -> Unit,
     onDeleteEntries: (Set<Long>) -> Unit,
     onDeleteAll: () -> Unit,
     onSetFinished: (Set<Long>, Boolean) -> Unit,
@@ -337,6 +344,15 @@ fun DownloadTitleScreenContent(
                                 finishedCount = finishedCount,
                                 onOpenEntry = onOpenEntry,
                                 onOpenTitle = onOpenTitle,
+                                onDeleteFinished = entries
+                                    .filter { it.finished }
+                                    .takeIf { it.isNotEmpty() }
+                                    ?.let { finished ->
+                                        {
+                                            deleteTargets = finished
+                                            deletingAll = false
+                                        }
+                                    },
                                 onDeleteAll = {
                                     deleteTargets = entries
                                     deletingAll = true
@@ -382,7 +398,6 @@ fun DownloadTitleScreenContent(
                         if (filtered.isEmpty()) {
                             item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                                 DownloadedItemsEmpty(
-                                    kind = kind,
                                     noItems = entries.isEmpty(),
                                     filtered = filter != DownloadEntryFilter.ALL,
                                     onShowAll = { filter = DownloadEntryFilter.ALL },
@@ -416,6 +431,7 @@ fun DownloadTitleScreenContent(
                                     entry = entry,
                                     kind = kind,
                                     cover = details.title.cover,
+                                    metadataReader = metadataReader,
                                     resuming = resuming,
                                     selected = selectedEntry,
                                     selecting = selecting,
@@ -425,6 +441,7 @@ fun DownloadTitleScreenContent(
                                     onLongClick = onToggleSelection,
                                     onToggleSelection = onToggleSelection,
                                     onOpen = { onOpenEntry(entry) },
+                                    onOpenExternally = { onOpenEntryExternally(entry) },
                                     onToggleFinished = { onSetFinished(setOf(entry.id), !entry.finished) },
                                     onToggleBookmark = { onSetBookmarked(setOf(entry.id), !entry.bookmarked) },
                                     onKeepVideo = { keep -> onKeepVideo(setOf(entry.id), keep) },
@@ -436,6 +453,7 @@ fun DownloadTitleScreenContent(
                                     entry = entry,
                                     kind = kind,
                                     cover = details.title.cover,
+                                    metadataReader = metadataReader,
                                     resuming = resuming,
                                     selected = selectedEntry,
                                     selecting = selecting,
@@ -443,6 +461,7 @@ fun DownloadTitleScreenContent(
                                     onLongClick = onToggleSelection,
                                     onToggleSelection = onToggleSelection,
                                     onOpen = { onOpenEntry(entry) },
+                                    onOpenExternally = { onOpenEntryExternally(entry) },
                                     onToggleFinished = { onSetFinished(setOf(entry.id), !entry.finished) },
                                     onToggleBookmark = { onSetBookmarked(setOf(entry.id), !entry.bookmarked) },
                                     onKeepVideo = { keep -> onKeepVideo(setOf(entry.id), keep) },
@@ -484,6 +503,8 @@ fun DownloadTitleScreenContent(
             entry = entry,
             kind = kind,
             title = details.title.title,
+            cover = details.title.cover,
+            metadataReader = metadataReader,
             onDismiss = { detailEntryId = null },
         )
     }
@@ -510,6 +531,7 @@ private fun DownloadedTitleHero(
     finishedCount: Int,
     onOpenEntry: (DownloadEntry) -> Unit,
     onOpenTitle: () -> Unit,
+    onDeleteFinished: (() -> Unit)?,
     onDeleteAll: (() -> Unit)?,
     onKeepVideos: ((KeptVideo) -> Unit)?,
 ) {
@@ -693,6 +715,13 @@ private fun DownloadedTitleHero(
                                     )
                                 }
                                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                    if (onDeleteFinished != null) {
+                                        DownloadsFilterOption(
+                                            stringResource(TLMR.strings.downloads_delete_finished),
+                                            { expanded = false },
+                                            onClick = onDeleteFinished,
+                                        )
+                                    }
                                     DownloadsFilterOption(
                                         stringResource(MR.strings.downloads_delete_all),
                                         { expanded = false },
@@ -959,6 +988,7 @@ private fun DownloadedEntryMenu(
     kind: DownloadMediaKind,
     onShowDetails: () -> Unit,
     onOpen: () -> Unit,
+    onOpenExternally: () -> Unit,
     onToggleFinished: () -> Unit,
     onToggleBookmark: () -> Unit,
     onKeepVideo: (KeptVideo) -> Unit,
@@ -982,24 +1012,31 @@ private fun DownloadedEntryMenu(
                 close,
                 onShowDetails,
             )
-            EntryAction(
-                stringResource(
-                    if (kind == DownloadMediaKind.ANIME) {
-                        AYMR.strings.action_play
+            if (kind == DownloadMediaKind.ANIME) {
+                EntryAction(
+                    stringResource(AYMR.strings.action_play_internally),
+                    Icons.Outlined.PlayArrow,
+                    close,
+                    onOpen,
+                )
+                EntryAction(
+                    stringResource(AYMR.strings.action_play_externally),
+                    Icons.Outlined.PlayArrow,
+                    close,
+                    onOpenExternally,
+                )
+            } else {
+                EntryAction(
+                    stringResource(MR.strings.downloads_read_now),
+                    if (kind == DownloadMediaKind.NOVEL) {
+                        Icons.Outlined.AutoStories
                     } else {
-                        MR.strings.downloads_read_now
+                        Icons.Outlined.Book
                     },
-                ),
-                if (kind == DownloadMediaKind.ANIME) {
-                    Icons.Outlined.PlayArrow
-                } else if (kind == DownloadMediaKind.NOVEL) {
-                    Icons.Outlined.AutoStories
-                } else {
-                    Icons.Outlined.Book
-                },
-                close,
-                onOpen,
-            )
+                    close,
+                    onOpen,
+                )
+            }
             EntryAction(
                 stringResource(finishedActionLabel(kind, !entry.finished)),
                 Icons.Outlined.Check,
@@ -1039,6 +1076,7 @@ private fun DownloadedEntryRow(
     entry: DownloadEntry,
     kind: DownloadMediaKind,
     cover: Any,
+    metadataReader: DownloadEntryMetadataReader,
     resuming: Boolean,
     selected: Boolean,
     selecting: Boolean,
@@ -1046,6 +1084,7 @@ private fun DownloadedEntryRow(
     onLongClick: () -> Unit,
     onToggleSelection: () -> Unit,
     onOpen: () -> Unit,
+    onOpenExternally: () -> Unit,
     onToggleFinished: () -> Unit,
     onToggleBookmark: () -> Unit,
     onKeepVideo: (KeptVideo) -> Unit,
@@ -1053,6 +1092,7 @@ private fun DownloadedEntryRow(
     onShowDetails: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val anime = kind == DownloadMediaKind.ANIME
     val rowColor = when {
         selected -> colors.secondaryContainer
         resuming -> colors.surfaceContainerHigh
@@ -1060,6 +1100,12 @@ private fun DownloadedEntryRow(
     }
     val status = downloadedEntryStatus(entry, kind)
     val fileInfo = downloadedEntryFileInfo(entry)
+    val duration by rememberEntryDuration(entry, anime, metadataReader)
+    val pageCount by rememberEntryChapterPageCount(entry, anime, metadataReader)
+    val thumbnail by rememberEntryThumbnail(entry, metadataReader)
+    val preview: Any? = thumbnail ?: entry.previewUrl?.takeIf(String::isNotBlank)
+    val chapterProgress = if (anime) null else entry.chapterProgress(pageCount)
+    val progress = if (anime) entry.videoProgress(duration) else chapterProgress
 
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Surface(
@@ -1086,10 +1132,34 @@ private fun DownloadedEntryRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    DownloadCover(
-                        cover,
-                        Modifier.width(52.dp).aspectRatio(0.70f).clip(MaterialTheme.shapes.small),
-                    )
+                    if (anime) {
+                        DownloadedEpisodeThumbnail(
+                            cover = cover,
+                            preview = preview,
+                            duration = duration,
+                            showPlay = !selecting,
+                            progress = progress,
+                        )
+                    } else {
+                        Box(Modifier.width(52.dp).aspectRatio(0.70f).clip(MaterialTheme.shapes.small)) {
+                            DownloadedThumbnailImage(
+                                fallback = cover,
+                                thumbnail = preview,
+                                modifier = Modifier.matchParentSize(),
+                                contentScale = ContentScale.Crop,
+                            )
+                            chapterProgress?.let { value ->
+                                LinearProgressIndicator(
+                                    progress = { value },
+                                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+                                    drawStopIndicator = {},
+                                    gapSize = 0.dp,
+                                    color = DownloadLibraryColors.accent(kind),
+                                    trackColor = DownloadLibraryColors.progressTrack,
+                                )
+                            }
+                        }
+                    }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             entry.name,
@@ -1147,6 +1217,7 @@ private fun DownloadedEntryRow(
                         kind = kind,
                         onShowDetails = onShowDetails,
                         onOpen = onOpen,
+                        onOpenExternally = onOpenExternally,
                         onToggleFinished = onToggleFinished,
                         onToggleBookmark = onToggleBookmark,
                         onKeepVideo = onKeepVideo,
@@ -1163,6 +1234,7 @@ private fun DownloadedEntryCard(
     entry: DownloadEntry,
     kind: DownloadMediaKind,
     cover: Any,
+    metadataReader: DownloadEntryMetadataReader,
     resuming: Boolean,
     selected: Boolean,
     selecting: Boolean,
@@ -1172,6 +1244,7 @@ private fun DownloadedEntryCard(
     onLongClick: () -> Unit,
     onToggleSelection: () -> Unit,
     onOpen: () -> Unit,
+    onOpenExternally: () -> Unit,
     onToggleFinished: () -> Unit,
     onToggleBookmark: () -> Unit,
     onKeepVideo: (KeptVideo) -> Unit,
@@ -1179,21 +1252,22 @@ private fun DownloadedEntryCard(
     onShowDetails: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val anime = kind == DownloadMediaKind.ANIME
     val rowColor = when {
         selected -> colors.secondaryContainer
         resuming -> colors.surfaceContainerHigh
         else -> colors.surfaceContainerLow
     }
-    val ink = DownloadLibraryColors.ink(kind)
     val accent = DownloadLibraryColors.accent(kind)
     val status = downloadedEntryStatus(entry, kind)
     val fileInfo = downloadedEntryFileInfo(entry)
     val selectLabel = stringResource(MR.strings.downloads_select)
-    val progress = if (entry.started && !entry.finished && entry.total > 0L) {
-        (entry.position.toFloat() / entry.total.toFloat()).coerceIn(0f, 1f)
-    } else {
-        null
-    }
+    val duration by rememberEntryDuration(entry, anime, metadataReader)
+    val pageCount by rememberEntryChapterPageCount(entry, anime, metadataReader)
+    val thumbnail by rememberEntryThumbnail(entry, metadataReader)
+    val preview: Any? = thumbnail ?: entry.previewUrl?.takeIf(String::isNotBlank)
+    val progress = if (anime) entry.videoProgress(duration) else entry.chapterProgress(pageCount)
+    val durationText = duration?.takeIf { anime }?.let { DateUtils.formatElapsedTime(it / 1000) }
     val actions: @Composable () -> Unit = {
         if (selecting) {
             IconButton(onClick = onToggleSelection) {
@@ -1209,6 +1283,7 @@ private fun DownloadedEntryCard(
                 kind = kind,
                 onShowDetails = onShowDetails,
                 onOpen = onOpen,
+                onOpenExternally = onOpenExternally,
                 onToggleFinished = onToggleFinished,
                 onToggleBookmark = onToggleBookmark,
                 onKeepVideo = onKeepVideo,
@@ -1237,77 +1312,22 @@ private fun DownloadedEntryCard(
                     onLongClickLabel = selectLabel,
                 ),
             ) {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val minimum = if (compact) 130.dp else 160.dp
-                    val minHeight = (94.dp * LocalDensity.current.fontScale).coerceAtLeast(minimum)
-                    val artworkHeight = (maxWidth / 1.82f).coerceIn(minHeight, maxOf(minHeight, 240.dp))
-                    Box(
-                        Modifier.fillMaxWidth()
-                            .height(artworkHeight)
-                            .background(DownloadLibraryColors.imagePlaceholder),
-                    ) {
-                        DownloadCover(cover, Modifier.matchParentSize())
-                        Box(Modifier.matchParentSize().background(DownloadLibraryColors.artworkScrim))
-                        Box(
-                            Modifier.matchParentSize().background(
-                                Brush.verticalGradient(
-                                    0.42f to Color.Transparent,
-                                    0.75f to ink.copy(alpha = 0.80f),
-                                    1f to ink,
-                                ),
-                            ),
-                        )
-                        if (overlay) {
-                            Box(Modifier.align(Alignment.TopEnd).padding(2.dp)) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = DownloadLibraryColors.artworkMenuBackground,
-                                    contentColor = DownloadLibraryColors.foreground,
-                                ) {
-                                    actions()
-                                }
-                            }
-                            if (kind == DownloadMediaKind.ANIME && !selecting) {
-                                Surface(
-                                    modifier = Modifier.align(Alignment.Center),
-                                    shape = CircleShape,
-                                    color = DownloadLibraryColors.artworkPlayBackground,
-                                    contentColor = DownloadLibraryColors.foreground,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        DownloadLibraryColors.foreground.copy(alpha = 0.38f),
-                                    ),
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.PlayArrow,
-                                        contentDescription = null,
-                                        modifier = Modifier.padding(10.dp).size(20.dp),
-                                    )
-                                }
-                            }
-                            Text(
-                                text = entry.name,
-                                modifier = Modifier.align(Alignment.BottomStart)
-                                    .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 12.dp, bottom = 9.dp),
-                                style = if (compact) {
-                                    MaterialTheme.typography.titleSmall
-                                } else {
-                                    MaterialTheme.typography.titleLarge
-                                },
-                                fontWeight = FontWeight.Bold,
-                                color = DownloadLibraryColors.foreground,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
+                DownloadedEntryArtwork(
+                    cover = cover,
+                    preview = preview,
+                    title = entry.name.takeIf { overlay },
+                    duration = durationText.takeIf { overlay },
+                    showPlay = anime && !selecting && overlay,
+                    compact = compact,
+                    kind = kind,
+                    actions = actions.takeIf { overlay },
+                )
                 Box(Modifier.fillMaxWidth().background(DownloadLibraryColors.panel(kind))) {
                     Column(Modifier.fillMaxWidth()) {
-                        if (progress != null && kind == DownloadMediaKind.ANIME) {
+                        if (progress != null) {
+                            val bar = progress
                             LinearProgressIndicator(
-                                progress = { progress },
+                                progress = { bar },
                                 modifier = Modifier.fillMaxWidth().height(3.dp),
                                 gapSize = 0.dp,
                                 color = accent,
@@ -1336,6 +1356,13 @@ private fun DownloadedEntryCard(
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    if (durationText != null) {
+                                        Text(
+                                            durationText,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = DownloadLibraryColors.foreground.copy(alpha = 0.78f),
+                                        )
+                                    }
                                 }
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1403,13 +1430,12 @@ private fun EntryAction(
 
 @Composable
 private fun DownloadedItemsEmpty(
-    kind: DownloadMediaKind,
     noItems: Boolean,
     filtered: Boolean,
     onShowAll: () -> Unit,
 ) {
     val message = if (noItems) {
-        if (kind == DownloadMediaKind.ANIME) MR.strings.downloads_no_episodes else MR.strings.downloads_no_chapters
+        TLMR.strings.downloads_no_playable_items
     } else {
         MR.strings.no_results_found
     }
@@ -1467,15 +1493,27 @@ private fun DownloadedEntryDetailsSheet(
     entry: DownloadEntry,
     kind: DownloadMediaKind,
     title: String,
+    cover: Any,
+    metadataReader: DownloadEntryMetadataReader,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val anime = kind == DownloadMediaKind.ANIME
+    val duration by rememberEntryDuration(entry, anime, metadataReader)
+    val videoMetadata by rememberEntryVideoMetadata(entry, anime, metadataReader)
+    val pageCount by rememberEntryChapterPageCount(entry, anime, metadataReader)
     val modified = entry.modifiedAt.takeIf { it > 0 }?.let {
         DateUtils.formatDateTime(context, it, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
     }
+    val edition = entry.scanlator?.takeIf(String::isNotBlank)
+    val progress = if (anime) entry.videoProgress(duration) else entry.chapterProgress(pageCount)
+    val preview = entry.previewUrl?.takeIf { anime && it.isNotBlank() }
     AdaptiveSheet(onDismissRequest = onDismiss) {
         Column(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            Modifier.fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1489,18 +1527,83 @@ private fun DownloadedEntryDetailsSheet(
                     Icon(MaterialSymbols.Rounded.Close, contentDescription = stringResource(MR.strings.action_close))
                 }
             }
-            Text(entry.name, style = MaterialTheme.typography.titleMedium)
-            Text(title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (preview == null) {
+                    DownloadCover(
+                        cover,
+                        Modifier.width(56.dp).aspectRatio(0.70f).clip(MaterialTheme.shapes.small),
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        entry.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(title, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
+            }
+            if (preview != null) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(MaterialTheme.shapes.large)) {
+                    DownloadCover(cover, Modifier.matchParentSize())
+                    AsyncImage(
+                        model = preview,
+                        contentDescription = null,
+                        modifier = Modifier.matchParentSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+            }
             val statusRes = when {
-                entry.finished && kind == DownloadMediaKind.ANIME -> MR.strings.downloads_watched
+                entry.finished && anime -> MR.strings.downloads_watched
                 entry.finished -> MR.strings.downloads_read
                 entry.started -> MR.strings.downloads_in_progress
                 else -> MR.strings.downloads_filter_unfinished
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DownloadDetailTag(stringResource(statusRes))
-                if (entry.bookmarked) DownloadDetailTag(stringResource(MR.strings.action_filter_bookmarked))
-                DownloadDetailTag(downloadSizeText(entry.bytes))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = colors.surfaceContainerHigh,
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        DownloadDetailTag(stringResource(statusRes))
+                        if (entry.bookmarked) {
+                            DownloadDetailTag(stringResource(MR.strings.action_filter_bookmarked))
+                        }
+                        DownloadDetailTag(downloadSizeText(entry.bytes))
+                        duration?.let { DownloadDetailTag(DateUtils.formatElapsedTime(it / 1000)) }
+                    }
+                    edition?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                    if (entry.started && !entry.finished) {
+                        val resume = if (anime) {
+                            stringResource(
+                                MR.strings.downloads_resume_watch,
+                                DateUtils.formatElapsedTime(entry.position / 1000),
+                            )
+                        } else {
+                            stringResource(MR.strings.downloads_resume_read, entry.position + 1)
+                        }
+                        Text(resume, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                    }
+                    if (progress != null) {
+                        val bar = progress
+                        LinearProgressIndicator(
+                            progress = { bar },
+                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                            drawStopIndicator = {},
+                            gapSize = 0.dp,
+                        )
+                    }
+                }
             }
             DownloadDetailsSection(
                 title = stringResource(MR.strings.downloads_file_section),
@@ -1508,9 +1611,74 @@ private fun DownloadedEntryDetailsSheet(
                     add(stringResource(MR.strings.downloads_file_name) to entry.fileName)
                     add(stringResource(MR.strings.downloads_file_size) to downloadSizeText(entry.bytes))
                     add(stringResource(MR.strings.downloads_file_path) to entry.filePath)
+                    entry.fileName.substringAfterLast('.', "").takeIf(String::isNotBlank)?.let {
+                        add(stringResource(TLMR.strings.downloads_file_format) to it.uppercase())
+                    }
                     modified?.let { add(stringResource(MR.strings.downloads_file_modified) to it) }
+                    edition?.let { add(stringResource(TLMR.strings.downloads_item_release) to it) }
+                    if (!anime) {
+                        pageCount?.let {
+                            add(
+                                stringResource(TLMR.strings.downloads_page_count) to
+                                    stringResource(TLMR.strings.downloads_page_count_value, it),
+                            )
+                        }
+                    }
                 },
             )
+            val videoRows = buildList {
+                videoMetadata?.let { metadata ->
+                    val width = metadata.width
+                    val height = metadata.height
+                    if (width != null && height != null) {
+                        add(
+                            stringResource(TLMR.strings.downloads_video_resolution) to
+                                stringResource(
+                                    TLMR.strings.downloads_video_resolution_value,
+                                    width,
+                                    height,
+                                    videoQualityText(height),
+                                ),
+                        )
+                    }
+                    metadata.videoMime?.let {
+                        add(stringResource(TLMR.strings.downloads_video_codec) to mediaCodecName(it))
+                    }
+                    metadata.videoBitrate?.let {
+                        add(stringResource(TLMR.strings.downloads_video_bitrate) to mediaBitrateText(it))
+                    }
+                    metadata.frameRate?.let {
+                        add(stringResource(TLMR.strings.downloads_video_frame_rate) to frameRateText(it))
+                    }
+                    metadata.audioMime?.let {
+                        add(stringResource(TLMR.strings.downloads_audio_codec) to mediaCodecName(it))
+                    }
+                    metadata.audioBitrate?.let {
+                        add(stringResource(TLMR.strings.downloads_audio_bitrate) to mediaBitrateText(it))
+                    }
+                    metadata.audioSampleRate?.let {
+                        add(stringResource(TLMR.strings.downloads_audio_sample_rate) to sampleRateText(it))
+                    }
+                    metadata.audioChannels?.let {
+                        add(stringResource(TLMR.strings.downloads_audio_channels) to audioChannelsText(it))
+                    }
+                    add(stringResource(TLMR.strings.downloads_video_tracks) to metadata.videoTrackCount.toString())
+                    add(stringResource(TLMR.strings.downloads_audio_tracks) to metadata.audioTrackCount.toString())
+                    add(
+                        stringResource(TLMR.strings.downloads_subtitle_tracks) to
+                            metadata.subtitleTrackCount.toString(),
+                    )
+                }
+                duration?.let {
+                    add(
+                        stringResource(TLMR.strings.downloads_item_duration) to
+                            DateUtils.formatElapsedTime(it / 1000),
+                    )
+                }
+            }
+            if (anime && videoRows.isNotEmpty()) {
+                DownloadDetailsSection(stringResource(TLMR.strings.downloads_video_section), videoRows)
+            }
         }
     }
 }

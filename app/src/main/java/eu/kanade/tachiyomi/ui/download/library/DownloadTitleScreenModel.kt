@@ -1,8 +1,12 @@
 package eu.kanade.tachiyomi.ui.download.library
 
 import android.app.Application
+import android.content.Context
+import android.net.Uri
+import android.util.LruCache
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import com.hippo.unifile.UniFile
 import eu.kanade.domain.items.chapter.interactor.SetReadStatus
 import eu.kanade.domain.items.episode.interactor.SetSeenStatus
 import eu.kanade.tachiyomi.animesource.AnimeSource
@@ -15,6 +19,12 @@ import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadProvider
 import eu.kanade.tachiyomi.source.MangaSource
+import eu.kanade.tachiyomi.ui.download.library.data.DownloadThumbnails
+import eu.kanade.tachiyomi.ui.download.library.data.DownloadedVideoMetadata
+import eu.kanade.tachiyomi.ui.download.library.data.readAnimeFile
+import eu.kanade.tachiyomi.ui.download.library.data.readChapterFile
+import eu.kanade.tachiyomi.ui.download.library.data.readVideoDuration
+import eu.kanade.tachiyomi.ui.download.library.data.readVideoMetadata
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadDetailsState
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadEntry
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadMediaKind
@@ -23,8 +33,11 @@ import eu.kanade.tachiyomi.ui.download.library.model.DownloadTitleDetails
 import eu.kanade.tachiyomi.util.size
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,11 +45,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import mihon.core.archive.archiveReader
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withUIContext
+import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.i18n.tail.TLMR
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.anime.model.asAnimeCover
 import tachiyomi.domain.entries.anime.repository.AnimeRepository
@@ -51,6 +66,7 @@ import tachiyomi.domain.items.episode.interactor.UpdateEpisode
 import tachiyomi.domain.items.episode.model.EpisodeUpdate
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.source.manga.service.MangaSourceManager
+import tachiyomi.i18n.tail.TLMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -74,12 +90,19 @@ class DownloadTitleScreenModel(
     private val setReadStatus: SetReadStatus = Injekt.get(),
     private val updateEpisode: UpdateEpisode = Injekt.get(),
     private val updateChapter: UpdateChapter = Injekt.get(),
+    private val context: Context = Injekt.get<Application>(),
 ) : ScreenModel {
 
     private val _state = MutableStateFlow<DownloadDetailsState>(DownloadDetailsState.Loading)
     val state: StateFlow<DownloadDetailsState> = _state.asStateFlow()
 
     private val reload = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    private val videoDurations = LruCache<Pair<Uri, Long>, Long>(256)
+    private val videoMetadataCache = LruCache<Pair<Uri, Long>, DownloadedVideoMetadata>(128)
+    private val chapterPageCounts = LruCache<Pair<Uri, Long>, Int>(128)
+    private val thumbnails = DownloadThumbnails(context)
+    private val metadataDispatcher = Dispatchers.IO
 
     init {
         screenModelScope.launchIO {
@@ -95,6 +118,66 @@ class DownloadTitleScreenModel(
     fun retry() {
         reload.tryEmit(Unit)
     }
+
+    suspend fun videoDuration(entry: DownloadEntry): Long? {
+        val uri = entry.videoUri ?: return null
+        val key = uri to entry.modifiedAt
+        videoDurations.get(key)?.let { return it }
+        return withContext(metadataDispatcher) {
+            readVideoDuration(context, uri)?.also { videoDurations.put(key, it) }
+        }
+    }
+
+    suspend fun videoMetadata(entry: DownloadEntry): DownloadedVideoMetadata? {
+        val uri = entry.videoUri ?: return null
+        val key = uri to entry.modifiedAt
+        videoMetadataCache.get(key)?.let { return it }
+        return withContext(metadataDispatcher) {
+            readOrNull { readVideoMetadata(context, uri, entry.fileName) }?.also {
+                videoMetadataCache.put(key, it)
+            }
+        }
+    }
+
+    suspend fun chapterPageCount(entry: DownloadEntry): Int? {
+        entry.pageCount?.let { return it }
+        val uri = entry.archiveUri ?: return null
+        val key = uri to entry.modifiedAt
+        chapterPageCounts.get(key)?.let { return it }
+        return withContext(metadataDispatcher) {
+            val count = readOrNull {
+                val archiveFile = UniFile.fromUri(context, uri) ?: return@readOrNull null
+                val coroutineContext = currentCoroutineContext()
+                archiveFile.archiveReader(context).use { reader ->
+                    reader.useEntries { entries ->
+                        entries.count { item ->
+                            coroutineContext.ensureActive()
+                            item.isFile && ImageUtil.isImage(item.name) {
+                                reader.getInputStream(item.name)!!
+                            }
+                        }
+                    }
+                }.takeIf { it > 0 }
+            }
+            if (count != null) chapterPageCounts.put(key, count)
+            count
+        }
+    }
+
+    /** A file that can't be read gives no details; cancelling the read still stops the caller. */
+    private inline fun <T> readOrNull(read: () -> T?): T? = try {
+        read()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logcat(LogPriority.WARN, e) { "Couldn't read a downloaded file" }
+        null
+    }
+
+    suspend fun downloadedThumbnail(entry: DownloadEntry): String? =
+        withContext(metadataDispatcher) { thumbnails.getOrCreate(entry) }
+
+    fun cachedThumbnail(entry: DownloadEntry): String? = thumbnails.cached(entry)
 
     private suspend fun loadDetails() {
         if (_state.value !is DownloadDetailsState.Ready) {
@@ -133,6 +216,7 @@ class DownloadTitleScreenModel(
             val keptOriginalBytes = children
                 .firstOrNull { it.isFile && KeptOriginalVideo.isKeptOriginal(it.name) }
                 ?.let { runCatching { it.length() }.getOrNull() }
+            val mediaFile = readAnimeFile(dir)
             DownloadEntry(
                 id = episode.id,
                 sourceOrder = episode.sourceOrder,
@@ -146,9 +230,10 @@ class DownloadTitleScreenModel(
                 bytes = runCatching { dir.size() }.getOrDefault(0L),
                 modifiedAt = latestModified(dir),
                 previewUrl = episode.previewUrl,
-                filePath = runCatching { dir.uri.toString() }.getOrDefault(episode.name),
-                fileName = dir.name ?: episode.name,
+                filePath = mediaFile.filePath,
+                fileName = mediaFile.fileName,
                 keptOriginalBytes = keptOriginalBytes,
+                videoUri = mediaFile.videoUri,
             )
         }
         val title = DownloadTitle(
@@ -179,6 +264,7 @@ class DownloadTitleScreenModel(
             val dir = runCatching {
                 mangaDownloadProvider.findChapterDir(chapter.name, chapter.scanlator, manga.title, source)
             }.getOrNull() ?: return@mapNotNull null
+            val mediaFile = readChapterFile(dir)
             DownloadEntry(
                 id = chapter.id,
                 sourceOrder = chapter.sourceOrder,
@@ -192,8 +278,11 @@ class DownloadTitleScreenModel(
                 bytes = runCatching { dir.size() }.getOrDefault(0L),
                 modifiedAt = latestModified(dir),
                 previewUrl = null,
-                filePath = runCatching { dir.uri.toString() }.getOrDefault(chapter.name),
-                fileName = dir.name ?: chapter.name,
+                filePath = mediaFile.filePath,
+                fileName = mediaFile.fileName,
+                archiveUri = mediaFile.archiveUri,
+                pageCount = mediaFile.pageCount,
+                firstPageUri = mediaFile.firstPageUri,
             )
         }
         val title = DownloadTitle(
