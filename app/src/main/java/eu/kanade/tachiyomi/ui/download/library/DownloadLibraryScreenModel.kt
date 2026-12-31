@@ -10,11 +10,14 @@ import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadProvider
 import eu.kanade.tachiyomi.source.manga.DownloadedSourceIds
+import eu.kanade.tachiyomi.ui.download.library.data.buildDownloadedVideo
+import eu.kanade.tachiyomi.ui.download.library.domain.inPlaybackOrder
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadCatalog
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadLibraryState
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadMediaKind
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadTitle
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadVolume
+import eu.kanade.tachiyomi.ui.player.cast.DownloadedCastEpisode
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
@@ -32,11 +35,13 @@ import kotlinx.coroutines.flow.stateIn
 import logcat.LogPriority
 import tachiyomi.core.common.storage.displayablePath
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.anime.model.asAnimeCover
 import tachiyomi.domain.entries.anime.repository.AnimeRepository
 import tachiyomi.domain.entries.manga.model.asMangaCover
 import tachiyomi.domain.entries.manga.repository.MangaRepository
+import tachiyomi.domain.items.episode.interactor.GetEpisodesByAnimeId
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import tachiyomi.domain.storage.service.StorageManager
@@ -58,6 +63,7 @@ class DownloadLibraryScreenModel(
     private val mangaDownloadCache: MangaDownloadCache = Injekt.get(),
     private val animeSourceManager: AnimeSourceManager = Injekt.get(),
     private val mangaSourceManager: MangaSourceManager = Injekt.get(),
+    private val getEpisodesByAnimeId: GetEpisodesByAnimeId = Injekt.get(),
     private val storageManager: StorageManager = Injekt.get(),
 ) : ScreenModel {
 
@@ -205,6 +211,51 @@ class DownloadLibraryScreenModel(
             }
             .sortedBy { it.title.lowercase() }
             .toList()
+    }
+
+    /** The downloaded episodes of the selected anime, oldest first so a cast queue plays in order. */
+    internal suspend fun downloadedSelection(titleIds: List<Long>): Map<Long, List<Long>> = withIOContext {
+        titleIds.associateWith { id ->
+            val anime = runCatching { animeRepository.getAnimeById(id) }.getOrNull()
+                ?: return@associateWith emptyList()
+            getEpisodesByAnimeId.await(id)
+                .filter { episode ->
+                    animeDownloadManager.isEpisodeDownloaded(
+                        episode.name,
+                        episode.scanlator,
+                        episode.url,
+                        anime.title,
+                        anime.source,
+                        skipCache = true,
+                    )
+                }
+                .inPlaybackOrder { it.sourceOrder }
+                .map { it.id }
+        }
+    }
+
+    /** The selected downloaded episodes as cast items, preserving the requested order. */
+    internal suspend fun castDownloads(selection: Map<Long, List<Long>>): List<DownloadedCastEpisode> = withIOContext {
+        selection.flatMap { (titleId, itemIds) ->
+            if (itemIds.isEmpty()) return@flatMap emptyList()
+            val anime = runCatching { animeRepository.getAnimeById(titleId) }.getOrNull()
+                ?: return@flatMap emptyList()
+            val source = animeSourceManager.get(anime.source) ?: animeSourceManager.getOrStub(anime.source)
+            val byId = getEpisodesByAnimeId.await(titleId).associateBy { it.id }
+            itemIds.distinct().mapNotNull { id ->
+                val episode = byId[id] ?: return@mapNotNull null
+                try {
+                    buildDownloadedVideo(animeDownloadProvider, source, anime, episode)?.let {
+                        DownloadedCastEpisode(anime, episode, it)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    logcat(LogPriority.WARN, error) { "Couldn't open downloaded episode: $id" }
+                    null
+                }
+            }
+        }
     }
 
     private fun loadVolume(): DownloadVolume? {

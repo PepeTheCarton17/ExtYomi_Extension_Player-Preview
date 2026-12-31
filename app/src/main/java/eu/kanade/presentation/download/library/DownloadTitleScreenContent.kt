@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -105,6 +106,7 @@ import eu.kanade.tachiyomi.ui.download.library.domain.DownloadEntryFilter
 import eu.kanade.tachiyomi.ui.download.library.domain.DownloadEntryOrder
 import eu.kanade.tachiyomi.ui.download.library.domain.chapterProgress
 import eu.kanade.tachiyomi.ui.download.library.domain.filterAndSortEntries
+import eu.kanade.tachiyomi.ui.download.library.domain.inPlaybackOrder
 import eu.kanade.tachiyomi.ui.download.library.domain.mediaCodecName
 import eu.kanade.tachiyomi.ui.download.library.domain.nextEntry
 import eu.kanade.tachiyomi.ui.download.library.domain.videoProgress
@@ -133,12 +135,17 @@ fun DownloadTitleScreenContent(
     onOpenTitle: () -> Unit,
     onOpenEntry: (DownloadEntry) -> Unit,
     onOpenEntryExternally: (DownloadEntry) -> Unit,
+    onOpenInternally: ((DownloadEntry) -> Unit)? = null,
     onDeleteEntries: (Set<Long>) -> Unit,
     onDeleteAll: () -> Unit,
     onSetFinished: (Set<Long>, Boolean) -> Unit,
     onSetBookmarked: (Set<Long>, Boolean) -> Unit,
     onKeepVideo: (Set<Long>, KeptVideo) -> Unit,
     onRetry: () -> Unit,
+    onCastEntry: ((DownloadEntry) -> Unit)? = null,
+    onCastAll: ((List<Long>) -> Unit)? = null,
+    onCastSelected: ((List<Long>, () -> Unit) -> Unit)? = null,
+    castMiniPlayer: (@Composable () -> Unit)? = null,
 ) {
     val details = (state as? DownloadDetailsState.Ready)?.details
     val entries = details?.entries.orEmpty()
@@ -196,6 +203,21 @@ fun DownloadTitleScreenContent(
                                 Icons.Outlined.SelectAll,
                                 contentDescription = stringResource(MR.strings.action_select_all),
                             )
+                        }
+                        if (onCastSelected != null) {
+                            IconButton(
+                                onClick = {
+                                    val ordered = entries.filter { it.id in selected }
+                                        .inPlaybackOrder { it.sourceOrder }
+                                        .map { it.id }
+                                    onCastSelected(ordered) { selected = emptySet() }
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Cast,
+                                    contentDescription = stringResource(TLMR.strings.action_cast),
+                                )
+                            }
                         }
                         IconButton(
                             onClick = {
@@ -308,6 +330,11 @@ fun DownloadTitleScreenContent(
                 )
             }
         },
+        bottomBar = {
+            if (selected.isEmpty() && castMiniPlayer != null) {
+                castMiniPlayer()
+            }
+        },
     ) { padding ->
         when (state) {
             DownloadDetailsState.Loading -> LoadingScreen(Modifier.padding(padding))
@@ -356,6 +383,11 @@ fun DownloadTitleScreenContent(
                                 onDeleteAll = {
                                     deleteTargets = entries
                                     deletingAll = true
+                                },
+                                onCastAll = onCastAll?.let { callback ->
+                                    {
+                                        callback(entries.inPlaybackOrder { it.sourceOrder }.map { it.id })
+                                    }
                                 },
                                 onKeepVideos = entries
                                     .filter { it.keptOriginalBytes != null }
@@ -440,8 +472,9 @@ fun DownloadTitleScreenContent(
                                     onClick = onClick,
                                     onLongClick = onToggleSelection,
                                     onToggleSelection = onToggleSelection,
-                                    onOpen = { onOpenEntry(entry) },
+                                    onOpen = { (onOpenInternally ?: onOpenEntry)(entry) },
                                     onOpenExternally = { onOpenEntryExternally(entry) },
+                                    onCast = onCastEntry?.let { callback -> { callback(entry) } },
                                     onToggleFinished = { onSetFinished(setOf(entry.id), !entry.finished) },
                                     onToggleBookmark = { onSetBookmarked(setOf(entry.id), !entry.bookmarked) },
                                     onKeepVideo = { keep -> onKeepVideo(setOf(entry.id), keep) },
@@ -460,8 +493,9 @@ fun DownloadTitleScreenContent(
                                     onClick = onClick,
                                     onLongClick = onToggleSelection,
                                     onToggleSelection = onToggleSelection,
-                                    onOpen = { onOpenEntry(entry) },
+                                    onOpen = { (onOpenInternally ?: onOpenEntry)(entry) },
                                     onOpenExternally = { onOpenEntryExternally(entry) },
+                                    onCast = onCastEntry?.let { callback -> { callback(entry) } },
                                     onToggleFinished = { onSetFinished(setOf(entry.id), !entry.finished) },
                                     onToggleBookmark = { onSetBookmarked(setOf(entry.id), !entry.bookmarked) },
                                     onKeepVideo = { keep -> onKeepVideo(setOf(entry.id), keep) },
@@ -534,6 +568,7 @@ private fun DownloadedTitleHero(
     onDeleteFinished: (() -> Unit)?,
     onDeleteAll: (() -> Unit)?,
     onKeepVideos: ((KeptVideo) -> Unit)?,
+    onCastAll: (() -> Unit)?,
 ) {
     val ink = DownloadLibraryColors.ink(kind)
     val accent = DownloadLibraryColors.accent(kind)
@@ -685,6 +720,20 @@ private fun DownloadedTitleHero(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                            }
+                        }
+                        if (onCastAll != null) {
+                            IconButton(
+                                onClick = onCastAll,
+                                colors = IconButtonDefaults.iconButtonColors(
+                                    containerColor = accent.copy(alpha = 0.12f),
+                                    contentColor = accent,
+                                ),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Cast,
+                                    contentDescription = stringResource(TLMR.strings.downloads_cast_all),
+                                )
                             }
                         }
                         IconButton(
@@ -989,6 +1038,7 @@ private fun DownloadedEntryMenu(
     onShowDetails: () -> Unit,
     onOpen: () -> Unit,
     onOpenExternally: () -> Unit,
+    onCast: (() -> Unit)?,
     onToggleFinished: () -> Unit,
     onToggleBookmark: () -> Unit,
     onKeepVideo: (KeptVideo) -> Unit,
@@ -1013,6 +1063,14 @@ private fun DownloadedEntryMenu(
                 onShowDetails,
             )
             if (kind == DownloadMediaKind.ANIME) {
+                if (onCast != null) {
+                    EntryAction(
+                        stringResource(TLMR.strings.action_cast),
+                        Icons.Outlined.Cast,
+                        close,
+                        onCast,
+                    )
+                }
                 EntryAction(
                     stringResource(AYMR.strings.action_play_internally),
                     Icons.Outlined.PlayArrow,
@@ -1085,6 +1143,7 @@ private fun DownloadedEntryRow(
     onToggleSelection: () -> Unit,
     onOpen: () -> Unit,
     onOpenExternally: () -> Unit,
+    onCast: (() -> Unit)?,
     onToggleFinished: () -> Unit,
     onToggleBookmark: () -> Unit,
     onKeepVideo: (KeptVideo) -> Unit,
@@ -1218,6 +1277,7 @@ private fun DownloadedEntryRow(
                         onShowDetails = onShowDetails,
                         onOpen = onOpen,
                         onOpenExternally = onOpenExternally,
+                        onCast = onCast,
                         onToggleFinished = onToggleFinished,
                         onToggleBookmark = onToggleBookmark,
                         onKeepVideo = onKeepVideo,
@@ -1245,6 +1305,7 @@ private fun DownloadedEntryCard(
     onToggleSelection: () -> Unit,
     onOpen: () -> Unit,
     onOpenExternally: () -> Unit,
+    onCast: (() -> Unit)?,
     onToggleFinished: () -> Unit,
     onToggleBookmark: () -> Unit,
     onKeepVideo: (KeptVideo) -> Unit,
@@ -1284,6 +1345,7 @@ private fun DownloadedEntryCard(
                 onShowDetails = onShowDetails,
                 onOpen = onOpen,
                 onOpenExternally = onOpenExternally,
+                onCast = onCast,
                 onToggleFinished = onToggleFinished,
                 onToggleBookmark = onToggleBookmark,
                 onKeepVideo = onKeepVideo,
