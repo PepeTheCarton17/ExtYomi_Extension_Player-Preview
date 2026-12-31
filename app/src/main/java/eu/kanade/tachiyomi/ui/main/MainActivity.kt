@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.animation.doOnEnd
 import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen
@@ -102,12 +103,15 @@ import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.player.ExternalIntents
 import eu.kanade.tachiyomi.ui.player.PlayerActivity
+import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
+import eu.kanade.tachiyomi.ui.player.cast.components.CastBubble
 import eu.kanade.tachiyomi.ui.player.external.ExternalSharePlayback
 import eu.kanade.tachiyomi.ui.player.external.ExternalShareRelay
 import eu.kanade.tachiyomi.ui.player.external.ExternalShareStatusDialog
 import eu.kanade.tachiyomi.ui.player.external.ExternalShareTarget
 import eu.kanade.tachiyomi.ui.player.external.ExternalShareUiState
 import eu.kanade.tachiyomi.ui.player.external.PendingExternalShare
+import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
@@ -148,6 +152,7 @@ class MainActivity : BaseActivity() {
     private val libraryPreferences: LibraryPreferences by injectLazy()
     private val preferences: BasePreferences by injectLazy()
     private val preferenceStore: PreferenceStore by injectLazy()
+    private val playerPreferences: PlayerPreferences by injectLazy()
 
     private val animeDownloadCache: AnimeDownloadCache by injectLazy()
     private val downloadCache: MangaDownloadCache by injectLazy()
@@ -186,6 +191,8 @@ class MainActivity : BaseActivity() {
             finish()
             return
         }
+
+        if (playerPreferences.enableCast().get()) CastProgressSync.start(this)
 
         setComposeContent {
             val context = LocalContext.current
@@ -291,6 +298,11 @@ class MainActivity : BaseActivity() {
                                             .background(MaterialTheme.colorScheme.surfaceContainer),
                                     )
                                 }
+                                CastBubble(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(end = 8.dp),
+                                )
                             }
                         }
                     }

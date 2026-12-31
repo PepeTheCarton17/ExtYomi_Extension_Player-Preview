@@ -59,11 +59,15 @@ import eu.kanade.tachiyomi.ui.browse.anime.migration.search.MigrateAnimeSearchSc
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
 import eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch.GlobalAnimeSearchScreen
 import eu.kanade.tachiyomi.ui.category.CategoriesTab
+import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
+import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastMiniPlayer
+import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
 import eu.kanade.tachiyomi.ui.entries.anime.track.AnimeTrackInfoDialogHomeScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryTab
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.player.carousel.CarouselLauncher
+import eu.kanade.tachiyomi.ui.player.cast.components.HideCastBubble
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.copyToClipboard
@@ -130,6 +134,9 @@ class AnimeScreen(
 
         val successState = state as AnimeScreenModel.State.Success
         val isAnimeHttpSource = remember { successState.source is AnimeHttpSource }
+        val cast = rememberAnimeCastController()
+        HideCastBubble()
+        AnimeCastDialogs(cast)
 
         LaunchedEffect(successState.anime, screenModel.source) {
             if (isAnimeHttpSource) {
@@ -154,14 +161,18 @@ class AnimeScreen(
             alwaysUseExternalPlayer = screenModel.alwaysUseExternalPlayer,
             navigateUp = navigateUpAction,
             onEpisodeClicked = { episode, alt ->
-                scope.launchIO {
-                    if (screenModel.isTorrentEnabled() && successState.source.isSourceForTorrents()) {
-                        TorrentServerService.start()
-                    }
-                    val extPlayer = screenModel.alwaysUseExternalPlayer != alt
-                    openEpisode(context, episode, extPlayer, successState.anime.source)
-                    if (fromCarousel) {
-                        withContext(Dispatchers.Main) { closeCarouselProfile() }
+                if (!alt && cast.castsTappedEpisodes) {
+                    cast.send(successState.anime, listOf(episode))
+                } else {
+                    scope.launchIO {
+                        if (screenModel.isTorrentEnabled() && successState.source.isSourceForTorrents()) {
+                            TorrentServerService.start()
+                        }
+                        val extPlayer = screenModel.alwaysUseExternalPlayer != alt
+                        openEpisode(context, episode, extPlayer, successState.anime.source)
+                        if (fromCarousel) {
+                            withContext(Dispatchers.Main) { closeCarouselProfile() }
+                        }
                     }
                 }
             },
@@ -198,13 +209,20 @@ class AnimeScreen(
             onRefresh = screenModel::fetchAllFromSource,
             onContinueWatching = {
                 scope.launchIO {
-                    val extPlayer = screenModel.alwaysUseExternalPlayer
-                    continueWatching(
-                        context,
-                        screenModel.getNextUnseenEpisode(),
-                        extPlayer,
-                        successState.anime.source,
-                    )
+                    val nextEpisode = screenModel.getNextUnseenEpisode()
+                    if (nextEpisode != null && cast.castsTappedEpisodes) {
+                        withContext(Dispatchers.Main) {
+                            cast.send(successState.anime, listOf(nextEpisode))
+                        }
+                    } else {
+                        val extPlayer = screenModel.alwaysUseExternalPlayer
+                        continueWatching(
+                            context,
+                            nextEpisode,
+                            extPlayer,
+                            successState.anime.source,
+                        )
+                    }
                 }
             },
             onSearch = { query, global -> scope.launch { performSearch(navigator, query, global) } },
@@ -247,6 +265,17 @@ class AnimeScreen(
                         openEpisode(context, ep, screenModel.alwaysUseExternalPlayer, it.anime.source)
                     }
                 }
+            },
+            onMultiCastClicked = { episodes: List<Episode> ->
+                screenModel.toggleAllSelection(false)
+                cast.send(successState.anime, episodes, ask = true)
+            }.takeIf { cast.canSendEpisodes },
+            castConnected = cast.isConnected,
+            onCastClicked = cast::onCastButtonClicked.takeIf { cast.showsButton },
+            castMiniPlayer = if (cast.showsMiniPlayer) {
+                { AnimeCastMiniPlayer(cast) }
+            } else {
+                null
             },
         )
 

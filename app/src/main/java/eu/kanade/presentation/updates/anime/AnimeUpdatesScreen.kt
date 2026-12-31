@@ -49,6 +49,7 @@ fun AnimeUpdateScreen(
     onMultiDeleteClicked: (List<AnimeUpdatesItem>) -> Unit,
     onUpdateSelected: (AnimeUpdatesItem, Boolean, Boolean, Boolean) -> Unit,
     onOpenEpisode: (AnimeUpdatesItem, altPlayer: Boolean) -> Unit,
+    onCastClicked: ((List<AnimeUpdatesItem>) -> Unit)? = null,
 ) {
     BackHandler(enabled = state.selectionMode, onBack = { onSelectAll(false) })
 
@@ -62,6 +63,7 @@ fun AnimeUpdateScreen(
                 onMultiMarkAsSeenClicked = onMultiMarkAsSeenClicked,
                 onMultiDeleteClicked = onMultiDeleteClicked,
                 onOpenEpisode = onOpenEpisode,
+                onCastClicked = onCastClicked,
             )
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -120,6 +122,7 @@ private fun AnimeUpdatesBottomBar(
     onMultiMarkAsSeenClicked: (List<AnimeUpdatesItem>, seen: Boolean) -> Unit,
     onMultiDeleteClicked: (List<AnimeUpdatesItem>) -> Unit,
     onOpenEpisode: (AnimeUpdatesItem, altPlayer: Boolean) -> Unit,
+    onCastClicked: ((List<AnimeUpdatesItem>) -> Unit)?,
 ) {
     val playerPreferences: PlayerPreferences = Injekt.get()
     EntryBottomActionMenu(
@@ -157,6 +160,7 @@ private fun AnimeUpdatesBottomBar(
         onInternalClicked = {
             onOpenEpisode(selected[0], true)
         }.takeIf { playerPreferences.alwaysUseExternalPlayer().get() && selected.size == 1 },
+        onCastClicked = onCastClicked?.let { cast -> { cast(selected) } },
         isManga = false,
     )
 }

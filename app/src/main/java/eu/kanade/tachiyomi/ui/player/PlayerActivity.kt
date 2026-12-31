@@ -50,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -103,11 +104,14 @@ import eu.kanade.tachiyomi.util.system.toast
 import `is`.xyz.mpv.MPVLib
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -115,6 +119,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.launchUI
@@ -206,6 +211,10 @@ class PlayerActivity : BaseActivity() {
     private val downloadSegmentStamps: DownloadSegmentStamps by lazy {
         DownloadSegmentStamps(this, Injekt.get())
     }
+
+    private val preferenceStore: PreferenceStore = Injekt.get()
+    private val castManagerState by lazy { mutableStateOf(CastManager(this, preferenceStore)) }
+    val castManager: CastManager get() = castManagerState.value
 
     private var audioFocusRequest: AudioFocusRequestCompat? = null
     private var restoreAudioFocus: () -> Unit = {}
@@ -381,6 +390,7 @@ class PlayerActivity : BaseActivity() {
     }
 
     @SuppressLint("ClickableViewAccessibility")
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         registerSecureActivity(this)
@@ -434,6 +444,7 @@ class PlayerActivity : BaseActivity() {
                 Box(Modifier.fillMaxSize()) {
                     PlayerControls(
                         viewModel = viewModel,
+                        castManager = castManager,
                         onBackPress = {
                             if (isPipSupportedAndEnabled &&
                                 player.paused == false &&
@@ -483,6 +494,24 @@ class PlayerActivity : BaseActivity() {
                 applyCarouselVideoBounds(carouselMode)
             }
             .launchIn(lifecycleScope)
+
+        // Cast -->
+        // The settings can be opened while the player floats in picture-in-picture.
+        playerPreferences.castBackend().changes()
+            .distinctUntilChanged()
+            .drop(1)
+            .onEach {
+                castManager.release()
+                viewModel.isCasting.value = false
+                castManagerState.value = CastManager(this, preferenceStore)
+            }
+            .launchIn(lifecycleScope)
+
+        snapshotFlow { castManager }
+            .flatMapLatest { it.castState }
+            .onEach { viewModel.isCasting.value = it == CastManager.CastState.CONNECTED }
+            .launchIn(lifecycleScope)
+        // <-- Cast
 
         onNewIntent(this.intent)
     }
@@ -544,6 +573,7 @@ class PlayerActivity : BaseActivity() {
         httpServer?.stop()
         httpServer = null
         viewModel.stopHttpServer()
+        castManager.cleanup()
         // Only now is libmpv free for another surface, such as the Home hero preview.
         playerRunning = false
 
@@ -641,6 +671,13 @@ class PlayerActivity : BaseActivity() {
         if (playerPreferences.rememberPlayerBrightness().get()) {
             playerPreferences.playerBrightnessValue().get().let {
                 if (it != -1f) viewModel.changeBrightnessTo(it)
+            }
+        }
+
+        castManager.apply {
+            registerSessionListener()
+            if (castState.value == CastManager.CastState.CONNECTED) {
+                updateCastState(CastManager.CastState.CONNECTED)
             }
         }
     }
@@ -839,6 +876,11 @@ class PlayerActivity : BaseActivity() {
     }
 
     override fun onResume() {
+        castManager.apply {
+            reconnect()
+            registerSessionListener()
+        }
+
         if (!player.isExiting) {
             super.onResume()
             onCarouselActivityResumed()

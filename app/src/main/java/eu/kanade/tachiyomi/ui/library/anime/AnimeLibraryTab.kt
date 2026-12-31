@@ -40,6 +40,7 @@ import eu.kanade.domain.ui.model.NavTab
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.entries.anime.components.cast.CastEpisode
 import eu.kanade.presentation.entries.components.LibraryBottomActionMenu
 import eu.kanade.presentation.entries.components.LibrarySelectionActionsPopup
 import eu.kanade.presentation.library.DeleteLibraryEntryDialog
@@ -58,11 +59,14 @@ import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch.GlobalAnimeSearchScreen
 import eu.kanade.tachiyomi.ui.category.CategoriesTab
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
+import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
+import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.library.LocalUnifiedLibraryCategoryTabsVisible
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.util.standalone.sync.StandaloneAutoSync
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.channels.Channel
@@ -71,12 +75,14 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.library.anime.LibraryAnime
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
@@ -119,6 +125,7 @@ data object AnimeLibraryTab : Tab {
         val screenModel = rememberScreenModel { AnimeLibraryScreenModel() }
         val settingsScreenModel = rememberScreenModel { AnimeLibrarySettingsScreenModel() }
         val state by screenModel.state.collectAsState()
+        val cast = rememberAnimeCastController()
 
         val snackbarHostState = remember { SnackbarHostState() }
         val selectionAnchorState = remember { LibrarySelectionAnchorState() }
@@ -187,6 +194,21 @@ data object AnimeLibraryTab : Tab {
             MainActivity.startPlayerActivity(context, episode.animeId, episode.id, extPlayer)
         }
 
+        fun castSelection() {
+            scope.launch {
+                val episodes = withIOContext {
+                    state.selection.mapNotNull { item ->
+                        screenModel.getNextUnseenEpisode(item.anime)?.let { CastEpisode(item.anime, it) }
+                    }
+                }
+                if (episodes.isEmpty()) {
+                    context.toast(TLMR.strings.cast_library_nothing_to_watch)
+                } else {
+                    cast.send(episodes, toQueue = true, onDispatched = screenModel::clearSelection)
+                }
+            }
+        }
+
         val fromMore = NavTab.Anime.prefKey !in currentBottomNavTabs() &&
             !LocalUnifiedLibraryCategoryTabsVisible.current
         val navigateUp: (() -> Unit)? = if (fromMore) LocalNavigateUp.current else null
@@ -196,9 +218,13 @@ data object AnimeLibraryTab : Tab {
         // Hoisted so both the normal library and the drill-in folder view share the same behaviour.
         val onContinueWatching: ((LibraryAnime) -> Unit)? = if (state.showAnimeContinueButton) {
             { entry: LibraryAnime ->
-                scope.launchIO {
-                    val episode = screenModel.getNextUnseenEpisode(entry.anime)
-                    if (episode != null) openEpisode(episode)
+                scope.launch {
+                    val episode = withIOContext { screenModel.getNextUnseenEpisode(entry.anime) } ?: return@launch
+                    if (cast.castsTappedEpisodes) {
+                        cast.send(entry.anime, listOf(episode))
+                    } else {
+                        openEpisode(episode)
+                    }
                 }
                 Unit
             }
@@ -353,6 +379,7 @@ data object AnimeLibraryTab : Tab {
                     grouped = groupedSelection,
                     hasGroupCover = hasGroupCoverSelection,
                     isManga = false,
+                    onCastClicked = ::castSelection.takeIf { cast.canSendEpisodes },
                 )
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -554,6 +581,7 @@ data object AnimeLibraryTab : Tab {
             launch { queryEvent.receiveAsFlow().collect(screenModel::search) }
             launch { requestSettingsSheetEvent.receiveAsFlow().collectLatest { screenModel.showSettingsDialog() } }
         }
+        AnimeCastDialogs(cast)
     }
 
     // For invoking search from other screen

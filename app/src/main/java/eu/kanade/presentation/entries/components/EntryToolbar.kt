@@ -1,6 +1,8 @@
 package eu.kanade.presentation.entries.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.CastConnected
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.SelectAll
@@ -23,6 +25,7 @@ import eu.kanade.presentation.entries.DownloadAction
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.icons.MaterialSymbols
 import tachiyomi.presentation.core.theme.active
@@ -50,6 +53,8 @@ fun EntryToolbar(
     backgroundAlphaProvider: () -> Float,
     isManga: Boolean,
     modifier: Modifier = Modifier,
+    castConnected: Boolean = false,
+    onClickCast: (() -> Unit)? = null,
 ) {
     val isActionMode = actionModeCounter > 0
     AppBar(
@@ -96,6 +101,15 @@ fun EntryToolbar(
                             ),
                         )
                         return@apply
+                    }
+                    if (onClickCast != null) {
+                        add(
+                            AppBar.Action(
+                                title = stringResource(TLMR.strings.action_cast),
+                                icon = if (castConnected) Icons.Outlined.CastConnected else Icons.Outlined.Cast,
+                                onClick = onClickCast,
+                            ),
+                        )
                     }
                     if (onClickDownload != null) {
                         add(
