@@ -24,6 +24,8 @@ import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog
 import eu.kanade.presentation.updates.anime.AnimeUpdateScreen
 import eu.kanade.presentation.util.LocalNavigateUp
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
+import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
+import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -46,6 +48,7 @@ fun Screen.animeUpdatesTab(
     val screenModel = rememberScreenModel { AnimeUpdatesScreenModel() }
     val scope = rememberCoroutineScope()
     val state by screenModel.state.collectAsState()
+    val cast = rememberAnimeCastController()
 
     val navigateUp: (() -> Unit)? = if (fromMore) LocalNavigateUp.current else null
 
@@ -54,6 +57,15 @@ fun Screen.animeUpdatesTab(
         val update = updateItem.update
         val extPlayer = playerPreferences.alwaysUseExternalPlayer().get() != altPlayer
         MainActivity.startPlayerActivity(context, update.animeId, update.episodeId, extPlayer)
+    }
+
+    fun castUpdates(updates: List<AnimeUpdatesItem>) {
+        scope.launch {
+            val episodes = screenModel.castEpisodes(updates)
+            if (episodes.isNotEmpty()) {
+                cast.send(episodes, onDispatched = { screenModel.toggleAllSelection(false) })
+            }
+        }
     }
 
     return TabContent(
@@ -80,7 +92,9 @@ fun Screen.animeUpdatesTab(
                     }
                     Unit
                 },
+                onCastClicked = ::castUpdates.takeIf { cast.canSendEpisodes },
             )
+            AnimeCastDialogs(cast)
 
             val onDismissDialog = { screenModel.setDialog(null) }
             when (val dialog = state.dialog) {

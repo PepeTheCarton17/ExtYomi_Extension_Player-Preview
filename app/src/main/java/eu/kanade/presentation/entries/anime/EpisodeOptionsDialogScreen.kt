@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Input
 import androidx.compose.material.icons.outlined.NavigateNext
@@ -48,6 +49,8 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.core.screen.Screen
 import eu.kanade.presentation.components.TabbedDialogPaddings
+import eu.kanade.presentation.entries.anime.components.cast.CastSendDialog
+import eu.kanade.presentation.entries.anime.components.cast.rememberCastSendState
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -69,6 +72,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
+import mihon.app.di.appGraph
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchUI
 import tachiyomi.core.common.util.lang.withIOContext
@@ -80,6 +84,7 @@ import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.icons.MaterialSymbols
@@ -116,6 +121,10 @@ class EpisodeOptionsDialogScreen(
         val currentVideo by sm.currentVideo.collectAsState()
         val showAllQualities by sm.showAllQualities.collectAsState()
 
+        val context = LocalContext.current
+        val castSendState = rememberCastSendState()
+        CastSendDialog(castSendState)
+
         EpisodeOptionsDialog(
             useExternalDownloader = useExternalDownloader,
             episodeTitle = episodeTitle,
@@ -130,6 +139,22 @@ class EpisodeOptionsDialogScreen(
             onClickHoster = sm::onClickHoster,
             onClickVideo = sm::onClickVideo,
             getHosterList = sm::getHosterList,
+            onCastClicked = {
+                val currentAnime = anime
+                val currentEpisode = episode
+                if (currentAnime != null && currentEpisode != null) {
+                    if (context.appGraph.playerPreferences.enableCast().get()) {
+                        castSendState.send(
+                            anime = currentAnime,
+                            episodes = listOf(currentEpisode),
+                            video = currentVideo,
+                            onDispatched = EpisodeOptionsDialogScreen.onDismissDialog,
+                        )
+                    } else {
+                        context.toast("Cast is disabled")
+                    }
+                }
+            },
         )
     }
 
@@ -426,6 +451,7 @@ fun EpisodeOptionsDialog(
     onClickHoster: (Int) -> Unit,
     onClickVideo: (Int, Int) -> Unit,
     getHosterList: () -> List<Hoster>?,
+    onCastClicked: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -481,6 +507,7 @@ fun EpisodeOptionsDialog(
                     onClickHoster = onClickHoster,
                     onClickVideo = onClickVideo,
                     getHosterList = getHosterList,
+                    onCastClicked = onCastClicked,
                 )
             } else {
                 onError()
@@ -503,6 +530,7 @@ private fun VideoList(
     onClickHoster: (Int) -> Unit,
     onClickVideo: (Int, Int) -> Unit,
     getHosterList: () -> List<Hoster>?,
+    onCastClicked: () -> Unit,
 ) {
     val downloadManager = Injekt.get<AnimeDownloadManager>()
     val clipboardManager = LocalClipboardManager.current
@@ -566,6 +594,7 @@ private fun VideoList(
                             )
                         }
                     },
+                    onCastClicked = onCastClicked,
                 )
             }
         }
@@ -616,6 +645,7 @@ private fun QualityOptions(
     onCopyClicked: () -> Unit = {},
     onExtPlayerClicked: () -> Unit = {},
     onIntPlayerClicked: () -> Unit = {},
+    onCastClicked: () -> Unit = {},
 ) {
     val closeMenu = { EpisodeOptionsDialogScreen.onDismissDialog() }
 
@@ -660,6 +690,12 @@ private fun QualityOptions(
                 onIntPlayerClicked()
                 closeMenu()
             },
+        )
+
+        ClickableRow(
+            text = stringResource(TLMR.strings.action_cast),
+            icon = Icons.Outlined.Cast,
+            onClick = { onCastClicked() },
         )
     }
 }

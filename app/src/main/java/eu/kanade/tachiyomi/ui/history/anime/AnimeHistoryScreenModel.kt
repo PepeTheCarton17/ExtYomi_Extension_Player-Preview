@@ -13,6 +13,7 @@ import eu.kanade.domain.history.toHistoryEntry
 import eu.kanade.domain.items.episode.interactor.SetSeenStatus
 import eu.kanade.domain.track.anime.interactor.AddAnimeTracks
 import eu.kanade.domain.ui.StandaloneScope
+import eu.kanade.presentation.entries.anime.components.cast.CastEpisode
 import eu.kanade.presentation.history.anime.AnimeHistoryUiModel
 import eu.kanade.tachiyomi.ui.history.HistoryRemovalCoordinator
 import eu.kanade.tachiyomi.ui.history.PendingHistoryRemoval
@@ -189,15 +190,24 @@ class AnimeHistoryScreenModel(
         return withIOContext { getNextEpisodes.await(onlyUnseen = false).firstOrNull() }
     }
 
-    fun getNextEpisodeForAnime(animeId: Long, episodeId: Long) {
+    fun getNextEpisodeForAnime(animeId: Long, episodeId: Long, toCast: Boolean = false) {
         screenModelScope.launchIO {
-            sendNextEpisodeEvent(getNextEpisodes.await(animeId, episodeId, onlyUnseen = false))
+            val episode = getNextEpisodes.await(animeId, episodeId, onlyUnseen = false).firstOrNull()
+            _events.send(if (toCast && episode != null) Event.CastEpisode(episode) else Event.OpenEpisode(episode))
         }
     }
 
-    private suspend fun sendNextEpisodeEvent(episodes: List<Episode>) {
-        val episode = episodes.firstOrNull()
-        _events.send(Event.OpenEpisode(episode))
+    suspend fun getAnime(animeId: Long): Anime? = withIOContext { getAnime.await(animeId) }
+
+    /** The episodes of [entries] with their anime, in the same order. */
+    suspend fun castEpisodes(entries: List<HistoryEntry>): List<CastEpisode> = withIOContext {
+        val animeById = entries.map { it.titleId }.distinct()
+            .mapNotNull { getAnime.await(it) }
+            .associateBy { it.id }
+        entries.mapNotNull { entry ->
+            val anime = animeById[entry.titleId] ?: return@mapNotNull null
+            getEpisode.await(entry.itemId)?.let { CastEpisode(anime, it) }
+        }
     }
 
     fun removeFromHistory(history: AnimeHistoryWithRelations) {
@@ -396,6 +406,7 @@ class AnimeHistoryScreenModel(
     sealed interface Event {
         data class EntriesRemoved(val historyIds: List<Long>) : Event
         data class OpenEpisode(val episode: Episode?) : Event
+        data class CastEpisode(val episode: Episode) : Event
         data object InternalError : Event
         data object HistoryCleared : Event
     }

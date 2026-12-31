@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.home
 
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -39,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -51,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -84,6 +87,14 @@ import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryTab
 import eu.kanade.tachiyomi.ui.library.manga.NovelLibraryTab
 import eu.kanade.tachiyomi.ui.main.MainNavigation
 import eu.kanade.tachiyomi.ui.more.MoreTab
+import eu.kanade.tachiyomi.ui.player.CastManager
+import eu.kanade.tachiyomi.ui.player.cast.CastBackend
+import eu.kanade.tachiyomi.ui.player.cast.CastControls
+import eu.kanade.tachiyomi.ui.player.cast.CastMiniController
+import eu.kanade.tachiyomi.ui.player.cast.components.ConnectedCast
+import eu.kanade.tachiyomi.ui.player.cast.components.rememberConnectedCast
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaMiniController
+import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
@@ -92,6 +103,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.LocalNavigationBarPadding
@@ -136,6 +148,15 @@ object HomeScreen : Screen() {
 
     @Composable
     override fun Content() {
+        val context = LocalContext.current
+        val castManager = remember(context) {
+            CastManager(context as ComponentActivity, Injekt.get<PreferenceStore>())
+        }
+        LaunchedEffect(Unit) {
+            // The direct backend only scans while the cast sheet is open.
+            if (castManager.backend == CastBackend.GOOGLE_CAST) castManager.startDeviceDiscovery()
+            castManager.reconnect()
+        }
         val enabledTabs by uiPreferences.bottomNavTabs().collectAsState()
         val tabOrder by uiPreferences.bottomNavOrder().collectAsState()
         val standaloneHomeMode by uiPreferences.standaloneHomeMode().collectAsState()
@@ -296,94 +317,116 @@ object HomeScreen : Screen() {
                             val bottomNavVisible by produceState(initialValue = true) {
                                 showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
                             }
-                            AnimatedVisibility(
-                                visible = bottomNavVisible && tabNavigator.current !in hiddenTabs,
-                                enter = expandVertically(),
-                                exit = shrinkVertically(),
-                            ) {
-                                CompositionLocalProvider(
-                                    LocalNavBarIconScale provides navBarIconScale / 100f,
+                            Column {
+                                val castState by castManager.castState.collectAsState()
+                                val dlnaConnected = rememberConnectedCast() == ConnectedCast.DLNA
+                                val castControls by remember {
+                                    Injekt.get<PlayerPreferences>().castControls()
+                                }.collectAsState()
+                                AnimatedVisibility(
+                                    visible = (castState == CastManager.CastState.CONNECTED || dlnaConnected) &&
+                                        castControls == CastControls.MINI_PLAYER,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
                                 ) {
-                                    if (floatingNavBar) {
-                                        // Translucent floating pill: a fill + subtle outline rather
-                                        // than an elevation shadow, which would show through the
-                                        // translucent surface as a grey band and clump at the corners.
-                                        val pillShape = RoundedCornerShape(28.dp)
-                                        val pillAlpha = floatingNavBarAlpha / 100f
-                                        val navBarBlurRadius = floatingNavBarBlur.dp
-                                        val navBarHeight = NAV_BAR_BASE_HEIGHT * (floatingNavBarHeight / 100f)
-                                        // Colors captured here; the Haze effect block is not composable.
-                                        // Blur off: a solid translucent fill at the chosen opacity.
-                                        // Blur on: a lighter tint so the frosted backdrop stays visible.
-                                        val solidTint = MaterialTheme.colorScheme.surfaceContainerHigh
-                                            .copy(alpha = pillAlpha)
-                                        val glassTint = MaterialTheme.colorScheme.surfaceContainerHigh
-                                            .copy(alpha = pillAlpha * 0.5f)
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .windowInsetsPadding(NavigationBarDefaults.windowInsets)
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            // Cap the pill width so it stays a centered floating pill
-                                            // on wide tablets instead of stretching edge to edge.
+                                    val miniPlayerModifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    if (dlnaConnected) {
+                                        DlnaMiniController(miniPlayerModifier)
+                                    } else {
+                                        CastMiniController(castManager = castManager, modifier = miniPlayerModifier)
+                                    }
+                                }
+                                AnimatedVisibility(
+                                    visible = bottomNavVisible && tabNavigator.current !in hiddenTabs,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
+                                ) {
+                                    CompositionLocalProvider(
+                                        LocalNavBarIconScale provides navBarIconScale / 100f,
+                                    ) {
+                                        if (floatingNavBar) {
+                                            // Translucent floating pill: a fill + subtle outline rather
+                                            // than an elevation shadow, which would show through the
+                                            // translucent surface as a grey band and clump at the corners.
+                                            val pillShape = RoundedCornerShape(28.dp)
+                                            val pillAlpha = floatingNavBarAlpha / 100f
+                                            val navBarBlurRadius = floatingNavBarBlur.dp
+                                            val navBarHeight = NAV_BAR_BASE_HEIGHT * (floatingNavBarHeight / 100f)
+                                            // Colors captured here; the Haze effect block is not composable.
+                                            // Blur off: a solid translucent fill at the chosen opacity.
+                                            // Blur on: a lighter tint so the frosted backdrop stays visible.
+                                            val solidTint = MaterialTheme.colorScheme.surfaceContainerHigh
+                                                .copy(alpha = pillAlpha)
+                                            val glassTint = MaterialTheme.colorScheme.surfaceContainerHigh
+                                                .copy(alpha = pillAlpha * 0.5f)
                                             Box(
-                                                modifier = Modifier.widthIn(max = FLOATING_NAV_BAR_MAX_WIDTH),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .windowInsetsPadding(NavigationBarDefaults.windowInsets)
+                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                                                 contentAlignment = Alignment.Center,
                                             ) {
+                                                // Cap the pill width so it stays a centered floating pill
+                                                // on wide tablets instead of stretching edge to edge.
                                                 Box(
-                                                    modifier = Modifier
-                                                        .matchParentSize()
-                                                        .clip(pillShape)
-                                                        .then(
-                                                            // Blur on: frost the content scrolling behind
-                                                            // the pill (the fill becomes the glass tint).
-                                                            // Blur off: a plain translucent fill.
-                                                            if (navBarBlurActive) {
-                                                                Modifier.hazeEffect(state = hazeState) {
-                                                                    blurRadius = navBarBlurRadius
-                                                                    backgroundColor = Color.Transparent
-                                                                    tints = listOf(HazeTint(glassTint))
-                                                                    fallbackTint = HazeTint(glassTint)
-                                                                    noiseFactor = 0f
-                                                                }
-                                                            } else {
-                                                                Modifier.background(color = solidTint)
-                                                            },
-                                                        )
-                                                        .border(
-                                                            width = 1.dp,
-                                                            color = MaterialTheme.colorScheme.outlineVariant
-                                                                .copy(alpha = pillAlpha),
-                                                            shape = pillShape,
-                                                        ),
-                                                )
-                                                NavigationBar(
-                                                    containerColor = Color.Transparent,
-                                                    tonalElevation = 0.dp,
-                                                    windowInsets = WindowInsets(0),
-                                                    barHeight = navBarHeight,
+                                                    modifier = Modifier.widthIn(max = FLOATING_NAV_BAR_MAX_WIDTH),
+                                                    contentAlignment = Alignment.Center,
                                                 ) {
-                                                    shownTabs.fastForEach {
-                                                        NavigationBarItem(
-                                                            it,
-                                                            showLabel = navBarLabelMode == NavBarLabelMode.BESIDE,
-                                                            labelsBelow = navBarLabelMode == NavBarLabelMode.BELOW,
-                                                        )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .matchParentSize()
+                                                            .clip(pillShape)
+                                                            .then(
+                                                                // Blur on: frost the content scrolling behind
+                                                                // the pill (the fill becomes the glass tint).
+                                                                // Blur off: a plain translucent fill.
+                                                                if (navBarBlurActive) {
+                                                                    Modifier.hazeEffect(state = hazeState) {
+                                                                        blurRadius = navBarBlurRadius
+                                                                        backgroundColor = Color.Transparent
+                                                                        tints = listOf(HazeTint(glassTint))
+                                                                        fallbackTint = HazeTint(glassTint)
+                                                                        noiseFactor = 0f
+                                                                    }
+                                                                } else {
+                                                                    Modifier.background(color = solidTint)
+                                                                },
+                                                            )
+                                                            .border(
+                                                                width = 1.dp,
+                                                                color = MaterialTheme.colorScheme.outlineVariant
+                                                                    .copy(alpha = pillAlpha),
+                                                                shape = pillShape,
+                                                            ),
+                                                    )
+                                                    NavigationBar(
+                                                        containerColor = Color.Transparent,
+                                                        tonalElevation = 0.dp,
+                                                        windowInsets = WindowInsets(0),
+                                                        barHeight = navBarHeight,
+                                                    ) {
+                                                        shownTabs.fastForEach {
+                                                            NavigationBarItem(
+                                                                it,
+                                                                showLabel = navBarLabelMode == NavBarLabelMode.BESIDE,
+                                                                labelsBelow = navBarLabelMode == NavBarLabelMode.BELOW,
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
-                                        }
-                                    } else {
-                                        // Classic bar: full width, flush to the bottom, no rounded corners.
-                                        NavigationBar {
-                                            shownTabs.fastForEach {
-                                                NavigationBarItem(
-                                                    it,
-                                                    showLabel = navBarLabelMode == NavBarLabelMode.BESIDE,
-                                                    labelsBelow = navBarLabelMode == NavBarLabelMode.BELOW,
-                                                )
+                                        } else {
+                                            // Classic bar: full width, flush to the bottom, no rounded corners.
+                                            NavigationBar {
+                                                shownTabs.fastForEach {
+                                                    NavigationBarItem(
+                                                        it,
+                                                        showLabel = navBarLabelMode == NavBarLabelMode.BESIDE,
+                                                        labelsBelow = navBarLabelMode == NavBarLabelMode.BELOW,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
