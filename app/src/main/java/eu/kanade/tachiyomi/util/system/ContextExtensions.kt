@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -116,17 +117,29 @@ fun Context.createFileInCacheDir(name: String): File {
  * Context wrapping method obtained from AppCompatDelegateImpl
  * https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:appcompat/appcompat/src/main/java/androidx/appcompat/app/AppCompatDelegateImpl.java;l=348;drc=e28752c96fc3fb4d3354781469a1af3dbded4898
  */
+private val ReaderGrayBackgroundColor = Color.rgb(0x20, 0x21, 0x25)
+private val ReaderBeigeBackgroundColor = Color.rgb(0xF5, 0xEC, 0xD9)
+
+fun Context.readerBackgroundColor(readerTheme: ReaderPreferences.ReaderTheme): Int = when (readerTheme) {
+    ReaderPreferences.ReaderTheme.WHITE -> Color.WHITE
+    ReaderPreferences.ReaderTheme.BLACK -> Color.BLACK
+    ReaderPreferences.ReaderTheme.GRAY -> ReaderGrayBackgroundColor
+    ReaderPreferences.ReaderTheme.AUTOMATIC -> if (isNightMode()) ReaderGrayBackgroundColor else Color.WHITE
+    ReaderPreferences.ReaderTheme.BEIGE -> ReaderBeigeBackgroundColor
+}
+
 fun Context.createReaderThemeContext(): Context {
     val preferences = Injekt.get<UiPreferences>()
     val readerPreferences = Injekt.get<ReaderPreferences>()
     val themeMode = preferences.themeMode().get()
-    val isDarkBackground = when (readerPreferences.readerTheme().get()) {
-        1, 2 -> true // Black, Gray
-        3 -> when (themeMode) { // Automatic bg uses activity background by default
+    val isDarkBackground = when (ReaderPreferences.ReaderTheme.fromValue(readerPreferences.readerTheme().get())) {
+        ReaderPreferences.ReaderTheme.BLACK, ReaderPreferences.ReaderTheme.GRAY -> true
+        // Automatic bg uses activity background by default
+        ReaderPreferences.ReaderTheme.AUTOMATIC -> when (themeMode) {
             ThemeMode.SYSTEM -> applicationContext.isNightMode()
             else -> themeMode == ThemeMode.DARK
         }
-        else -> false // White
+        ReaderPreferences.ReaderTheme.WHITE, ReaderPreferences.ReaderTheme.BEIGE -> false
     }
     val expected = if (isDarkBackground) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
     if (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != expected) {

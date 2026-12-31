@@ -43,6 +43,15 @@ val Options.customDecoder: Boolean
 
 private val customDecoderKey = Extras.Key(default = false)
 
+fun ImageRequest.Builder.webtoonStrips(enable: Boolean) = apply {
+    extras[webtoonStripsKey] = enable
+}
+
+val Options.webtoonStrips: Boolean
+    get() = getExtra(webtoonStripsKey)
+
+private val webtoonStripsKey = Extras.Key(default = false)
+
 fun ImageRequest.Builder.useBackground(enable: Boolean) = apply {
     extras[useBackgroundKey] = enable
 }
@@ -51,3 +60,12 @@ val Options.useBackground: Boolean
     get() = getExtra(useBackgroundKey)
 
 private val useBackgroundKey = Extras.Key(default = false)
+
+fun ImageRequest.Builder.newDecoder(enable: Boolean) = apply {
+    extras[newDecoderKey] = enable
+}
+
+val Options.newDecoder: Boolean
+    get() = getExtra(newDecoderKey)
+
+private val newDecoderKey = Extras.Key(default = false)

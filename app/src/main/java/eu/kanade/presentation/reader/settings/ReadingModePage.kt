@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.text.NovelFontStore
 import eu.kanade.tachiyomi.ui.reader.viewer.text.TextViewer
+import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewerSettings
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
@@ -39,6 +40,12 @@ internal fun ColumnScope.ReadingModePage(screenModel: ReaderSettingsScreenModel)
     // Novels use a dedicated text viewer; the image reading-mode/orientation options don't apply.
     if (viewer is TextViewer) {
         TextViewerSettings(screenModel)
+        return
+    }
+
+    val highQualityRenderer by screenModel.isHighQualityRenderer.collectAsState()
+    if (highQualityRenderer) {
+        WebGpuViewerSettings(screenModel)
         return
     }
 
@@ -324,7 +331,7 @@ private fun ColumnScope.WebtoonViewerSettings(screenModel: ReaderSettingsScreenM
 }
 
 @Composable
-private fun ColumnScope.TapZonesItems(
+internal fun TapZonesItems(
     selected: Int,
     onSelect: (Int) -> Unit,
     invertMode: ReaderPreferences.TappingInvertMode,

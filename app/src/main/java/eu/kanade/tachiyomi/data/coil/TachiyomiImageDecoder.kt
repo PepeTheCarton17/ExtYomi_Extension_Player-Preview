@@ -12,7 +12,7 @@ import coil3.request.Options
 import coil3.request.bitmapConfig
 import okio.BufferedSource
 import tachiyomi.core.common.util.system.ImageUtil
-import tachiyomi.decoder.ImageDecoder
+import tachiyomi.decoder.ImageDecoder as LegacyImageDecoder
 
 /**
  * A [Decoder] that uses built-in [ImageDecoder] to decode images that is not supported by the system.
@@ -21,7 +21,7 @@ class TachiyomiImageDecoder(private val resources: ImageSource, private val opti
 
     override suspend fun decode(): DecodeResult {
         val decoder = resources.sourceOrNull()?.use {
-            ImageDecoder.newInstance(it.inputStream(), options.cropBorders, displayProfile)
+            LegacyImageDecoder.newInstance(it.inputStream(), options.cropBorders, displayProfile)
         }
 
         check(decoder != null && decoder.width > 0 && decoder.height > 0) { "Failed to initialize decoder" }
@@ -62,7 +62,11 @@ class TachiyomiImageDecoder(private val resources: ImageSource, private val opti
     class Factory : Decoder.Factory {
 
         override fun create(result: SourceFetchResult, options: Options, imageLoader: ImageLoader): Decoder? {
-            return if (options.customDecoder || isApplicable(result.source.source())) {
+            val useNewDecoder = options.newDecoder || options.webtoonStrips
+            return if (
+                options.customDecoder ||
+                (!useNewDecoder && isApplicable(result.source.source()))
+            ) {
                 TachiyomiImageDecoder(result.source, options)
             } else {
                 null

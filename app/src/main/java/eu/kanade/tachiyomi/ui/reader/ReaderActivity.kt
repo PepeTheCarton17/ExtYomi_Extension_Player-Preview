@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.PointF
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -32,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import androidx.core.graphics.ColorUtils
@@ -83,7 +85,14 @@ import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationLanguage
 import eu.kanade.tachiyomi.ui.reader.translation.NovelTranslationRuntime
 import eu.kanade.tachiyomi.ui.reader.tts.NovelTtsRuntime
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
+import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.NavigationRegion
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.DisabledNavigation
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.EdgeNavigation
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.KindlishNavigation
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.LNavigation
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.RightAndLeftNavigation
 import eu.kanade.tachiyomi.ui.reader.viewer.text.TextViewer
+import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.hasDisplayCutout
@@ -900,6 +909,42 @@ class ReaderActivity : BaseActivity() {
      */
     fun onPageLongTap(page: ReaderPage) {
         viewModel.openPageDialog(page)
+    }
+
+    /**
+     * Called from the WebGPU viewer when it's tapped at [pos], given as a fraction of its size.
+     */
+    fun onViewerTap(pos: Offset) {
+        val viewer = viewModel.state.value.viewer as? WebGpuViewer ?: return
+        val defaultNavigation = if (viewer.isVertical) LNavigation() else RightAndLeftNavigation()
+        val navigation = when (readerPreferences.navigationModePager().get()) {
+            1 -> LNavigation()
+            2 -> KindlishNavigation()
+            3 -> EdgeNavigation()
+            4 -> RightAndLeftNavigation()
+            5 -> DisabledNavigation()
+            else -> defaultNavigation
+        }
+        navigation.invertMode = readerPreferences.pagerNavInverted().get()
+        when (navigation.getAction(PointF(pos.x, pos.y))) {
+            NavigationRegion.MENU -> toggleMenu()
+            NavigationRegion.NEXT -> {
+                hideMenu()
+                viewer.moveForward()
+            }
+            NavigationRegion.PREV -> {
+                hideMenu()
+                viewer.moveBackward()
+            }
+            NavigationRegion.RIGHT -> {
+                hideMenu()
+                if (viewer.isReversed) viewer.moveBackward() else viewer.moveForward()
+            }
+            NavigationRegion.LEFT -> {
+                hideMenu()
+                if (viewer.isReversed) viewer.moveForward() else viewer.moveBackward()
+            }
+        }
     }
 
     /**
