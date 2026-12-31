@@ -4,6 +4,7 @@ import android.content.Context
 import android.text.format.Formatter
 import com.jakewharton.disklrucache.DiskLruCache
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.ui.reader.model.DownloadStream
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.saveTo
 import kotlinx.serialization.encodeToString
@@ -141,7 +142,7 @@ class ChapterCache(
      * @throws IOException image error.
      */
     @Throws(IOException::class)
-    fun putImageToCache(imageUrl: String, response: Response) {
+    fun putImageToCache(imageUrl: String, response: Response, live: DownloadStream? = null) {
         // Initialize editor (edits the values for an entry).
         var editor: DiskLruCache.Editor? = null
 
@@ -150,8 +151,24 @@ class ChapterCache(
             val key = DiskUtil.hashKeyForDisk(imageUrl)
             editor = diskCache.edit(key) ?: throw IOException("Unable to edit key")
 
-            // Get OutputStream and write image with Okio.
-            response.body.source().saveTo(editor.newOutputStream(0))
+            val out = editor.newOutputStream(0)
+            if (live == null) {
+                // Get OutputStream and write image with Okio.
+                response.body.source().saveTo(out)
+            } else {
+                response.body.use { body ->
+                    live.reserve(body.contentLength())
+                    body.source().use { source ->
+                        val buffer = ByteArray(1 shl 16)
+                        while (true) {
+                            val read = source.read(buffer)
+                            if (read < 0) break
+                            out.write(buffer, 0, read)
+                            live.append(buffer, 0, read)
+                        }
+                    }
+                }
+            }
 
             diskCache.flush()
             editor.commit()

@@ -11,4 +11,8 @@ open class ReaderPage(
 ) : Page(index, url, imageUrl, null) {
 
     open lateinit var chapter: ReaderChapter
+
+    /** Set by a viewer before the download; filled during [Page.State.DOWNLOAD_IMAGE]. */
+    @Volatile
+    var downloadStream: DownloadStream? = null
 }
