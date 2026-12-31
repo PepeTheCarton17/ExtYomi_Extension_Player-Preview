@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.data.download.manga.MangaDownloadProvider
 import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.ui.download.library.data.DownloadThumbnails
 import eu.kanade.tachiyomi.ui.download.library.data.DownloadedVideoMetadata
+import eu.kanade.tachiyomi.ui.download.library.data.buildDownloadedVideo
 import eu.kanade.tachiyomi.ui.download.library.data.readAnimeFile
 import eu.kanade.tachiyomi.ui.download.library.data.readChapterFile
 import eu.kanade.tachiyomi.ui.download.library.data.readVideoDuration
@@ -30,6 +31,7 @@ import eu.kanade.tachiyomi.ui.download.library.model.DownloadEntry
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadMediaKind
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadTitle
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadTitleDetails
+import eu.kanade.tachiyomi.ui.player.cast.DownloadedCastEpisode
 import eu.kanade.tachiyomi.util.size
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
@@ -49,6 +51,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.archive.archiveReader
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
@@ -178,6 +181,30 @@ class DownloadTitleScreenModel(
         withContext(metadataDispatcher) { thumbnails.getOrCreate(entry) }
 
     fun cachedThumbnail(entry: DownloadEntry): String? = thumbnails.cached(entry)
+
+    /** The selected downloaded episodes as cast items, in the requested order, skipping missing files. */
+    internal suspend fun castDownloads(selection: Map<Long, List<Long>>): List<DownloadedCastEpisode> = withIOContext {
+        selection.flatMap { (animeId, itemIds) ->
+            if (itemIds.isEmpty()) return@flatMap emptyList()
+            val anime = runCatching { animeRepository.getAnimeById(animeId) }.getOrNull()
+                ?: return@flatMap emptyList()
+            val source = animeSourceManager.get(anime.source) ?: animeSourceManager.getOrStub(anime.source)
+            val byId = getEpisodesByAnimeId.await(animeId).associateBy { it.id }
+            itemIds.distinct().mapNotNull { id ->
+                val episode = byId[id] ?: return@mapNotNull null
+                try {
+                    buildDownloadedVideo(animeDownloadProvider, source, anime, episode)?.let {
+                        DownloadedCastEpisode(anime, episode, it)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    logcat(LogPriority.WARN, error) { "Couldn't open downloaded episode: $id" }
+                    null
+                }
+            }
+        }
+    }
 
     private suspend fun loadDetails() {
         if (_state.value !is DownloadDetailsState.Ready) {
