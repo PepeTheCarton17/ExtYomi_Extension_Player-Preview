@@ -194,18 +194,24 @@ internal object AnimeExtensionLoader {
             "$pkgName.$PRIVATE_EXTENSION_EXTENSION",
         )
         val privatePkg = if (privateExtensionFile.isFile) {
-            context.packageManager.getPackageArchiveInfo(
-                privateExtensionFile.absolutePath,
-                PACKAGE_FLAGS,
-            )
-                ?.takeIf { isPackageAnExtension(it) }
-                ?.let {
-                    it.applicationInfo!!.fixBasePaths(privateExtensionFile.absolutePath)
-                    AnimeExtensionInfo(
-                        packageInfo = it,
-                        isShared = false,
-                    )
-                }
+            try {
+                context.packageManager.getPackageArchiveInfo(
+                    privateExtensionFile.absolutePath,
+                    PACKAGE_FLAGS,
+                )
+                    ?.takeIf { isPackageAnExtension(it) }
+                    ?.let { packageInfo ->
+                        val applicationInfo = packageInfo.applicationInfo ?: return@let null
+                        applicationInfo.fixBasePaths(privateExtensionFile.absolutePath)
+                        AnimeExtensionInfo(
+                            packageInfo = packageInfo,
+                            isShared = false,
+                        )
+                    }
+            } catch (error: RuntimeException) {
+                logcat(LogPriority.WARN, error) { "Failed to read extension archive ($pkgName)" }
+                null
+            }
         } else {
             null
         }
@@ -220,6 +226,11 @@ internal object AnimeExtensionLoader {
                     )
                 }
         } catch (error: PackageManager.NameNotFoundException) {
+            null
+        } catch (error: RuntimeException) {
+            // PackageManager can throw DeadSystemException while system_server is restarting.
+            // Treat the extension as unavailable instead of crashing the UI that reads its icon.
+            logcat(LogPriority.WARN, error) { "Failed to read extension package info ($pkgName)" }
             null
         }
 

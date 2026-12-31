@@ -32,6 +32,9 @@ object AppChangelog {
             versionName = "0.4.41",
             changes = listOf(
                 MR.strings.changelog_0_4_41_1,
+                MR.strings.changelog_0_4_41_2,
+                MR.strings.changelog_0_4_41_3,
+                MR.strings.changelog_0_4_41_4,
             ),
         ),
         AppChangelogEntry(

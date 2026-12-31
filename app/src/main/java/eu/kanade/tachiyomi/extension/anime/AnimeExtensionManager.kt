@@ -154,10 +154,17 @@ class AnimeExtensionManager(
             ?.pkgName
             ?: return null
 
-        return iconMap[pkgName] ?: iconMap.getOrPut(pkgName) {
-            AnimeExtensionLoader.getAnimeExtensionPackageInfoFromPkgName(context, pkgName)!!.applicationInfo!!
-                .loadIcon(context.packageManager)
-        }
+        iconMap[pkgName]?.let { return it }
+        val icon = try {
+            AnimeExtensionLoader.getAnimeExtensionPackageInfoFromPkgName(context, pkgName)
+                ?.applicationInfo
+                ?.loadIcon(context.packageManager)
+        } catch (error: RuntimeException) {
+            logcat(LogPriority.WARN, error) { "Failed to load extension icon ($pkgName)" }
+            null
+        } ?: return null
+        iconMap[pkgName] = icon
+        return icon
     }
 
     private var availableAnimeExtensionsSourcesData: Map<Long, StubAnimeSource> = emptyMap()

@@ -302,6 +302,20 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - `MangaLibraryUpdateJob`/`AnimeLibraryUpdateJob`, las pantallas de Biblioteca e Historial esperan
   `sourceManager.isInitialized` antes de mapear fuentes; recargas completas serializadas con `Mutex`.
 - Tests nuevos: `ExtensionInitializationTest`. App 0.4.41 / 226.
+- Historial: se elimina por completo el gesto de deslizar para borrar (`HistorySwipeToRemove`,
+  `HistoryRowSwipe` y `HistorySwipe`) en Compacto y Detallado, incluido el bloqueo del pager
+  durante el arrastre. El swipe horizontal vuelve a cambiar de pestaña (Anime/Manga/Novelas) y el
+  borrado sigue disponible desde la hoja de acciones, la selección múltiple y los botones.
+- Biblioteca: `LibrarySelectionActionsPopup` ya no usa el fallback por encima de la entrada.
+  Coloca el recuadro debajo si cabe sobre la barra inferior; si no, a la derecha o izquierda
+  alineado con el borde superior de la entrada; y si no hay sitio, lo mantiene junto a la entrada
+  justo encima de la barra. `calculateLibraryActionsPopupPosition` es pura y tiene
+  `LibraryActionsPopupPositionTest` (5 casos).
+- Crash externo `DeadSystemRuntimeException` (POCO, Android 15, 0.4.40): al morir
+  `system_server`, `PackageManager.getPackageInfo` lanzó `DeadSystemException` durante la
+  composición de `MangaSourceIcon` al leer el icono de una extensión. `MangaExtensionLoader` y
+  `AnimeExtensionLoader` capturan fallos `RuntimeException` del `PackageManager` y devuelven null;
+  `getAppIconForSource` ya no usa `!!` y tolera fallos al cargar el icono.
 
 ## 0.4.40 - Historial nuevo adaptado a pantallas grandes
 

@@ -10,7 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,7 +25,6 @@ import eu.kanade.domain.history.summary
 import eu.kanade.domain.history.visibleEpisodes
 import eu.kanade.presentation.history.HistoryActions
 import eu.kanade.presentation.history.HistorySelectionState
-import eu.kanade.presentation.history.components.HistorySwipeToRemove
 import eu.kanade.presentation.history.components.rememberViewedTime
 import java.time.format.DateTimeFormatter
 
@@ -72,25 +70,16 @@ fun HistoryTitleCard(
         ) {
             episodes.shown.forEachIndexed { index, entry ->
                 val shape = segmentShape(segmentPosition(index, episodes.shown.size))
-                // Keyed so a removed row's swipe state isn't handed to the row that takes its place.
-                key(entry.historyId) {
-                    HistorySwipeToRemove(
-                        onRemove = { actions.onRemove(listOf(entry.historyId)) },
-                        enabled = !selection.isActive,
-                        shape = shape,
-                    ) {
-                        HistoryEpisodeRow(
-                            entry = entry,
-                            viewedTime = rememberViewedTime(entry, timeFormatter),
-                            media = media,
-                            shape = shape,
-                            isLatest = index == 0,
-                            actions = actions,
-                            selection = selection,
-                            onOpenMenu = { onOpenEntryMenu(entry) },
-                        )
-                    }
-                }
+                HistoryEpisodeRow(
+                    entry = entry,
+                    viewedTime = rememberViewedTime(entry, timeFormatter),
+                    media = media,
+                    shape = shape,
+                    isLatest = index == 0,
+                    actions = actions,
+                    selection = selection,
+                    onOpenMenu = { onOpenEntryMenu(entry) },
+                )
             }
         }
         if (episodes.isToggleable) {

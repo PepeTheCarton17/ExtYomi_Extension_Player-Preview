@@ -166,10 +166,17 @@ class MangaExtensionManager(
             ?.pkgName
             ?: return null
 
-        return iconMap[pkgName] ?: iconMap.getOrPut(pkgName) {
-            MangaExtensionLoader.getMangaExtensionPackageInfoFromPkgName(context, pkgName)!!.applicationInfo!!
-                .loadIcon(context.packageManager)
-        }
+        iconMap[pkgName]?.let { return it }
+        val icon = try {
+            MangaExtensionLoader.getMangaExtensionPackageInfoFromPkgName(context, pkgName)
+                ?.applicationInfo
+                ?.loadIcon(context.packageManager)
+        } catch (error: RuntimeException) {
+            logcat(LogPriority.WARN, error) { "Failed to load extension icon ($pkgName)" }
+            null
+        } ?: return null
+        iconMap[pkgName] = icon
+        return icon
     }
 
     private var availableExtensionsSourcesData: Map<Long, StubMangaSource> = emptyMap()
