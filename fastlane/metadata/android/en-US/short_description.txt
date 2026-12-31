@@ -1,1 +1,1 @@
-Full-featured player and reader, based on Mihon.
+Anime player, manga and novel reader based on Nekoyomi.

@@ -495,7 +495,7 @@
     <string name="information_empty_repos">You have no repos set.</string>
     <string name="action_add_repo">Add repo</string>
     <string name="label_add_repo_input">Repo URL</string>
-    <string name="action_add_repo_message">Add additional repos to Nekoyomi. This should be a URL that ends with \"index.min.json\".</string>
+    <string name="action_add_repo_message">Add additional repos to ExtYomi. This should be a URL that ends with \"index.min.json\".</string>
     <string name="error_repo_exists">This repo already exists!</string>
     <string name="action_delete_repo">Delete repo</string>
     <string name="invalid_repo_name">Invalid repo URL</string>
@@ -1271,7 +1271,7 @@
     <!-- Downloads activity and service -->
     <string name="download_queue_error">Couldn\'t download chapters. You can try again in the downloads section</string>
     <string name="download_insufficient_space">Couldn\'t download chapters due to low storage space</string>
-    <string name="download_queue_size_warning">Warning: large bulk downloads may lead to sources becoming slower and/or blocking Nekoyomi. Tap to learn more.</string>
+    <string name="download_queue_size_warning">Warning: large bulk downloads may lead to sources becoming slower and/or blocking ExtYomi. Tap to learn more.</string>
 
     <!-- Library update service notifications -->
     <string name="notification_updating_progress">Updating library… (%s)</string>
@@ -1534,4 +1534,5 @@
     <string name="changelog_0_4_41_3">Library: the compact extra actions box (pin, group into series, group cover, change category) now appears below or beside the selected entry instead of jumping up to the category strip.</string>
     <string name="changelog_0_4_41_4">Stability: loading extension icons and package info now tolerates system package-manager failures (such as system_server restarting) without closing the app.</string>
     <string name="changelog_0_4_42_1">History: fixed deleting several entries from selection mode. Selected rows are now removed from the database right away and stay deleted even when closing the screen while the undo notice is visible; Undo restores them.</string>
+    <string name="changelog_0_4_43_1">Branding and docs: updated the launcher icons (including grayscale and monochrome variants), About links and in-app texts to ExtYomi. The README and project docs now show each repository\'s channel, icon and versions, document the novel reader and playing external videos inside the app, and keep credits for Nekoyomi, Aniyomi, Mihon, Tachiyomi and Animetail.</string>
 </resources>

@@ -1,54 +1,57 @@
-> **ExtYomi** — convierte extensiones de anime/manga en apps independientes. Proyecto en desarrollo, basado en Nekoyomi (Apache-2.0). Las versiones Preview se publican en [ExtYomi_Extension_Player-Preview](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases); las estables en [ExtYomi_Extension_Player](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player/releases). Los iconos definitivos de Preview y estable se sustituirán en `app/src/preview/res` y `app/src/main/res`.
+> **ExtYomi** — reproductor de anime y lector de manga y novelas para Android, basado en Nekoyomi (Apache-2.0). Las versiones estables se publican en [ExtYomi_Extension_Player](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player/releases); las Preview en [ExtYomi_Extension_Player-Preview](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases).
 
 <div align="center">
 
-<img src=".github/assets/logo.png" alt="Nekoyomi anime player and manga reader app logo" width="112">
+# ExtYomi
 
-# Nekoyomi
+**An open-source anime player, manga reader and novel reader for Android, based on Nekoyomi.**
 
-**An open-source anime player and manga reader for Android, based on Aniyomi.**
+Play external videos inside the app and organize large libraries, group related titles, migrate multiple entries at once, find online subtitles and customize the app around your workflow.
 
-Organize large libraries, group related titles, migrate multiple entries at once, find online subtitles and customize the app around your workflow.
+| <img src=".github/assets/logo.png" alt="ExtYomi Stable logo" width="96"> | <img src=".github/assets/logo-preview.png" alt="ExtYomi Preview logo" width="96"> |
+| :---: | :---: |
+| **Stable** | **Preview** |
+| [![Latest stable release](https://img.shields.io/github/v/release/PepeTheCarton17/ExtYomi_Extension_Player?style=flat-square&label=stable)](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player/releases/latest) | [![Latest preview release](https://img.shields.io/github/v/release/PepeTheCarton17/ExtYomi_Extension_Player-Preview?style=flat-square&label=preview)](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases/latest) |
+| [⬇ Download stable APK](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player/releases/latest) | [⬇ Download preview APK](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases/latest) |
 
-[![Latest release](https://img.shields.io/github/v/release/Seguaz/Nekoyomi?style=flat-square&label=Latest)](https://github.com/Seguaz/Nekoyomi/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Seguaz/Nekoyomi/total?style=flat-square&label=Downloads)](https://github.com/Seguaz/Nekoyomi/releases)
-[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/Seguaz/Nekoyomi/releases/latest)
-[![License](https://img.shields.io/github/license/Seguaz/Nekoyomi?style=flat-square)](LICENSE)
-
-### [⬇ Download the latest APK](https://github.com/Seguaz/Nekoyomi/releases/latest)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player/releases/latest)
+[![License](https://img.shields.io/github/license/PepeTheCarton17/ExtYomi_Extension_Player?style=flat-square)](LICENSE)
 
 **Android 8.0 or newer · Most users should download the universal APK**
 
-[Release notes](https://github.com/Seguaz/Nekoyomi/releases) ·
+[Stable release notes](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player/releases) ·
+[Preview release notes](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases) ·
 [Changelog](CHANGELOG.md) ·
-[Discord](https://discord.gg/ZAUadQD5EM) ·
-[Miyomi](https://miyomi.pages.dev/software/nekoyomi) ·
-[Report a problem](https://github.com/Seguaz/Nekoyomi/issues) ·
+[Report a problem](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/issues) ·
 [Contribute](CONTRIBUTING.md)
 
 </div>
 
 ---
 
-## About Nekoyomi
+## About ExtYomi
 
-Nekoyomi is an independent Android anime and manga application built on top of [Aniyomi](https://github.com/aniyomiorg/aniyomi), which is based on [Mihon](https://github.com/mihonapp/mihon).
+ExtYomi is an independent Android anime player, manga reader and novel reader built on top of [Nekoyomi](https://github.com/Seguaz/Nekoyomi), which is based on [Aniyomi](https://github.com/aniyomiorg/aniyomi), which is based on [Mihon](https://github.com/mihonapp/mihon).
 
 It keeps the reader, video player, tracking and library tools of the Aniyomi ecosystem while adding features focused on **large-library management, migration, organization and interface customization**.
 
 ## Highlights
 
+### External video playback
+
+Play external videos from other apps or shared with ExtYomi directly in the app, without requiring external storage permissions.
+
 ### Custom series
 
-Group related manga or anime entries into a named, collapsible series.
+Group related manga, anime or novel entries into a named, collapsible series.
 
 Seasons, adaptations, editions or entries from different sources can be displayed under a single cover and expanded directly inside the library.
 
 ### Mass migration
 
-Select and migrate multiple manga or anime entries in one operation.
+Select and migrate multiple anime, manga or novel entries in one operation.
 
-Nekoyomi searches for possible replacements and lets you review, replace, skip or confirm each match before starting the migration.
+ExtYomi searches for possible replacements and lets you review, replace, skip or confirm each match before starting the migration.
 
 ### Smarter source matching
 
@@ -106,9 +109,18 @@ Search and download subtitles through OpenSubtitles directly from the video play
 * External player support.
 * Experimental screen-tearing reduction.
 
+### Novel reader
+
+* Built-in text reader with configurable text size, font, line spacing, margins and justification.
+* Reading themes and color customization.
+* Reading history and progress tracking.
+* Chapter downloads.
+* Local novel support, including EPUB files.
+* Optional text-to-speech and chapter translation.
+
 ### Library and tracking
 
-* Separate manga and anime libraries.
+* Separate anime, manga and novel libraries.
 * Categories, filters and sorting options.
 * Local and scheduled library updates.
 * Backup and restore tools.
@@ -124,7 +136,7 @@ Search and download subtitles through OpenSubtitles directly from the video play
 
 ### Extensions
 
-* Extension repository support.
+* Extension repository support, including anime, manga and novel repositories.
 * Repository labels for installed extensions.
 * Sequential extension installation.
 * Clear signature-mismatch warnings.
@@ -134,15 +146,20 @@ Search and download subtitles through OpenSubtitles directly from the video play
 
 ## Download and installation
 
-Official Nekoyomi builds are published on the [GitHub releases page](https://github.com/Seguaz/Nekoyomi/releases/latest).
+ExtYomi is published in two channels:
 
-1. Open the latest release.
+* **Stable** — [ExtYomi_Extension_Player releases](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player/releases/latest); app name **ExtYomi**, package `com.pepethecarton17.extyomi`.
+* **Preview** — [ExtYomi_Extension_Player-Preview releases](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases/latest); app name **ExtYomi Preview**, package `com.pepethecarton17.extyomi.preview3`.
+
+Both channels can be installed side by side and update independently from their own repository. Each one has its own version and release history.
+
+1. Open the latest release for the channel you want.
 2. Download the **universal APK** unless you know which architecture your device uses.
 3. Open the downloaded file.
 4. Allow installation from your browser or file manager if Android requests permission.
-5. Install Nekoyomi.
+5. Install ExtYomi (or ExtYomi Preview).
 
-Only install APKs downloaded from this repository or from distribution channels explicitly linked by the project.
+Only install APKs downloaded from these repositories or from distribution channels explicitly linked by the project.
 
 <details>
 <summary><strong>Which APK should I download?</strong></summary>
@@ -155,13 +172,15 @@ Only install APKs downloaded from this repository or from distribution channels 
 | `x86`         | Some older emulators and x86 devices        |
 | `x86_64`      | Compatible 64-bit emulators and x86 devices |
 
+Stable assets use the `release` suffix (`app-universal-release.apk`) and Preview assets use the `preview` suffix (`app-universal-preview.apk`).
+
 When unsure, choose the **universal APK**.
 
 </details>
 
 ## Updating
 
-Install the new APK over your existing Nekoyomi installation.
+Install the new APK over your existing ExtYomi installation, or over ExtYomi Preview for preview builds. Each channel updates from its own repository, and both include the in-app updater.
 
 Your library and settings should remain available, but creating a backup before major updates is strongly recommended.
 
@@ -171,23 +190,23 @@ SHA-256 checksums are included in each release so downloaded APKs can be verifie
 
 ## Frequently asked questions
 
-### Is Nekoyomi an Aniyomi fork?
+### Is ExtYomi an Aniyomi fork?
 
-Yes. Nekoyomi is an independent fork of Aniyomi and includes additional library, migration, subtitle and customization features.
+ExtYomi is built on [Nekoyomi](https://github.com/Seguaz/Nekoyomi), which is based on [Aniyomi](https://github.com/aniyomiorg/aniyomi), which is based on [Mihon](https://github.com/mihonapp/mihon). It includes additional library, migration, subtitle and customization features.
 
-Nekoyomi is not an official Aniyomi or Mihon project.
+ExtYomi is not an official Nekoyomi, Aniyomi or Mihon project.
 
-### Does Nekoyomi provide anime or manga?
+### Does ExtYomi provide anime, manga or novels?
 
-No. Nekoyomi does not host, provide or distribute anime, manga or other copyrighted content.
+No. ExtYomi does not host, provide or distribute anime, manga, novels or other copyrighted content.
 
-### Does Nekoyomi include sources or extensions?
+### Does ExtYomi include sources or extensions?
 
-Nekoyomi supports compatible extension repositories, but third-party repositories, extensions and content providers are maintained independently from the application unless explicitly stated otherwise.
+ExtYomi supports compatible extension repositories for anime, manga and novels, but third-party repositories, extensions and content providers are maintained independently from the application unless explicitly stated otherwise.
 
 ### Which Android versions are supported?
 
-Nekoyomi requires **Android 8.0 or newer**.
+ExtYomi requires **Android 8.0 or newer**.
 
 ### Which APK is recommended?
 
@@ -195,17 +214,19 @@ The **universal APK** is the safest option for most users.
 
 ### Where should I report a problem?
 
-Application bugs can be reported through [GitHub Issues](https://github.com/Seguaz/Nekoyomi/issues).
+Application bugs can be reported through [GitHub Issues](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/issues).
 
-Before opening an issue, check whether the problem is caused by Nekoyomi itself or by an independently maintained extension or content provider.
+Before opening an issue, check whether the problem is caused by ExtYomi itself or by an independently maintained extension or content provider.
 
 ---
 
 ## Community
 
-Join the official [Nekoyomi Discord server](https://discord.gg/ZAUadQD5EM) to talk about the app, get help, report bugs, suggest features and follow development.
+Project updates, releases and support are handled through GitHub:
 
-Nekoyomi is also listed on [Miyomi](https://miyomi.pages.dev/software/nekoyomi).
+* [Stable releases](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player/releases)
+* [Preview releases](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases)
+* [Issues](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/issues)
 
 ---
 
@@ -224,7 +245,7 @@ For substantial changes, open an issue first so the implementation can be discus
 
 ## Credits
 
-Nekoyomi is built on the work of the [Aniyomi](https://github.com/aniyomiorg/aniyomi), [Mihon](https://github.com/mihonapp/mihon) and Tachiyomi projects.
+ExtYomi is built on the work of the [Nekoyomi](https://github.com/Seguaz/Nekoyomi), [Aniyomi](https://github.com/aniyomiorg/aniyomi), [Mihon](https://github.com/mihonapp/mihon) and Tachiyomi projects, and includes adaptations from [Animetail](https://github.com/Animetailapp/Animetail).
 
 Thank you to their maintainers and contributors for making this project possible.
 
@@ -232,21 +253,22 @@ Thank you to their maintainers and contributors for making this project possible
 
 ## Disclaimer
 
-Nekoyomi does not host, provide or distribute copyrighted content and is not affiliated with any content provider.
+ExtYomi does not host, provide or distribute copyrighted content and is not affiliated with any content provider.
 
 Users are responsible for how they configure and use the application and for complying with the laws applicable in their country.
 
-Third-party repositories, extensions and services are maintained independently and are not under Nekoyomi's control.
+Third-party repositories, extensions and services are maintained independently and are not under ExtYomi's control.
 
 ---
 
 ## License
 
-Nekoyomi is licensed under the [Apache License 2.0](LICENSE).
+ExtYomi is licensed under the [Apache License 2.0](LICENSE).
 
 ```text
 Copyright © 2015 Javier Tomás
 Copyright © 2024 Mihon Open Source Project
 Copyright © 2024 Aniyomi Open Source Project
 Copyright © 2026 Nekoyomi
+Copyright © 2026 ExtYomi
 ```

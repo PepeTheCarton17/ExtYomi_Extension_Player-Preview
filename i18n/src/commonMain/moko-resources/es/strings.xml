@@ -772,7 +772,7 @@
     <string name="backup_info">Es una buena idea tener copias de respaldo fuera de tu dispositivo. Ten en cuenta que incluyen contraseñas y otros datos privados que seguramente no quieras compartir.</string>
     <string name="connected_to_wifi">Solo con Wi-Fi</string>
     <string name="update_72hour">Cada 3 días</string>
-    <string name="download_queue_size_warning">Advertencia: Las descargas grandes pueden llevar a que las fuentes se vuelvan cada vez más lentas y en casos extremos que los servidores limiten o impidan el acceso a Nekoyomi. Toca aquí para más información.</string>
+    <string name="download_queue_size_warning">Advertencia: Las descargas grandes pueden llevar a que las fuentes se vuelvan cada vez más lentas y en casos extremos que los servidores limiten o impidan el acceso a ExtYomi. Toca aquí para más información.</string>
     <string name="ext_update_all">Actualizar todas</string>
     <string name="channel_app_updates">Actualizaciones de la aplicación</string>
     <string name="pref_auto_clear_chapter_cache">Limpiar la caché de capítulos al abrir la aplicación</string>
@@ -1149,7 +1149,7 @@
     <string name="pref_library_update_smart_update">Actualizaciones inteligentes</string>
     <string name="invalid_repo_name">La dirección URL del repositorio no parece ser correcta</string>
     <string name="error_repo_fetch_failed">No se pudo cargar el repositorio. Comprueba la dirección y tu conexión e inténtalo de nuevo.</string>
-    <string name="action_add_repo_message">Añade más repositorios a Nekoyomi; la dirección URL tiene que terminar en «index.min.json».</string>
+    <string name="action_add_repo_message">Añade más repositorios a ExtYomi; la dirección URL tiene que terminar en «index.min.json».</string>
     <string name="delete_repo_confirmation">¿Seguro que quieres borrar el repositorio «%s»?</string>
     <string name="action_delete_repo">Borrar repositorio</string>
     <string name="action_add_repo">Añadir un repositorio</string>
@@ -1395,4 +1395,5 @@
     <string name="changelog_0_4_41_3">Biblioteca: el recuadro compacto de acciones extra (anclar, agrupar en serie, portada del grupo y cambiar categoría) aparece debajo o al lado de la entrada seleccionada, en lugar de saltar arriba a la zona de categorías.</string>
     <string name="changelog_0_4_41_4">Estabilidad: la carga de iconos e información de paquetes de extensiones tolera fallos del gestor de paquetes del sistema (como un reinicio de system_server) sin cerrar la app.</string>
     <string name="changelog_0_4_42_1">Historial: corregido el borrado de varias entradas desde la selección múltiple. Las filas seleccionadas ahora se eliminan de la base de datos al instante y siguen borradas aunque se cierre la pantalla con el aviso de deshacer visible; Deshacer las restaura.</string>
+    <string name="changelog_0_4_43_1">Marca y documentación: actualizados los iconos (incluidas las variantes gris y monocromo), los enlaces de Acerca de y los textos a ExtYomi. El README y la documentación del proyecto ahora muestran el canal, el icono y las versiones de cada repositorio, incluyen el lector de novelas y la reproducción de videos externos en la app, y mantienen los créditos a Nekoyomi, Aniyomi, Mihon, Tachiyomi y Animetail.</string>
 </resources>

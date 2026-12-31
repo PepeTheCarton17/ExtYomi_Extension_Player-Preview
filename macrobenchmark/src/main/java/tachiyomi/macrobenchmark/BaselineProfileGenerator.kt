@@ -12,7 +12,7 @@ class BaselineProfileGenerator {
 
     @Test
     fun generate() = baselineProfileRule.collect(
-        packageName = "app.nekoyomi.benchmark",
+        packageName = "com.pepethecarton17.extyomi.benchmark",
         profileBlock = {
             pressHome()
             startActivityAndWait()

@@ -1,12 +1,12 @@
-name: ⭐ Feature request
-description: Suggest a feature to improve Nekoyomi
+name: Feature request
+description: Suggest a feature to improve ExtYomi
 labels: [Feature request]
 body:
   - type: textarea
     id: feature-description
     attributes:
       label: Describe your suggested feature
-      description: How can Nekoyomi be improved?
+      description: How can ExtYomi be improved?
       placeholder: |
         Example:
           "It should work like this..."
@@ -32,7 +32,7 @@ body:
           required: true
         - label: If this is a request regarding an extension, I should be opening an issue in the extension's repository.
           required: true
-        - label: I have updated the app to version **[0.18.1.2](https://github.com/Seguaz/Nekoyomi/releases/latest)**.
+        - label: I have updated the app to the **[latest release](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player/releases/latest)**.
           required: true
         - label: I will fill out all of the requested information in this form.
           required: true

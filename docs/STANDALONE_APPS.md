@@ -5,8 +5,8 @@ junto a Fuentes, Extensiones y Migrar. Arriba del todo tiene las subcategorías 
 Novelas**, que solo cambian el tipo de contenido. Debajo, la lista replica exactamente el apartado
 **Fuentes**: bloque **Ancladas** primero, después cabeceras por idioma, con el mismo buscador global
 (`TravelExplore`) y el mismo filtro (`FilterList`) que Fuentes. No hay chips ni controles propios.
-Cada extensión ocupa una sola fila aunque exponga varias fuentes. La generación de apps de novelas
-todavía no está disponible; la categoría se muestra pero el botón está deshabilitado.
+Cada extensión ocupa una sola fila aunque exponga varias fuentes. También se pueden generar apps
+independientes de novelas.
 
 Las apps generadas quedan registradas en el propio apartado, con una sección **Actualizaciones**
 cuando hay una versión nueva del generador y otra **Instaladas**. Generar, instalar, actualizar y
@@ -40,7 +40,7 @@ navegación limitada por la configuración embebida.
 Al arrancar, `StandaloneScope.initializeFromAssets()` lee la configuración y:
 
 - marca la extensión como de confianza en el almacenamiento privado de la nueva app;
-- fija el `sourceId` y el `kind` (anime o manga);
+- fija el `sourceId` y el `kind` (anime, manga o novela);
 - Home muestra **Inicio**, **Catálogo**, **Biblioteca** y **Más**. La casita es siempre el feed y
   nunca la biblioteca; tocarla cuando ya está seleccionada abre los ajustes del feed, como en
   Animetail;
@@ -61,11 +61,11 @@ Al arrancar, `StandaloneScope.initializeFromAssets()` lee la configuración y:
   standalone tiene otro paquete y otra firma, así que solo se actualiza desde el generador.
 
 El generador (ExtYomi) también tiene la casita en la barra inferior con el mismo feed global, y
-«Buscar actualizaciones» en Ajustes → Acerca de. En Preview la actualización interna se compila con
-`-Penable-updater` y apunta a los tags `preview-vX.Y.Z` de este repositorio; el workflow estable no
-se ha tocado.
+«Buscar actualizaciones» en Ajustes → Acerca de. La actualización interna se compila con
+`-Penable-updater` y apunta a los tags de cada repositorio: `preview-vX.Y.Z` en Preview y `vX.Y.Z`
+en Estable.
 
-La app generada usa el sistema de extensiones de Nekoyomi tal cual, pero queda reducida a una sola
+La app generada usa el sistema de extensiones de ExtYomi tal cual, pero queda reducida a una sola
 fuente. La extensión debe seguir instalada en el dispositivo.
 
 ## Inicio: filas o catálogo vertical

@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.data.track.bangumi
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMOAuth
 import eu.kanade.tachiyomi.data.track.bangumi.dto.isExpired
+import eu.kanade.tachiyomi.data.updater.GITHUB_REPO
 import kotlinx.serialization.json.Json
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -35,7 +36,7 @@ class BangumiInterceptor(private val bangumi: Bangumi) : Interceptor {
         return originalRequest.newBuilder()
             .header(
                 "User-Agent",
-                "Seguaz/Nekoyomi/v${BuildConfig.VERSION_NAME} (Android) (https://github.com/Seguaz/Nekoyomi)",
+                "PepeTheCarton17/ExtYomi/v${BuildConfig.VERSION_NAME} (Android) (https://github.com/$GITHUB_REPO)",
             )
             .apply {
                 addHeader("Authorization", "Bearer ${currAuth.accessToken}")
