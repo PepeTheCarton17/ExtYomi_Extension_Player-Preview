@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.player.carousel.CarouselPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
+import eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.settings.DecoderPreferences
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -70,6 +71,9 @@ class PreferenceModule(val app: Application) : InjektModule {
         }
         addSingletonFactory {
             AudioPreferences(get())
+        }
+        addSingletonFactory {
+            CastSubtitlePreferences(get())
         }
         addSingletonFactory {
             TorrentPreferences(get())

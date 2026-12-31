@@ -202,6 +202,8 @@ class AppModule(val app: Application) : InjektModule {
 
         addSingletonFactory { NetworkHelper(app, get()) }
         addSingletonFactory { LocalHttpServerHolder(get()) }
+        addSingletonFactory { eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController(app, get()) }
+        addSingletonFactory { eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaPlayback(app) }
         addSingletonFactory { JavaScriptEngine(app) }
 
         addSingletonFactory { NovelPluginManager(app, get(), get()) }

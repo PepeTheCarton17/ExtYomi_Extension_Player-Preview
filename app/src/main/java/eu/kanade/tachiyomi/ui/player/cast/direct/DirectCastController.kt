@@ -2,9 +2,6 @@ package eu.kanade.tachiyomi.ui.player.cast.direct
 
 import android.content.Context
 import com.google.android.gms.cast.framework.CastContext
-import dev.zacsweers.metro.AppScope
-import dev.zacsweers.metro.Inject
-import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
 import eu.kanade.tachiyomi.ui.player.cast.CastProxyService
 import eu.kanade.tachiyomi.ui.player.cast.CastVideoUrl
@@ -42,8 +39,6 @@ import java.util.concurrent.atomic.AtomicReference
  * the player, like a Google Cast session does. It also keeps the session's [queue] and plays the
  * next video when one ends.
  */
-@Inject
-@SingleIn(AppScope::class)
 class DirectCastController(
     context: Context,
     private val playerPreferences: PlayerPreferences,

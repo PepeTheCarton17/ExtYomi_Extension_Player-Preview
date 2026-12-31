@@ -2,9 +2,6 @@ package eu.kanade.tachiyomi.ui.player.cast.dlna
 
 import android.content.Context
 import android.os.SystemClock
-import dev.zacsweers.metro.AppScope
-import dev.zacsweers.metro.Inject
-import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfo
@@ -51,8 +48,6 @@ internal data class DlnaMedia(val title: String, val subtitle: String, val image
  * with SetNextAVTransportURI. When the renderer lacks it, or stops at the end anyway, the next
  * episode is loaded as soon as the stop is noticed.
  */
-@Inject
-@SingleIn(AppScope::class)
 class DlnaPlayback(context: Context) {
 
     internal data class State(
