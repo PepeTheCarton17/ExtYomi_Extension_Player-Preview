@@ -13,12 +13,16 @@ import eu.kanade.domain.items.chapter.interactor.SetReadStatus
 import eu.kanade.domain.track.manga.interactor.AddMangaTracks
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.presentation.history.manga.MangaHistoryUiModel
+import eu.kanade.tachiyomi.ui.history.HistoryRemovalCoordinator
 import eu.kanade.tachiyomi.ui.history.PendingHistoryRemoval
+import eu.kanade.tachiyomi.ui.history.RemovedHistoryEntry
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +53,9 @@ import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.history.manga.interactor.GetMangaHistory
 import tachiyomi.domain.history.manga.interactor.GetNextChapters
 import tachiyomi.domain.history.manga.interactor.RemoveMangaHistory
+import tachiyomi.domain.history.manga.interactor.UpsertMangaHistory
 import tachiyomi.domain.history.manga.model.MangaHistoryEntry
+import tachiyomi.domain.history.manga.model.MangaHistoryUpdate
 import tachiyomi.domain.history.manga.model.MangaHistoryWithRelations
 import tachiyomi.domain.items.chapter.interactor.GetChapter
 import tachiyomi.domain.items.chapter.model.Chapter
@@ -57,6 +63,7 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.util.Date
 
 class MangaHistoryScreenModel(
     // When true this feed shows only novel history; when false novels are excluded so they don't
@@ -71,6 +78,7 @@ class MangaHistoryScreenModel(
     private val getNextChapters: GetNextChapters = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
     private val removeHistory: RemoveMangaHistory = Injekt.get(),
+    private val upsertHistory: UpsertMangaHistory = Injekt.get(),
     private val setMangaCategories: SetMangaCategories = Injekt.get(),
     private val setReadStatus: SetReadStatus = Injekt.get(),
     private val updateManga: UpdateManga = Injekt.get(),
@@ -89,6 +97,22 @@ class MangaHistoryScreenModel(
     val pendingRemoval = PendingHistoryRemoval()
 
     private var latestEntries: List<HistoryEntry> = emptyList()
+
+    private val removalCoordinator = HistoryRemovalCoordinator(
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        pendingRemoval = pendingRemoval,
+        deleteEntries = { historyIds -> removeHistory.awaitEntries(historyIds) },
+        restoreEntry = { entry ->
+            upsertHistory.await(
+                MangaHistoryUpdate(
+                    chapterId = entry.itemId,
+                    readAt = Date(entry.viewedAt),
+                    sessionReadDuration = 0L,
+                ),
+            )
+        },
+        onError = { error -> logcat(LogPriority.ERROR, error) },
+    )
 
     init {
         screenModelScope.launch {
@@ -215,10 +239,16 @@ class MangaHistoryScreenModel(
         }
     }
 
-    /** Hides the rows right away; [commitRemoval] or [restoreHistory] settles them once the snackbar closes. */
+    /**
+     * Hides the rows right away and persists their removal immediately; [restoreHistory] puts them
+     * back if Undo is tapped, otherwise [commitRemoval] releases the hidden ids when the snackbar closes.
+     */
     fun removeFromHistory(historyIds: List<Long>) {
         if (historyIds.isEmpty()) return
-        pendingRemoval.hide(historyIds)
+        val entries = latestEntries
+            .filter { it.historyId in historyIds }
+            .map { RemovedHistoryEntry(it.historyId, it.itemId, it.viewedAt) }
+        removalCoordinator.delete(historyIds, entries)
         _events.trySend(Event.EntriesRemoved(historyIds))
     }
 
@@ -228,22 +258,11 @@ class MangaHistoryScreenModel(
     }
 
     fun restoreHistory(historyIds: List<Long>) {
-        pendingRemoval.release(historyIds)
+        removalCoordinator.restore(historyIds)
     }
 
     fun commitRemoval(historyIds: List<Long>) {
-        screenModelScope.launchIO {
-            try {
-                removeHistory.awaitEntries(historyIds)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e)
-                _events.send(Event.InternalError)
-            } finally {
-                pendingRemoval.release(historyIds)
-            }
-        }
+        removalCoordinator.commit(historyIds)
     }
 
     fun removeAllHistory() {

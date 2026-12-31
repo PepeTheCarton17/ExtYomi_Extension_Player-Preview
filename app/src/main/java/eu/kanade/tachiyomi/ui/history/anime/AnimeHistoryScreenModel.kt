@@ -14,13 +14,17 @@ import eu.kanade.domain.items.episode.interactor.SetSeenStatus
 import eu.kanade.domain.track.anime.interactor.AddAnimeTracks
 import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.presentation.history.anime.AnimeHistoryUiModel
+import eu.kanade.tachiyomi.ui.history.HistoryRemovalCoordinator
 import eu.kanade.tachiyomi.ui.history.PendingHistoryRemoval
+import eu.kanade.tachiyomi.ui.history.RemovedHistoryEntry
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +55,9 @@ import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.history.anime.interactor.GetAnimeHistory
 import tachiyomi.domain.history.anime.interactor.GetNextEpisodes
 import tachiyomi.domain.history.anime.interactor.RemoveAnimeHistory
+import tachiyomi.domain.history.anime.interactor.UpsertAnimeHistory
 import tachiyomi.domain.history.anime.model.AnimeHistoryEntry
+import tachiyomi.domain.history.anime.model.AnimeHistoryUpdate
 import tachiyomi.domain.history.anime.model.AnimeHistoryWithRelations
 import tachiyomi.domain.items.episode.interactor.GetEpisode
 import tachiyomi.domain.items.episode.model.Episode
@@ -59,6 +65,7 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.util.Date
 
 class AnimeHistoryScreenModel(
     private val context: Application = Injekt.get(),
@@ -71,6 +78,7 @@ class AnimeHistoryScreenModel(
     private val getNextEpisodes: GetNextEpisodes = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
     private val removeHistory: RemoveAnimeHistory = Injekt.get(),
+    private val upsertHistory: UpsertAnimeHistory = Injekt.get(),
     private val setAnimeCategories: SetAnimeCategories = Injekt.get(),
     private val setSeenStatus: SetSeenStatus = Injekt.get(),
     private val updateAnime: UpdateAnime = Injekt.get(),
@@ -89,6 +97,21 @@ class AnimeHistoryScreenModel(
     val pendingRemoval = PendingHistoryRemoval()
 
     private var latestEntries: List<HistoryEntry> = emptyList()
+
+    private val removalCoordinator = HistoryRemovalCoordinator(
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        pendingRemoval = pendingRemoval,
+        deleteEntries = { historyIds -> removeHistory.awaitEntries(historyIds) },
+        restoreEntry = { entry ->
+            upsertHistory.await(
+                AnimeHistoryUpdate(
+                    episodeId = entry.itemId,
+                    seenAt = Date(entry.viewedAt),
+                ),
+            )
+        },
+        onError = { error -> logcat(LogPriority.ERROR, error) },
+    )
 
     init {
         screenModelScope.launch {
@@ -213,10 +236,16 @@ class AnimeHistoryScreenModel(
         }
     }
 
-    /** Hides the rows right away; [commitRemoval] or [restoreHistory] settles them once the snackbar closes. */
+    /**
+     * Hides the rows right away and persists their removal immediately; [restoreHistory] puts them
+     * back if Undo is tapped, otherwise [commitRemoval] releases the hidden ids when the snackbar closes.
+     */
     fun removeFromHistory(historyIds: List<Long>) {
         if (historyIds.isEmpty()) return
-        pendingRemoval.hide(historyIds)
+        val entries = latestEntries
+            .filter { it.historyId in historyIds }
+            .map { RemovedHistoryEntry(it.historyId, it.itemId, it.viewedAt) }
+        removalCoordinator.delete(historyIds, entries)
         _events.trySend(Event.EntriesRemoved(historyIds))
     }
 
@@ -226,22 +255,11 @@ class AnimeHistoryScreenModel(
     }
 
     fun restoreHistory(historyIds: List<Long>) {
-        pendingRemoval.release(historyIds)
+        removalCoordinator.restore(historyIds)
     }
 
     fun commitRemoval(historyIds: List<Long>) {
-        screenModelScope.launchIO {
-            try {
-                removeHistory.awaitEntries(historyIds)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e)
-                _events.send(Event.InternalError)
-            } finally {
-                pendingRemoval.release(historyIds)
-            }
-        }
+        removalCoordinator.commit(historyIds)
     }
 
     fun removeAllHistory() {

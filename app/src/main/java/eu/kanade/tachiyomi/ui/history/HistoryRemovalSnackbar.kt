@@ -18,7 +18,7 @@ suspend fun SnackbarHostState.showHistoryRemoved(
     onUndo: () -> Unit,
     onCommit: () -> Unit,
 ) {
-    // A swipe right after another one must not queue behind the first snackbar.
+    // A removal right after another one must not queue behind the first snackbar.
     currentSnackbarData?.dismiss()
     val result = try {
         showSnackbar(message = message, actionLabel = undoLabel, duration = SnackbarDuration.Short)

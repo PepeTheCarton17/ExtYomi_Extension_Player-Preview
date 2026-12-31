@@ -7,10 +7,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * History rows that were swiped away but are not deleted from the database yet.
+ * History rows that were removed from the list while the undo snackbar is visible.
  *
- * They stay hidden from the list while the undo snackbar is visible. Undoing releases them untouched;
- * otherwise the caller deletes them and then releases them, so a row never reappears between the two.
+ * They stay hidden until the caller releases them: Undo restores them from the saved snapshot and
+ * releases them, otherwise the removal is already persisted and they are simply released.
  */
 class PendingHistoryRemoval {
 
