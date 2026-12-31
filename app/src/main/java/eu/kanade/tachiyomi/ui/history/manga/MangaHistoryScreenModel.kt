@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -104,6 +105,8 @@ class MangaHistoryScreenModel(
         }
 
         screenModelScope.launch {
+            // Source names come from the extension managers, which load asynchronously on startup.
+            sourceManager.isInitialized.first { it }
             _query.collectLatest { query ->
                 getHistory.subscribeEntries(query ?: "")
                     .distinctUntilChanged()

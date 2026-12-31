@@ -121,12 +121,17 @@ internal object AnimeExtensionLoader {
     fun loadExtensions(context: Context): List<AnimeLoadResult> {
         val pkgManager = context.packageManager
 
-        val installedPkgs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pkgManager.getInstalledPackages(
-                PackageManager.PackageInfoFlags.of(PACKAGE_FLAGS.toLong()),
-            )
-        } else {
-            pkgManager.getInstalledPackages(PACKAGE_FLAGS)
+        val installedPkgs = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pkgManager.getInstalledPackages(
+                    PackageManager.PackageInfoFlags.of(PACKAGE_FLAGS.toLong()),
+                )
+            } else {
+                pkgManager.getInstalledPackages(PACKAGE_FLAGS)
+            }
+        } catch (error: RuntimeException) {
+            logcat(LogPriority.WARN, error) { "Failed to list installed extension packages" }
+            emptyList()
         }
 
         val sharedExtPkgs = installedPkgs
@@ -145,8 +150,13 @@ internal object AnimeExtensionLoader {
                 }
 
                 val path = it.absolutePath
-                pkgManager.getPackageArchiveInfo(path, PACKAGE_FLAGS)
-                    ?.apply { applicationInfo!!.fixBasePaths(path) }
+                try {
+                    pkgManager.getPackageArchiveInfo(path, PACKAGE_FLAGS)
+                        ?.apply { applicationInfo?.fixBasePaths(path) }
+                } catch (error: RuntimeException) {
+                    logcat(LogPriority.WARN, error) { "Failed to read private extension archive" }
+                    null
+                }
             }
             ?.filter { isPackageAnExtension(it) }
             ?.map { AnimeExtensionInfo(packageInfo = it, isShared = false) }
@@ -194,18 +204,24 @@ internal object AnimeExtensionLoader {
             "$pkgName.$PRIVATE_EXTENSION_EXTENSION",
         )
         val privatePkg = if (privateExtensionFile.isFile) {
-            context.packageManager.getPackageArchiveInfo(
-                privateExtensionFile.absolutePath,
-                PACKAGE_FLAGS,
-            )
-                ?.takeIf { isPackageAnExtension(it) }
-                ?.let {
-                    it.applicationInfo!!.fixBasePaths(privateExtensionFile.absolutePath)
-                    AnimeExtensionInfo(
-                        packageInfo = it,
-                        isShared = false,
-                    )
-                }
+            try {
+                context.packageManager.getPackageArchiveInfo(
+                    privateExtensionFile.absolutePath,
+                    PACKAGE_FLAGS,
+                )
+                    ?.takeIf { isPackageAnExtension(it) }
+                    ?.let { packageInfo ->
+                        val applicationInfo = packageInfo.applicationInfo ?: return@let null
+                        applicationInfo.fixBasePaths(privateExtensionFile.absolutePath)
+                        AnimeExtensionInfo(
+                            packageInfo = packageInfo,
+                            isShared = false,
+                        )
+                    }
+            } catch (error: RuntimeException) {
+                logcat(LogPriority.WARN, error) { "Failed to read extension archive ($pkgName)" }
+                null
+            }
         } else {
             null
         }
@@ -220,6 +236,11 @@ internal object AnimeExtensionLoader {
                     )
                 }
         } catch (error: PackageManager.NameNotFoundException) {
+            null
+        } catch (error: RuntimeException) {
+            // PackageManager can throw DeadSystemException while system_server is restarting.
+            // Treat the extension as unavailable instead of crashing the UI that reads its icon.
+            logcat(LogPriority.WARN, error) { "Failed to read extension package info ($pkgName)" }
             null
         }
 

@@ -22,7 +22,6 @@ import eu.kanade.domain.history.HistoryMedia
 import eu.kanade.domain.history.HistoryRow
 import eu.kanade.presentation.history.HistoryActions
 import eu.kanade.presentation.history.HistorySelectionState
-import eu.kanade.presentation.history.components.HistorySwipeToRemove
 import eu.kanade.presentation.history.components.historyRowColor
 import java.time.format.DateTimeFormatter
 
@@ -48,45 +47,33 @@ fun HistoryCompactTitle(
     val lastEpisodeShape = shape.copy(topStart = square, topEnd = square)
 
     Column(modifier = modifier.fillMaxWidth().animateContentSize()) {
-        HistorySwipeToRemove(
-            onRemove = { actions.onRemove(row.entryIds) },
-            enabled = !selection.isActive,
-            shape = titleShape,
-        ) {
-            CompactSurface(selected = selection.isSelected(row.entryIds), shape = titleShape) {
-                HistoryCompactRow(
-                    row = row,
-                    media = media,
-                    timeFormatter = timeFormatter,
-                    actions = actions,
-                    selection = selection,
-                    expanded = expanded,
-                    onToggleExpanded = { expanded = !expanded },
-                    onOpenMenu = onOpenMenu,
-                )
-            }
+        CompactSurface(selected = selection.isSelected(row.entryIds), shape = titleShape) {
+            HistoryCompactRow(
+                row = row,
+                media = media,
+                timeFormatter = timeFormatter,
+                actions = actions,
+                selection = selection,
+                expanded = expanded,
+                onToggleExpanded = { expanded = !expanded },
+                onOpenMenu = onOpenMenu,
+            )
         }
         if (expanded) {
             older.forEachIndexed { index, entry ->
                 val episodeShape = if (index == older.lastIndex) lastEpisodeShape else RectangleShape
                 key(entry.historyId) {
-                    HistorySwipeToRemove(
-                        onRemove = { actions.onRemove(listOf(entry.historyId)) },
-                        enabled = !selection.isActive,
+                    CompactSurface(
+                        selected = selection.isSelected(listOf(entry.historyId)),
                         shape = episodeShape,
                     ) {
-                        CompactSurface(
-                            selected = selection.isSelected(listOf(entry.historyId)),
-                            shape = episodeShape,
-                        ) {
-                            HistoryCompactEpisode(
-                                entry = entry,
-                                media = media,
-                                timeFormatter = timeFormatter,
-                                actions = actions,
-                                selection = selection,
-                            )
-                        }
+                        HistoryCompactEpisode(
+                            entry = entry,
+                            media = media,
+                            timeFormatter = timeFormatter,
+                            actions = actions,
+                            selection = selection,
+                        )
                     }
                 }
             }

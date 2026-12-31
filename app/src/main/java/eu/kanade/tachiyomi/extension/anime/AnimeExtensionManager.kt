@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import eu.kanade.domain.extension.anime.interactor.TrustAnimeExtension
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.extension.ExtensionInitialization
 import eu.kanade.tachiyomi.extension.ExtensionUpdateNotifier
 import eu.kanade.tachiyomi.extension.InstallStep
 import eu.kanade.tachiyomi.extension.anime.api.AnimeExtensionApi
@@ -19,6 +20,7 @@ import eu.kanade.tachiyomi.util.lang.Hash
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +32,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import logcat.LogPriority
 import mihon.domain.extensionrepo.anime.interactor.GetAnimeExtensionRepo
 import mihon.domain.extensionrepo.model.ExtensionRepoUrl
@@ -61,8 +65,13 @@ class AnimeExtensionManager(
 
     val scope = CoroutineScope(SupervisorJob())
 
-    private val _isInitialized = MutableStateFlow(false)
-    val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
+    private val initialization = ExtensionInitialization(
+        scope = scope,
+        dispatcher = Dispatchers.IO,
+        onFailure = { e -> logcat(LogPriority.ERROR, e) { "Failed to initialize extensions" } },
+        block = { initAnimeExtensions() },
+    )
+    val isInitialized: StateFlow<Boolean> = initialization.isInitialized
 
     /**
      * API where all the available anime extensions can be found.
@@ -82,20 +91,44 @@ class AnimeExtensionManager(
     private val pendingInstallOrigins = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private val installedExtensionsMapFlow = MutableStateFlow(emptyMap<String, AnimeExtension.Installed>())
-    val installedExtensionsFlow = installedExtensionsMapFlow.mapExtensions(scope)
+    private val _installedExtensionsFlow = MutableStateFlow(emptyList<AnimeExtension.Installed>())
+    val installedExtensionsFlow = _installedExtensionsFlow.asStateFlow()
 
     private val availableExtensionsMapFlow = MutableStateFlow(emptyMap<String, AnimeExtension.Available>())
     val availableExtensionsFlow = availableExtensionsMapFlow.mapExtensions(scope)
 
     private val untrustedExtensionsMapFlow = MutableStateFlow(emptyMap<String, AnimeExtension.Untrusted>())
-    val untrustedExtensionsFlow = untrustedExtensionsMapFlow.mapExtensions(scope)
+    private val _untrustedExtensionsFlow = MutableStateFlow(emptyList<AnimeExtension.Untrusted>())
+    val untrustedExtensionsFlow = _untrustedExtensionsFlow.asStateFlow()
 
-    init {
-        initAnimeExtensions()
-        AnimeExtensionInstallReceiver(AnimeInstallationListener()).register(context)
-    }
+    private val extensionsStateLock = Any()
+    private val reloadMutex = Mutex()
 
     private var subLanguagesEnabledOnFirstRun = preferences.enabledLanguages().isSet()
+
+    init {
+        AnimeExtensionInstallReceiver(AnimeInstallationListener()).register(context)
+        // Extension constructors are third-party code and can block (for example while the system
+        // WebView initializes). Running the load asynchronously keeps this constructor fast, so
+        // Injekt's singleton lock is released immediately and never freezes the main thread (ANR).
+        initialization.start()
+    }
+
+    private fun updateInstalledExtensions(
+        transform: (Map<String, AnimeExtension.Installed>) -> Map<String, AnimeExtension.Installed>,
+    ) = synchronized(extensionsStateLock) {
+        val updated = transform(installedExtensionsMapFlow.value)
+        installedExtensionsMapFlow.value = updated
+        _installedExtensionsFlow.value = updated.values.toList()
+    }
+
+    private fun updateUntrustedExtensions(
+        transform: (Map<String, AnimeExtension.Untrusted>) -> Map<String, AnimeExtension.Untrusted>,
+    ) = synchronized(extensionsStateLock) {
+        val updated = transform(untrustedExtensionsMapFlow.value)
+        untrustedExtensionsMapFlow.value = updated
+        _untrustedExtensionsFlow.value = updated.values.toList()
+    }
 
     fun getExtensionPackage(sourceId: Long): String? {
         return installedExtensionsFlow.value.find { extension ->
@@ -121,10 +154,17 @@ class AnimeExtensionManager(
             ?.pkgName
             ?: return null
 
-        return iconMap[pkgName] ?: iconMap.getOrPut(pkgName) {
-            AnimeExtensionLoader.getAnimeExtensionPackageInfoFromPkgName(context, pkgName)!!.applicationInfo!!
-                .loadIcon(context.packageManager)
-        }
+        iconMap[pkgName]?.let { return it }
+        val icon = try {
+            AnimeExtensionLoader.getAnimeExtensionPackageInfoFromPkgName(context, pkgName)
+                ?.applicationInfo
+                ?.loadIcon(context.packageManager)
+        } catch (error: RuntimeException) {
+            logcat(LogPriority.WARN, error) { "Failed to load extension icon ($pkgName)" }
+            null
+        } ?: return null
+        iconMap[pkgName] = icon
+        return icon
     }
 
     private var availableAnimeExtensionsSourcesData: Map<Long, StubAnimeSource> = emptyMap()
@@ -143,9 +183,8 @@ class AnimeExtensionManager(
     /**
      * Loads and registers the installed animeextensions.
      */
-    private fun initAnimeExtensions() {
+    private suspend fun initAnimeExtensions() {
         reloadInstalledExtensions()
-        _isInitialized.value = true
         // Installed extensions are loaded fresh, so any update count/notification left over from
         // a previous session (e.g., after updating them from another app) is stale until rechecked.
         updatePendingUpdatesCount()
@@ -186,20 +225,24 @@ class AnimeExtensionManager(
      * this can be called later, so updates installed outside the app (another app, adb, ...) are seen
      * without having to restart the process.
      */
-    private fun reloadInstalledExtensions() {
-        val animeextensions = AnimeExtensionLoader.loadExtensions(context)
+    private suspend fun reloadInstalledExtensions() {
+        reloadMutex.withLock {
+            val animeextensions = AnimeExtensionLoader.loadExtensions(context)
 
-        installedExtensionsMapFlow.value = animeextensions
-            .filterIsInstance<AnimeLoadResult.Success>()
-            .associate { result ->
-                val extension = result.extension
-                val origin = preferences.installedExtensionOrigin(extension.pkgName)
-                extension.pkgName to if (origin != null) extension.copy(repoUrl = origin) else extension
-            }
+            val installed = animeextensions
+                .filterIsInstance<AnimeLoadResult.Success>()
+                .associate { result ->
+                    val extension = result.extension
+                    val origin = preferences.installedExtensionOrigin(extension.pkgName)
+                    extension.pkgName to if (origin != null) extension.copy(repoUrl = origin) else extension
+                }
+            val untrusted = animeextensions
+                .filterIsInstance<AnimeLoadResult.Untrusted>()
+                .associate { it.extension.pkgName to it.extension }
 
-        untrustedExtensionsMapFlow.value = animeextensions
-            .filterIsInstance<AnimeLoadResult.Untrusted>()
-            .associate { it.extension.pkgName to it.extension }
+            updateInstalledExtensions { installed }
+            updateUntrustedExtensions { untrusted }
+        }
     }
 
     /**
@@ -291,7 +334,9 @@ class AnimeExtensionManager(
         }.getOrNull()
         val privateFile = File(File(context.filesDir, "exts"), "$pkgName.ext")
         val privateInfo = if (privateFile.isFile) {
-            context.packageManager.getPackageArchiveInfo(privateFile.absolutePath, flags)
+            runCatching {
+                context.packageManager.getPackageArchiveInfo(privateFile.absolutePath, flags)
+            }.getOrNull()
         } else {
             null
         }
@@ -396,7 +441,7 @@ class AnimeExtensionManager(
             }
         }
         if (changed) {
-            installedExtensionsMapFlow.value = installedExtensionsMap
+            updateInstalledExtensions { installedExtensionsMap }
         }
         updatePendingUpdatesCount()
     }
@@ -471,11 +516,11 @@ class AnimeExtensionManager(
 
         trustExtension.trust(extension.pkgName, extension.versionCode, extension.signatureHash)
 
-        untrustedExtensionsMapFlow.value -= extension.pkgName
+        updateUntrustedExtensions { it - extension.pkgName }
 
         when (val loaded = AnimeExtensionLoader.loadExtensionFromPkgName(context, extension.pkgName)) {
             is AnimeLoadResult.Success -> registerNewExtension(loaded.extension)
-            is AnimeLoadResult.Untrusted -> untrustedExtensionsMapFlow.value += loaded.extension
+            is AnimeLoadResult.Untrusted -> updateUntrustedExtensions { it + loaded.extension }
             else -> Unit
         }
         updatePendingUpdatesCount()
@@ -488,7 +533,7 @@ class AnimeExtensionManager(
      */
     private fun registerNewExtension(extension: AnimeExtension.Installed) {
         val prepared = extension.withInstalledOrigin()
-        installedExtensionsMapFlow.value += prepared.withUpdateCheck()
+        updateInstalledExtensions { it + prepared.withUpdateCheck() }
     }
 
     /**
@@ -499,7 +544,7 @@ class AnimeExtensionManager(
      */
     private fun registerUpdatedExtension(extension: AnimeExtension.Installed) {
         val prepared = extension.withInstalledOrigin()
-        installedExtensionsMapFlow.value += prepared.withUpdateCheck()
+        updateInstalledExtensions { it + prepared.withUpdateCheck() }
     }
 
     /**
@@ -527,8 +572,8 @@ class AnimeExtensionManager(
      * @param pkgName The package name of the uninstalled application.
      */
     private fun unregisterAnimeExtension(pkgName: String) {
-        installedExtensionsMapFlow.value -= pkgName
-        untrustedExtensionsMapFlow.value -= pkgName
+        updateInstalledExtensions { it - pkgName }
+        updateUntrustedExtensions { it - pkgName }
         pendingInstallOrigins.remove(pkgName)
         preferences.forgetInstalledExtensionOrigin(pkgName)
     }
@@ -549,8 +594,8 @@ class AnimeExtensionManager(
         }
 
         override fun onExtensionUntrusted(extension: AnimeExtension.Untrusted) {
-            installedExtensionsMapFlow.value -= extension.pkgName
-            untrustedExtensionsMapFlow.value += extension
+            updateInstalledExtensions { it - extension.pkgName }
+            updateUntrustedExtensions { it + extension }
             updatePendingUpdatesCount()
         }
 
@@ -606,8 +651,16 @@ class AnimeExtensionManager(
      * installed entry instead of leaving an obsolete update badge behind.
      */
     fun onExtensionLoadError() {
-        reloadInstalledExtensions()
-        updatePendingUpdatesCount()
+        scope.launch(Dispatchers.IO) {
+            try {
+                reloadInstalledExtensions()
+                updatePendingUpdatesCount()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logcat(LogPriority.ERROR, e) { "Failed to reload extensions after a load error" }
+            }
+        }
     }
 
     private operator fun <T : AnimeExtension> Map<String, T>.plus(extension: T) = plus(extension.pkgName to extension)

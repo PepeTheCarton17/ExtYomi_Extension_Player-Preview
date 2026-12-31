@@ -173,6 +173,9 @@ class MangaLibraryScreenModel(
 
     init {
         screenModelScope.launchIO {
+            // Extensions load asynchronously; build the library items once sources are ready so they
+            // pick up real source names and languages instead of stubs.
+            sourceManager.isInitialized.first { it }
             val searchAndCovers = combine(
                 state.map { it.searchQuery }.distinctUntilChanged().debounce(SEARCH_DEBOUNCE_MILLIS),
                 seriesCoversPref().changes(),

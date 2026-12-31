@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.drawable.Drawable
 import eu.kanade.domain.extension.manga.interactor.TrustMangaExtension
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.extension.ExtensionInitialization
 import eu.kanade.tachiyomi.extension.ExtensionUpdateNotifier
 import eu.kanade.tachiyomi.extension.InstallStep
 import eu.kanade.tachiyomi.extension.manga.api.MangaExtensionApi
@@ -15,6 +16,7 @@ import eu.kanade.tachiyomi.extension.manga.util.MangaExtensionLoader
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import logcat.LogPriority
 import mihon.domain.extensionrepo.manga.repository.MangaExtensionRepoRepository
 import mihon.domain.extensionrepo.model.ExtensionRepoUrl
@@ -53,8 +57,13 @@ class MangaExtensionManager(
 
     val scope = CoroutineScope(SupervisorJob())
 
-    private val _isInitialized = MutableStateFlow(false)
-    val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
+    private val initialization = ExtensionInitialization(
+        scope = scope,
+        dispatcher = Dispatchers.IO,
+        onFailure = { e -> logcat(LogPriority.ERROR, e) { "Failed to initialize extensions" } },
+        block = { initExtensions() },
+    )
+    val isInitialized: StateFlow<Boolean> = initialization.isInitialized
 
     /**
      * API where all the available extensions can be found.
@@ -73,7 +82,8 @@ class MangaExtensionManager(
     private val pendingInstallOrigins = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private val installedExtensionsMapFlow = MutableStateFlow(emptyMap<String, MangaExtension.Installed>())
-    val installedExtensionsFlow = installedExtensionsMapFlow.mapExtensions(scope)
+    private val _installedExtensionsFlow = MutableStateFlow(emptyList<MangaExtension.Installed>())
+    val installedExtensionsFlow = _installedExtensionsFlow.asStateFlow()
 
     private val availableExtensionsMapFlow = MutableStateFlow(emptyMap<String, MangaExtension.Available>())
     val availableExtensionsFlow = availableExtensionsMapFlow.mapExtensions(scope)
@@ -100,14 +110,37 @@ class MangaExtensionManager(
     }
 
     private val untrustedExtensionsMapFlow = MutableStateFlow(emptyMap<String, MangaExtension.Untrusted>())
-    val untrustedExtensionsFlow = untrustedExtensionsMapFlow.mapExtensions(scope)
+    private val _untrustedExtensionsFlow = MutableStateFlow(emptyList<MangaExtension.Untrusted>())
+    val untrustedExtensionsFlow = _untrustedExtensionsFlow.asStateFlow()
 
-    init {
-        initExtensions()
-        MangaExtensionInstallReceiver(InstallationListener()).register(context)
-    }
+    private val extensionsStateLock = Any()
+    private val reloadMutex = Mutex()
 
     private var subLanguagesEnabledOnFirstRun = preferences.enabledLanguages().isSet()
+
+    init {
+        MangaExtensionInstallReceiver(InstallationListener()).register(context)
+        // Extension constructors are third-party code and can block (for example while the system
+        // WebView initializes). Running the load asynchronously keeps this constructor fast, so
+        // Injekt's singleton lock is released immediately and never freezes the main thread (ANR).
+        initialization.start()
+    }
+
+    private fun updateInstalledExtensions(
+        transform: (Map<String, MangaExtension.Installed>) -> Map<String, MangaExtension.Installed>,
+    ) = synchronized(extensionsStateLock) {
+        val updated = transform(installedExtensionsMapFlow.value)
+        installedExtensionsMapFlow.value = updated
+        _installedExtensionsFlow.value = updated.values.toList()
+    }
+
+    private fun updateUntrustedExtensions(
+        transform: (Map<String, MangaExtension.Untrusted>) -> Map<String, MangaExtension.Untrusted>,
+    ) = synchronized(extensionsStateLock) {
+        val updated = transform(untrustedExtensionsMapFlow.value)
+        untrustedExtensionsMapFlow.value = updated
+        _untrustedExtensionsFlow.value = updated.values.toList()
+    }
 
     fun getExtensionPackage(sourceId: Long): String? {
         return installedExtensionsFlow.value.find { extension ->
@@ -133,10 +166,17 @@ class MangaExtensionManager(
             ?.pkgName
             ?: return null
 
-        return iconMap[pkgName] ?: iconMap.getOrPut(pkgName) {
-            MangaExtensionLoader.getMangaExtensionPackageInfoFromPkgName(context, pkgName)!!.applicationInfo!!
-                .loadIcon(context.packageManager)
-        }
+        iconMap[pkgName]?.let { return it }
+        val icon = try {
+            MangaExtensionLoader.getMangaExtensionPackageInfoFromPkgName(context, pkgName)
+                ?.applicationInfo
+                ?.loadIcon(context.packageManager)
+        } catch (error: RuntimeException) {
+            logcat(LogPriority.WARN, error) { "Failed to load extension icon ($pkgName)" }
+            null
+        } ?: return null
+        iconMap[pkgName] = icon
+        return icon
     }
 
     private var availableExtensionsSourcesData: Map<Long, StubMangaSource> = emptyMap()
@@ -153,9 +193,8 @@ class MangaExtensionManager(
     /**
      * Loads and registers the installed extensions.
      */
-    private fun initExtensions() {
+    private suspend fun initExtensions() {
         reloadInstalledExtensions()
-        _isInitialized.value = true
         updatePendingUpdatesCount()
         if (untrustedExtensionsMapFlow.value.isNotEmpty()) {
             // Repair blank repository signing keys from the index and reload untrusted extensions
@@ -198,20 +237,24 @@ class MangaExtensionManager(
         false
     }
 
-    private fun reloadInstalledExtensions() {
-        val extensions = MangaExtensionLoader.loadMangaExtensions(context)
+    private suspend fun reloadInstalledExtensions() {
+        reloadMutex.withLock {
+            val extensions = MangaExtensionLoader.loadMangaExtensions(context)
 
-        installedExtensionsMapFlow.value = extensions
-            .filterIsInstance<MangaLoadResult.Success>()
-            .associate { result ->
-                val extension = result.extension
-                val origin = preferences.installedExtensionOrigin(extension.pkgName)
-                extension.pkgName to if (origin != null) extension.copy(repoUrl = origin) else extension
-            }
+            val installed = extensions
+                .filterIsInstance<MangaLoadResult.Success>()
+                .associate { result ->
+                    val extension = result.extension
+                    val origin = preferences.installedExtensionOrigin(extension.pkgName)
+                    extension.pkgName to if (origin != null) extension.copy(repoUrl = origin) else extension
+                }
+            val untrusted = extensions
+                .filterIsInstance<MangaLoadResult.Untrusted>()
+                .associate { it.extension.pkgName to it.extension }
 
-        untrustedExtensionsMapFlow.value = extensions
-            .filterIsInstance<MangaLoadResult.Untrusted>()
-            .associate { it.extension.pkgName to it.extension }
+            updateInstalledExtensions { installed }
+            updateUntrustedExtensions { untrusted }
+        }
     }
 
     /**
@@ -337,7 +380,7 @@ class MangaExtensionManager(
             }
         }
         if (changed) {
-            installedExtensionsMapFlow.value = installedExtensionsMap
+            updateInstalledExtensions { installedExtensionsMap }
         }
         updatePendingUpdatesCount()
     }
@@ -412,11 +455,11 @@ class MangaExtensionManager(
 
         trustExtension.trust(extension.pkgName, extension.versionCode, extension.signatureHash)
 
-        untrustedExtensionsMapFlow.value -= extension.pkgName
+        updateUntrustedExtensions { it - extension.pkgName }
 
         when (val loaded = MangaExtensionLoader.loadMangaExtensionFromPkgName(context, extension.pkgName)) {
             is MangaLoadResult.Success -> registerNewExtension(loaded.extension)
-            is MangaLoadResult.Untrusted -> untrustedExtensionsMapFlow.value += loaded.extension
+            is MangaLoadResult.Untrusted -> updateUntrustedExtensions { it + loaded.extension }
             else -> Unit
         }
         updatePendingUpdatesCount()
@@ -429,7 +472,7 @@ class MangaExtensionManager(
      */
     private fun registerNewExtension(extension: MangaExtension.Installed) {
         val prepared = extension.withInstalledOrigin()
-        installedExtensionsMapFlow.value += prepared.withUpdateCheck()
+        updateInstalledExtensions { it + prepared.withUpdateCheck() }
     }
 
     /**
@@ -440,7 +483,7 @@ class MangaExtensionManager(
      */
     private fun registerUpdatedExtension(extension: MangaExtension.Installed) {
         val prepared = extension.withInstalledOrigin()
-        installedExtensionsMapFlow.value += prepared.withUpdateCheck()
+        updateInstalledExtensions { it + prepared.withUpdateCheck() }
     }
 
     private fun MangaExtension.Installed.withInstalledOrigin(): MangaExtension.Installed {
@@ -461,8 +504,8 @@ class MangaExtensionManager(
      * @param pkgName The package name of the uninstalled application.
      */
     private fun unregisterExtension(pkgName: String) {
-        installedExtensionsMapFlow.value -= pkgName
-        untrustedExtensionsMapFlow.value -= pkgName
+        updateInstalledExtensions { it - pkgName }
+        updateUntrustedExtensions { it - pkgName }
         pendingInstallOrigins.remove(pkgName)
         preferences.forgetInstalledExtensionOrigin(pkgName)
     }
@@ -483,8 +526,8 @@ class MangaExtensionManager(
         }
 
         override fun onExtensionUntrusted(extension: MangaExtension.Untrusted) {
-            installedExtensionsMapFlow.value -= extension.pkgName
-            untrustedExtensionsMapFlow.value += extension
+            updateInstalledExtensions { it - extension.pkgName }
+            updateUntrustedExtensions { it + extension }
             updatePendingUpdatesCount()
         }
 

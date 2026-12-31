@@ -74,7 +74,7 @@ fun LibrarySelectionActionsPopup(
     val density = LocalDensity.current
     val gapPx = with(density) { MaterialTheme.padding.extraSmall.roundToPx() }
     val marginPx = with(density) { MaterialTheme.padding.small.roundToPx() }
-    val bottomLimit = bottomBarTop ?: Int.MAX_VALUE
+    val bottomLimit = bottomBarTop?.takeIf { it > 0 } ?: Int.MAX_VALUE
     val positionProvider = remember(bounds, bottomLimit, gapPx, marginPx) {
         LibraryActionsPopupPositionProvider(bounds, bottomLimit, gapPx, marginPx)
     }
@@ -114,38 +114,67 @@ private class LibraryActionsPopupPositionProvider(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset {
-        val left = anchor.left.roundToInt()
-        val top = anchor.top.roundToInt()
-        val right = anchor.right.roundToInt()
-        val bottom = anchor.bottom.roundToInt()
-        val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
-        val maxY = (minOf(windowSize.height, bottomLimit) - popupContentSize.height - marginPx)
-            .coerceAtLeast(marginPx)
-        val centeredX = (left + (right - left - popupContentSize.width) / 2)
-            .coerceIn(marginPx, maxX)
-
-        val belowY = bottom + gapPx
-        if (belowY <= maxY) {
-            return IntOffset(centeredX, belowY)
-        }
-
-        val rightX = right + gapPx
-        if (rightX <= maxX) {
-            val centeredY = (top + (bottom - top - popupContentSize.height) / 2)
-                .coerceIn(marginPx, maxY)
-            return IntOffset(rightX, centeredY)
-        }
-
-        val leftX = left - popupContentSize.width - gapPx
-        if (leftX >= marginPx) {
-            val centeredY = (top + (bottom - top - popupContentSize.height) / 2)
-                .coerceIn(marginPx, maxY)
-            return IntOffset(leftX, centeredY)
-        }
-
-        val aboveY = (top - popupContentSize.height - gapPx).coerceIn(marginPx, maxY)
-        return IntOffset(centeredX, aboveY)
+        val offset = calculateLibraryActionsPopupPosition(
+            anchorLeft = anchor.left.roundToInt(),
+            anchorTop = anchor.top.roundToInt(),
+            anchorRight = anchor.right.roundToInt(),
+            anchorBottom = anchor.bottom.roundToInt(),
+            windowWidth = windowSize.width,
+            windowHeight = windowSize.height,
+            popupWidth = popupContentSize.width,
+            popupHeight = popupContentSize.height,
+            bottomLimit = bottomLimit,
+            gapPx = gapPx,
+            marginPx = marginPx,
+        )
+        return IntOffset(offset.x, offset.y)
     }
+}
+
+internal data class LibraryActionsPopupOffset(val x: Int, val y: Int)
+
+/**
+ * Places the compact actions box around the selected entry: below when it fits above the bottom
+ * bar, otherwise to its right or left, aligned with the entry's top edge. It never chooses a spot
+ * above the entry (which used to send the box back to the category strip); when there is no room
+ * below or beside, it stays attached to the entry just above the bottom bar.
+ */
+internal fun calculateLibraryActionsPopupPosition(
+    anchorLeft: Int,
+    anchorTop: Int,
+    anchorRight: Int,
+    anchorBottom: Int,
+    windowWidth: Int,
+    windowHeight: Int,
+    popupWidth: Int,
+    popupHeight: Int,
+    bottomLimit: Int,
+    gapPx: Int,
+    marginPx: Int,
+): LibraryActionsPopupOffset {
+    val maxX = (windowWidth - popupWidth - marginPx).coerceAtLeast(marginPx)
+    val limit = if (bottomLimit > 0) minOf(windowHeight, bottomLimit) else windowHeight
+    val maxY = (limit - popupHeight - marginPx).coerceAtLeast(marginPx)
+    val centeredX = (anchorLeft + (anchorRight - anchorLeft - popupWidth) / 2)
+        .coerceIn(marginPx, maxX)
+
+    val belowY = anchorBottom + gapPx
+    if (belowY <= maxY) {
+        return LibraryActionsPopupOffset(centeredX, belowY)
+    }
+
+    val sideY = anchorTop.coerceIn(marginPx, maxY)
+    val rightX = anchorRight + gapPx
+    if (rightX <= maxX) {
+        return LibraryActionsPopupOffset(rightX, sideY)
+    }
+
+    val leftX = anchorLeft - popupWidth - gapPx
+    if (leftX >= marginPx) {
+        return LibraryActionsPopupOffset(leftX, sideY)
+    }
+
+    return LibraryActionsPopupOffset(centeredX, maxY)
 }
 
 @Composable

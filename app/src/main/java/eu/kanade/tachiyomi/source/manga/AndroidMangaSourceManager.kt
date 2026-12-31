@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.source.manga
 
 import android.content.Context
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
+import eu.kanade.tachiyomi.extension.awaitInitializedOrTimeout
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import eu.kanade.tachiyomi.novelplugin.NovelPluginManager
 import eu.kanade.tachiyomi.source.CatalogueSource
@@ -62,6 +63,12 @@ class AndroidMangaSourceManager(
 
     init {
         scope.launch {
+            // Extensions load asynchronously so the manager can be constructed without blocking.
+            // Wait for that load before publishing the source map, otherwise the first emission
+            // would only contain local sources and mark the manager as initialized too early.
+            if (!extensionManager.isInitialized.awaitInitializedOrTimeout()) {
+                logcat(LogPriority.WARN) { "Extensions still loading; publishing available manga sources" }
+            }
             combine(
                 extensionManager.installedExtensionsFlow,
                 pluginManager.catalog,

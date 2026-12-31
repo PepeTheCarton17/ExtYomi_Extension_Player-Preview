@@ -288,6 +288,42 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Tests nuevos: `AppChangelogTest` y casos de politica/serializacion en `DeviceSyncFoundationTest`.
 - App 0.4.16 / 201.
 
+## 0.4.41 - Extensiones en segundo plano (evita ANR al abrir en WSA)
+
+- `MangaExtensionManager` y `AnimeExtensionManager` ya no cargan las extensiones de forma sincrona
+  en el constructor: la carga inicial corre en `Dispatchers.IO` con `ExtensionInitialization` y
+  `isInitialized` solo pasa a `true` al terminar (tambien si falla). Injekt ya no retiene el lock
+  del singleton mientras una extension inicializa WebView u otro codigo lento, que congelaba el
+  hilo principal y los workers (ANR `SystemJobService` en WSA).
+- `installedExtensionsFlow`/`untrustedExtensionsFlow` se actualizan junto a sus mapas bajo el mismo
+  lock, y `AndroidMangaSourceManager`/`AndroidAnimeSourceManager` esperan
+  `extensionManager.isInitialized` antes de publicar fuentes y marcarse como inicializados (sin
+  emision vacia prematura).
+- `MangaLibraryUpdateJob`/`AnimeLibraryUpdateJob`, las pantallas de Biblioteca e Historial esperan
+  `sourceManager.isInitialized` antes de mapear fuentes; recargas completas serializadas con `Mutex`.
+- Tests nuevos: `ExtensionInitializationTest`. App 0.4.41 / 226.
+- Historial: se elimina por completo el gesto de deslizar para borrar (`HistorySwipeToRemove`,
+  `HistoryRowSwipe` y `HistorySwipe`) en Compacto y Detallado, incluido el bloqueo del pager
+  durante el arrastre. El swipe horizontal vuelve a cambiar de pestaña (Anime/Manga/Novelas) y el
+  borrado sigue disponible desde la hoja de acciones, la selección múltiple y los botones.
+- Biblioteca: `LibrarySelectionActionsPopup` ya no usa el fallback por encima de la entrada.
+  Coloca el recuadro debajo si cabe sobre la barra inferior; si no, a la derecha o izquierda
+  alineado con el borde superior de la entrada; y si no hay sitio, lo mantiene junto a la entrada
+  justo encima de la barra. `calculateLibraryActionsPopupPosition` es pura y tiene
+  `LibraryActionsPopupPositionTest` (5 casos).
+- Crash externo `DeadSystemRuntimeException` (POCO, Android 15, 0.4.40): al morir
+  `system_server`, `PackageManager.getPackageInfo` lanzó `DeadSystemException` durante la
+  composición de `MangaSourceIcon` al leer el icono de una extensión. `MangaExtensionLoader` y
+  `AnimeExtensionLoader` capturan fallos `RuntimeException` del `PackageManager` (también al listar
+  paquetes o leer archivos privados) y devuelven null; `getAppIconForSource` ya no usa `!!` y
+  tolera fallos al cargar el icono.
+- Revisión del PR de ANR: `getInstalledExtensionSigners` protege también el archivo privado, y
+  `AndroidMangaSourceManager`/`AndroidAnimeSourceManager` esperan la carga inicial con
+  `awaitInitializedOrTimeout` (30 s) para que una extensión colgada no deje Biblioteca, Historial
+  ni los jobs de actualización esperando para siempre; si vence el plazo publican las fuentes
+  disponibles y se actualizan cuando llega la emisión de extensiones. Tests nuevos en
+  `ExtensionInitializationTest`.
+
 ## 0.4.40 - Historial nuevo adaptado a pantallas grandes
 
 - Corrige 0.4.39: en pantallas grandes ya NO se vuelve al historial legacy; se adapta el diseno
