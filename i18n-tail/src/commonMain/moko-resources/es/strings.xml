@@ -779,4 +779,10 @@
     <string name="download_state_queued">En cola</string>
     <string name="download_video_unreadable">No se pudo abrir el video</string>
     <string name="download_video_unresolved">No se pudo obtener el enlace del video</string>
+    <string name="download_failed_videos">Fallaron: %s</string>
+    <string name="download_issues_empty">No hay problemas de descarga</string>
+    <string name="action_clear_download_issues">Borrar</string>
+    <string name="download_issue_next_video">Pasó al siguiente video</string>
+    <string name="download_issue_retried">Se reintentó el último video restante</string>
+    <string name="download_issue_failed">La descarga falló</string>
 </resources>

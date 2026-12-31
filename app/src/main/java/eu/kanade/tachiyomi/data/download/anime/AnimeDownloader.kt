@@ -126,7 +126,7 @@ class AnimeDownloader(
      */
     private val notifier by lazy { AnimeDownloadNotifier(context) }
 
-    private val issueLog by lazy { AnimeDownloadIssueLog(context) }
+    private val issueLog: AnimeDownloadIssueLog by lazy { Injekt.get() }
 
     /**
      * Queue where active downloads are kept.
