@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: ❌ Help with Extensions
+  - name: Help with extensions
     url: https://aniyomi.org/docs/faq/browse/extensions
     about: For extension-related questions/issues
-  - name: 🧑‍💻 Nekoyomi help discord
-    url: https://discord.gg/F32UjdJZrR
-    about: Common questions are answered here
-  - name: 🖥️ Nekoyomi website
-    url: https://aniyomi.org/
-    about: Guides, troubleshooting, and answers to common questions
+  - name: ExtYomi Preview releases
+    url: https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/releases
+    about: Download the latest Preview builds and read release notes
+  - name: ExtYomi Stable releases
+    url: https://github.com/PepeTheCarton17/ExtYomi_Extension_Player/releases
+    about: Download the latest Stable builds and read release notes

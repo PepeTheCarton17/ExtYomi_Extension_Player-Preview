@@ -339,6 +339,21 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Test nuevo: `HistoryRemovalCoordinatorTest` (borrado inmediato, deshacer tras borrar y deshacer
   parcial). App 0.4.42 / 227.
 
+## 0.4.43 - Marca ExtYomi, README y creditos
+
+- Icono: el icono correcto (pausa) se usa en todos los sabores y densidades, incluidos los iconos
+  gris y monocromo; `.github/assets/logo.png` usa el mismo icono en lugar del logo antiguo.
+- Acerca de: el enlace de GitHub apunta al repositorio de la variante instalada (Preview o Estable)
+  mediante `GITHUB_REPO` y se retira el enlace al Discord de Nekoyomi.
+- Textos: las menciones visibles a Nekoyomi en todas las traducciones de `i18n` e `i18n-aniyomi`
+  pasan a ser ExtYomi; los User-Agent de seguimiento usan ExtYomi y el de Bangumi apunta a
+  `GITHUB_REPO`. La clave publica de OpenSubtitles registrada para Nekoyomi se conserva.
+- README y documentacion: canales Estable y Preview con sus versiones y descargas propias, seccion
+  de novelas en el lector, reproduccion de videos externos en la app sin mencionar URL, creditos a
+  Nekoyomi, Aniyomi, Mihon, Tachiyomi y Animetail, y licencia con ExtYomi. CONTRIBUTING, plantillas
+  de issues, fastlane y docs de apps independientes actualizados.
+- App 0.4.43 / 228.
+
 ## 0.4.40 - Historial nuevo adaptado a pantallas grandes
 
 - Corrige 0.4.39: en pantallas grandes ya NO se vuelve al historial legacy; se adapta el diseno

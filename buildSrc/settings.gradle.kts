@@ -18,4 +18,4 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Nekoyomi"
+rootProject.name = "ExtYomi"

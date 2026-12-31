@@ -1,5 +1,5 @@
-name: 🐞 Issue report
-description: Report an issue in Nekoyomi
+name: Issue report
+description: Report an issue in ExtYomi
 labels: [Bug]
 body:
   - type: textarea
@@ -42,17 +42,17 @@ body:
     attributes:
       label: Crash logs
       description: |
-        If you're experiencing crashes, if possible, go to the app's **More → Settings → Advanced** page, press **Dump crash logs** and share the crash logs here.
+        If you're experiencing crashes, if possible, go to the app's **More > Settings > Advanced** page, press **Share crash logs** and share the crash logs here.
       placeholder: |
         You can upload the crash log file as an attachment, or paste the crash logs in plain text if needed.
 
   - type: input
-    id: aniyomi-version
+    id: extyomi-version
     attributes:
-      label: Nekoyomi version
-      description: You can find your Nekoyomi version in **More → About**.
+      label: ExtYomi version
+      description: You can find your ExtYomi version in **More > About**.
       placeholder: |
-        Example: "0.18.1.2"
+        Example: "0.4.43"
     validations:
       required: true
 
@@ -95,11 +95,9 @@ body:
           required: true
         - label: If this is an issue with an extension, I should be opening an issue in the extension's repository.
           required: true
-        - label: I have gone through the [FAQ](https://aniyomi.org/docs/faq/general) and [troubleshooting guide](https://aniyomi.org/docs/guides/troubleshooting/).
-          required: true
-        - label: I have updated the app to version **[0.18.1.2](https://github.com/Seguaz/Nekoyomi/releases/latest)**.
+        - label: I have updated the app to the **[latest release](https://github.com/PepeTheCarton17/ExtYomi_Extension_Player/releases/latest)**.
           required: true
         - label: I have filled out all of the requested information in this form, including specific version numbers.
           required: true
-        - label: I understand that **Nekoyomi does not have or fix any extensions**, and I **will not receive help** for any issues related to sources or extensions.
+        - label: I understand that **ExtYomi does not have or fix any extensions**, and I **will not receive help** for any issues related to sources or extensions.
           required: true

@@ -1,8 +1,9 @@
-Discover and watch anime, cartoons, series, and more – easier than ever on your Android device.
+Discover and watch anime, cartoons, series, read manga and novels, and more — easier than ever on your Android device.
 <h3>Features</h3>
 <ul>
 <li>Local reading and watching of content.</li>
-<li>A configurable reader with multiple viewers, reading directions and other settings.</li>
+<li>A configurable reader for manga and novels with multiple viewers, reading modes and other settings.</li>
+<li>Play external videos from other apps or shared with ExtYomi directly inside the app, without requiring external storage permissions.</li>
 <li>A configurable player built on mpv-android with multiple options and settings.</li>
 <li>Tracker support: MyAnimeList, AniList, Kitsu, MangaUpdates, Shikimori, Simkl, and Bangumi support.</li>
 <li>Categories to organize your library.</li>
