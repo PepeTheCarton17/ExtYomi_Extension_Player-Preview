@@ -50,10 +50,8 @@ import eu.kanade.tachiyomi.ui.player.cast.endStaleSession
 import eu.kanade.tachiyomi.ui.player.cast.googleCastPlaybackStatus
 import eu.kanade.tachiyomi.ui.player.cast.isPlayServicesAvailable
 import eu.kanade.tachiyomi.ui.player.cast.relativeSeekTarget
-import eu.kanade.tachiyomi.ui.player.cast.resumeFromCast
 import eu.kanade.tachiyomi.ui.player.cast.seekBy
 import eu.kanade.tachiyomi.ui.player.cast.staleCastSessions
-import eu.kanade.tachiyomi.ui.player.cast.updateCastProgress
 import eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.util.system.toast

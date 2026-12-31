@@ -21,8 +21,8 @@ android {
     defaultConfig {
         applicationId = "com.pepethecarton17.extyomi"
 
-        versionCode = 228
-        versionName = "0.4.43"
+        versionCode = 229
+        versionName = "0.4.44"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")
@@ -318,7 +318,6 @@ dependencies {
         exclude(module = "image-decoder")
     }
     implementation(libs.image.decoder)
-    implementation(libs.mpreg.image.decoder)
     implementation(libs.webgpuviewer)
     implementation(libs.bundles.cast)
 

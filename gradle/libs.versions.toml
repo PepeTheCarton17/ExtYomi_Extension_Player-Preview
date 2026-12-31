@@ -67,8 +67,7 @@ coil-compose = { module = "io.coil-kt.coil3:coil-compose" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp" }
 
 subsamplingscaleimageview = "com.github.tachiyomiorg:subsampling-scale-image-view:66e0db195d"
-image-decoder = "com.github.tachiyomiorg:image-decoder:41c059e540"
-mpreg-image-decoder = "ca.mpreg:imagedecoder:18"
+image-decoder = "ca.mpreg:imagedecoder:18"
 webgpuviewer = "ca.mpreg:webgpuviewer:58"
 cast-play-services = "com.google.android.gms:play-services-cast-framework:22.0.0"
 media-router = "androidx.mediarouter:mediarouter:1.7.0"
