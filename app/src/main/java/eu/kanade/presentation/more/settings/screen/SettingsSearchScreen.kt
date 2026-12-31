@@ -59,6 +59,7 @@ import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsGestures
 import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsPlayerScreen
 import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsSubtitleScreen
 import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsTorrentScreen
+import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsTransmissionScreen
 import eu.kanade.presentation.util.Screen
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
@@ -328,6 +329,7 @@ private fun getLocalizedBreadcrumb(nodes: List<String>, isLtr: Boolean): String 
 
 private val playerSettingScreens = listOf(
     PlayerSettingsPlayerScreen,
+    PlayerSettingsTransmissionScreen,
     PlayerSettingsGesturesScreen,
     PlayerSettingsDecoderScreen,
     PlayerSettingsSubtitleScreen,

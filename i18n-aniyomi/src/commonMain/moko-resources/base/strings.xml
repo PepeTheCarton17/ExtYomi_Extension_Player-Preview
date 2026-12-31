@@ -692,6 +692,8 @@
     <string name="pref_retry_failed_video_parts_summary">When the connection or the server fails, waits and downloads that part again instead of skipping it, so playback doesn\'t jump ahead or show a broken picture.</string>
     <string name="player_video_stalled">No playback progress for %d seconds</string>
     <string name="player_video_ended_early">The video ended before its end</string>
+    <string name="pref_http_server_name">Http server</string>
+    <string name="http_server_is_running">Http server is running</string>
     <string name="http_server_start_failure">Could not start the extension\'s video server</string>
     <string name="player_hoster_switching">Playback failed, trying %s</string>
     <string name="pref_download_video_quality">Download video quality</string>

@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Audiotrack
+import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Gesture
@@ -47,6 +48,7 @@ import eu.kanade.presentation.util.Screen
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.icons.CustomIcons
@@ -195,6 +197,11 @@ class PlayerSettingsMainScreen(private val mainSettings: Boolean) : Screen() {
                 subtitleRes = AYMR.strings.pref_player_internal_summary,
                 icon = Icons.Outlined.PlayCircleOutline,
                 screen = PlayerSettingsPlayerScreen,
+            ),
+            Item(
+                titleRes = TLMR.strings.pref_category_cast,
+                icon = Icons.Outlined.Cast,
+                screen = PlayerSettingsTransmissionScreen,
             ),
             Item(
                 titleRes = AYMR.strings.pref_player_gestures,

@@ -31,9 +31,13 @@ import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
+import java.io.FilterInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resumeWithException
 
@@ -53,10 +57,17 @@ class VideoCacheProxy(
     private val cachingEnabled: () -> Boolean = { true },
     private val retryFailedParts: () -> Boolean = { false },
     private val host: String = LOCALHOST,
+    private val socketReadTimeoutMillis: Int = NanoHTTPD.SOCKET_READ_TIMEOUT,
+    /** Headers added to every response a LAN proxy sends, by its MIME type, for receivers that need more than CORS. */
+    private val responseHeaders: (mimeType: String) -> Map<String, String> = { emptyMap() },
 ) {
     // Only URLs carrying this token are served, other apps can't use the proxy as a relay.
     private val token = UUID.randomUUID().toString().replace("-", "")
     private var server: Server? = null
+    private val activeRequests = AtomicInteger()
+
+    @Volatile
+    private var lastActivityMs: Long = System.currentTimeMillis()
 
     // External players can drop the headers a host requires (mp4upload answers 403 without its
     // Referer), so the ones given in proxyUrl are added to every request made to that host.
@@ -115,11 +126,15 @@ class VideoCacheProxy(
         server = null
     }
 
+    /** True when the server is stopped or nothing streams and [idleMs] passed since last activity. */
+    fun isIdle(idleMs: Long, nowMs: Long = System.currentTimeMillis()): Boolean =
+        server == null || (activeRequests.get() == 0 && nowMs - lastActivityMs >= idleMs)
+
     private fun startedPort(): Int? {
         server?.let { return it.listeningPort }
         return try {
             Server().also {
-                it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
+                it.start(socketReadTimeoutMillis, true)
                 server = it
             }.listeningPort
         } catch (e: IOException) {
@@ -149,6 +164,7 @@ class VideoCacheProxy(
         override fun useGzipWhenAccepted(response: Response): Boolean = false
 
         override fun serve(session: IHTTPSession): Response {
+            lastActivityMs = System.currentTimeMillis()
             if (host == LOCALHOST) return serveRequest(session)
             // Cast receivers load HLS with XHR, which needs CORS from a server on another origin.
             val response = if (session.method == Method.OPTIONS) {
@@ -160,6 +176,7 @@ class VideoCacheProxy(
                 serveRequest(session)
             }
             return response.apply {
+                responseHeaders(mimeType.orEmpty()).forEach { (name, value) -> addHeader(name, value) }
                 addHeader("Access-Control-Allow-Origin", "*")
                 addHeader("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges")
             }
@@ -313,7 +330,12 @@ class VideoCacheProxy(
         ): Response {
             val end = range.endFor(info.length)
             val status = if (range != null) Response.Status.PARTIAL_CONTENT else Response.Status.OK
-            return newFixedLengthResponse(status, info.contentType ?: DEFAULT_MIME_TYPE, stream, end - start + 1)
+            return newFixedLengthResponse(
+                status,
+                info.contentType ?: DEFAULT_MIME_TYPE,
+                tracked(stream),
+                end - start + 1,
+            )
                 .apply {
                     addHeader("Accept-Ranges", "bytes")
                     if (range != null) addHeader("Content-Range", "bytes $start-$end/${info.length}")
@@ -348,9 +370,14 @@ class VideoCacheProxy(
             val body = upstream.body
             val contentType = upstreamType ?: DEFAULT_MIME_TYPE
             val response = if (body.contentLength() >= 0) {
-                newFixedLengthResponse(status(upstream.code), contentType, body.byteStream(), body.contentLength())
+                newFixedLengthResponse(
+                    status(upstream.code),
+                    contentType,
+                    tracked(body.byteStream()),
+                    body.contentLength(),
+                )
             } else {
-                newChunkedResponse(status(upstream.code), contentType, body.byteStream())
+                newChunkedResponse(status(upstream.code), contentType, tracked(body.byteStream()))
             }
             upstream.header("Content-Range")?.let { response.addHeader("Content-Range", it) }
             upstream.header("Accept-Ranges")?.let { response.addHeader("Accept-Ranges", it) }
@@ -890,6 +917,24 @@ class VideoCacheProxy(
         prefetchClient.dispatcher.cancelAll()
     }
 
+    private fun tracked(stream: InputStream): InputStream {
+        activeRequests.incrementAndGet()
+        lastActivityMs = System.currentTimeMillis()
+        return object : FilterInputStream(stream) {
+            private val closed = AtomicBoolean()
+
+            override fun read(): Int = super.read().also { lastActivityMs = System.currentTimeMillis() }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int =
+                super.read(b, off, len).also { lastActivityMs = System.currentTimeMillis() }
+
+            override fun close() {
+                if (closed.compareAndSet(false, true)) activeRequests.decrementAndGet()
+                super.close()
+            }
+        }
+    }
+
     private fun forwardedHeaders(requestHeaders: Map<String, String>): Headers {
         val builder = Headers.Builder()
         requestHeaders.forEach { (name, value) ->
@@ -930,6 +975,8 @@ class VideoCacheProxy(
         private const val WARM_UP_SEGMENTS = 2
         private const val WARM_UP_BYTES = 4L * 1024 * 1024
         private const val EXTENSION_SERVER_READ_TIMEOUT_SECONDS = 30
+        private const val CAST_UPSTREAM_READ_TIMEOUT_SECONDS = 30L
+        private const val CAST_SOCKET_READ_TIMEOUT_MILLIS = 3 * 60 * 1000
         private const val HLS_MIME_TYPE = "application/vnd.apple.mpegurl"
         private const val DEFAULT_MIME_TYPE = "application/octet-stream"
         private val UNSAFE_FILE_NAME_CHARS = Regex("[^A-Za-z0-9._-]")
@@ -1060,6 +1107,10 @@ class VideoCacheProxy(
 
         private var castInstance: VideoCacheProxy? = null
 
+        /** Whether the LAN cast proxy is currently serving or was active within [idleMs]. */
+        @Synchronized
+        fun isCastProxyActive(idleMs: Long): Boolean = castInstance?.let { !it.isIdle(idleMs) } == true
+
         /** Closes the proxy open on the local network, once the cast session ends. */
         @Synchronized
         fun stopCastProxy() {
@@ -1076,16 +1127,35 @@ class VideoCacheProxy(
         fun castProxy(context: Context, lanAddress: String): VideoCacheProxy {
             castInstance?.takeIf { it.host == lanAddress }?.let { return it }
             castInstance?.stop()
+            return newLanProxy(context, lanAddress).also { castInstance = it }
+        }
+
+        internal fun newLanProxy(
+            context: Context,
+            lanAddress: String,
+            responseHeaders: (mimeType: String) -> Map<String, String> = { emptyMap() },
+        ): VideoCacheProxy {
             val shared = instance(context)
+            val castClient = shared.client.newBuilder()
+                .readTimeout(CAST_UPSTREAM_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .build()
             return VideoCacheProxy(
-                shared.client,
-                shared.store,
-                shared.prefetchEnabled,
-                shared.cachingEnabled,
-                shared.retryFailedParts,
+                client = castClient,
+                store = shared.store,
+                prefetchEnabled = shared.prefetchEnabled,
+                // A receiver doesn't have mpv's disk cache, so it keeps using this one
+                cachingEnabled = { keepsVideos(context.applicationContext) },
+                retryFailedParts = { true },
                 host = lanAddress,
+                socketReadTimeoutMillis = CAST_SOCKET_READ_TIMEOUT_MILLIS,
+                responseHeaders = responseHeaders,
             )
-                .also { castInstance = it }
+        }
+
+        private fun keepsVideos(context: Context): Boolean {
+            val preferences: PlayerPreferences = Injekt.get()
+            val basePreferences: BasePreferences = Injekt.get()
+            return preferences.videoCacheEnabled() && !basePreferences.incognitoMode().get()
         }
 
         private fun instance(context: Context): VideoCacheProxy {

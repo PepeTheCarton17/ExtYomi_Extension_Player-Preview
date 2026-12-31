@@ -48,7 +48,7 @@ internal class CastWatchedEpisode(private val context: Context) {
 
     private suspend fun onWatched(episode: Episode) {
         val anime = graph.getAnime.await(episode.animeId) ?: return
-        if (graph.trackPreferences.autoUpdateTrack.get()) {
+        if (graph.trackPreferences.autoUpdateTrack().get()) {
             graph.trackEpisode.await(context, anime.id, episode.episodeNumber)
         }
         deleteDownloadIfNeeded(episode, anime)
@@ -57,7 +57,7 @@ internal class CastWatchedEpisode(private val context: Context) {
 
     // Same slots as the player: with "remove after seen" set to N, the episode N before this one goes.
     private suspend fun deleteDownloadIfNeeded(episode: Episode, anime: Anime) {
-        val slots = graph.downloadPreferences.removeAfterReadSlots.get()
+        val slots = graph.downloadPreferences.removeAfterReadSlots().get()
         if (slots == -1) return
         val episodes = graph.getEpisodesByAnimeId.await(anime.id)
             .sortedWith(getEpisodeSort(anime, sortDescending = false))

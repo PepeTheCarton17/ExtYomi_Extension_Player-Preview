@@ -2,7 +2,6 @@ package eu.kanade.tachiyomi.ui.player
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
@@ -51,8 +50,10 @@ import eu.kanade.tachiyomi.ui.player.cast.endStaleSession
 import eu.kanade.tachiyomi.ui.player.cast.googleCastPlaybackStatus
 import eu.kanade.tachiyomi.ui.player.cast.isPlayServicesAvailable
 import eu.kanade.tachiyomi.ui.player.cast.relativeSeekTarget
+import eu.kanade.tachiyomi.ui.player.cast.resumeFromCast
 import eu.kanade.tachiyomi.ui.player.cast.seekBy
 import eu.kanade.tachiyomi.ui.player.cast.staleCastSessions
+import eu.kanade.tachiyomi.ui.player.cast.updateCastProgress
 import eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.util.system.toast
@@ -121,14 +122,15 @@ class CastManager(
     private val viewModel by lazy {
         when (activity) {
             is PlayerActivity -> {
-                activity.viewModels<PlayerViewModel> { activity.appGraph.viewModelFactory }.value
+                val playerActivity: PlayerActivity = activity
+                activity.viewModels<PlayerViewModel>(
+                    factoryProducer = { PlayerViewModelProviderFactory(playerActivity) },
+                ).value
             }
 
             else -> null
         }
     }
-    private val player by lazy { (activity as? PlayerActivity)?.player }
-    private val mpv by lazy { viewModel?.mpv }
     private val playerPreferences: PlayerPreferences by lazy {
         viewModel?.playerPreferences ?: PlayerPreferences(preferenceStore)
     }
@@ -402,7 +404,7 @@ class CastManager(
 
     fun updateCastState(state: CastState) {
         _castState.value = state
-        if (state == CastState.CONNECTED) mpv?.setPropertyBoolean("pause", true)
+        if (state == CastState.CONNECTED) viewModel?.pause()
         activity.invalidateOptionsMenu()
     }
 

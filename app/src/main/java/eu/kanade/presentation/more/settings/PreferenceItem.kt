@@ -115,6 +115,7 @@ internal fun PreferenceItem(
                             }
                         }
                     },
+                    dialogMessage = item.dialogMessage,
                 )
             }
             is Preference.PreferenceItem.BasicListPreference -> {

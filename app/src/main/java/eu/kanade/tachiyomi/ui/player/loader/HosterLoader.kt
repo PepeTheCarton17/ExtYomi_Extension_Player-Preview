@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.player.loader
 
+import android.content.Context
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -196,6 +197,39 @@ class HosterLoader {
                 (state == Video.State.QUEUE || state == Video.State.READY) && predicate(videoList[idx])
             } ?: -1
         }
+
+        /**
+         * Compatibility entry point for the cast sources ported from Animetail. Tries hosters in
+         * priority order, skipping videos rejected by [isExcluded], and resolves the first one
+         * that works. Uses the same hoster cache, lazy hosters and resolution as [getBestVideo].
+         */
+        suspend fun getBestHosterVideo(
+            context: Context,
+            source: AnimeSource,
+            hosterList: List<Hoster>,
+            useCache: Boolean = true,
+            isExcluded: (Hoster, Video) -> Boolean = { _, _ -> false },
+        ): Pair<Hoster, Video>? {
+            hosterList.forEach { hoster ->
+                if (!useCache) HosterCache.shared().invalidateVideos(source.id, hoster)
+                val hosterState = EpisodeLoader.loadHosterVideos(source, hoster)
+                if (hosterState !is HosterState.Ready) return@forEach
+                val candidates = hosterState.videoList.indices
+                    .filter { index ->
+                        hosterState.videoState[index] == Video.State.QUEUE &&
+                            !isExcluded(hoster, hosterState.videoList[index])
+                    }
+                    .sortedByDescending { hosterState.videoList[it].preferred }
+                candidates.forEach { videoIdx ->
+                    val resolvedVideo = getResolvedVideo(source, hosterState.videoList[videoIdx])
+                    if (resolvedVideo?.videoUrl?.isNotEmpty() == true) return hoster to resolvedVideo
+                }
+            }
+            return null
+        }
+
+        suspend fun getBestVideo(context: Context, source: AnimeSource, hosterList: List<Hoster>): Video? =
+            getBestHosterVideo(context, source, hosterList)?.second
 
         /**
          * Return the first loaded and valid "best" video, based on the criteria in the function `selectBestVideo` above.
