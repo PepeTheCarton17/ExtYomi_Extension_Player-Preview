@@ -42,6 +42,8 @@ data class DownloadEntry(
     val previewUrl: String?,
     val filePath: String,
     val fileName: String,
+    /** Size of the original video kept next to a converted episode, if there is one. */
+    val keptOriginalBytes: Long? = null,
 ) {
     val started: Boolean get() = position > 0L
 }

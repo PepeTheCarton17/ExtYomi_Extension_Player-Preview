@@ -769,4 +769,14 @@
   <string name="track_no_services_available">Ninguno de tus servicios de seguimiento conectados admite esta entrada</string>
   <string name="clear_db_keep_seen">Conservar títulos con episodios vistos</string>
   <string name="clear_db_seen_warning">Se perderán los episodios vistos y el progreso de los títulos fuera de tu biblioteca</string>
+    <string name="pref_auto_download_restrictions">Restricciones del dispositivo para descargar episodios nuevos</string>
+    <string name="pref_auto_download_restrictions_info">Los episodios nuevos que encola la actualización de la biblioteca esperan en la cola de descargas hasta que el dispositivo cumpla estas restricciones, además de Solo con Wi-Fi. Los episodios que descargas tú no esperan.</string>
+    <string name="download_held_metered">Los episodios nuevos se descargarán en una red no medida</string>
+    <string name="download_held_not_charging">Los episodios nuevos se descargarán cuando el dispositivo esté cargando</string>
+    <string name="download_low_storage_title">Descargas en pausa: almacenamiento casi lleno</string>
+    <string name="download_low_storage">Solo quedan %1$s en el almacenamiento de descargas. Libera espacio y reanuda las descargas.</string>
+    <string name="download_no_video_file">La descarga no generó un archivo de video</string>
+    <string name="download_state_queued">En cola</string>
+    <string name="download_video_unreadable">No se pudo abrir el video</string>
+    <string name="download_video_unresolved">No se pudo obtener el enlace del video</string>
 </resources>

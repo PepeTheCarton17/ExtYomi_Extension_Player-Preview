@@ -51,6 +51,7 @@ class DownloadTitleScreen(
             onDeleteAll = screenModel::deleteAll,
             onSetFinished = screenModel::setFinished,
             onSetBookmarked = screenModel::setBookmarked,
+            onKeepVideo = screenModel::keepVideos,
             onRetry = screenModel::retry,
         )
     }

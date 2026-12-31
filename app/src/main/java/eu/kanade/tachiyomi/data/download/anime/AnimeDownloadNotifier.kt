@@ -14,14 +14,20 @@ import eu.kanade.tachiyomi.util.lang.chop
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notificationManager
 import eu.kanade.tachiyomi.util.system.notify
+import eu.kanade.tachiyomi.util.toSize
+import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import uy.kohesive.injekt.injectLazy
 import java.util.regex.Pattern
 
 /**
  * DownloadNotifier is used to show notifications when downloading one or multiple chapters.
+ *
+ * Parallel downloads report from several threads while the builders are shared, so every method
+ * that changes a builder is synchronized: building one mid-change threw and failed the download.
  *
  * @param context context of application
  */
@@ -94,7 +100,10 @@ internal class AnimeDownloadNotifier(private val context: Context) {
                 )
             }
 
-            val downloadingProgressText = if (download.progress == 0) {
+            val conversion = download.conversion
+            val downloadingProgressText = if (conversion != null) {
+                context.stringResource(TLMR.strings.download_converting_progress, (conversion * 100).toInt())
+            } else if (download.progress == 0) {
                 context.stringResource(MR.strings.update_check_notification_download_in_progress)
             } else {
                 context.stringResource(AYMR.strings.episode_downloading_progress, download.progress)
@@ -113,7 +122,9 @@ internal class AnimeDownloadNotifier(private val context: Context) {
                 setContentTitle("$title - $episode".chop(30))
                 setContentText(downloadingProgressText)
             }
-            if (download.progress == 0) {
+            if (conversion != null) {
+                setProgress(100, (conversion * 100).toInt(), false)
+            } else if (download.progress == 0) {
                 setProgress(100, download.progress, true)
             } else {
                 setProgress(100, download.progress, false)
@@ -170,6 +181,46 @@ internal class AnimeDownloadNotifier(private val context: Context) {
     }
 
     /**
+     * Lists the new episodes the library update queued once they have downloaded.
+     *
+     * @param downloads the downloaded episodes, in the order they finished.
+     */
+    @Synchronized
+    fun onAutomaticDownloadsFinished(downloads: List<AnimeDownload>) {
+        if (downloads.isEmpty()) return
+        val hideContent = preferences.hideNotificationContent().get()
+        val title = context.pluralStringResource(
+            TLMR.plurals.notification_new_episodes_downloaded,
+            downloads.size,
+            downloads.size,
+        )
+        val lines = downloads.map {
+            "${it.anime.title.chop(NOTIF_TITLE_MAX_LEN)} - ${it.episode.name.chop(NOTIF_EPISODE_MAX_LEN)}"
+        }
+        val anime = downloads.map { it.anime.id }.distinct().singleOrNull()
+
+        context.notify(
+            Notifications.ID_DOWNLOAD_EPISODE_AUTOMATIC_COMPLETE,
+            Notifications.CHANNEL_NEW_CHAPTERS_EPISODES,
+        ) {
+            setContentTitle(title)
+            setSmallIcon(android.R.drawable.stat_sys_download_done)
+            if (!hideContent) {
+                setContentText(lines.joinToString())
+                setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+            }
+            setContentIntent(
+                if (anime != null && !hideContent) {
+                    NotificationReceiver.openAnimeEntryPendingActivity(context, anime)
+                } else {
+                    NotificationHandler.openAnimeDownloadManagerPendingActivity(context)
+                },
+            )
+            setAutoCancel(true)
+        }
+    }
+
+    /**
      * Called when the downloader receives a warning.
      *
      * @param reason the text to show.
@@ -201,6 +252,47 @@ internal class AnimeDownloadNotifier(private val context: Context) {
 
         // Reset download information
         isDownloading = false
+    }
+
+    /**
+     * Called when the downloader paused because the download storage is almost full.
+     *
+     * @param freeBytes the space left on the download storage.
+     */
+    @Synchronized
+    fun onLowStorage(freeBytes: Long) {
+        dismissProgress()
+        with(errorNotificationBuilder) {
+            setContentTitle(context.stringResource(TLMR.strings.download_low_storage_title))
+            setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText(context.stringResource(TLMR.strings.download_low_storage, freeBytes.toSize())),
+            )
+            setContentText(context.stringResource(TLMR.strings.download_low_storage, freeBytes.toSize()))
+            setSmallIcon(R.drawable.ic_warning_white_24dp)
+            setAutoCancel(true)
+            clearActions()
+            setProgress(0, 0, false)
+            setContentIntent(NotificationHandler.openAnimeDownloadManagerPendingActivity(context))
+            addAction(
+                R.drawable.ic_play_arrow_24dp,
+                context.stringResource(MR.strings.action_resume),
+                NotificationReceiver.resumeAnimeDownloadsPendingBroadcast(context),
+            )
+
+            // Its own id, so that it can be dismissed once the downloads start again: tapping
+            // Resume doesn't dismiss it like tapping the notification does
+            show(Notifications.ID_DOWNLOAD_EPISODE_LOW_STORAGE)
+        }
+
+        isDownloading = false
+    }
+
+    /**
+     * Dismisses the notification of [onLowStorage].
+     */
+    fun dismissLowStorage() {
+        context.notificationManager.cancel(Notifications.ID_DOWNLOAD_EPISODE_LOW_STORAGE)
     }
 
     /**
@@ -243,3 +335,6 @@ internal class AnimeDownloadNotifier(private val context: Context) {
         isDownloading = false
     }
 }
+
+private const val NOTIF_TITLE_MAX_LEN = 45
+private const val NOTIF_EPISODE_MAX_LEN = 30

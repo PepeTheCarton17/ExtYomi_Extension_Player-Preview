@@ -56,4 +56,8 @@
     <item quantity="one">%1$d seleccionado</item>
     <item quantity="other">%1$d seleccionados</item>
   </plurals>
+    <plurals name="notification_new_episodes_downloaded">
+        <item quantity="one">%1$d episodio nuevo descargado</item>
+        <item quantity="other">%1$d episodios nuevos descargados</item>
+    </plurals>
 </resources>

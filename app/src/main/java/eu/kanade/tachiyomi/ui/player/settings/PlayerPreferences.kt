@@ -86,6 +86,9 @@ class PlayerPreferences(
     /** Retries failed cache parts before giving up on a segment. */
     fun retryFailedVideoParts() = preferenceStore.getBoolean("pref_retry_failed_video_parts", true)
 
+    /** Asks the source again, skipping the link cache, when no cached video works. */
+    fun reloadLinksWhenNoneWork() = preferenceStore.getBoolean("pref_reload_links_when_none_work", true)
+
     // Display
 
     fun playerFullscreen() = preferenceStore.getBoolean("player_fullscreen", true)

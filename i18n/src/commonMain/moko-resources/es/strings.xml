@@ -783,6 +783,8 @@
     <string name="pref_update_only_completely_read">Saltarse títulos con capítulos por leer</string>
     <string name="library_errors_help">Si necesitas ayuda para resolver los errores de actualización de la biblioteca mira en %1$s</string>
     <string name="save_chapter_as_cbz">Guardar como archivo CBZ</string>
+    <string name="pref_include_download_filename_hash">Incluir hash en los nombres de archivo</string>
+    <string name="pref_include_download_filename_hash_summary">Añade un hash parcial de la URL al final de los nombres de carpetas y archivos descargados para evitar conflictos entre nombres duplicados</string>
     <string name="on_hiatus">En pausa</string>
     <string name="publishing_finished">Publicación finalizada</string>
     <string name="cancelled">Cancelada</string>

@@ -4,7 +4,8 @@ import android.content.Context
 import androidx.core.content.edit
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
-import kotlinx.coroutines.runBlocking
+import eu.kanade.tachiyomi.data.download.moveEntriesFromLegacyDownloadStore
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -29,7 +30,11 @@ class AnimeDownloadStore(
     /**
      * Preference file where active downloads are stored.
      */
-    private val preferences = context.getSharedPreferences("active_downloads", Context.MODE_PRIVATE)
+    private val preferences = context.getSharedPreferences("active_downloads_anime", Context.MODE_PRIVATE)
+
+    init {
+        preferences.moveEntriesFromLegacyDownloadStore(context) { deserialize(it) != null }
+    }
 
     /**
      * Counter used to keep the queue order.
@@ -79,6 +84,18 @@ class AnimeDownloadStore(
     }
 
     /**
+     * Replaces the stored downloads with [downloads], in their order, in a single edit so the
+     * stored queue is never left empty in between.
+     */
+    fun replaceAll(downloads: List<AnimeDownload>) {
+        preferences.edit {
+            // An editor applies clear() before its puts, whatever their order
+            clear()
+            downloads.forEach { putString(getKey(it), serialize(it)) }
+        }
+    }
+
+    /**
      * Returns the preference's key for the given download.
      *
      * @param download the download.
@@ -88,9 +105,12 @@ class AnimeDownloadStore(
     }
 
     /**
-     * Returns the list of downloads to restore. It should be called in a background thread.
+     * Returns the list of downloads to restore. Waits for the sources to load first, since downloads
+     * whose source is not found are dropped.
      */
-    fun restore(): List<AnimeDownload> {
+    suspend fun restore(): List<AnimeDownload> {
+        sourceManager.isInitialized.first { it }
+
         val objs = preferences.all
             .mapNotNull { it.value as? String }
             .mapNotNull { deserialize(it) }
@@ -99,13 +119,13 @@ class AnimeDownloadStore(
         val downloads = mutableListOf<AnimeDownload>()
         if (objs.isNotEmpty()) {
             val cachedAnime = mutableMapOf<Long, Anime?>()
-            for ((animeId, episodeId) in objs) {
-                val anime = cachedAnime.getOrPut(animeId) {
-                    runBlocking { getAnime.await(animeId) }
+            for (obj in objs) {
+                val anime = cachedAnime.getOrPut(obj.animeId) {
+                    getAnime.await(obj.animeId)
                 } ?: continue
                 val source = sourceManager.get(anime.source) as? AnimeHttpSource ?: continue
-                val episode = runBlocking { getEpisode.await(episodeId) } ?: continue
-                downloads.add(AnimeDownload(source, anime, episode))
+                val episode = getEpisode.await(obj.episodeId) ?: continue
+                downloads.add(AnimeDownload(source, anime, episode, automatic = obj.automatic))
             }
         }
 
@@ -120,7 +140,7 @@ class AnimeDownloadStore(
      * @param download the download to serialize.
      */
     private fun serialize(download: AnimeDownload): String {
-        val obj = AnimeDownloadObject(download.anime.id, download.episode.id!!, counter++)
+        val obj = AnimeDownloadObject(download.anime.id, download.episode.id, counter++, download.automatic)
         return json.encodeToString(obj)
     }
 
@@ -144,6 +164,12 @@ class AnimeDownloadStore(
  * @param animeId the id of the anime.
  * @param episodeId the id of the episode.
  * @param order the order of the download in the queue.
+ * @param automatic whether the library update queued it, see [AnimeDownload.automatic].
  */
 @Serializable
-private data class AnimeDownloadObject(val animeId: Long, val episodeId: Long, val order: Int)
+private data class AnimeDownloadObject(
+    val animeId: Long,
+    val episodeId: Long,
+    val order: Int,
+    val automatic: Boolean = false,
+)

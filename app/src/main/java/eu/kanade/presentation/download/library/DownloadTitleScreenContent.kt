@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FilterList
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -90,6 +92,7 @@ import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.tachiyomi.data.coil.useBackground
+import eu.kanade.tachiyomi.data.download.anime.KeptVideo
 import eu.kanade.tachiyomi.ui.download.library.domain.DownloadEntryFilter
 import eu.kanade.tachiyomi.ui.download.library.domain.DownloadEntryOrder
 import eu.kanade.tachiyomi.ui.download.library.domain.filterAndSortEntries
@@ -100,6 +103,7 @@ import eu.kanade.tachiyomi.ui.download.library.model.DownloadMediaKind
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadTitleDetails
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.icons.MaterialSymbols
 import tachiyomi.presentation.core.screens.EmptyScreen
@@ -116,6 +120,7 @@ fun DownloadTitleScreenContent(
     onDeleteAll: () -> Unit,
     onSetFinished: (Set<Long>, Boolean) -> Unit,
     onSetBookmarked: (Set<Long>, Boolean) -> Unit,
+    onKeepVideo: (Set<Long>, KeptVideo) -> Unit,
     onRetry: () -> Unit,
 ) {
     val details = (state as? DownloadDetailsState.Ready)?.details
@@ -208,6 +213,28 @@ fun DownloadTitleScreenContent(
                                         selected = emptySet()
                                     },
                                 )
+                                val selectedConverted = entries.filter {
+                                    it.id in selected && it.keptOriginalBytes != null
+                                }
+                                if (kind == DownloadMediaKind.ANIME && selectedConverted.isNotEmpty()) {
+                                    val convertedIds = selectedConverted.mapTo(mutableSetOf()) { it.id }
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(TLMR.strings.downloads_delete_kept_originals)) },
+                                        onClick = {
+                                            expanded = false
+                                            onKeepVideo(convertedIds, KeptVideo.CONVERTED)
+                                            selected = emptySet()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(TLMR.strings.downloads_restore_kept_originals)) },
+                                        onClick = {
+                                            expanded = false
+                                            onKeepVideo(convertedIds, KeptVideo.ORIGINAL)
+                                            selected = emptySet()
+                                        },
+                                    )
+                                }
                             }
                         }
                     },
@@ -278,6 +305,14 @@ fun DownloadTitleScreenContent(
                                 deleteTargets = entries
                                 deletingAll = true
                             },
+                            onKeepVideos = entries
+                                .filter { it.keptOriginalBytes != null }
+                                .takeIf { it.isNotEmpty() }
+                                ?.let { converted ->
+                                    { keep: KeptVideo ->
+                                        onKeepVideo(converted.mapTo(mutableSetOf()) { it.id }, keep)
+                                    }
+                                },
                         )
                     }
                     if (details.description?.isNotBlank() == true || details.genres.isNotEmpty()) {
@@ -336,6 +371,7 @@ fun DownloadTitleScreenContent(
                             onOpen = { onOpenEntry(entry) },
                             onToggleFinished = { onSetFinished(setOf(entry.id), !entry.finished) },
                             onToggleBookmark = { onSetBookmarked(setOf(entry.id), !entry.bookmarked) },
+                            onKeepVideo = { keep -> onKeepVideo(setOf(entry.id), keep) },
                             onDelete = {
                                 deleteTargets = listOf(entry)
                                 deletingAll = false
@@ -402,6 +438,7 @@ private fun DownloadedTitleHero(
     onOpenEntry: (DownloadEntry) -> Unit,
     onOpenTitle: () -> Unit,
     onDeleteAll: (() -> Unit)?,
+    onKeepVideos: ((KeptVideo) -> Unit)?,
 ) {
     val ink = DownloadLibraryColors.ink(kind)
     val accent = DownloadLibraryColors.accent(kind)
@@ -588,6 +625,16 @@ private fun DownloadedTitleHero(
                                         { expanded = false },
                                         onClick = onDeleteAll,
                                     )
+                                    if (kind == DownloadMediaKind.ANIME && onKeepVideos != null) {
+                                        DownloadsFilterOption(
+                                            stringResource(TLMR.strings.downloads_delete_kept_originals),
+                                            { expanded = false },
+                                        ) { onKeepVideos(KeptVideo.CONVERTED) }
+                                        DownloadsFilterOption(
+                                            stringResource(TLMR.strings.downloads_restore_kept_originals),
+                                            { expanded = false },
+                                        ) { onKeepVideos(KeptVideo.ORIGINAL) }
+                                    }
                                 }
                             }
                         }
@@ -781,6 +828,7 @@ private fun DownloadedEntryRow(
     onOpen: () -> Unit,
     onToggleFinished: () -> Unit,
     onToggleBookmark: () -> Unit,
+    onKeepVideo: (KeptVideo) -> Unit,
     onDelete: () -> Unit,
     onShowDetails: () -> Unit,
 ) {
@@ -807,6 +855,9 @@ private fun DownloadedEntryRow(
     val fileInfo = listOfNotNull(
         downloadSizeText(entry.bytes),
         entry.scanlator?.takeIf(String::isNotBlank),
+        entry.keptOriginalBytes?.let {
+            stringResource(TLMR.strings.downloads_kept_original, downloadSizeText(it))
+        },
     ).joinToString(" · ")
 
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -936,6 +987,18 @@ private fun DownloadedEntryRow(
                                 close,
                                 onToggleBookmark,
                             )
+                            if (kind == DownloadMediaKind.ANIME && entry.keptOriginalBytes != null) {
+                                EntryAction(
+                                    stringResource(TLMR.strings.downloads_delete_kept_original),
+                                    Icons.Outlined.DeleteSweep,
+                                    close,
+                                ) { onKeepVideo(KeptVideo.CONVERTED) }
+                                EntryAction(
+                                    stringResource(TLMR.strings.downloads_restore_kept_original),
+                                    Icons.Outlined.Restore,
+                                    close,
+                                ) { onKeepVideo(KeptVideo.ORIGINAL) }
+                            }
                             EntryAction(
                                 stringResource(MR.strings.action_delete),
                                 MaterialSymbols.Rounded.Delete,

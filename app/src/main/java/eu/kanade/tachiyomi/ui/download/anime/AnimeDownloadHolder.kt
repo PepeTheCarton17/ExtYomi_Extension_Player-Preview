@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.util.view.popupMenu
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 
 /**
  * Class used to hold the data of a download.
@@ -45,7 +46,7 @@ class AnimeDownloadHolder(private val view: View, val adapter: AnimeDownloadAdap
 
         // Update the progress bar and the number of downloaded pages
         val video = download.video
-        if (video == null) {
+        if (video == null && download.failure == null) {
             binding.downloadProgress.progress = 0
             binding.downloadProgress.max = 1
             binding.downloadProgressText.text = ""
@@ -63,7 +64,14 @@ class AnimeDownloadHolder(private val view: View, val adapter: AnimeDownloadAdap
         if (binding.downloadProgress.max == 1) {
             binding.downloadProgress.max = 100
         }
-        if (download.progress == 0) {
+        val conversion = download.conversion
+        if (conversion != null) {
+            binding.downloadProgress.isIndeterminate = false
+            binding.downloadProgress.setProgressCompat((conversion * 100).toInt().coerceIn(0, 100), true)
+        } else if (download.failure != null) {
+            binding.downloadProgress.isIndeterminate = false
+            binding.downloadProgress.setProgressCompat(0, false)
+        } else if (download.progress == 0) {
             binding.downloadProgress.isIndeterminate = true
         } else {
             binding.downloadProgress.isIndeterminate = false
@@ -75,10 +83,19 @@ class AnimeDownloadHolder(private val view: View, val adapter: AnimeDownloadAdap
      * Updates the text field of the number of downloaded pages.
      */
     fun notifyDownloadedPages() {
-        binding.downloadProgressText.text = if (download.progress == 0) {
-            view.context.stringResource(MR.strings.update_check_notification_download_in_progress)
-        } else {
-            view.context.stringResource(AYMR.strings.episode_download_progress, download.progress)
+        val conversion = download.conversion
+        val failure = download.failure
+        binding.downloadProgressText.text = when {
+            conversion != null -> view.context.stringResource(
+                TLMR.strings.download_converting_progress,
+                (conversion * 100).toInt(),
+            )
+            failure != null -> failure.reason
+            download.status == AnimeDownload.State.QUEUE ->
+                view.context.stringResource(TLMR.strings.download_state_queued)
+            download.progress == 0 ->
+                view.context.stringResource(MR.strings.update_check_notification_download_in_progress)
+            else -> view.context.stringResource(AYMR.strings.episode_download_progress, download.progress)
         }
     }
 
@@ -102,6 +119,7 @@ class AnimeDownloadHolder(private val view: View, val adapter: AnimeDownloadAdap
                 findItem(R.id.move_to_top).isVisible = bindingAdapterPosition > 1
                 findItem(R.id.move_to_bottom).isVisible =
                     bindingAdapterPosition != adapter.itemCount - 1
+                findItem(R.id.retry_download).isVisible = download.failure != null
             },
             onMenuItemClick = {
                 adapter.downloadItemListener.onMenuItemClick(bindingAdapterPosition, this)
