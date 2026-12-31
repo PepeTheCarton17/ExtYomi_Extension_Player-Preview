@@ -37,7 +37,9 @@ internal class DownloadsCastActions(
 
     val castsTappedEpisodes get() = cast.castsTappedEpisodes
 
-    val busy get() = running || cast.showDevicePicker || cast.sendState.pending != null ||
+    val busy get() = running ||
+        cast.showDevicePicker ||
+        cast.sendState.pending != null ||
         cast.sendState.isQueueingDownloads
 
     /** Picks a cast device, or opens the controls of the connected one. */

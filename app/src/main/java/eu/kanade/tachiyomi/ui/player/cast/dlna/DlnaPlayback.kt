@@ -142,7 +142,8 @@ class DlnaPlayback(context: Context) {
                 startOnRenderer(renderer, item, ready)
             } catch (e: Exception) {
                 ready.served.stop()
-                if (e !is CancellationException && rendererReplaced &&
+                if (e !is CancellationException &&
+                    rendererReplaced &&
                     state.value.renderer?.endpoint == renderer.endpoint
                 ) {
                     leaveCurrent(finished = false)
@@ -411,10 +412,11 @@ class DlnaPlayback(context: Context) {
         DlnaStartup.awaitOpened(renderer)
         DlnaStartup.play(renderer)
         // A TV still closing the error of a dead link ignores the first Play and stays paused.
-        val playing = DlnaStartup.awaitPlaying(renderer) || run {
-            DlnaStartup.play(renderer)
-            DlnaStartup.awaitPlaying(renderer)
-        }
+        val playing = DlnaStartup.awaitPlaying(renderer) ||
+            run {
+                DlnaStartup.play(renderer)
+                DlnaStartup.awaitPlaying(renderer)
+            }
         // A link that died while queued only shows up as the TV never starting it.
         if (!playing) throw IOException("The renderer didn't start ${item.media.displayName}")
         resumeAt(renderer, ready.startSeconds)
@@ -553,8 +555,12 @@ class DlnaPlayback(context: Context) {
 
     private fun prepareNextIfDue(renderer: DlnaRenderer) {
         val current = state.value
-        val due = autoplayNext && !setNextUnsupported && prepareJob?.isActive != true &&
-            current.queue.next != null && current.isPlaying && needsPreparing(current)
+        val due = autoplayNext &&
+            !setNextUnsupported &&
+            prepareJob?.isActive != true &&
+            current.queue.next != null &&
+            current.isPlaying &&
+            needsPreparing(current)
         if (due) prepareJob = scope.launch { prepareNext(renderer) }
     }
 

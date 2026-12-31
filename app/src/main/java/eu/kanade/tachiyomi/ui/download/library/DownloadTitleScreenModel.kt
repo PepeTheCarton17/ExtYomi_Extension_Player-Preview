@@ -155,9 +155,10 @@ class DownloadTitleScreenModel(
                     reader.useEntries { entries ->
                         entries.count { item ->
                             coroutineContext.ensureActive()
-                            item.isFile && ImageUtil.isImage(item.name) {
-                                reader.getInputStream(item.name)!!
-                            }
+                            item.isFile &&
+                                ImageUtil.isImage(item.name) {
+                                    reader.getInputStream(item.name)!!
+                                }
                         }
                     }
                 }.takeIf { it > 0 }

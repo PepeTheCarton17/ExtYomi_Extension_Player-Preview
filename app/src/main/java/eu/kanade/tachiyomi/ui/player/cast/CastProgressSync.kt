@@ -167,7 +167,8 @@ object CastProgressSync {
             return
         }
         val stopped = media.playerState == CastV2Protocol.PlayerState.IDLE &&
-            media.idleReason != null && media.idleReason != "FINISHED"
+            media.idleReason != null &&
+            media.idleReason != "FINISHED"
         if (stopped) persistLastSeen(context)
     }
 

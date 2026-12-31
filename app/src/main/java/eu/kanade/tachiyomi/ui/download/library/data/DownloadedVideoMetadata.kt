@@ -104,8 +104,15 @@ data class DownloadedVideoMetadata(
     val subtitleTrackCount: Int,
 ) {
     val hasMediaInfo get() =
-        width != null || height != null || videoMime != null || audioMime != null || videoBitrate != null ||
-            frameRate != null || videoTrackCount > 0 || audioTrackCount > 0 || subtitleTrackCount > 0
+        width != null ||
+            height != null ||
+            videoMime != null ||
+            audioMime != null ||
+            videoBitrate != null ||
+            frameRate != null ||
+            videoTrackCount > 0 ||
+            audioTrackCount > 0 ||
+            subtitleTrackCount > 0
 }
 
 private fun DownloadedVideoMetadata.mergeFallback(
@@ -143,19 +150,20 @@ private fun MediaFormat.floatValue(key: String): Float? =
         ?: intValue(key)?.toFloat()
 
 private fun String?.isSubtitleMime(): Boolean = this?.let {
-    it.startsWith("text/") || it in setOf(
-        "application/cea-608",
-        "application/cea-708",
-        "application/dvbsubs",
-        "application/pgs",
-        "application/vobsub",
-        "application/x-ass",
-        "application/x-ssa",
-        "application/x-subrip",
-        "application/ttml+xml",
-        "application/x-quicktime-tx3g",
-        "application/x-matroska",
-        "text/x-ssa",
-        "text/x-ass",
-    )
+    it.startsWith("text/") ||
+        it in setOf(
+            "application/cea-608",
+            "application/cea-708",
+            "application/dvbsubs",
+            "application/pgs",
+            "application/vobsub",
+            "application/x-ass",
+            "application/x-ssa",
+            "application/x-subrip",
+            "application/ttml+xml",
+            "application/x-quicktime-tx3g",
+            "application/x-matroska",
+            "text/x-ssa",
+            "text/x-ass",
+        )
 } == true
