@@ -342,9 +342,10 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 ## 0.4.43 - Marca ExtYomi, README y creditos
 
 - Iconos: Estable conserva su icono de play con puntero (foreground adaptativo original); se
-  reconstruyen sus PNG legados y las variantes gris y monocromo para quitar la huella de Nekoyomi.
-  Preview conserva el icono de pausa. El README muestra ambos iconos por canal en lugar del logo
-  antiguo.
+  reconstruyen sus PNG legados. Preview conserva el icono de pausa. El README muestra ambos iconos
+  por canal en lugar del logo antiguo. Las variantes sin fondo gris y monocromo reutilizan los
+  drawables existentes de la huella (`drawable-*/ic_splash_paw.png`) copiados con el mismo nombre y
+  tamano de los mipmaps de destino.
 - Acerca de: el enlace de GitHub apunta al repositorio de la variante instalada (Preview o Estable)
   mediante `GITHUB_REPO` y se retira el enlace al Discord de Nekoyomi.
 - Textos: las menciones visibles a Nekoyomi en todas las traducciones de `i18n` e `i18n-aniyomi`
