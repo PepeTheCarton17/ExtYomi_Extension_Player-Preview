@@ -1,9 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <plurals name="eh_retry_toast">
-        <item quantity="zero">Retrying 0 failed pages…</item>
-        <item quantity="one">Retrying %1$d failed page…</item>
-        <item quantity="other">Retrying %1$d failed pages…</item>
+        <item quantity="zero">Retrying 0 failed pagesâ€¦</item>
+        <item quantity="one">Retrying %1$d failed pageâ€¦</item>
+        <item quantity="other">Retrying %1$d failed pagesâ€¦</item>
     </plurals>
     <plurals name="notification_new_episodes_downloaded">
         <item quantity="one">%1$d new episode downloaded</item>
@@ -60,5 +60,33 @@
     <plurals name="history_selected_count">
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="watch_party_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+    <plurals name="watch_party_people_apart">
+        <item quantity="one">%1$d person is out of step</item>
+        <item quantity="other">%1$d people are out of step</item>
+    </plurals>
+    <plurals name="watch_party_servers_on">
+        <item quantity="one">%1$d server on</item>
+        <item quantity="other">%1$d servers on</item>
+    </plurals>
+    <plurals name="watch_party_more_rooms">
+        <item quantity="one">Show %1$d more room</item>
+        <item quantity="other">Show %1$d more rooms</item>
+    </plurals>
+    <plurals name="watch_party_hidden_rooms">
+        <item quantity="one">%1$d hidden room</item>
+        <item quantity="other">%1$d hidden rooms</item>
+    </plurals>
+    <plurals name="watch_party_titles">
+        <item quantity="one">%1$d title</item>
+        <item quantity="other">%1$d titles</item>
+    </plurals>
+    <plurals name="watch_party_votes">
+        <item quantity="one">%1$d vote</item>
+        <item quantity="other">%1$d votes</item>
     </plurals>
 </resources>

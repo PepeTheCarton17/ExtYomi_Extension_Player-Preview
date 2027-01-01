@@ -186,14 +186,18 @@ class DlnaPlayback(context: Context) {
     internal val lastSendSucceeded get() = state.value.run { media != null && !failed && !videoUnavailable }
 
     fun togglePlayPause() {
+        setPlaying(!state.value.isPlaying)
+    }
+
+    /** Pausing also works while the renderer is still loading, when it isn't playing yet. */
+    fun setPlaying(isPlaying: Boolean) {
         val renderer = state.value.renderer ?: return
-        val playing = state.value.isPlaying
         operate {
-            if (playing) DlnaClient.pause(renderer) else DlnaClient.play(renderer)
+            if (isPlaying) DlnaClient.play(renderer) else DlnaClient.pause(renderer)
             val now = SystemClock.elapsedRealtime()
             mutableState.update {
                 it.copy(
-                    transportState = if (playing) "PAUSED_PLAYBACK" else "PLAYING",
+                    transportState = if (isPlaying) "PLAYING" else "PAUSED_PLAYBACK",
                     positionSeconds = it.positionAt(now),
                     positionReadAtMs = now,
                 )

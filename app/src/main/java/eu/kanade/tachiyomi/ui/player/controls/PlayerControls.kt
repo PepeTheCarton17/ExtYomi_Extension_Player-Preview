@@ -61,6 +61,7 @@ import eu.kanade.presentation.more.settings.screen.player.HosterPriorityDialog
 import eu.kanade.presentation.more.settings.screen.player.custombutton.getButtons
 import eu.kanade.presentation.theme.playerRippleConfiguration
 import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.data.watchparty.WatchPartyState
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.Dialogs
 import eu.kanade.tachiyomi.ui.player.Panels
@@ -89,10 +90,13 @@ import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
+import eu.kanade.tachiyomi.ui.watchparty.player.PartyOverVideo
+import eu.kanade.tachiyomi.ui.watchparty.player.RoomEndedNotice
 import `is`.xyz.mpv.MPVLib
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
+import mihon.app.di.appGraph
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -123,6 +127,10 @@ fun PlayerControls(
     val subtitlePreferences = remember { Injekt.get<SubtitlePreferences>() }
     val interactionSource = remember { MutableInteractionSource() }
 
+    val sheetShown by viewModel.sheetShown.collectAsState()
+    val watchPartyManager = context.appGraph.watchPartyManager
+    val watchPartyState by watchPartyManager.state.collectAsState()
+    val isHeldToRoom = (watchPartyState as? WatchPartyState.InRoom)?.isHeldToRoom == true
     val controlsShown by viewModel.controlsShown.collectAsState()
     val areControlsLocked by viewModel.areControlsLocked.collectAsState()
     val seekBarShown by viewModel.seekBarShown.collectAsState()
@@ -383,9 +391,9 @@ fun PlayerControls(
                     ) {
                         val showLoadingCircle by playerPreferences.showLoadingCircle().collectAsState()
                         MiddlePlayerControls(
-                            hasPrevious = hasPreviousEpisode,
+                            hasPrevious = hasPreviousEpisode && !isHeldToRoom,
                             onSkipPrevious = { viewModel.changeEpisode(true) },
-                            hasNext = hasNextEpisode,
+                            hasNext = hasNextEpisode && !isHeldToRoom,
                             onSkipNext = { viewModel.changeEpisode(false) },
                             isLoading = isLoading,
                             isLoadingEpisode = isLoadingEpisode,
@@ -519,6 +527,8 @@ fun PlayerControls(
                             isEpisodeOnline = isEpisodeOnline,
                             onMoreClick = { viewModel.showSheet(Sheets.More) },
                             onMoreLongClick = { viewModel.showPanel(Panels.VideoFilters) },
+                            onWatchPartyClick = { viewModel.showSheet(Sheets.WatchParty) }
+                                .takeIf { watchPartyState is WatchPartyState.InRoom },
                             castState = if (dlnaConnected) CastManager.CastState.CONNECTED else castState,
                             onCastClick = { if (dlnaConnected) openDlnaControls(context) else showCastSheet = true },
                             isCastEnabled = { playerPreferences.enableCast().get() },
@@ -624,7 +634,6 @@ fun PlayerControls(
             }
         }
 
-        val sheetShown by viewModel.sheetShown.collectAsState()
         val dismissSheet by viewModel.dismissSheet.collectAsState()
         val subtitles by viewModel.subtitleTracks.collectAsState()
         val selectedSubtitles by viewModel.selectedSubtitles.collectAsState()
@@ -726,6 +735,7 @@ fun PlayerControls(
             onSpeedChange = { MPVLib.setPropertyDouble("speed", it.toFixed(2).toDouble()) },
             sleepTimerTimeRemaining = sleepTimerTimeRemaining,
             onStartSleepTimer = viewModel::startTimer,
+            onOpenWatchParty = { viewModel.showSheet(Sheets.WatchParty) },
             buttons = customButtons.getButtons().toImmutableList(),
 
             isLocalSource = currentSource?.id == LocalAnimeSource.ID,
@@ -785,6 +795,20 @@ fun PlayerControls(
         BrightnessOverlay(
             brightness = currentBrightness,
         )
+
+        when (val party = watchPartyState) {
+            is WatchPartyState.InRoom ->
+                PartyOverVideo(
+                    state = party,
+                    manager = watchPartyManager,
+                    isPanelOpen = sheetShown == Sheets.WatchParty,
+                    onChangeServer = { viewModel.showSheet(Sheets.QualityTracks) },
+                )
+
+            is WatchPartyState.Ended -> RoomEndedNotice(party.reason, watchPartyManager::dismissEnd)
+
+            else -> Unit
+        }
     }
 
     if (showCastSheet) {

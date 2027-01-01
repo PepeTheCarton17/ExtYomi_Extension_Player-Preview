@@ -124,3 +124,7 @@
 -dontwarn com.google.api.**
 -dontwarn com.fasterxml.jackson.**
 -dontwarn org.joda.time.**
+
+# WebRTC calls its classes from native code, and those of JNI Zero as soon as it loads
+-keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }
