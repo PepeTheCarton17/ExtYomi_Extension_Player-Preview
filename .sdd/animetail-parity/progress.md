@@ -407,6 +407,19 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
   durante las transiciones de `AnimatedContent` (crash al abrir Ajustes con Compose 1.11).
 - App 0.4.46 / 231.
 
+## 0.4.47 - Pantalla negra del renderizador de alta calidad
+
+- Lector: si WebGPU no esta disponible en el dispositivo (sin adaptador/dispositivo compatible o
+  sin las funciones WGSL necesarias), `ReadingMode.toViewer` elige el visor estandar en lugar del
+  visor WebGPU y avisa una vez mediante `pref_high_quality_renderer_fallback`.
+- Si el renderizador falla en tiempo de ejecucion (`ImageViewerState.onRenderUnavailable` o
+  `WebGpuRenderer.onDeviceLost`), `WebGpuViewer` avisa a `ReaderActivity`, que sustituye el visor
+  WebGPU por el visor clasico conservando el capitulo y la pagina actuales; la sesion continua en
+  el visor estandar.
+- Portada: `MangaCoverDialog` usa la vista clasica cuando WebGPU no esta disponible y cambia a
+  ella si el render falla.
+- App 0.4.47 / 232. Validacion: GitHub Actions y dispositivo real a cargo del usuario.
+
 ## 0.4.40 - Historial nuevo adaptado a pantallas grandes
 
 - Corrige 0.4.39: en pantallas grandes ya NO se vuelve al historial legacy; se adapta el diseno

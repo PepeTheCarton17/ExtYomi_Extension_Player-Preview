@@ -1546,7 +1546,9 @@
     <string name="changelog_0_4_45_2">Reader: fixed the unexpected close when using the high quality WebGPU renderer and restored webtoon auto-scroll.</string>
     <string name="changelog_0_4_45_3">Text update.</string>
     <string name="changelog_0_4_46_1">Settings: fixed the unexpected close when opening Settings.</string>
+    <string name="changelog_0_4_47_1">Reader: the high quality renderer now falls back to the standard viewer automatically when the device does not support it, avoiding the black screen.</string>
     <string name="pref_high_quality_renderer">Use high quality renderer</string>
+    <string name="pref_high_quality_renderer_fallback">The high quality renderer is not available on this device. Using the standard viewer.</string>
     <string name="pref_dual_page_view">Dual page view</string>
     <string name="dual_page_view_never">Never</string>
     <string name="dual_page_view_always">Always</string>

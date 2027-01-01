@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +45,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.updatePadding
 import ca.mpreg.webgpuviewer.renderer.GainmapInput
 import ca.mpreg.webgpuviewer.renderer.Image
+import ca.mpreg.webgpuviewer.renderer.WebGpuRenderer
 import ca.mpreg.webgpuviewer.viewer.ImagePage
 import ca.mpreg.webgpuviewer.viewer.ImageViewer
 import ca.mpreg.webgpuviewer.viewer.ImageViewerState
@@ -62,6 +64,7 @@ import eu.kanade.tachiyomi.data.coil.newDecoder
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.i18n.MR
@@ -81,7 +84,13 @@ fun MangaCoverDialog(
     onEditClick: ((EditCoverAction) -> Unit)?,
     onDismissRequest: () -> Unit,
 ) {
-    val useNewRenderer = Injekt.get<BasePreferences>().highQualityRenderer().get()
+    val highQualityRenderer = Injekt.get<BasePreferences>().highQualityRenderer().get()
+    var useNewRenderer by remember(highQualityRenderer) {
+        mutableStateOf(
+            highQualityRenderer &&
+                runCatching { WebGpuRenderer.isAvailable }.getOrDefault(false),
+        )
+    }
     val context = LocalContext.current
     // A Compose Dialog's own window reports zero system-bar insets, so capture them from the host
     // window here and re-apply below (otherwise the action buttons hide behind the navigation bar).
@@ -176,6 +185,14 @@ fun MangaCoverDialog(
             if (useNewRenderer) {
                 val state = remember(manga.coverLastModified) { ImageViewerState() }
                 state.onTap = { onDismissRequest() }
+                val composeScope = rememberCoroutineScope()
+
+                DisposableEffect(state) {
+                    state.onRenderUnavailable = {
+                        composeScope.launch { useNewRenderer = false }
+                    }
+                    onDispose { state.onRenderUnavailable = null }
+                }
 
                 DisposableEffect(manga.coverLastModified, state, context) {
                     val request = ImageRequest.Builder(context)
