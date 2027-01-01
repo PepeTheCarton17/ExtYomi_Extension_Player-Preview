@@ -3,8 +3,8 @@ package eu.kanade.tachiyomi.ui.player.transcode
 import android.content.Context
 import android.os.SystemClock
 import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.FFmpegKitConfig
 import com.arthenica.ffmpegkit.FFmpegSession
+import com.arthenica.ffmpegkit.Session
 import com.arthenica.ffmpegkit.SessionState
 import eu.kanade.tachiyomi.data.download.anime.DownloadStreamRelay
 import eu.kanade.tachiyomi.data.download.anime.FfmpegTls
@@ -156,7 +156,8 @@ internal class Av1TranscodeSession(
                         failed = true
                         break
                     }
-                    val state = FFmpegKitConfig.getSession(session.sessionId)?.state
+                    val tracked: Session = session
+                    val state = tracked.state
                     if (
                         attemptFailed ||
                         relay.failure != null ||

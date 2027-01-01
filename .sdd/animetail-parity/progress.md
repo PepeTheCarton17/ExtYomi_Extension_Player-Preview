@@ -438,6 +438,7 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
   FFmpegKit a HLS creciente con NanoHTTPD local, seek reiniciando conversion) y espera de surface
   antes de `loadfile` para evitar `h264_mediacodec` sin surface; eliminado `subfont.ttf` inexistente.
 - Interfaz/Cast: iconos `ic_ani` e `ic_splash_paw` reescalados a tamano equivalente al anterior;
+  nuevo icono de app Honoka en Apariencia (alias `HonokaIcon`, recursos `ic_launcher_honoka*`);
   orden inicial de barra Anime, Manga, Novelas, Actualizaciones, Explorar, Mas; mini reproductor Cast
   con `navigationBarsPadding`; `CastManager` con cleanup en Home/controles expandidos y registro
   idempotente de listeners; navegacion segura `pushOnce`/`navigateOnce` por clase para evitar el
