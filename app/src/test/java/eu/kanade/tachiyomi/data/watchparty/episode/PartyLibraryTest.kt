@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.watchparty.episode
 
+import app.cash.sqldelight.Query
 import eu.kanade.domain.source.anime.interactor.GetAnimeIncognitoState
 import io.mockk.coEvery
 import io.mockk.every
@@ -18,6 +19,7 @@ import tachiyomi.domain.history.anime.interactor.GetAnimeHistory
 import tachiyomi.domain.history.anime.model.AnimeHistoryWithRelations
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.library.anime.LibraryAnime
+import tachiyomi.mi.data.AnimeDatabase
 
 class PartyLibraryTest {
     private val open = anime(1, "Open")
@@ -55,7 +57,9 @@ class PartyLibraryTest {
         downloads = mockk { every { getDownloadCount(any<Anime>()) } returns 0 },
         sourceManager = mockk { every { getOrStub(any()).name } returns "Source" },
         database = mockk {
-            every { subscribeToList(any()) } returns flowOf(emptyList<Long>())
+            every {
+                subscribeToList<Long>(any<AnimeDatabase.() -> Query<Long>>())
+            } returns flowOf(emptyList())
         },
     )
 

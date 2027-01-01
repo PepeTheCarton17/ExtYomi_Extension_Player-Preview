@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.watchparty.episode
 
+import app.cash.sqldelight.Query
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
@@ -22,6 +23,7 @@ import tachiyomi.domain.entries.anime.interactor.NetworkToLocalAnime
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
+import tachiyomi.mi.data.AnimeDatabase
 
 class PartyEpisodeFinderTest {
     private val saved = anime(1, "Hero Story Saved")
@@ -68,7 +70,9 @@ class PartyEpisodeFinderTest {
             every { disabledAnimeSources().get() } returns emptySet()
         },
         database = mockk {
-            every { subscribeToList(any()) } returns flowOf(emptyList<Long>())
+            every {
+                subscribeToList<Long>(any<AnimeDatabase.() -> Query<Long>>())
+            } returns flowOf(emptyList())
         },
         episodeDownload = mockk { coEvery { isInDevice(any(), any()) } returns false },
         library = mockk { every { recent() } returns flowOf(listOf(PartyAnime(4, watched.title, "Source", mockk()))) },
