@@ -27,9 +27,9 @@
   <string name="special_services">Servicios Especiales</string>
   <string name="pref_category_connections">Conexiones</string>
   <string name="pref_connections_summary">Discord, más por venir…</string>
-  <string name="connections_info">Servicios especiales exclusivos de Animetail que mejoran la forma en que usas la app</string>
+  <string name="connections_info">Servicios especiales exclusivos de ExtYomi que mejoran la forma en que usas la app</string>
   <string name="connections_discord">Discord</string>
-  <string name="connections_discord_info">Este servicio de Discord funciona a través de inicio de sesión con token. Úsalo bajo tu propio riesgo. Tu token se guarda localmente y Animetail no lo comparte en ningún otro lugar</string>
+  <string name="connections_discord_info">Este servicio de Discord funciona a través de inicio de sesión con token. Úsalo bajo tu propio riesgo. Tu token se guarda localmente y ExtYomi no lo comparte en ningún otro lugar</string>
   <string name="pref_discord_rpc">Discord Rich Presence</string>
   <string name="show_chapters_titles_title">Mostrar títulos de episodios/capítulos</string>
   <string name="show_chapters_titles_subtitle">Mostrar el título del episodio/capítulo que estás leyendo</string>
@@ -373,8 +373,8 @@
   <string name="pref_remember_track_choices_summary">Los demás episodios y animes de la misma extensión empiezan con los subtítulos y el audio que elegiste la última vez, si los tienen. Si no, se eligen subtítulos completos antes que los de solo carteles y canciones</string>
   <string name="pref_video_cache">Carga y caché de video</string>
   <string name="pref_video_disk_cache">Caché en disco</string>
-  <string name="pref_video_disk_cache_summary">Animetail guarda lo que viste para la próxima vez. mpv usa un archivo temporal: carga hasta 10 minutos por adelantado, ocupa hasta el tamaño del video y se borra al cerrarlo. Se aplica la próxima vez que abras el reproductor. Actual: %s</string>
-  <string name="video_disk_cache_animetail">Animetail</string>
+  <string name="pref_video_disk_cache_summary">ExtYomi guarda lo que viste para la próxima vez. mpv usa un archivo temporal: carga hasta 10 minutos por adelantado, ocupa hasta el tamaño del video y se borra al cerrarlo. Se aplica la próxima vez que abras el reproductor. Actual: %s</string>
+  <string name="video_disk_cache_ExtYomi">ExtYomi</string>
   <string name="video_disk_cache_mpv">mpv (temporal)</string>
   <string name="pref_video_cache_size">Tamaño de la caché de video</string>
   <string name="pref_video_cache_size_summary">Guarda en el dispositivo lo que viste para que la próxima vez empiece al instante. Si falla, el video se reproduce sin ella. Actual: %s</string>
@@ -472,7 +472,7 @@
   <string name="google_cast_sheet_subtitle">Elige una TV o un Chromecast en tu Wi-Fi</string>
   <string name="cast_available_devices">Dispositivos disponibles</string>
   <string name="cast_nothing_playing">Todavía no se reproduce nada</string>
-  <string name="pref_google_cast_custom_picker">Selector de dispositivos de Animetail para Google Cast</string>
+  <string name="pref_google_cast_custom_picker">Selector de dispositivos de ExtYomi para Google Cast</string>
   <string name="pref_google_cast_custom_picker_summary">Si está desactivado, se usa el diálogo de transmisión de Google</string>
   <string name="cast_tv_volume">Volumen de la TV</string>
   <string name="cast_mute">Silenciar</string>

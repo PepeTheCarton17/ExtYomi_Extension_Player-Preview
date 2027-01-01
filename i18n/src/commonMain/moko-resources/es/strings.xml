@@ -1385,6 +1385,7 @@
     <string name="history_layout_compact">Vista compacta</string>
     <string name="history_layout_detailed">Vista detallada</string>
     <string name="history_play_selected">Reproducir</string>
+    <string name="history_read_selected">Leer</string>
     <string name="history_select">Seleccionar</string>
     <string name="pref_history_design">Diseño de Historial</string>
     <string name="history_design_compact">Compacto (normal)</string>
@@ -1402,6 +1403,9 @@
     <string name="changelog_0_4_44_2">Descargas y conversión: descargas en paralelo entre fuentes, reintento con enlace nuevo y con otros servidores, lectura anticipada, restricciones del dispositivo para la descarga automática, conversión FFmpeg a MKV/MP4 (H.264/H.265) con presets automático, equilibrado, compatible, ahorro de espacio y personalizado, conservar el archivo original, metadatos por episodio, miniaturas y progreso, vista de lista y cuadrícula con superposiciones, incidencias de descargas y reproducción de episodios descargados en el reproductor interno o externo.</string>
     <string name="changelog_0_4_44_3">Lector: renderizador WebGPU de alta calidad opcional para páginas de manga y tiras webtoon, con decodificador y ajustes propios.</string>
     <string name="changelog_0_4_44_4">Cloudflare: FlareSolverr opcional en Ajustes avanzados para resolver desafíos mediante un servidor externo, con prueba de conexión.</string>
+    <string name="changelog_0_4_45_1">Historial: añadido el botón Reproducir en la selección de anime (con cola de reproducción local) y Leer en la selección de manga para abrir el capítulo que estabas viendo.</string>
+    <string name="changelog_0_4_45_2">Lector: corregido el cierre inesperado al usar el renderizador WebGPU de alta calidad y restaurado el autoscroll en webtoon.</string>
+    <string name="changelog_0_4_45_3">Actualización de textos.</string>
     <string name="pref_high_quality_renderer">Usar renderizador de alta calidad</string>
     <string name="pref_dual_page_view">Vista de doble página</string>
     <string name="dual_page_view_never">Nunca</string>
