@@ -793,8 +793,12 @@ class WatchPartyManager(
         }
         val keepsUp = following == Following.Synced
         val isFromNetwork = entry != null && !entry.isDownloaded && player?.isCasting != true
-        if (snapshot == null || entry == null || playback?.isPlaying != true || !isFromNetwork ||
-            !(keepsUp || following == Following.OwnPace) || !preferences.suggestWhenSlow().get()
+        if (snapshot == null ||
+            entry == null ||
+            playback?.isPlaying != true ||
+            !isFromNetwork ||
+            !(keepsUp || following == Following.OwnPace) ||
+            !preferences.suggestWhenSlow().get()
         ) {
             slowVideo.reset()
             return emptySet()

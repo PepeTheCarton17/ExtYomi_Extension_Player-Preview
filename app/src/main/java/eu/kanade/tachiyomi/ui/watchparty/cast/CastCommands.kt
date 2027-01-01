@@ -41,7 +41,8 @@ internal class CastCommands {
             return reported
         }
         val expected = command.positionAt(nowMillis)
-        val hasObeyed = reported.isPlaying == command.isPlaying && !reported.isLoading &&
+        val hasObeyed = reported.isPlaying == command.isPlaying &&
+            !reported.isLoading &&
             !command.isIgnoredBy(reported, nowMillis)
         if (hasObeyed && isMeasuring) {
             leadMillis = (expected - reported.positionMillis).coerceIn(0, MAX_LEAD_MILLIS)

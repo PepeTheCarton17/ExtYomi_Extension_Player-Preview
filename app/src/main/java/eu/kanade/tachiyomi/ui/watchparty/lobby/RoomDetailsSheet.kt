@@ -39,11 +39,11 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.entries.components.ItemCover
 import eu.kanade.presentation.util.pushOnce
 import eu.kanade.tachiyomi.data.watchparty.open.LobbyRoom
+import eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch.GlobalAnimeSearchScreen
 import eu.kanade.tachiyomi.ui.watchparty.components.CardShape
 import eu.kanade.tachiyomi.ui.watchparty.components.FactTile
 import eu.kanade.tachiyomi.ui.watchparty.components.OptionTile
 import eu.kanade.tachiyomi.ui.watchparty.components.TwoPartSheet
-import eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch.GlobalAnimeSearchScreen
 import eu.kanade.tachiyomi.ui.watchparty.components.rememberFoundCover
 import eu.kanade.tachiyomi.ui.watchparty.room.Options
 import eu.kanade.tachiyomi.ui.watchparty.room.StepText

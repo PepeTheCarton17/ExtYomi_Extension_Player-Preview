@@ -1,11 +1,9 @@
 package mihon.app.di
 
-import android.content.Context
 import android.app.Application
+import android.content.Context
 import aniyomi.core.common.torrent.TorrentServerApi
 import aniyomi.core.common.torrent.TorrentServerUtils
-import eu.kanade.domain.entries.anime.interactor.SyncSeasonsWithSource
-import eu.kanade.domain.items.episode.interactor.SyncEpisodesWithSource
 import eu.kanade.domain.source.anime.interactor.GetAnimeIncognitoState
 import eu.kanade.domain.track.anime.interactor.TrackEpisode
 import eu.kanade.domain.track.service.TrackPreferences

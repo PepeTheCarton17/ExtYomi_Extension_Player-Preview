@@ -30,14 +30,15 @@ class PartyEpisodeDownload(
 
     /** The files of the local source are always in the device. */
     suspend fun isInDevice(anime: Anime, episode: Episode): Boolean = withIOContext {
-        anime.isLocal() || downloadManager.isEpisodeDownloaded(
-            episode.name,
-            episode.scanlator,
-            episode.url,
-            anime.title,
-            anime.source,
-            skipCache = true,
-        )
+        anime.isLocal() ||
+            downloadManager.isEpisodeDownloaded(
+                episode.name,
+                episode.scanlator,
+                episode.url,
+                anime.title,
+                anime.source,
+                skipCache = true,
+            )
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

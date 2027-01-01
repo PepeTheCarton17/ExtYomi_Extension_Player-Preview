@@ -1571,6 +1571,10 @@
     <string name="changelog_0_4_48_3">Player: optional live AV1 to H.264 conversion served locally while playing, without downloading the full episode; hardware decoder startup now waits for the video surface.</string>
     <string name="changelog_0_4_48_4">Interface: notification and splash icons restored to their previous size, new Honoka app icon in Appearance, default navigation order is now Anime, Manga, Novels, Updates, Explore, More, and the Cast mini player respects the system navigation bar.</string>
     <string name="changelog_0_4_48_5">Settings: fixed the crash when tapping Settings twice; Cast listeners no longer accumulate and the missing subfont asset error is gone.</string>
+    <string name="changelog_0_4_49_1">Updates: real configurable Compact design, Detailed cards capped on tablets, option to return to the default Updates system, Automatic portrait columns set to 2, design and appearance buttons in the Updates toolbar and a dedicated Updates appearance settings page with reset to defaults.</string>
+    <string name="changelog_0_4_49_2">Device sync: choose between Wi-Fi on the same network or Any network with a relay server, move sync options to a Settings screen, apply existing preferences when a device is paired, stop syncing device-specific keys and refresh error messages.</string>
+    <string name="changelog_0_4_49_3">Watch together: watch parties with link or QR invitations, chat, reactions, polls, friends, host video sharing, Wi-Fi and any-network connections, Syncplay, mini bar on Home, player and Cast controls, and server settings.</string>
+    <string name="changelog_0_4_49_4">Appearance and fixes: Honoka icon rescaled to fit the adaptive icon safe area; relay URL validation, synced preference type checks and stability fixes for watch parties and device sync.</string>
     <string name="pref_high_quality_renderer">Use high quality renderer</string>
     <string name="pref_high_quality_renderer_fallback">The high quality renderer is not available on this device. Using the standard viewer.</string>
     <string name="av1_transcode_player">Convert AV1 videos on the fly</string>

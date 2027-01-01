@@ -46,9 +46,9 @@ import eu.kanade.tachiyomi.data.watchparty.episode.localAnimeId
 import eu.kanade.tachiyomi.data.watchparty.room.PlannedAnime
 import eu.kanade.tachiyomi.data.watchparty.room.WatchedContent
 import eu.kanade.tachiyomi.data.watchparty.room.fullTitle
+import eu.kanade.tachiyomi.ui.watchparty.WatchPartyAnimeRouteScreen
 import eu.kanade.tachiyomi.ui.watchparty.components.InfoPill
 import eu.kanade.tachiyomi.ui.watchparty.components.asPlayerTime
-import eu.kanade.tachiyomi.ui.watchparty.WatchPartyAnimeRouteScreen
 import eu.kanade.tachiyomi.ui.watchparty.components.episodeText
 import tachiyomi.domain.entries.anime.model.AnimeCover
 import tachiyomi.i18n.tail.TLMR

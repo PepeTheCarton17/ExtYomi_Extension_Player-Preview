@@ -63,9 +63,10 @@ data class RoomListing(
 
     internal fun hasValidTexts(): Boolean {
         val limits = listOf(name to MAX_NAME, host to MAX_NAME, title to MAX_TITLE, episode to MAX_EPISODE)
-        return name.isNotBlank() && limits.all { (text, limit) ->
-            text == null || (text.length <= limit && text.none(Char::isISOControl))
-        }
+        return name.isNotBlank() &&
+            limits.all { (text, limit) ->
+                text == null || (text.length <= limit && text.none(Char::isISOControl))
+            }
     }
 
     private fun signedBytes() = buildJsonArray {

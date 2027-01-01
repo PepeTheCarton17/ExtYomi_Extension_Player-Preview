@@ -174,7 +174,9 @@ private class TestPreferenceStore(initial: Map<String, Any> = emptyMap()) : Pref
     ): Preference<T> = pref(
         key,
         defaultValue,
-        { raw -> (raw as? String)?.let { runCatching { deserializer(it) }.getOrDefault(defaultValue) } ?: defaultValue },
+        { raw ->
+            (raw as? String)?.let { runCatching { deserializer(it) }.getOrDefault(defaultValue) } ?: defaultValue
+        },
         { serializer(it) },
     )
 

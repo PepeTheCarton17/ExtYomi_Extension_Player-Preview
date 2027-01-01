@@ -134,7 +134,8 @@ internal class DirectStream(
         onEnded()
         // What was just sent, like a goodbye, still has to leave.
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(FLUSH_MILLIS)
-        while (channel.state() == DataChannel.State.OPEN && channel.bufferedAmount() > 0 &&
+        while (channel.state() == DataChannel.State.OPEN &&
+            channel.bufferedAmount() > 0 &&
             System.nanoTime() < deadline
         ) {
             Thread.sleep(20)

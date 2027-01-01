@@ -223,8 +223,11 @@ private fun InviteRow(onClick: () -> Unit) {
 /** Participants only reach the host, and Syncplay has no friends. */
 internal fun WatchPartyState.InRoom.canAskFriend(participant: Participant): Boolean {
     val isReachable = participant.id != selfId && (isHost || participant.id == room.hostId)
-    return isReachable && participant.isConnected && !SyncplayRoom.isFromSyncplay(participant.id) &&
-        !isFriend(participant) && participant.id !in friendRequests.asked
+    return isReachable &&
+        participant.isConnected &&
+        !SyncplayRoom.isFromSyncplay(participant.id) &&
+        !isFriend(participant) &&
+        participant.id !in friendRequests.asked
 }
 
 /** Another participant, who this user doesn't reach. */

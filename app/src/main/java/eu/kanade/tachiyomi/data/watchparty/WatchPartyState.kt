@@ -80,11 +80,12 @@ sealed interface WatchPartyState {
 
         /** One at a time for the others, so nobody takes away the one that is being voted. */
         val canStartPoll: Boolean
-            get() = isHost || (
-                room.settings.participantsCanStartPolls &&
-                    room.participants.none { it.id == selfId && it.isMuted } &&
-                    room.poll?.isClosed != false
-                )
+            get() = isHost ||
+                (
+                    room.settings.participantsCanStartPolls &&
+                        room.participants.none { it.id == selfId && it.isMuted } &&
+                        room.poll?.isClosed != false
+                    )
 
         fun isFriend(participant: Participant) =
             participant.id in knownFriends || participant.id in friendRequests.accepted
