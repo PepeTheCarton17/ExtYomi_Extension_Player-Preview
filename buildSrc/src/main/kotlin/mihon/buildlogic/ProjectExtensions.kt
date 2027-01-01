@@ -28,7 +28,11 @@ val Project.libs get() = the<LibrariesForLibs>()
 
 internal fun Project.configureAndroid(commonExtension: CommonExtension) {
     commonExtension.apply {
-        compileSdk = AndroidConfig.COMPILE_SDK
+        compileSdk {
+            version = release(AndroidConfig.COMPILE_SDK) {
+                minorApiLevel = AndroidConfig.COMPILE_SDK_MINOR
+            }
+        }
         buildToolsVersion = AndroidConfig.BUILD_TOOLS
         ndkVersion = AndroidConfig.NDK
 
@@ -70,7 +74,11 @@ fun Project.configureKmpAndroid(
     kotlin.applyDefaultHierarchyTemplate()
     kotlin.targets.withType<KotlinMultiplatformAndroidLibraryTarget>().configureEach {
         this.namespace = namespace
-        compileSdk = AndroidConfig.COMPILE_SDK
+        compileSdk {
+            version = release(AndroidConfig.COMPILE_SDK) {
+                minorApiLevel = AndroidConfig.COMPILE_SDK_MINOR
+            }
+        }
         minSdk = AndroidConfig.MIN_SDK
         enableCoreLibraryDesugaring = true
         if (withHostTest) withHostTest { }
