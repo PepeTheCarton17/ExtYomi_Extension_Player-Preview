@@ -2641,14 +2641,15 @@ class PlayerActivity : BaseActivity() {
 private suspend fun Lifecycle.awaitResumed() {
     if (currentState.isAtLeast(Lifecycle.State.RESUMED)) return
     suspendCancellableCoroutine { continuation ->
-        var observer: LifecycleEventObserver? = null
-        observer = LifecycleEventObserver { source, _ ->
-            if (source.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                observer?.let(source::removeObserver)
-                if (continuation.isActive) continuation.resume(Unit)
+        val observer = object : LifecycleEventObserver {
+            override fun onStateChanged(source: Lifecycle, event: Lifecycle.Event) {
+                if (source.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    source.removeObserver(this)
+                    if (continuation.isActive) continuation.resume(Unit)
+                }
             }
         }
         addObserver(observer)
-        continuation.invokeOnCancellation { observer?.let { removeObserver(it) } }
+        continuation.invokeOnCancellation { removeObserver(observer) }
     }
 }
