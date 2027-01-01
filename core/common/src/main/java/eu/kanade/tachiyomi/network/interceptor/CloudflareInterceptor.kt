@@ -14,6 +14,7 @@ import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import eu.kanade.tachiyomi.network.AndroidCookieJar
+import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.util.system.isOutdated
 import eu.kanade.tachiyomi.util.system.toWebViewHeaders
 import eu.kanade.tachiyomi.util.system.toast
@@ -35,6 +36,7 @@ import kotlin.concurrent.write
 class CloudflareInterceptor(
     private val context: Context,
     private val cookieManager: AndroidCookieJar,
+    private val preferences: NetworkPreferences,
     defaultUserAgentProvider: () -> String,
 ) : WebViewInterceptor(context, defaultUserAgentProvider) {
 
@@ -53,10 +55,11 @@ class CloudflareInterceptor(
     """.trimIndent()
 
     override fun shouldIntercept(response: Response): Boolean {
-        // Check if Cloudflare anti-bot is on
-        // Checking the cf-mitigated header is the official way to detect a Cloudflare challenge:
-        // https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/
-        return response.header("cf-mitigated") == "challenge" && response.header("Server") in SERVER_CHECK
+        if (preferences.enableFlareSolverr().get()) {
+            return false
+        }
+
+        return response.isCloudflareChallenge()
     }
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -282,6 +285,13 @@ class CloudflareInterceptor(
 private fun HttpUrl.origin(): String {
     return if (port == HttpUrl.defaultPort(scheme)) "$scheme://$host" else "$scheme://$host:$port"
 }
+
+/**
+ * Whether [this] is a Cloudflare challenge page, told by the cf-mitigated header as Cloudflare documents:
+ * https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/
+ */
+fun Response.isCloudflareChallenge(): Boolean =
+    header("cf-mitigated") == "challenge" && header("Server") in SERVER_CHECK
 
 private val SERVER_CHECK = arrayOf("cloudflare-nginx", "cloudflare")
 private val COOKIE_NAMES = listOf("cf_clearance")

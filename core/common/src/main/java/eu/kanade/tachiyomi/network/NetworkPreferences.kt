@@ -17,6 +17,18 @@ class NetworkPreferences(
         return preferenceStore.getBoolean("redact_sensitive_headers", true)
     }
 
+    fun enableFlareSolverr(): Preference<Boolean> {
+        return preferenceStore.getBoolean("enable_flare_solverr", false)
+    }
+
+    fun flareSolverrUrl(): Preference<String> {
+        return preferenceStore.getString("flare_solverr_url", "http://localhost:8191/v1")
+    }
+
+    fun flareSolverrTimeout(): Preference<Int> {
+        return preferenceStore.getInt("flare_solverr_timeout", 30000)
+    }
+
     fun dohProvider(): Preference<Int> {
         return preferenceStore.getInt("doh_provider", -1)
     }

@@ -67,6 +67,7 @@ import eu.kanade.tachiyomi.data.download.DownloadQueueTracker
 import eu.kanade.tachiyomi.data.download.selectInitialQueuePage
 import eu.kanade.tachiyomi.data.download.selectPendingQueueKind
 import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadHeaderItem
+import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadIssuesScreen
 import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadQueueScreenModel
 import eu.kanade.tachiyomi.ui.download.anime.animeDownloadTab
 import eu.kanade.tachiyomi.ui.download.manga.MangaDownloadHeaderItem
@@ -77,6 +78,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TabText
@@ -414,83 +416,91 @@ data object DownloadsTab : Tab {
         animeScreenModel: AnimeDownloadQueueScreenModel,
         animeDownloadList: List<AnimeDownloadHeaderItem>,
     ) {
-        if (animeDownloadList.isNotEmpty()) {
-            var sortExpanded by remember { mutableStateOf(false) }
-            val onDismissRequest = { sortExpanded = false }
-            DropdownMenu(
-                expanded = sortExpanded,
-                onDismissRequest = onDismissRequest,
-            ) {
-                NestedMenuItem(
-                    text = { Text(text = stringResource(MR.strings.action_order_by_upload_date)) },
-                    children = { closeMenu ->
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(MR.strings.action_newest)) },
-                            onClick = {
-                                animeScreenModel.reorderQueue(
-                                    { it.download.episode.dateUpload },
-                                    true,
-                                )
-                                closeMenu()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(MR.strings.action_oldest)) },
-                            onClick = {
-                                animeScreenModel.reorderQueue(
-                                    { it.download.episode.dateUpload },
-                                    false,
-                                )
-                                closeMenu()
-                            },
-                        )
-                    },
-                )
-                NestedMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(AYMR.strings.action_order_by_episode_number),
-                        )
-                    },
-                    children = { closeMenu ->
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(MR.strings.action_asc)) },
-                            onClick = {
-                                animeScreenModel.reorderQueue(
-                                    { it.download.episode.episodeNumber },
-                                    false,
-                                )
-                                closeMenu()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(MR.strings.action_desc)) },
-                            onClick = {
-                                animeScreenModel.reorderQueue(
-                                    { it.download.episode.episodeNumber },
-                                    true,
-                                )
-                                closeMenu()
-                            },
-                        )
-                    },
-                )
-            }
-
-            AppBarActions(
-                persistentListOf(
-                    AppBar.Action(
-                        title = stringResource(MR.strings.action_sort),
-                        icon = Icons.AutoMirrored.Outlined.Sort,
-                        onClick = { sortExpanded = true },
-                    ),
-                    AppBar.OverflowAction(
-                        title = stringResource(MR.strings.action_cancel_all),
-                        onClick = { animeScreenModel.clearQueue() },
-                    ),
-                ),
+        val navigator = LocalNavigator.currentOrThrow
+        val issuesAction = AppBar.OverflowAction(
+            title = stringResource(TLMR.strings.label_recent_download_issues),
+            onClick = { navigator.push(AnimeDownloadIssuesScreen()) },
+        )
+        if (animeDownloadList.isEmpty()) {
+            AppBarActions(persistentListOf(issuesAction))
+            return
+        }
+        var sortExpanded by remember { mutableStateOf(false) }
+        val onDismissRequest = { sortExpanded = false }
+        DropdownMenu(
+            expanded = sortExpanded,
+            onDismissRequest = onDismissRequest,
+        ) {
+            NestedMenuItem(
+                text = { Text(text = stringResource(MR.strings.action_order_by_upload_date)) },
+                children = { closeMenu ->
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(MR.strings.action_newest)) },
+                        onClick = {
+                            animeScreenModel.reorderQueue(
+                                { it.download.episode.dateUpload },
+                                true,
+                            )
+                            closeMenu()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(MR.strings.action_oldest)) },
+                        onClick = {
+                            animeScreenModel.reorderQueue(
+                                { it.download.episode.dateUpload },
+                                false,
+                            )
+                            closeMenu()
+                        },
+                    )
+                },
+            )
+            NestedMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(AYMR.strings.action_order_by_episode_number),
+                    )
+                },
+                children = { closeMenu ->
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(MR.strings.action_asc)) },
+                        onClick = {
+                            animeScreenModel.reorderQueue(
+                                { it.download.episode.episodeNumber },
+                                false,
+                            )
+                            closeMenu()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(MR.strings.action_desc)) },
+                        onClick = {
+                            animeScreenModel.reorderQueue(
+                                { it.download.episode.episodeNumber },
+                                true,
+                            )
+                            closeMenu()
+                        },
+                    )
+                },
             )
         }
+
+        AppBarActions(
+            persistentListOf(
+                AppBar.Action(
+                    title = stringResource(MR.strings.action_sort),
+                    icon = Icons.AutoMirrored.Outlined.Sort,
+                    onClick = { sortExpanded = true },
+                ),
+                AppBar.OverflowAction(
+                    title = stringResource(MR.strings.action_cancel_all),
+                    onClick = { animeScreenModel.clearQueue() },
+                ),
+                issuesAction,
+            ),
+        )
     }
 
     @Composable

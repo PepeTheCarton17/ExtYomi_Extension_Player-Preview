@@ -358,6 +358,32 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
   de issues, fastlane y docs de apps independientes actualizados.
 - App 0.4.43 / 228.
 
+## 0.4.44 - Transmision, WebGPU, FlareSolverr y Descargas/Conversion
+
+- Transmision completa: Google Cast (`play-services-cast-framework`), Direct Cast y DLNA con cola,
+  mini-reproductor y burbuja, envio desde el reproductor (incluidos episodios en cola) y desde
+  Descargas (episodio, seleccion multiple, cola completa), servidor local (`LocalHttpServerHolder`),
+  `CastManager`, subtitulos propios y ajustes en Reproductor > Transmision. Se anaden Google Cast
+  y `AMNIS` a Reproductor externo, `alwaysPlayOnCast`, y el modulo `i18n-tail` con compatibilidad
+  `mihon.app.di.AppGraph` sobre Injekt.
+- WebGPU: visor de alta calidad (`webgpuviewer`/`imagedecoder`, Coil 3.6.3) para paginas y tiras
+  webtoon, con `WebGpuViewerSettingsState`, preferencias propias, `ReadingMode`,
+  `ReaderSettingsScreenModel` y el interruptor de renderizador de alta calidad en Ajustes avanzados.
+- Cloudflare: `FlareSolverrInterceptor` configurable en Ajustes avanzados, integrado en
+  `NetworkHelper`/`CloudflareInterceptor`, con prueba de conexion y tests.
+- Descargas y conversion: `AnimeDownloader` con descarga en paralelo, reintento con enlace nuevo y
+  con otros servidores, lectura anticipada, restricciones del dispositivo, prioridades y
+  condiciones; `DownloadStreamRelay`, `DownloadConverter`, `ConversionTarget`,
+  `DownloadConversionPlan`, `FFprobe`, `KeptOriginalVideo`, presets de conversion y ajustes de
+  Conversion. Biblioteca descargada con metadatos por episodio (`MatroskaMetadata`), miniaturas,
+  progreso, vista lista/cuadricula con overlay, `AnimeDownloadIssuesScreen`, incidencias en la cola,
+  reproduccion interna/externa y borrado de finalizados.
+- Cast en Descargas: `DownloadsCastActions`, `DownloadedCastVideo`, `DownloadPlayback`, mini
+  reproductor Cast/DLNA en biblioteca y titulo descargado, envio de episodio/seleccion/cola y menu
+  de conexion, solo para anime.
+- Validacion: GitHub Actions (spotless, assembleRelease, testReleaseUnitTest) y dispositivo real a
+  cargo del usuario. App 0.4.44 / 229.
+
 ## 0.4.40 - Historial nuevo adaptado a pantallas grandes
 
 - Corrige 0.4.39: en pantallas grandes ya NO se vuelve al historial legacy; se adapta el diseno

@@ -43,6 +43,8 @@ object Notifications {
     const val CHANNEL_DOWNLOADER_ERROR = "downloader_error_channel"
     const val ID_DOWNLOAD_CHAPTER_ERROR = -202
     const val ID_DOWNLOAD_EPISODE_ERROR = -204
+    const val ID_DOWNLOAD_EPISODE_AUTOMATIC_COMPLETE = -205
+    const val ID_DOWNLOAD_EPISODE_LOW_STORAGE = -207
 
     /**
      * Notification channel and ids used by the library updater.
@@ -82,6 +84,12 @@ object Notifications {
      */
     const val CHANNEL_TORRENT_SERVER = "torrent_server_channel"
     const val ID_TORRENT_SERVER = -801
+
+    /**
+     * Notification channel and ids used for the extension's http server
+     */
+    const val CHANNEL_HTTP_SERVER = "http_server_channel"
+    const val ID_HTTP_SERVER = -901
 
     /**
      * Notification channel and ids used for app and extension updates.
@@ -180,6 +188,10 @@ object Notifications {
                 },
                 buildNotificationChannel(CHANNEL_TORRENT_SERVER, IMPORTANCE_LOW) {
                     setName(context.stringResource(AYMR.strings.pref_category_torrentserver))
+                    setShowBadge(false)
+                },
+                buildNotificationChannel(CHANNEL_HTTP_SERVER, IMPORTANCE_LOW) {
+                    setName(context.stringResource(AYMR.strings.pref_http_server_name))
                     setShowBadge(false)
                 },
                 buildNotificationChannel(CHANNEL_APP_UPDATE, IMPORTANCE_DEFAULT) {

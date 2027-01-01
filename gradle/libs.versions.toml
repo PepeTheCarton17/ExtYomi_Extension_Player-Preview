@@ -67,7 +67,11 @@ coil-compose = { module = "io.coil-kt.coil3:coil-compose" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp" }
 
 subsamplingscaleimageview = "com.github.tachiyomiorg:subsampling-scale-image-view:66e0db195d"
-image-decoder = "com.github.tachiyomiorg:image-decoder:41c059e540"
+image-decoder = "ca.mpreg:imagedecoder:18"
+webgpuviewer = "ca.mpreg:webgpuviewer:58"
+webgpu = "androidx.webgpu:webgpu:1.0.0-alpha06"
+cast-play-services = "com.google.android.gms:play-services-cast-framework:22.0.0"
+media-router = "androidx.mediarouter:mediarouter:1.7.0"
 
 natural-comparator = "com.github.gpanther:java-nat-sort:natural-comparator-1.1"
 
@@ -84,7 +88,7 @@ haze = { module = "dev.chrisbanes.haze:haze", version = "1.5.4" }
 compose-webview = "io.github.kevinnzou:compose-webview:0.33.6"
 compose-grid = "io.woong.compose.grid:grid:1.2.2"
 compose-stablemarker = "com.github.skydoves:compose-stable-marker:1.0.5"
-reorderable = { module = "sh.calvin.reorderable:reorderable", version = "2.4.3" }
+reorderable = { module = "sh.calvin.reorderable:reorderable", version = "3.1.0" }
 
 swipe = "me.saket.swipe:swipe:1.3.0"
 
@@ -131,6 +135,7 @@ okhttp = ["okhttp-core", "okhttp-logging", "okhttp-brotli", "okhttp-dnsoverhttps
 js-engine = ["quickjs-kt"]
 sqlite = ["sqlite-framework", "sqlite-ktx", "sqlite-android"]
 coil = ["coil-core", "coil-gif", "coil-compose", "coil-network-okhttp"]
+cast = ["media-router", "cast-play-services"]
 shizuku = ["shizuku-api", "shizuku-provider"]
 sqldelight = ["sqldelight-android-driver", "sqldelight-coroutines", "sqldelight-android-paging"]
 voyager = ["voyager-navigator", "voyager-screenmodel", "voyager-tab-navigator", "voyager-transitions"]

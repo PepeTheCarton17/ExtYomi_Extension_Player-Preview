@@ -25,6 +25,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.CastConnected
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.SelectAll
@@ -74,6 +76,7 @@ import eu.kanade.tachiyomi.ui.download.library.model.DownloadMediaKind
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadTitle
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadVolume
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.icons.MaterialSymbols
 import tachiyomi.presentation.core.screens.LoadingScreen
@@ -91,6 +94,10 @@ fun DownloadLibraryScreenContent(
     onOpenTitle: (DownloadMediaKind, Long) -> Unit,
     onOpenQueue: () -> Unit,
     onNavigateUp: () -> Unit,
+    castMiniPlayer: (@Composable () -> Unit)? = null,
+    castConnected: Boolean? = null,
+    onCastMenuClick: (() -> Unit)? = null,
+    onCastSelected: ((List<Long>, () -> Unit) -> Unit)? = null,
 ) {
     val catalog = (state as? DownloadLibraryState.Ready)?.catalog
     val titles = catalog?.titles?.get(kind).orEmpty()
@@ -139,6 +146,19 @@ fun DownloadLibraryScreenContent(
                                 contentDescription = stringResource(MR.strings.action_select_all),
                             )
                         }
+                        if (onCastSelected != null) {
+                            IconButton(
+                                onClick = {
+                                    val ids = titles.filter { it.id in selected }.map { it.id }
+                                    onCastSelected(ids) { selected = emptySet() }
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Cast,
+                                    contentDescription = stringResource(TLMR.strings.action_cast),
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = {
                                 deleteTargets = titles.filter { it.id in selected }
@@ -185,6 +205,35 @@ fun DownloadLibraryScreenContent(
                                 )
                             }
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                if (onCastMenuClick != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                stringResource(
+                                                    if (castConnected == true) {
+                                                        TLMR.strings.pref_cast_controls
+                                                    } else {
+                                                        TLMR.strings.downloads_cast_connect
+                                                    },
+                                                ),
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                if (castConnected == true) {
+                                                    Icons.Outlined.CastConnected
+                                                } else {
+                                                    Icons.Outlined.Cast
+                                                },
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            expanded = false
+                                            onCastMenuClick()
+                                        },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(stringResource(MR.strings.downloads_library_refresh)) },
                                     leadingIcon = {
@@ -220,6 +269,11 @@ fun DownloadLibraryScreenContent(
                         }
                     },
                 )
+            }
+        },
+        bottomBar = {
+            if (selected.isEmpty() && castMiniPlayer != null) {
+                castMiniPlayer()
             }
         },
     ) { padding ->

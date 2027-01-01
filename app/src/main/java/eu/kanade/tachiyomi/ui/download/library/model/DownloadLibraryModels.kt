@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.download.library.model
 
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 
 enum class DownloadMediaKind {
@@ -42,6 +43,16 @@ data class DownloadEntry(
     val previewUrl: String?,
     val filePath: String,
     val fileName: String,
+    /** Size of the original video kept next to a converted episode, if there is one. */
+    val keptOriginalBytes: Long? = null,
+    /** The playable video of a downloaded episode, if one was found. */
+    val videoUri: Uri? = null,
+    /** The downloaded CBZ archive of a chapter, if it was saved as one. */
+    val archiveUri: Uri? = null,
+    /** Number of images of a chapter stored as a directory, when it was scanned. */
+    val pageCount: Int? = null,
+    /** First page image of a chapter stored as a directory, used as its thumbnail. */
+    val firstPageUri: Uri? = null,
 ) {
     val started: Boolean get() = position > 0L
 }

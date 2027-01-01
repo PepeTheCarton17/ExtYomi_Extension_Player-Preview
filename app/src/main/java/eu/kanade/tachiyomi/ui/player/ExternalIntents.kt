@@ -21,6 +21,8 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.track.AnimeTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
+import eu.kanade.tachiyomi.ui.player.cache.isLoopbackUrl
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -31,6 +33,7 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import logcat.LogPriority
+import okhttp3.Headers
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
@@ -87,9 +90,12 @@ class ExternalIntents {
             ?: HosterLoader.getBestVideo(source, hosters, episode.url)
             ?: throw Exception("Video list is empty")
 
-        val videoUrl = getVideoUrl(source, context, video) ?: return null
+        var videoUrl = getVideoUrl(source, context, video) ?: return null
 
         val pkgName = playerPreferences.externalPlayerPreference().get()
+        // Web Video Caster reads the headers from the intent and has to see the real link to
+        // play it in its own player or cast it.
+        if (pkgName != WEB_VIDEO_CASTER) videoUrl = proxiedWithHeaders(context, videoUrl, video) ?: videoUrl
 
         return if (pkgName.isEmpty()) {
             Intent(Intent.ACTION_VIEW).apply {
@@ -134,6 +140,7 @@ class ExternalIntents {
                 downloadManager.isEpisodeDownloaded(
                     episodeName = episode.name,
                     episodeScanlator = episode.scanlator,
+                    episodeUrl = episode.url,
                     animeTitle = anime.title,
                     sourceId = anime.source,
                     skipCache = true,
@@ -294,6 +301,27 @@ class ExternalIntents {
         }
     }
 
+    // Players that ignore the headers in the intent still get the video, the cache proxy adds them.
+    private fun proxiedWithHeaders(context: Context, videoUrl: Uri, video: Video): Uri? {
+        val url = videoUrl.toString()
+        if (videoUrl.scheme !in setOf("http", "https") || url.isLoopbackUrl()) return null
+        val headers = videoHeaders(video) ?: return null
+        val requiredHeaders = Headers.Builder().apply {
+            headers.forEach { (name, value) -> add(name, value) }
+        }.build()
+        return VideoCacheProxy.headerProxy(context).proxyUrl(url, requiredHeaders = requiredHeaders)?.toUri()
+    }
+
+    // Extensions may name headers in lower case, as OkHttp accepts, but some players only look
+    // for the usual spelling (mp4upload answers 403 when its "referer" is dropped).
+    private fun videoHeaders(video: Video): List<Pair<String, String>>? {
+        val headers = video.headers ?: (source as? AnimeHttpSource)?.headers ?: return null
+        return headers.map { (name, value) -> canonicalHeaderName(name) to value }
+    }
+
+    private fun canonicalHeaderName(name: String): String =
+        name.split('-').joinToString("-") { part -> part.lowercase().replaceFirstChar { it.uppercase() } }
+
     /**
      * Returns the MIME type based on the video's extension.
      *
@@ -327,6 +355,7 @@ class ExternalIntents {
             JUST_PLAYER -> ComponentName(packageName, "$packageName.PlayerActivity")
             NEXT_PLAYER -> ComponentName(packageName, "$packageName.feature.player.PlayerActivity")
             X_PLAYER -> ComponentName(packageName, "com.inshot.xplayer.activities.PlayerActivity")
+            AMNIS -> ComponentName(packageName, "$packageName.gui.player.PlayerActivity")
             else -> null
         }
     }
@@ -593,3 +622,4 @@ const val JUST_PLAYER = "com.brouken.player"
 const val NEXT_PLAYER = "dev.anilbeesetti.nextplayer"
 const val X_PLAYER = "video.player.videoplayer"
 const val WEB_VIDEO_CASTER = "com.instantbits.cast.webvideo"
+const val AMNIS = "com.amnis"

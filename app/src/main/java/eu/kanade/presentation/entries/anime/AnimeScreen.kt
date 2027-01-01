@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -162,6 +161,12 @@ fun AnimeScreen(
     // Season clicked
     onSeasonClicked: (SeasonAnime) -> Unit,
     onContinueWatchingClicked: ((SeasonAnime) -> Unit)?,
+
+    // Cast
+    onMultiCastClicked: ((List<Episode>) -> Unit)?,
+    castConnected: Boolean,
+    onCastClicked: (() -> Unit)?,
+    castMiniPlayer: (@Composable () -> Unit)?,
 ) {
     val context = LocalContext.current
     val onCopyTagToClipboard: (tag: String) -> Unit = {
@@ -216,6 +221,10 @@ fun AnimeScreen(
             onSettingsClicked = onSettingsClicked,
             onSeasonClicked = onSeasonClicked,
             onClickContinueWatching = onContinueWatchingClicked,
+            onMultiCastClicked = onMultiCastClicked,
+            castConnected = castConnected,
+            onCastClicked = onCastClicked,
+            castMiniPlayer = castMiniPlayer,
         )
     } else {
         AnimeScreenLargeImpl(
@@ -258,6 +267,10 @@ fun AnimeScreen(
             onSettingsClicked = onSettingsClicked,
             onSeasonClicked = onSeasonClicked,
             onClickContinueWatching = onContinueWatchingClicked,
+            onMultiCastClicked = onMultiCastClicked,
+            castConnected = castConnected,
+            onCastClicked = onCastClicked,
+            castMiniPlayer = castMiniPlayer,
         )
     }
 }
@@ -319,6 +332,12 @@ private fun AnimeScreenSmallImpl(
     // Season clicked
     onSeasonClicked: (SeasonAnime) -> Unit,
     onClickContinueWatching: ((SeasonAnime) -> Unit)?,
+
+    // Cast
+    onMultiCastClicked: ((List<Episode>) -> Unit)?,
+    castConnected: Boolean,
+    onCastClicked: (() -> Unit)?,
+    castMiniPlayer: (@Composable () -> Unit)?,
 ) {
     val density = LocalDensity.current
     val offsetGridPaddingPx = with(density) { GRID_PADDING.roundToPx() }
@@ -397,24 +416,29 @@ private fun AnimeScreenSmallImpl(
                     backgroundAlphaProvider = { backgroundAlpha },
                     isManga = false,
                     modifier = Modifier.onSizeChanged { toolbarHeight = it.height },
+                    castConnected = castConnected,
+                    onClickCast = onCastClicked,
                 )
             },
             bottomBar = {
                 val selectedEpisodes = remember(episodes) {
                     episodes.filter { it.selected }
                 }
-                SharedAnimeBottomActionMenu(
-                    selected = selectedEpisodes,
-                    onEpisodeClicked = onEpisodeClicked,
-                    onMultiBookmarkClicked = onMultiBookmarkClicked,
-                    onMultiFillermarkClicked = onMultiFillermarkClicked,
-                    onMultiMarkAsSeenClicked = onMultiMarkAsSeenClicked,
-                    onMarkPreviousAsSeenClicked = onMarkPreviousAsSeenClicked,
-                    onDownloadEpisode = onDownloadEpisode,
-                    onMultiDeleteClicked = onMultiDeleteClicked,
-                    fillFraction = 1f,
-                    alwaysUseExternalPlayer = alwaysUseExternalPlayer,
-                )
+                WithCastMiniPlayer(castMiniPlayer.takeIf { selectedEpisodes.isEmpty() }) {
+                    SharedAnimeBottomActionMenu(
+                        selected = selectedEpisodes,
+                        onEpisodeClicked = onEpisodeClicked,
+                        onMultiBookmarkClicked = onMultiBookmarkClicked,
+                        onMultiFillermarkClicked = onMultiFillermarkClicked,
+                        onMultiMarkAsSeenClicked = onMultiMarkAsSeenClicked,
+                        onMarkPreviousAsSeenClicked = onMarkPreviousAsSeenClicked,
+                        onDownloadEpisode = onDownloadEpisode,
+                        onMultiDeleteClicked = onMultiDeleteClicked,
+                        onMultiCastClicked = onMultiCastClicked,
+                        fillFraction = 1f,
+                        alwaysUseExternalPlayer = alwaysUseExternalPlayer,
+                    )
+                }
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             floatingActionButton = {
@@ -672,6 +696,12 @@ fun AnimeScreenLargeImpl(
     // Season clicked
     onSeasonClicked: (SeasonAnime) -> Unit,
     onClickContinueWatching: ((SeasonAnime) -> Unit)?,
+
+    // Cast
+    onMultiCastClicked: ((List<Episode>) -> Unit)?,
+    castConnected: Boolean,
+    onCastClicked: (() -> Unit)?,
+    castMiniPlayer: (@Composable () -> Unit)?,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
@@ -738,28 +768,33 @@ fun AnimeScreenLargeImpl(
                     titleAlphaProvider = { 1f },
                     backgroundAlphaProvider = { 1f },
                     isManga = false,
+                    castConnected = castConnected,
+                    onClickCast = onCastClicked,
                 )
             },
             bottomBar = {
-                Box(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.BottomEnd,
+                    horizontalAlignment = Alignment.End,
                 ) {
                     val selectedEpisodes = remember(episodes) {
                         episodes.filter { it.selected }
                     }
-                    SharedAnimeBottomActionMenu(
-                        selected = selectedEpisodes,
-                        onEpisodeClicked = onEpisodeClicked,
-                        onMultiBookmarkClicked = onMultiBookmarkClicked,
-                        onMultiFillermarkClicked = onMultiFillermarkClicked,
-                        onMultiMarkAsSeenClicked = onMultiMarkAsSeenClicked,
-                        onMarkPreviousAsSeenClicked = onMarkPreviousAsSeenClicked,
-                        onDownloadEpisode = onDownloadEpisode,
-                        onMultiDeleteClicked = onMultiDeleteClicked,
-                        fillFraction = 0.5f,
-                        alwaysUseExternalPlayer = alwaysUseExternalPlayer,
-                    )
+                    WithCastMiniPlayer(castMiniPlayer.takeIf { selectedEpisodes.isEmpty() }) {
+                        SharedAnimeBottomActionMenu(
+                            selected = selectedEpisodes,
+                            onEpisodeClicked = onEpisodeClicked,
+                            onMultiBookmarkClicked = onMultiBookmarkClicked,
+                            onMultiFillermarkClicked = onMultiFillermarkClicked,
+                            onMultiMarkAsSeenClicked = onMultiMarkAsSeenClicked,
+                            onMarkPreviousAsSeenClicked = onMarkPreviousAsSeenClicked,
+                            onDownloadEpisode = onDownloadEpisode,
+                            onMultiDeleteClicked = onMultiDeleteClicked,
+                            onMultiCastClicked = onMultiCastClicked,
+                            fillFraction = 0.5f,
+                            alwaysUseExternalPlayer = alwaysUseExternalPlayer,
+                        )
+                    }
                 }
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -959,6 +994,7 @@ private fun SharedAnimeBottomActionMenu(
     onMarkPreviousAsSeenClicked: (Episode) -> Unit,
     onDownloadEpisode: ((List<EpisodeList.Item>, EpisodeDownloadAction) -> Unit)?,
     onMultiDeleteClicked: (List<Episode>) -> Unit,
+    onMultiCastClicked: ((List<Episode>) -> Unit)?,
     fillFraction: Float,
     alwaysUseExternalPlayer: Boolean,
     modifier: Modifier = Modifier,
@@ -1003,8 +1039,22 @@ private fun SharedAnimeBottomActionMenu(
         onInternalClicked = {
             onEpisodeClicked(selected.fastMap { it.episode }.first(), true)
         }.takeIf { alwaysUseExternalPlayer && selected.size == 1 },
+        onCastClicked = onMultiCastClicked?.let { cast -> { cast(selected.fastMap { it.episode }) } },
         isManga = false,
     )
+}
+
+// Laid out only with a mini player: an empty wrapper still takes the bottom bar slot.
+@Composable
+private fun WithCastMiniPlayer(castMiniPlayer: (@Composable () -> Unit)?, content: @Composable () -> Unit) {
+    if (castMiniPlayer == null) {
+        content()
+        return
+    }
+    Column {
+        castMiniPlayer()
+        content()
+    }
 }
 
 private fun LazyGridScope.sharedSeasons(

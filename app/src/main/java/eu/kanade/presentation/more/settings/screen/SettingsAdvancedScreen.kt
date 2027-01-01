@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.settings.screen
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.webkit.WebStorage
@@ -43,6 +44,7 @@ import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob
 import eu.kanade.tachiyomi.data.library.manga.MangaMetadataUpdateJob
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
+import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.PREF_DOH_360
 import eu.kanade.tachiyomi.network.PREF_DOH_ADGUARD
 import eu.kanade.tachiyomi.network.PREF_DOH_ALIDNS
@@ -56,6 +58,9 @@ import eu.kanade.tachiyomi.network.PREF_DOH_NJALLA
 import eu.kanade.tachiyomi.network.PREF_DOH_QUAD101
 import eu.kanade.tachiyomi.network.PREF_DOH_QUAD9
 import eu.kanade.tachiyomi.network.PREF_DOH_SHECAN
+import eu.kanade.tachiyomi.network.awaitSuccess
+import eu.kanade.tachiyomi.network.interceptor.FlareSolverrInterceptor
+import eu.kanade.tachiyomi.network.parseAs
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.util.CrashLogUtil
 import eu.kanade.tachiyomi.util.system.FileLogcatLogger
@@ -69,10 +74,16 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toPersistentMap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.withUIContext
@@ -81,12 +92,15 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.manga.interactor.ResetMangaViewerFlags
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
 import java.net.InetAddress
+import java.util.concurrent.TimeUnit
+import tachiyomi.core.common.preference.Preference as BasePreference
 
 object SettingsAdvancedScreen : SearchableSettings {
 
@@ -294,6 +308,7 @@ object SettingsAdvancedScreen : SearchableSettings {
     private fun getNetworkGroup(
         networkPreferences: NetworkPreferences,
     ): Preference.PreferenceGroup {
+        val scope = rememberCoroutineScope()
         val context = LocalContext.current
         val networkHelper = remember { Injekt.get<NetworkHelper>() }
 
@@ -305,6 +320,11 @@ object SettingsAdvancedScreen : SearchableSettings {
         val dohCustomBootstrapPref = networkPreferences.dohCustomBootstrap()
         val errorDohCustomBootstrapInvalid =
             stringResource(MR.strings.error_doh_custom_bootstrap_invalid)
+
+        val flareSolverrUrlPref = networkPreferences.flareSolverrUrl()
+        val flareSolverrTimeoutPref = networkPreferences.flareSolverrTimeout()
+        val enableFlareSolverrPref = networkPreferences.enableFlareSolverr()
+        val enableFlareSolverr by enableFlareSolverrPref.collectAsState()
 
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.label_network),
@@ -426,6 +446,45 @@ object SettingsAdvancedScreen : SearchableSettings {
                         context.toast(MR.strings.requires_app_restart)
                     },
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = enableFlareSolverrPref,
+                    title = stringResource(TLMR.strings.pref_enable_flare_solverr),
+                    subtitle = stringResource(TLMR.strings.pref_enable_flare_solverr_summary),
+                ),
+                Preference.PreferenceItem.EditTextPreference(
+                    preference = flareSolverrUrlPref,
+                    title = stringResource(TLMR.strings.pref_flare_solverr_url),
+                    enabled = enableFlareSolverr,
+                    subtitle = stringResource(TLMR.strings.pref_flare_solverr_url_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = flareSolverrTimeoutPref,
+                    entries = persistentMapOf(
+                        10000 to "10s",
+                        30000 to "30s",
+                        60000 to "1m",
+                        90000 to "1.5m",
+                        120000 to "2m",
+                    ),
+                    title = stringResource(TLMR.strings.pref_flare_solverr_timeout),
+                    enabled = enableFlareSolverr,
+                    subtitle = stringResource(TLMR.strings.pref_flare_solverr_timeout_summary),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(TLMR.strings.pref_test_flare_solverr_and_update_user_agent),
+                    enabled = enableFlareSolverr,
+                    subtitle = stringResource(TLMR.strings.pref_test_flare_solverr_and_update_user_agent_summary),
+                    onClick = {
+                        scope.launch {
+                            testFlareSolverrAndUpdateUserAgent(
+                                flareSolverrUrlPref,
+                                flareSolverrTimeoutPref,
+                                userAgentPref,
+                                context,
+                            )
+                        }
+                    },
+                ),
             ),
         )
     }
@@ -485,6 +544,10 @@ object SettingsAdvancedScreen : SearchableSettings {
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_category_reader),
             preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = basePreferences.highQualityRenderer(),
+                    title = stringResource(MR.strings.pref_high_quality_renderer),
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = basePreferences.hardwareBitmapThreshold(),
                     entries = GLUtil.CUSTOM_TEXTURE_LIMIT_OPTIONS
@@ -677,4 +740,59 @@ object SettingsAdvancedScreen : SearchableSettings {
         )
     }
     // SY <--
+
+    private suspend fun testFlareSolverrAndUpdateUserAgent(
+        flareSolverrUrlPref: BasePreference<String>,
+        flareSolverrTimeoutPref: BasePreference<Int>,
+        userAgentPref: BasePreference<String>,
+        context: Context,
+    ) {
+        val json: Json = Injekt.get<Json>()
+        val jsonMediaType = "application/json".toMediaType()
+        val timeout = flareSolverrTimeoutPref.get() + 10000
+        val client = OkHttpClient.Builder()
+            .readTimeout(timeout.toLong(), TimeUnit.MILLISECONDS)
+            .writeTimeout(timeout.toLong(), TimeUnit.MILLISECONDS)
+            .connectTimeout(timeout.toLong(), TimeUnit.MILLISECONDS)
+            .build()
+
+        try {
+            withContext(Dispatchers.IO) {
+                val flareSolverUrl = flareSolverrUrlPref.get().trim()
+                val flareSolverResponse = with(json) {
+                    client.newCall(
+                        POST(
+                            url = flareSolverUrl,
+                            body = json.encodeToString(
+                                FlareSolverrInterceptor.CFClearance.FlareSolverRequest(
+                                    "request.get",
+                                    "https://www.google.com/",
+                                    returnOnlyCookies = true,
+                                    maxTimeout = flareSolverrTimeoutPref.get(),
+                                ),
+                            ).toRequestBody(jsonMediaType),
+                        ),
+                    ).awaitSuccess().parseAs<FlareSolverrInterceptor.CFClearance.FlareSolverResponse>()
+                }
+
+                if (flareSolverResponse.solution.status in 200..299) {
+                    // Set the user agent to the one provided by FlareSolverr
+                    userAgentPref.set(flareSolverResponse.solution.userAgent)
+
+                    withContext(Dispatchers.Main) {
+                        context.toast(TLMR.strings.flare_solver_user_agent_update_success)
+                    }
+                } else {
+                    withContext(Dispatchers.Main) {
+                        context.toast(TLMR.strings.flare_solver_update_user_agent_failed)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR) { "[FlareSolverr] Failed to resolve with FlareSolverr: ${e.message}" }
+            withContext(Dispatchers.Main) {
+                context.toast(TLMR.strings.flare_solver_error)
+            }
+        }
+    }
 }

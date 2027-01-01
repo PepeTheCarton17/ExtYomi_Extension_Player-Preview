@@ -11,6 +11,7 @@ import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.items.episode.interactor.SetSeenStatus
 import eu.kanade.presentation.entries.anime.components.EpisodeDownloadAction
+import eu.kanade.presentation.entries.anime.components.cast.CastEpisode
 import eu.kanade.presentation.updates.anime.AnimeUpdatesUiModel
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
@@ -34,6 +35,7 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.entries.anime.interactor.GetAnime
@@ -88,10 +90,13 @@ class AnimeUpdatesScreenModel(
                     _events.send(Event.InternalError)
                 }
                 .collectLatest { updates ->
+                    val episodeUrls = updates
+                        .mapNotNull { update -> getEpisode.await(update.episodeId)?.let { it.id to it.url } }
+                        .toMap()
                     mutableState.update {
                         it.copy(
                             isLoading = false,
-                            items = updates.toUpdateItems(),
+                            items = updates.toUpdateItems(episodeUrls),
                         )
                     }
                 }
@@ -104,13 +109,16 @@ class AnimeUpdatesScreenModel(
         }
     }
 
-    private fun List<AnimeUpdatesWithRelations>.toUpdateItems(): PersistentList<AnimeUpdatesItem> {
+    private fun List<AnimeUpdatesWithRelations>.toUpdateItems(
+        episodeUrls: Map<Long, String>,
+    ): PersistentList<AnimeUpdatesItem> {
         return this
             .map { update ->
                 val activeDownload = downloadManager.getQueuedDownloadOrNull(update.episodeId)
                 val downloaded = downloadManager.isEpisodeDownloaded(
                     update.episodeName,
                     update.scanlator,
+                    episodeUrls[update.episodeId].orEmpty(),
                     update.animeTitle,
                     update.sourceId,
                 )
@@ -164,8 +172,11 @@ class AnimeUpdatesScreenModel(
             when (action) {
                 EpisodeDownloadAction.START -> {
                     downloadEpisodes(items)
-                    if (items.any { it.downloadStateProvider() == AnimeDownload.State.ERROR }) {
-                        downloadManager.startDownloads()
+                    val failedIds = items
+                        .filter { it.downloadStateProvider() == AnimeDownload.State.ERROR }
+                        .map { it.update.episodeId }
+                    if (failedIds.isNotEmpty()) {
+                        downloadManager.retryEpisodeDownloads(failedIds)
                     }
                 }
                 EpisodeDownloadAction.START_NOW -> {
@@ -279,6 +290,17 @@ class AnimeUpdatesScreenModel(
                 }
         }
         toggleAllSelection(false)
+    }
+
+    /** The episodes of [updatesItem] with their anime, oldest update first so a cast queue plays in release order. */
+    suspend fun castEpisodes(updatesItem: List<AnimeUpdatesItem>): List<CastEpisode> = withIOContext {
+        val animeById = updatesItem.map { it.update.animeId }.distinct()
+            .mapNotNull { getAnime.await(it) }
+            .associateBy { it.id }
+        updatesItem.asReversed().mapNotNull { item ->
+            val anime = animeById[item.update.animeId] ?: return@mapNotNull null
+            getEpisode.await(item.update.episodeId)?.let { CastEpisode(anime, it) }
+        }
     }
 
     fun showConfirmDeleteEpisodes(updatesItem: List<AnimeUpdatesItem>) {

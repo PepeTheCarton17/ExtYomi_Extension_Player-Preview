@@ -34,6 +34,7 @@ fun matchesLogFilter(entry: AppLogEntry, filter: LogViewerFilter, query: String)
                 tag.endsWith("Interceptor") ||
                 tag == "OkHttp"
         } == true ||
+            entry.text.contains("[FlareSolverr]", ignoreCase = true) ||
             entry.text.contains("java.net.", ignoreCase = true) ||
             entry.text.contains("okhttp3.", ignoreCase = true)
     }

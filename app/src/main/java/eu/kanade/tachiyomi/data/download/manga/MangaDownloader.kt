@@ -20,28 +20,33 @@ import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.DiskUtil.NOMEDIA_FILE
 import eu.kanade.tachiyomi.util.storage.saveTo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapMerge
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.archive.ZipWriter
 import nl.adaptivity.xmlutil.serialization.XML
@@ -70,6 +75,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * This class is the one in charge of downloading chapters.
@@ -225,26 +231,26 @@ class MangaDownloader(
     private fun launchDownloaderJob() {
         if (isRunning) return
 
-        downloaderJob = scope.launch {
-            val activeDownloadsFlow = queueState.transformLatest { queue ->
+        val previousJob = downloaderJob
+        downloaderJob = scope.launchIO {
+            withContext(NonCancellable) { previousJob?.join() }
+
+            val activeDownloadsFlow = combine(
+                queueState,
+                downloadPreferences.parallelSourceLimit().changes(),
+            ) { queue, parallelCount ->
+                queue to parallelCount.coerceAtLeast(1)
+            }.transformLatest { (queue, parallelCount) ->
                 while (true) {
-                    val slots = downloadPreferences.numberOfDownloads().get().coerceAtLeast(1)
-                    val pending = queue.asSequence()
-                        .filter {
-                            it.status.value <= MangaDownload.State.DOWNLOADING.value
-                        } // Ignore completed downloads, leave them in the queue
+                    val activeDownloads = queue.asSequence()
+                        .filter { it.status.value <= MangaDownload.State.DOWNLOADING.value }
+                        .groupBy { it.source }
                         .toList()
-                    // Fill the configured slots, preferring one chapter per source so a single
-                    // server isn't hammered before the others get a turn.
-                    val activeDownloads = buildList {
-                        val sources = mutableSetOf<Long>()
-                        pending.forEach { if (size < slots && sources.add(it.source.id)) add(it) }
-                        pending.forEach { if (size < slots && it !in this) add(it) }
-                    }
+                        .take(parallelCount)
+                        .map { (_, downloads) -> downloads.first() }
                     emit(activeDownloads)
 
                     if (activeDownloads.isEmpty()) break
-                    // Suspend until a download enters the ERROR state
                     val activeDownloadsErroredFlow =
                         combine(activeDownloads.map(MangaDownload::statusFlow)) { states ->
                             states.contains(MangaDownload.State.ERROR)
@@ -255,27 +261,72 @@ class MangaDownloader(
 
             // Use supervisorScope to cancel child jobs when the downloader job is cancelled
             supervisorScope {
-                val downloadJobs = mutableMapOf<MangaDownload, Job>()
+                val sourceJobs = mutableMapOf<HttpSource, Job>()
+                val downloadJobs = ConcurrentHashMap<MangaDownload, Job>()
+
+                launch {
+                    queueState.collect { queue ->
+                        downloadJobs.keys.filter { it !in queue }.forEach { downloadJobs.remove(it)?.cancel() }
+                    }
+                }
 
                 activeDownloadsFlow.collectLatest { activeDownloads ->
-                    val downloadJobsToStop = downloadJobs.filter { it.key !in activeDownloads }
-                    downloadJobsToStop.forEach { (download, job) ->
+                    val activeSources = activeDownloads.map { it.source }
+                    val sourceJobsToStop = sourceJobs.filter { it.key !in activeSources }
+                    sourceJobsToStop.forEach { (source, job) ->
                         job.cancel()
-                        downloadJobs.remove(download)
+                        sourceJobs.remove(source)
                     }
 
-                    val downloadsToStart = activeDownloads.filter { it !in downloadJobs }
-                    downloadsToStart.forEach { download ->
-                        downloadJobs[download] = launchDownloadJob(download)
+                    val sourcesToStart = activeSources.filter { it !in sourceJobs }
+                    sourcesToStart.forEach { source ->
+                        sourceJobs[source] = launchSourceJob(source, downloadJobs)
                     }
                 }
             }
         }
     }
 
-    private fun CoroutineScope.launchDownloadJob(download: MangaDownload) = launchIO {
+    /**
+     * Downloads the queued chapters of [source] in queue order. They share the source's page slots, and the next
+     * chapter starts once every page of the current one has a slot, so slots don't sit idle while a chapter's last
+     * pages finish and it's archived.
+     */
+    private fun CoroutineScope.launchSourceJob(
+        source: HttpSource,
+        downloadJobs: MutableMap<MangaDownload, Job>,
+    ) = launchIO {
+        val slots = Semaphore(downloadPreferences.parallelPageLimit().get().coerceAtLeast(1))
+        while (true) {
+            val download = queueState
+                .map { queue ->
+                    queue.firstOrNull {
+                        it.source == source &&
+                            (it.status == MangaDownload.State.QUEUE || it.status == MangaDownload.State.DOWNLOADING) &&
+                            it !in downloadJobs
+                    }
+                }
+                .filterNotNull()
+                .first()
+            val pagesStarted = CompletableDeferred<Unit>()
+            val job = launchDownloadJob(download, slots, pagesStarted)
+            downloadJobs[download] = job
+            // A job canceled before it starts never runs its body, which would leave this source waiting forever
+            job.invokeOnCompletion {
+                downloadJobs.remove(download, job)
+                pagesStarted.complete(Unit)
+            }
+            pagesStarted.await()
+        }
+    }
+
+    private fun CoroutineScope.launchDownloadJob(
+        download: MangaDownload,
+        slots: Semaphore,
+        pagesStarted: CompletableDeferred<Unit>,
+    ) = launchIO {
         try {
-            downloadChapter(download)
+            downloadChapter(download, slots, pagesStarted)
 
             // Remove successful download from queue
             if (download.status == MangaDownload.State.DOWNLOADED) {
@@ -354,11 +405,16 @@ class MangaDownloader(
      *
      * @param download the chapter to be downloaded.
      */
-    private suspend fun downloadChapter(download: MangaDownload) {
+    private suspend fun downloadChapter(
+        download: MangaDownload,
+        slots: Semaphore,
+        pagesStarted: CompletableDeferred<Unit>,
+    ) {
         val mangaDir = provider.getMangaDir(download.manga.title, download.source)
 
         val availSpace = DiskUtil.getAvailableStorageSpace(mangaDir)
         if (availSpace != -1L && availSpace < MIN_DISK_SPACE) {
+            pagesStarted.complete(Unit)
             download.status = MangaDownload.State.ERROR
             notifier.onError(
                 context.stringResource(AYMR.strings.download_insufficient_space),
@@ -370,12 +426,24 @@ class MangaDownloader(
         }
 
         val chapterDirname = provider.getChapterDirName(download.chapter.name, download.chapter.scanlator)
+
+        // Being stopped after the download is moved into place but before it's indexed leaves a finished download
+        // on disk that is still queued, and downloading it again would save a second copy next to it
+        if (mangaDir.findFile("$chapterDirname.cbz") != null || mangaDir.findFile(chapterDirname) != null) {
+            pagesStarted.complete(Unit)
+            mangaDir.findFile(chapterDirname + TMP_DIR_SUFFIX)?.delete()
+            cache.addChapter(chapterDirname, mangaDir, download.manga)
+            download.status = MangaDownload.State.DOWNLOADED
+            return
+        }
+
         val tmpDir = mangaDir.ensureDirectory(chapterDirname + TMP_DIR_SUFFIX, context)!!
 
         try {
             // Novel chapters are a single block of text (not images): fetch and save it, then finish,
             // bypassing the whole image pipeline (page list, image download, CBZ archiving).
             if (NovelSourceCompat.isNovelSource(download.source)) {
+                pagesStarted.complete(Unit)
                 downloadNovelChapter(download, tmpDir, chapterDirname, mangaDir)
                 return
             }
@@ -415,10 +483,11 @@ class MangaDownloader(
             download.status = MangaDownload.State.DOWNLOADING
 
             // Start downloading images, consider we can have downloaded images already
-            // Concurrently do 2 pages at a time
-            pageList.asFlow()
-                .flatMapMerge(concurrency = 2) { page ->
-                    flow {
+            coroutineScope {
+                pageList.forEach { page ->
+                    slots.acquire()
+                    // Released on completion, since a page canceled before it starts never runs its body
+                    launch(Dispatchers.IO) {
                         // Fetch image URL if necessary
                         if (page.imageUrl.isNullOrEmpty()) {
                             page.status = Page.State.LOAD_PAGE
@@ -430,13 +499,11 @@ class MangaDownloader(
                         }
 
                         withIOContext { getOrDownloadImage(page, download, tmpDir, dataSaver) }
-                        emit(page)
-                    }.flowOn(Dispatchers.IO)
+                        notifier.onProgressChange(download)
+                    }.invokeOnCompletion { slots.release() }
                 }
-                .collect {
-                    // Do when page is downloaded.
-                    notifier.onProgressChange(download)
-                }
+                pagesStarted.complete(Unit)
+            }
 
             // Do after download completes
             if (!isDownloadSuccessful(download, tmpDir)) {
@@ -451,15 +518,18 @@ class MangaDownloader(
                 download.source,
             )
 
-            // Only rename the directory if it's downloaded
-            if (downloadPreferences.saveChaptersAsCBZ().get()) {
-                archiveChapter(mangaDir, chapterDirname, tmpDir)
-            } else {
-                tmpDir.renameTo(chapterDirname)
-            }
-            cache.addChapter(chapterDirname, mangaDir, download.manga)
+            // Canceled halfway, a chapter would be left on disk without being indexed, or as an unfinished archive
+            withContext(NonCancellable) {
+                // Only rename the directory if it's downloaded
+                if (downloadPreferences.saveChaptersAsCBZ().get()) {
+                    archiveChapter(mangaDir, chapterDirname, tmpDir)
+                } else {
+                    tmpDir.renameTo(chapterDirname)
+                }
+                cache.addChapter(chapterDirname, mangaDir, download.manga)
 
-            DiskUtil.createNoMediaFile(tmpDir, context)
+                DiskUtil.createNoMediaFile(tmpDir, context)
+            }
 
             download.status = MangaDownload.State.DOWNLOADED
         } catch (error: Throwable) {
@@ -468,6 +538,8 @@ class MangaDownloader(
             logcat(LogPriority.ERROR, error)
             download.status = MangaDownload.State.ERROR
             notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
+        } finally {
+            pagesStarted.complete(Unit)
         }
     }
 
@@ -701,6 +773,8 @@ class MangaDownloader(
         dirname: String,
         tmpDir: UniFile,
     ) {
+        // A leftover archive from an interrupted run would make the file system name the new one "<name> (1)"
+        mangaDir.findFile("$dirname.cbz$TMP_DIR_SUFFIX")?.delete()
         val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")!!
         ZipWriter(context, zip).use { writer ->
             tmpDir.listFiles()?.forEach { file ->

@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.R2LPagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.text.TextViewer
+import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
@@ -83,7 +84,7 @@ fun ReaderAppBars(
     ttsInstalled: Boolean = false,
     ttsActive: Boolean = false,
 ) {
-    val isRtl = viewer is R2LPagerViewer
+    val isRtl = viewer is R2LPagerViewer || (viewer as? WebGpuViewer)?.isReversed == true
     val supportsAutoScroll = viewer is WebtoonViewer || viewer is TextViewer
     val backgroundColor = MaterialTheme.colorScheme
         .surfaceColorAtElevation(3.dp)

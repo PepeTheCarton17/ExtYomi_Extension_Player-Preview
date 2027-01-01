@@ -1,9 +1,12 @@
 package eu.kanade.tachiyomi.ui.player.loader
 
+import android.content.Context
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.data.download.anime.LinkTimeoutException
+import eu.kanade.tachiyomi.data.download.anime.withLinkTimeout
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +18,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 
 class HosterLoader {
     companion object {
@@ -195,6 +199,39 @@ class HosterLoader {
         }
 
         /**
+         * Compatibility entry point for the cast sources ported from Animetail. Tries hosters in
+         * priority order, skipping videos rejected by [isExcluded], and resolves the first one
+         * that works. Uses the same hoster cache, lazy hosters and resolution as [getBestVideo].
+         */
+        suspend fun getBestHosterVideo(
+            context: Context,
+            source: AnimeSource,
+            hosterList: List<Hoster>,
+            useCache: Boolean = true,
+            isExcluded: (Hoster, Video) -> Boolean = { _, _ -> false },
+        ): Pair<Hoster, Video>? {
+            hosterList.forEach { hoster ->
+                if (!useCache) HosterCache.shared().invalidateVideos(source.id, hoster)
+                val hosterState = EpisodeLoader.loadHosterVideos(source, hoster)
+                if (hosterState !is HosterState.Ready) return@forEach
+                val candidates = hosterState.videoList.indices
+                    .filter { index ->
+                        hosterState.videoState[index] == Video.State.QUEUE &&
+                            !isExcluded(hoster, hosterState.videoList[index])
+                    }
+                    .sortedByDescending { hosterState.videoList[it].preferred }
+                candidates.forEach { videoIdx ->
+                    val resolvedVideo = getResolvedVideo(source, hosterState.videoList[videoIdx])
+                    if (resolvedVideo?.videoUrl?.isNotEmpty() == true) return hoster to resolvedVideo
+                }
+            }
+            return null
+        }
+
+        suspend fun getBestVideo(context: Context, source: AnimeSource, hosterList: List<Hoster>): Video? =
+            getBestHosterVideo(context, source, hosterList)?.second
+
+        /**
          * Return the first loaded and valid "best" video, based on the criteria in the function `selectBestVideo` above.
          *
          * @param source The source for the episode
@@ -297,6 +334,85 @@ class HosterLoader {
             resolution?.takeIf { it > 0 }
                 ?: RESOLUTION_IN_TITLE.find(videoTitle)?.groupValues?.get(1)?.toIntOrNull()
                 ?: 0
+
+        /**
+         * Like [getBestVideo], but returns the hoster too and tries hosters one at a time in
+         * priority order, skipping videos that already failed. Used by the downloader so it can
+         * retry with a fresh link from the same hoster or move on to the next one.
+         *
+         * @param useCache whether cached video lists can be reused.
+         * @param stepTimeout limits each extraction, so one stuck server doesn't use up the time the
+         * others need.
+         * @param isExcluded skips videos that already failed, e.g. in a previous download attempt.
+         * It receives the video before it's resolved.
+         * @param maxResolution optional height cap from the video download quality preference.
+         */
+        suspend fun getBestHosterVideo(
+            source: AnimeSource,
+            hosterList: List<Hoster>,
+            useCache: Boolean = true,
+            stepTimeout: Duration? = null,
+            isExcluded: (Hoster, Video) -> Boolean = { _, _ -> false },
+            maxResolution: Int? = null,
+        ): Pair<Hoster, Video>? {
+            suspend fun <T> step(block: suspend () -> T): T? {
+                if (stepTimeout == null) return block()
+                return try {
+                    withLinkTimeout(stepTimeout, block)
+                } catch (_: LinkTimeoutException) {
+                    null
+                }
+            }
+
+            val cap = maxResolution?.takeIf { it > 0 }
+            hosterList.forEach { hoster ->
+                val hosterState = step {
+                    EpisodeLoader.loadHosterVideos(source, hoster, useCache = useCache)
+                }?.markExcluded { isExcluded(hoster, it) }
+                if (hosterState !is HosterState.Ready) return@forEach
+
+                val available = hosterState.videoList.indices
+                    .filter { hosterState.videoState[it] == Video.State.QUEUE }
+                    .map { hosterState.videoList[it] }
+                val candidates = if (cap == null) {
+                    available.sortedByDescending { it.preferred }
+                } else {
+                    // Never download an audio-only placeholder when a real video stream is available.
+                    val videos = available.filterNot { it.isAudioOnlyPlaceholder() }
+                    val pool = videos.ifEmpty { available }
+                    val underCap = pool
+                        .filter { it.effectiveResolution() in 1..cap }
+                        .sortedWith(
+                            compareByDescending<Video> { it.effectiveResolution() }
+                                .thenByDescending { it.preferred },
+                        )
+                    val aboveCap = pool
+                        .filter { it.effectiveResolution() > cap }
+                        .sortedWith(
+                            compareBy<Video> { it.effectiveResolution() }
+                                .thenByDescending { it.preferred },
+                        )
+                    val unknown = pool
+                        .filter { it.effectiveResolution() == 0 && !it.isAudioOnlyPlaceholder() }
+                        .sortedByDescending { it.preferred }
+                    (underCap + aboveCap + unknown).distinctBy { it.videoUrl }
+                }
+                candidates.forEach { video ->
+                    val resolvedVideo = step { getResolvedVideo(source, video) }
+                    if (resolvedVideo?.videoUrl?.isNotEmpty() == true) return hoster to resolvedVideo
+                }
+            }
+            return null
+        }
+
+        private fun HosterState.markExcluded(isExcluded: (Video) -> Boolean): HosterState {
+            if (this !is HosterState.Ready) return this
+            return copy(
+                videoState = videoState.mapIndexed { idx, state ->
+                    if (isExcluded(videoList[idx])) Video.State.ERROR else state
+                },
+            )
+        }
 
         suspend fun getVideoForDownload(
             source: AnimeSource,

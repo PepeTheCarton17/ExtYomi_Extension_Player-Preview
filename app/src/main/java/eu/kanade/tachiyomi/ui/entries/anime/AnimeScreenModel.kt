@@ -586,6 +586,7 @@ class AnimeScreenModel(
                         val downloaded = downloadManager.isEpisodeDownloaded(
                             episode.name,
                             episode.scanlator,
+                            episode.url,
                             anime.title,
                             anime.source,
                         )
@@ -618,6 +619,7 @@ class AnimeScreenModel(
                 downloadManager.isEpisodeDownloaded(
                     episode.name,
                     episode.scanlator,
+                    episode.url,
                     anime.title,
                     anime.source,
                 )
@@ -897,8 +899,11 @@ class AnimeScreenModel(
         when (action) {
             EpisodeDownloadAction.START -> {
                 startDownload(items.map { it.episode }, false)
-                if (items.any { it.downloadState == AnimeDownload.State.ERROR }) {
-                    downloadManager.startDownloads()
+                val failedIds = items
+                    .filter { it.downloadState == AnimeDownload.State.ERROR }
+                    .map { it.episode.id }
+                if (failedIds.isNotEmpty()) {
+                    downloadManager.retryEpisodeDownloads(failedIds)
                 }
             }
             EpisodeDownloadAction.START_NOW -> {
@@ -1028,6 +1033,11 @@ class AnimeScreenModel(
     ) {
         val anime = successState?.anime ?: return
         downloadManager.downloadEpisodes(anime, episodes, true, alt, video)
+        // Failed downloads stay in the queue with their reason, so restart them when picked again
+        val failedIds = episodes
+            .filter { downloadManager.getQueuedDownloadOrNull(it.id)?.failure != null }
+            .map { it.id }
+        if (failedIds.isNotEmpty()) downloadManager.retryEpisodeDownloads(failedIds)
         toggleAllSelection(false)
     }
 

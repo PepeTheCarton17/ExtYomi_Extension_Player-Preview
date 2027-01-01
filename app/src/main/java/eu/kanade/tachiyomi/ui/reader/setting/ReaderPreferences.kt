@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.ui.reader.setting
 import android.os.Build
 import androidx.compose.ui.graphics.BlendMode
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuShader
+import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuShaders
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.i18n.MR
@@ -192,6 +194,67 @@ class ReaderPreferences(
 
     // endregion
 
+    // region WebGpu
+
+    fun transitionAnimation() = preferenceStore.getEnum("webgpu_transition_animation", TransitionAnimation.BASIC)
+
+    fun transitionAnimationDual() = preferenceStore.getEnum(
+        "webgpu_dual_transition_animation",
+        TransitionAnimation.BASIC,
+    )
+
+    fun cutoutMode() = preferenceStore.getEnum("webgpu_cutout_mode", CutoutMode.AVOID)
+
+    fun cutoutModeDual() = preferenceStore.getEnum("webgpu_dual_cutout_mode", CutoutMode.IGNORE)
+
+    fun continuousMinWidth() = preferenceStore.getInt("webgpu_continuous_minwidth", 100)
+
+    fun continuousGap() = preferenceStore.getInt("webgpu_continuous_gap", 10)
+
+    fun fastRenderingOnly() = preferenceStore.getBoolean("webgpu_fast_rendering_only", false)
+
+    fun holdUntilFinal() = preferenceStore.getBoolean("webgpu_hold_until_final", false)
+
+    fun cropInsteadOfZoom() = preferenceStore.getBoolean("webgpu_crop_instead_of_zoom", false)
+
+    fun disableDoubleTapGestures() = preferenceStore.getBoolean("webgpu_disable_double_tap_gestures", false)
+
+    fun dualPageView() = preferenceStore.getEnum("pref_dual_page_view", DualPageView.NEVER)
+
+    /** In run order. */
+    fun imageFilters() = preferenceStore.getObject(
+        "webgpu_image_filters",
+        emptyList<WebGpuShader>(),
+        WebGpuShaders::serialize,
+        WebGpuShaders::deserialize,
+    )
+
+    /** In run order. */
+    fun tileFilters() = preferenceStore.getObject(
+        "webgpu_tile_filters",
+        emptyList<WebGpuShader>(),
+        WebGpuShaders::serialize,
+        WebGpuShaders::deserialize,
+    )
+
+    /** At most one; none for the default. */
+    fun upscaler() = preferenceStore.getObject(
+        "webgpu_upscaler",
+        emptyList<WebGpuShader>(),
+        WebGpuShaders::serialize,
+        WebGpuShaders::deserialize,
+    )
+
+    /** At most one; none for the default. */
+    fun downscaler() = preferenceStore.getObject(
+        "webgpu_downscaler",
+        emptyList<WebGpuShader>(),
+        WebGpuShaders::serialize,
+        WebGpuShaders::deserialize,
+    )
+
+    // endregion
+
     // region Split two page spread
 
     fun dualPageSplitPaged() = preferenceStore.getBoolean("pref_dual_page_split", false)
@@ -304,6 +367,83 @@ class ReaderPreferences(
         LOWEST(47),
     }
 
+    /**
+     * The [readerTheme] preference, stored as its [value].
+     */
+    enum class ReaderTheme(val value: Int) {
+        WHITE(0),
+        BLACK(1),
+        GRAY(2),
+        AUTOMATIC(3),
+        BEIGE(4),
+        ;
+
+        companion object {
+            fun fromValue(value: Int) = entries.find { it.value == value } ?: BLACK
+        }
+    }
+
+    /**
+     * The [imageScaleType] preference, stored as its [value], which is also the scale type the image view takes.
+     */
+    enum class ScaleType(val value: Int) {
+        FIT_SCREEN(1),
+        STRETCH(2),
+        FIT_WIDTH(3),
+        FIT_HEIGHT(4),
+        ORIGINAL_SIZE(5),
+        SMART_FIT(6),
+        ;
+
+        companion object {
+            fun fromValue(value: Int) = entries.find { it.value == value } ?: FIT_SCREEN
+        }
+    }
+
+    /**
+     * The [zoomStart] preference, stored as its [value].
+     */
+    enum class ZoomStartType(val value: Int) {
+        AUTOMATIC(1),
+        LEFT(2),
+        RIGHT(3),
+        CENTER(4),
+        ;
+
+        companion object {
+            fun fromValue(value: Int) = entries.find { it.value == value } ?: CENTER
+        }
+    }
+
+    enum class TransitionAnimation(val titleRes: StringResource) {
+        BASIC(MR.strings.transition_animation_basic),
+        FLIP(MR.strings.transition_animation_flip),
+        FLIP_LEFT(MR.strings.transition_animation_flip_left),
+        FLIP_RIGHT(MR.strings.transition_animation_flip_right),
+        STACK_LEFT(MR.strings.transition_animation_stack_left),
+        STACK_RIGHT(MR.strings.transition_animation_stack_right),
+        STACK_UP(MR.strings.transition_animation_stack_up),
+        STACK_DOWN(MR.strings.transition_animation_stack_down),
+        SPHERE(MR.strings.transition_animation_sphere),
+        CUBE_INSIDE(MR.strings.transition_animation_cube_inside),
+        CUBE_OUTSIDE(MR.strings.transition_animation_cube_outside),
+        FADE(MR.strings.transition_animation_fade),
+        FADE_WHITE(MR.strings.transition_animation_fade_white),
+        NONE(MR.strings.transition_animation_none),
+    }
+
+    enum class CutoutMode(val titleRes: StringResource) {
+        IGNORE(MR.strings.cutout_mode_ignore),
+        AVOID(MR.strings.cutout_mode_avoid),
+        SHIFT(MR.strings.cutout_mode_shift),
+    }
+
+    enum class DualPageView(val titleRes: StringResource) {
+        NEVER(MR.strings.dual_page_view_never),
+        ALWAYS(MR.strings.dual_page_view_always),
+        WIDE(MR.strings.dual_page_view_wide),
+    }
+
     companion object {
         const val WEBTOON_PADDING_MIN = 0
         const val WEBTOON_PADDING_MAX = 25
@@ -326,6 +466,13 @@ class ReaderPreferences(
             MR.strings.scale_type_fit_height,
             MR.strings.scale_type_original_size,
             MR.strings.scale_type_smart_fit,
+        )
+
+        val ImageScaleTypeWebGpuViewer = listOf(
+            MR.strings.scale_type_fit_screen,
+            MR.strings.scale_type_fit_width,
+            MR.strings.scale_type_fit_height,
+            MR.strings.scale_type_original_size,
         )
 
         val ZoomStart = listOf(

@@ -1,0 +1,1035 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+
+
+    <string name="app_cast_id" translatable="false">CC1AD845</string>
+    <string name="media_route_menu_title">EXTEND</string>
+
+
+    <string name="tracking_status">Tracking status</string>
+    <string name="tag">Tags</string>
+    <string name="ungrouped">Ungrouped</string>
+    <string name="not_tracked">Not tracked</string>
+
+
+    <string name="group">Group</string>
+
+
+    <string name="anime_library_group_updates">Anime Library dynamic category updates</string>
+    <string name="manga_library_group_updates">Manga Library dynamic category updates</string>
+    <string name="library_group_updates_global">Always launch global updates</string>
+    <string name="library_group_updates_all_but_ungrouped">Launch global updates only for ungrouped, category updates for others</string>
+    <string name="library_group_updates_all">Launch category updates all the time</string>
+
+
+    <string name="reset_tags">Reset Tags</string>
+    <string name="add_tag">Add Tag</string>
+    <string name="title_hint">Title: %1$s</string>
+    <string name="description_hint">Description: %1$s</string>
+    <string name="author_hint">Author: %1$s</string>
+    <string name="artist_hint">Artist: %1$s</string>
+    <string name="custom_entry_info">Custom entry info</string>
+    <string name="reset_info">Reset Info</string>
+
+    <string name="pref_show_downloaded_episode_file_size">Show downloaded episode file size</string>
+
+    <string name="pref_category_fork">Fork Settings</string>
+
+
+    <string name="action_edit_info">Edit info</string>
+    <string name="action_bulk_select">Bulk selection mode</string>
+
+
+    <string name="special_services">Special Services</string>
+    <string name="pref_category_connections">Connections</string>
+    <string name="pref_connections_summary">Discord, more to come..</string>
+    <string name="connections_info">Special Services that are unique to Animetail and enhance the way you use the app</string>
+    <string name="connections_discord">Discord</string>
+    <string name="connections_discord_info">This Discord Service works through token logging. Use at your own risk. Your token is stored locally and Animetail does not share it anywhere else</string>
+    <string name="pref_discord_rpc">Discord Rich Presence</string>
+    <string name="show_chapters_titles_title">Show Episodes/Chapters Titles</string>
+    <string name="show_chapters_titles_subtitle">Show the title of the episode/chapter you are reading</string>
+    <string name="pref_enable_discord_rpc">Enable Discord Rich Presence</string>
+    <string name="pref_discord_status">Discord Status</string>
+    <string name="pref_discord_dnd">⛔ Do Not Disturb</string>
+    <string name="pref_discord_idle">🌙 Idle</string>
+    <string name="pref_discord_online">🟢 Online</string>
+    <string name="pref_category_discord_incognito">RPC Incognito</string>
+    <string name="pref_discord_incognito">Discord Incognito mode</string>
+    <string name="pref_discord_incognito_summary">Overridden when Incognito Mode is enabled</string>
+    <string name="pref_discord_incognito_categories_details">Entries in included categories will not be displayed in Discord</string>
+    <string name="discord_accounts">Discord Accounts</string>
+    <string name="active_account">Active Account</string>
+    <string name="no_accounts_found">No accounts found</string>
+
+
+    <string name="browsing">Browsing</string>
+    <string name="scrolling">Scrolling through</string>
+    <string name="messing">Messing around with</string>
+    <string name="video">Video</string>
+    <string name="comic">Comic</string>
+
+
+    <string name="install_amnis">Amnis Player needs to be installed</string>
+    <string name="pref_category_torrentserver">TorrentServer Preferences</string>
+    <string name="pref_torrentserver_port">TorrentServer Port</string>
+    <string name="torrentserver_is_running">Torrent Server is running</string>
+    <string name="pref_torrent_trackers">Torrent Trackers</string>
+    <string name="pref_reset_torrent_trackers_string">Reset default torrent trackers string</string>
+
+    <string name="pref_page_preload_amount">Page preload amount</string>
+
+
+
+    <string name="preserve_reading_position">Preserve reading position on read entries</string>
+    <string name="reader_bottom_buttons">Reader Bottom Buttons</string>
+    <string name="reader_bottom_buttons_summary">Customize what buttons appear at the bottom of the reader</string>
+
+
+    <string name="action_set_first_page_cover">Set first page as cover</string>
+    <string name="action_set_second_page_cover">Set second page as cover</string>
+    <string name="action_save_first_page">Save first page</string>
+    <string name="action_save_second_page">Save second page</string>
+    <string name="action_share_first_page">Share first page</string>
+    <string name="action_share_second_page">Share second page</string>
+    <string name="action_save_combined_page">Save combined page</string>
+    <string name="action_share_combined_page">Share combined page</string>
+
+
+    <string name="share_pages_info">%1$s: %2$s, pages %3$s</string>
+
+
+    <string name="page_layout">Page layout</string>
+    <string name="shift_double_pages">Shift one page over</string>
+    <string name="double_pages">Double pages</string>
+    <string name="single_page">Single page</string>
+    <string name="automatic_orientation">Automatic (based on orientation)</string>
+    <string name="automatic_can_still_switch">While using automatic page layout, you can still switch between layouts while reading without overriding this setting</string>
+    <string name="invert_double_pages">Invert double pages </string>
+
+
+    <string name="center_margin">Center Margin</string>
+    <string name="center_margin_none">None</string>
+    <string name="center_margin_double_page">Add to double Page</string>
+    <string name="center_margin_wide_page">Add to wide Page</string>
+    <string name="center_margin_double_and_wide_page">Add to both</string>
+    <string name="pref_center_margin">Center margin type</string>
+    <string name="pref_center_margin_summary">Insert spacer to accommodate deadspace on foldable devices.</string>
+
+
+    <string name="pref_custom_color">Custom Color Picker</string>
+    <string name="custom_color_description">Pick a color for the custom Theme</string>
+    <string name="theme_custom">Custom Theme</string>
+
+
+    <string name="label_sync">Sync</string>
+    <string name="label_triggers">Triggers</string>
+    <string name="pref_backup_and_sync_summary">Manual &amp; automatic backups and sync</string>
+    <string name="update_30min">Every 30 minutes</string>
+    <string name="update_1hour">Every hour</string>
+    <string name="update_3hour">Every 3 hours</string>
+    <string name="sync_error">Syncing library failed</string>
+    <string name="sync_complete">Syncing library complete</string>
+    <string name="sync_in_progress">Sync is already in progress</string>
+    <string name="pref_sync_host">Host</string>
+    <string name="pref_sync_host_summ">Enter the host address for synchronizing your library</string>
+    <string name="pref_sync_now_group_title">Sync Actions</string>
+    <string name="pref_sync_now">Sync now</string>
+    <string name="pref_sync_confirmation_title">Sync confirmation</string>
+    <string name="pref_sync_now_subtitle">Initiate immediate synchronization of your data</string>
+    <string name="pref_sync_confirmation_message">Syncing will overwrite your local library with the remote library. Are you sure you want to continue?</string>
+    <string name="pref_sync_service">Service</string>
+    <string name="pref_sync_service_summ">Select the service to sync your library with</string>
+    <string name="pref_sync_service_category">Sync</string>
+    <string name="pref_sync_automatic_category">Automatic Synchronization</string>
+    <string name="pref_sync_interval">Synchronization frequency</string>
+    <string name="pref_choose_what_to_sync">Choose what to sync</string>
+    <string name="success_reset_sync_timestamp">Last sync timestamp reset</string>
+    <string name="syncyomi">SyncYomi</string>
+    <string name="sync_completed_message">Done in %1$s</string>
+    <string name="last_synchronization">Last Synchronization: %1$s</string>
+    <string name="google_drive">Google Drive</string>
+    <string name="pref_google_drive_sign_in">Sign in</string>
+    <string name="google_drive_sign_in_success">Signed in successfully</string>
+    <string name="google_drive_sign_in_failed">Sign in failed</string>
+    <string name="authentication">Authentication</string>
+    <string name="pref_google_drive_purge_sync_data">Clear Sync Data from Google Drive</string>
+    <string name="google_drive_sync_data_purged">Sync data purged from Google Drive</string>
+    <string name="google_drive_sync_data_not_found">No sync data found in Google Drive</string>
+    <string name="google_drive_sync_data_purge_error">Error purging sync data from Google Drive, Try to sign in again.</string>
+    <string name="google_drive_login_success">Logged in to Google Drive</string>
+    <string name="google_drive_login_failed">Failed to log in to Google Drive: %s</string>
+    <string name="google_drive_not_signed_in">Not signed in to Google Drive</string>
+    <string name="error_uploading_sync_data">Error uploading sync data to Google Drive</string>
+    <string name="error_deleting_google_drive_lock_file">Error Deleting Google Drive Lock File</string>
+    <string name="error_before_sync_gdrive">Error before sync: %s</string>
+    <string name="pref_purge_confirmation_title">Purge confirmation</string>
+    <string name="pref_purge_confirmation_message">Purging sync data will delete all your sync data from Google Drive. Are you sure you want to continue?</string>
+    <string name="pref_sync_options">Create sync triggers</string>
+    <string name="pref_sync_options_summ">Can be used to set sync triggers</string>
+    <string name="sync_on_chapter_read">Sync on Chapter Read</string>
+    <string name="sync_on_chapter_open">Sync on Chapter Open</string>
+    <string name="sync_on_episode_seen">Sync on Episode Seen</string>
+    <string name="sync_on_episode_open">Sync on Episode Open</string>
+    <string name="sync_on_app_start">Sync on App Start</string>
+    <string name="sync_on_app_resume">Sync on App Resume</string>
+    <string name="sync_on_library_update">Sync before library update</string>
+    <string name="sync_after_library_update">Sync after library update</string>
+    <string name="sync_library">Sync library</string>
+
+
+    <string name="extensions_page_need_refresh">Refresh extension page to update list.</string>
+
+
+    <string name="pref_category_navbar">Navbar</string>
+    <string name="pref_hide_updates_button">Show updates in the nav</string>
+    <string name="pref_hide_history_button">Show history in the nav</string>
+    <string name="pref_show_bottom_bar_labels">Always show nav labels</string>
+
+
+    <string name="select_tracker">Select a tracker</string>
+    <string name="kitsu_rating_awful">Awful</string>
+    <string name="kitsu_rating_meh">Meh</string>
+    <string name="kitsu_rating_good">Good</string>
+    <string name="kitsu_rating_great">Great</string>
+    <string name="entry_not_tracked">Entry is not tracked.</string>
+    <string name="fill_from_tracker">Fill from tracker</string>
+
+
+    <string name="flare_solver_user_agent_update_success">FlareSolverr is working. User agent updated. Please restart the app</string>
+    <string name="flare_solver_update_user_agent_failed">FlareSolverr is not working. User agent not updated. Please check your settings</string>
+    <string name="flare_solver_error">Error contacting FlareSolverr</string>
+    <string name="flare_solver_error_webview">Error resolving with WebView</string>
+    <string name="pref_enable_flare_solverr">Enable FlareSolverr</string>
+    <string name="pref_enable_flare_solverr_summary">Use FlareSolverr to bypass Cloudflare\'s anti-bot protection</string>
+    <string name="pref_flare_solverr_url">FlareSolverr URL</string>
+    <string name="pref_flare_solverr_url_summary">URL of the FlareSolverr instance to use for example http://192.168.1.202:8191/v1</string>
+    <string name="pref_flare_solverr_timeout">FlareSolverr Timeout</string>
+    <string name="pref_flare_solverr_timeout_summary">Maximum time to wait for a solution</string>
+    <string name="pref_test_flare_solverr_and_update_user_agent">Test FlareSolverr and update user agent</string>
+    <string name="pref_test_flare_solverr_and_update_user_agent_summary">Test FlareSolverr to update the user agent. Only required once; then toggle as needed.</string>
+
+    <string name="pref_category_cast">Cast Settings</string>
+    <string name="pref_enable_cast">Enable or disable Cast</string>
+    <string name="action_cast">Send to Cast</string>
+    <string name="cast_not_connected">Cast not connected</string>
+    <string name="server_local_notification_serving">Serving downloaded episodes to the cast device</string>
+    <string name="server_local_notification_channel_description">Local server notification channel</string>
+    <string name="pref_category_castserver">Cast Server</string>
+    <string name="pref_cast_server_port">Cast Server Port</string>
+    <string name="pref_cast_server_status">Local server</string>
+    <string name="pref_cast_server_running">Running on port %1$s. Tap to stop it</string>
+    <string name="pref_cast_server_stopped">Stopped. It starts when a downloaded episode is cast, or tap to start it</string>
+    <string name="pref_cast_server_auto_stop">Stop the local server when unused</string>
+    <string name="pref_cast_server_auto_stop_summary">Saves battery: it stops after 5 minutes without streaming and with no cast device connected</string>
+
+
+    <string name="eh_autoscroll">Autoscroll</string>
+    <string name="eh_retry_all">Retry all</string>
+    <string name="eh_boost_page">Boost page</string>
+    <string name="eh_autoscroll_help">Autoscroll help</string>
+    <string name="eh_autoscroll_help_message">Automatically scroll to the next page in the specified interval. Interval is specified in seconds.</string>
+    <string name="eh_autoscroll_freq_invalid">Invalid frequency</string>
+    <string name="eh_retry_all_help">Retry all help</string>
+    <string name="eh_retry_all_help_message">Re-add all failed pages to the download queue.</string>
+    <string name="eh_boost_page_help">Boost page help</string>
+    <string name="eh_boost_page_help_message">Normally the downloader can only download a specific amount of pages at the same time. This means you can be waiting for a page to download but the downloader will not start downloading the page until it has a free download slot. Pressing \'Boost page\' will force the downloader to begin downloading the current page, regardless of whether or not there is an available slot.</string>
+    <string name="eh_boost_page_invalid">This page cannot be boosted (invalid page)!</string>
+    <string name="eh_boost_page_errored">Page failed to load, press the retry button instead!</string>
+    <string name="eh_boost_page_downloading">This page is already downloading!</string>
+    <string name="eh_boost_page_downloaded">This page has already been downloaded!</string>
+    <string name="eh_boost_boosted">Boosted current page!</string>
+    <string name="eh_boost_invalid_loader">This page cannot be boosted (invalid page loader)!</string>
+
+
+    <string name="pref_category_discord_customization">Discord Customization</string>
+    <string name="pref_discord_custom_message">Custom Message</string>
+    <string name="pref_discord_custom_message_summary">Custom message that will be displayed on Discord</string>
+    <string name="pref_discord_show_progress">Show Progress</string>
+    <string name="pref_discord_show_progress_summary">Display the current episode/chapter progress</string>
+    <string name="pref_discord_show_timestamp">Show Time</string>
+    <string name="pref_discord_show_timestamp_summary">Display elapsed/remaining time</string>
+    <string name="pref_discord_show_buttons">Show Buttons</string>
+    <string name="pref_discord_show_buttons_summary">Display buttons to download the app or join the Discord server</string>
+    <string name="pref_discord_show_download_button">Show Download Button</string>
+    <string name="pref_discord_show_download_button_summary">Displays a button to download the app</string>
+    <string name="pref_discord_show_discord_button">Show Discord Button</string>
+    <string name="pref_discord_show_discord_button_summary">Displays a button to join the Discord server</string>
+
+    <string name="cast_queue_title">Playback Queue</string>
+    <string name="action_clear_queue">Clear Queue</string>
+    <string name="cast_video_added_to_queue">Video added to queue</string>
+    <string name="cast_error_loading">Error loading video</string>
+    <string name="title_cast_quality">Select Quality</string>
+    <string name="queue">Queue</string>
+    <string name="cast_remove_from_queue">Remove from queue</string>
+    <string name="empty_queue">Queue is empty</string>
+    <string name="move_to_top">Move to Top</string>
+    <string name="move_to_bottom">Move to Bottom</string>
+    <string name="move_to_position">Move to Position</string>
+    <string name="position">Position</string>
+    <string name="select_position">Select Position</string>
+    <string name="remove_from_queue_confirmation">Remove from Queue?</string>
+    <string name="clear_queue_confirmation">Clear Queue</string>
+    <string name="clear_queue_confirmation_message">Are you sure you want to clear the entire queue?</string>
+    <string name="action_end_session">End Cast Session</string>
+    <string name="cast_end_session_message">Are you sure you want to end the current cast session?</string>
+    <string name="cast_end_session_confirm">End Session</string>
+    <string name="cast_end_session_cancel">Cancel</string>
+
+    <string name="cast_media_info">Media Info</string>
+    <string name="cast_previous_video">Previous Video</string>
+    <string name="cast_next_video">Next Video</string>
+    <string name="cast_play">Play</string>
+    <string name="cast_pause">Pause</string>
+    <string name="cast_rewind_30s">Rewind 30s</string>
+    <string name="cast_forward_30s">Forward 30s</string>
+    <string name="playback_speed">Playback Speed</string>
+    <string name="cast_volume">Volume</string>
+    <string name="cast_end_session">End Cast Session</string>
+
+
+    <string name="cast_subtitle_font_size">Font Size</string>
+    <string name="cast_subtitle_text_color">Text Color</string>
+    <string name="cast_subtitle_background">Background</string>
+    <string name="cast_subtitle_shadow">Shadow</string>
+    <string name="cast_subtitle_apply">Apply</string>
+    <string name="cast_subtitle_reset">Reset to Default</string>
+    <string name="cast_subtitle_shadow_None">None</string>
+    <string name="cast_subtitle_shadow_Light">Light</string>
+    <string name="cast_subtitle_shadow_Medium">Medium</string>
+    <string name="cast_subtitle_shadow_Strong">Strong</string>
+    <string name="cast_subtitle_preview">Preview Text あ漢</string>
+    <string name="cast_subtitle_settings">Subtitle Settings</string>
+    <string name="cast_tracks">Select Subtitle/Audio Track</string>
+    <string name="cast_volume_down">Volume Down</string>
+    <string name="cast_volume_up">Volume Up</string>
+    <string name="cast_subtitles">Subtitles</string>
+    <string name="cast_audio_tracks">Audio Tracks</string>
+    <string name="cast_no_subtitles">No Subtitles</string>
+    <string name="cast_send_again">Send the video again</string>
+    <string name="pref_show_cast_bubble">Floating cast button</string>
+    <string name="pref_show_cast_bubble_summary">Shows a button to open the cast controls anywhere in the app while a device is connected</string>
+    <string name="cast_close">Close</string>
+    <string name="cast_subtitle_font_family">Font Family</string>
+    <string name="cast_subtitle_border_style">Border Style</string>
+    <string name="cast_subtitle_border_none">None</string>
+    <string name="cast_subtitle_border_outline">Outline</string>
+    <string name="cast_subtitle_border_drop_shadow">Drop Shadow</string>
+    <string name="cast_subtitle_border_drop_shadow_soft">Soft Drop Shadow</string>
+    <string name="cast_subtitle_border_raised">Raised</string>
+    <string name="cast_subtitle_border_depressed">Depressed</string>
+    <string name="cast_connection_error">Connection Error</string>
+    <string name="pref_cast_backend">Casting backend</string>
+    <string name="pref_cast_backend_summary">How the app connects to a Chromecast. Use Direct on devices where Google Cast does not work.</string>
+    <string name="pref_cast_backend_switch_notice">Changing it disconnects the current device and clears everything sent to it, including the queue.</string>
+    <string name="cast_backend_auto">Automatic</string>
+    <string name="cast_backend_google">Google Cast (Play services)</string>
+    <string name="cast_backend_direct">Direct (no Play services)</string>
+    <string name="cast_searching_devices">Searching for cast devices…</string>
+    <string name="cast_no_devices_found">No cast devices found</string>
+    <string name="cast_add_device_by_ip">Add device by IP</string>
+    <string name="cast_device_ip_hint">IP address, e.g. 192.168.1.20</string>
+    <string name="cast_device_not_found">No cast device answered at %1$s</string>
+    <string name="cast_google_failed_try_direct">Google Cast could not connect. Try Settings > Player > Casting backend > Direct.</string>
+    <string name="cast_receiver_error">The TV could not play this video: %1$s</string>
+    <string name="login_failed">Failed to login</string>
+    <string name="action_move_up">Move Up</string>
+    <string name="action_move_down">Move Down</string>
+
+    <string name="too_many_in_feed">Too many sources in your feed, cannot add more than 20</string>
+    <string name="action_sort_feed">Sort feeds</string>
+    <string name="sort_feed_confirmation">Would you like to sort the feeds alphabetically?</string>
+    <string name="saved_searches_feeds">Saved Searches &amp; Feeds</string>
+    <string name="pref_hide_feed">Hide Feed tab</string>
+    <string name="pref_feed_position">Feed tab position</string>
+    <string name="pref_feed_position_summery">Do you want the feed tab to be the first tab in browse? This will make it the default tab when opening browse, not recommended if you\'re on data or a metered network</string>
+
+    <string name="saved_searches">Saved Searches</string>
+    <string name="save_search">Save current search query?</string>
+    <string name="save_search_hint">My search name</string>
+    <string name="save_search_failed_to_load">Failed to load saved searches!</string>
+    <string name="save_search_failed_to_load_message">An error occurred while loading your saved searches.</string>
+    <string name="save_search_delete">Delete saved search query?</string>
+    <string name="save_search_delete_message">Are you sure you wish to delete your saved search query: \'%1$s\'?</string>
+    <string name="save_search_invalid">Saved search invalid, filters have changed</string>
+    <string name="save_search_invalid_name">Invalid saved search name</string>
+
+    <string name="no_source_categories">No source categories available</string>
+    <string name="invalid_category_name">Invalid category name</string>
+
+
+    <string name="feed">Feed</string>
+    <string name="feed_delete">Delete feed item?</string>
+    <string name="feed_tab_empty">You don\'t have any sources in your feed, navigate to the top right to add one</string>
+    <string name="feed_add">Add %1$s to feed?</string>
+
+
+    <string name="pref_source_related_mangas">Suggestions</string>
+    <string name="pref_source_related_mangas_summary">Show source-website's Suggestions while viewing entry</string>
+    <string name="related_mangas_website_suggestions">Website Suggestions</string>
+    <string name="related_mangas_more">More like these...</string>
+    <string name="saved_searches_add_feed">Saved Searches (Hold to add to Feed)</string>
+    <string name="saved_searches_delete">Saved Searches (Hold to delete)</string>
+    <string name="action_display_comfortable_grid_panorama">Panorama comfortable grid</string>
+    <string name="pref_expand_related_animes">Expand Suggestions</string>
+    <string name="pref_expand_related_animes_summary">If turned off, Suggestions won\'t automatically load &amp; show expanded</string>
+    <string name="put_related_animes_in_overflow">Suggestions in overflow</string>
+    <string name="put_related_animes_in_overflow_summary">Put the Suggestions button in the overflow menu instead of on the entry page</string>
+    <string name="pref_show_home_on_related_animes">Home from Suggestions</string>
+    <string name="pref_show_home_on_related_animes_summary">Show an icon while browsing Suggestions to navigate directly back to Home</string>
+    <string name="pref_show_cast">Show Cast</string>
+    <string name="pref_show_cast_summary">Show cast information on anime details page</string>
+    <string name="pref_source_related_animes">Suggestions</string>
+    <string name="pref_source_related_animes_summary">Show source-website's Suggestions while viewing entry</string>
+    <string name="pref_source_relations">Relations</string>
+    <string name="pref_source_relations_summary">Show the source\'s related entries, such as sequels, at the end of the expanded description</string>
+    <string name="pref_source_recommendations">Recommendations</string>
+    <string name="pref_source_recommendations_summary">Show the entries the source recommends at the end of the expanded description</string>
+    <string name="pref_source_navigation">Replace latest button</string>
+    <string name="pref_source_navigation_summery">Replace latest button with a custom browse view that includes both latest and browse</string>
+    <string name="pref_sync_api_key">API key</string>
+    <string name="pref_sync_api_key_summ">Enter the API key to synchronize your library</string>
+    <string name="login_error">Login error</string>
+    <string name="save">Save</string>
+    <!-- Log viewer -->
+    <string name="pref_log_viewer">Log viewer</string>
+    <string name="pref_log_viewer_summary">Read the app log without leaving the app</string>
+    <string name="log_viewer_filter_errors">Errors</string>
+    <string name="log_viewer_filter_downloads">Downloads</string>
+    <string name="log_viewer_filter_cast">Cast</string>
+    <string name="log_viewer_filter_player">Player</string>
+    <string name="log_viewer_filter_network">Network</string>
+    <string name="log_viewer_empty">No log entries</string>
+    <string name="log_viewer_action_clear">Clear log</string>
+    <string name="log_viewer_clear_confirm">Delete all entries from the app log?</string>
+    <string name="log_viewer_scroll_to_bottom">Scroll to newest</string>
+    <!-- Doh Custom -->
+    <string name="pref_doh_custom_url">Custom DoH URL</string>
+    <string name="pref_doh_custom_url_summary">Example: https://dns.example/dns-query</string>
+    <string name="error_doh_custom_invalid">Invalid DoH URL</string>
+    <string name="error_doh_custom_must_use_https">Custom DoH must use https</string>
+    <string name="pref_doh_custom_bootstrap">Custom DoH bootstrap hosts</string>
+    <string name="pref_doh_custom_bootstrap_summary">Comma separated IPs (optional). Example: 1.1.1.1,8.8.8.8</string>
+    <string name="error_doh_custom_bootstrap_invalid">Invalid bootstrap host: %1$s</string>
+    <!-- Episode/Chapter Timestamps -->
+    <string name="pref_show_episode_timestamp">Show episode timestamps</string>
+    <string name="pref_show_episode_timestamp_summary">Show the release date/time on the episode list. Disable this when an extension reports unreliable data</string>
+    <string name="pref_show_chapter_timestamp">Show chapter timestamps</string>
+    <string name="pref_show_chapter_timestamp_summary">Show the release date/time on the chapter list. Disable this when an extension reports unreliable data</string>
+    <!-- Network Stream -->
+    <string name="network_stream">Network stream</string>
+    <string name="network_stream_summary">Play a direct link inside the built-in player</string>
+    <string name="network_stream_url_label">Stream URL</string>
+    <string name="network_stream_url_placeholder">https://example.com/video.m3u8</string>
+    <string name="network_stream_invalid_url">Enter a valid URL</string>
+    <string name="network_stream_title_label">Title (optional)</string>
+    <string name="network_stream_subtitle_label">Subtitle URL (optional)</string>
+    <string name="network_stream_invalid_subtitle">Enter a valid subtitle URL</string>
+    <string name="network_stream_subtitle_language_label">Subtitle label (optional)</string>
+    <string name="network_stream_referer_label">Referer header</string>
+    <string name="network_stream_user_agent_label">User-Agent header</string>
+    <string name="network_stream_headers_label">Additional headers</string>
+    <string name="network_stream_headers_hint">Header-Name: Header value</string>
+    <string name="network_stream_header_error">Header on line %1$d must use the format "Name: Value"</string>
+    <string name="network_stream_play">Play stream</string>
+    <string name="network_stream_reset">Clear fields</string>
+   <!-- Video Player -->
+    <string name="show_splash_ovals_on_double_tap_to_seek">Show ripple when double tap seeking</string>
+    <string name="show_seek_icon">Show seek icon</string>
+    <string name="show_seek_time">Show seek time</string>
+
+    <!-- Player - subtitles -->
+    <string name="player_sheets_subtitles_ass_no">No</string>
+    <string name="player_sheets_subtitles_ass_yes">Yes</string>
+    <string name="player_sheets_subtitles_ass_scale">Scale</string>
+    <string name="player_sheets_subtitles_ass_force">Force</string>
+    <string name="player_sheets_subtitles_ass_strip">Strip</string>
+
+    <!-- Tracking -->
+    <string name="action_set_date">Set date</string>
+    <string name="action_set_date_title">Set upload date</string>
+
+    <string name="pref_tracking_sync_enhanced">Sync progress from enhanced trackers</string>
+    <string name="pref_smart_sync_tracker">Smart sync seasons</string>
+    <string name="pref_smart_sync_tracker_summary">Skip completed items and stop at entry in progress</string>
+
+    <!-- Cover-based theme -->
+    <string name="pref_anime_info">Entry Info Theme</string>
+    <string name="pref_theme_cover_based">Cover-based theme</string>
+    <string name="pref_theme_cover_based_style">Cover-based theme style</string>
+    <string name="pref_custom_theme_style">Custom theme style</string>
+    <string name="pref_theme_cover_based_style_tonalspot">Tonal Spot</string>
+    <string name="pref_theme_cover_based_style_neutral">Neutral</string>
+    <string name="pref_theme_cover_based_style_vibrant">Vibrant</string>
+    <string name="pref_theme_cover_based_style_expressive">Expressive</string>
+    <string name="pref_theme_cover_based_style_rainbow">Rainbow</string>
+    <string name="pref_theme_cover_based_style_fruitsalad">Fruit Salad</string>
+    <string name="pref_theme_cover_based_style_monochrome">Monochrome</string>
+    <string name="pref_theme_cover_based_style_fidelity">Fidelity</string>
+    <string name="pref_theme_cover_based_style_content">Content</string>
+
+    <!-- Panoramic cover -->
+    <string name="pref_panorama_cover">Panoramic cover</string>
+    <string name="pref_panorama_cover_summary">Show wide covers in full without cropping</string>
+
+    <!-- Top align cover -->
+    <string name="pref_top_align_cover">Align cover to top</string>
+    <string name="pref_top_align_cover_summary">Align the cover image to the top instead of center</string>
+
+    <!-- Audio language -->
+    <string name="pref_player_audio_default_language">Default audio language</string>
+    <string name="pref_player_audio_default_language_original">Original language</string>
+    <string name="pref_player_audio_default_language_preferred">Preferred languages list</string>
+    <string name="pref_player_audio_default_language_summary">Original language uses the language the show was made in, from the extension, tracker or title. The preferred languages list below is the fallback when it is unknown or not available.</string>
+    <string name="action_audio_language">Audio language</string>
+    <string name="audio_language_default">Default (%s)</string>
+    <string name="audio_language_original">Original language</string>
+    <string name="audio_language_original_detected">Original language (%s)</string>
+    <string name="audio_language_dialog_message">Used for this show when picking the audio track. Picking an audio track in the player also changes it.</string>
+    <string name="pref_hosters_priority_source_summary">Shared by every extension, only the servers seen in this one are listed</string>
+    <string name="pref_remember_last_video">Remember the last server of each episode</string>
+    <string name="pref_remember_last_video_summary">Reopening an episode starts on the server and quality you were watching, so its cached video is reused</string>
+    <string name="pref_remember_track_choices">Remember subtitles and audio</string>
+    <string name="pref_remember_track_choices_summary">Starts other episodes and anime of the same extension with the subtitles and audio you last picked, when they offer them. Otherwise full subtitles are picked over signs and songs only</string>
+    <string name="pref_video_cache">Video loading and cache</string>
+    <string name="pref_video_disk_cache">Disk cache</string>
+    <string name="pref_video_disk_cache_summary">Animetail keeps what you watched for the next time. mpv uses a temporary file: it loads up to 10 minutes ahead, takes up to the size of the video and is deleted when you close it. Applies the next time the player opens. Current: %s</string>
+    <string name="video_disk_cache_animetail">Animetail</string>
+    <string name="video_disk_cache_mpv">mpv (temporary)</string>
+    <string name="pref_video_cache_size">Video cache size</string>
+    <string name="pref_video_cache_size_summary">Keeps what you watched on the device so it starts instantly next time. If it fails, the video is played without it. Current: %s</string>
+    <string name="pref_video_cache_off">Off</string>
+    <string name="pref_video_cache_clear">Clear video cache</string>
+    <string name="pref_video_cache_clear_summary">In use: %s</string>
+    <string name="pref_video_cache_cleared">Video cache cleared</string>
+    <string name="pref_video_cache_clear_source_summary">Removes the video buffer saved for the episodes of this extension</string>
+    <string name="pref_video_cache_clear_anime_summary">Removes the video buffer saved for the episodes of this anime</string>
+    <string name="pref_clear_video_cache_when_done">Clear an episode\'s video cache when it\'s done</string>
+    <string name="pref_clear_video_cache_when_done_summary">When it\'s marked as seen or downloaded, the buffer saved for it is no longer needed</string>
+    <string name="pref_preload_next_episode">Preload next episode</string>
+    <string name="pref_preload_next_episode_summary">Near the end of an episode, gets the links of the next one and downloads its first seconds so it opens right away</string>
+    <string name="pref_player_buffer">Memory buffer</string>
+    <string name="pref_player_buffer_summary">How much video the player keeps in memory ahead of and behind the current position. More helps on unstable connections but uses more RAM. Applies the next time the player opens. Current: %s</string>
+    <string name="pref_player_buffer_auto">Automatic</string>
+    <string name="pref_prefetch_video_segments">Download ahead</string>
+    <string name="pref_prefetch_video_segments_summary">While watching HLS videos, downloads the next 40 seconds or so in parallel to avoid pauses on slow servers. On slow servers, also downloads other videos over several connections. Uses more data if you stop watching early</string>
+    <string name="pref_fast_video_start">Fast video start</string>
+    <string name="pref_fast_video_start_summary">Analyzes less of the video before playing it so it starts sooner, and loads the subtitles it doesn\'t start with while it plays. If a video plays without audio, without picture or with the wrong size, turn this option off. Applies the next time the player opens</string>
+    <string name="pref_retry_failed_video_parts">Retry parts of the video that fail</string>
+    <string name="no_working_video">None of the source\'s servers gave a working link for this video. Try again later or use another source.</string>
+    <string name="pref_reload_links_when_none_work">Ask the source again when no link works</string>
+    <string name="pref_reload_links_when_none_work_summary">When an episode comes back without servers, which busy sites sometimes do, or none of its videos can be played or downloaded, asks the source again, skipping the link cache, before giving up. Also applies to downloads, casting and the next-episode preload</string>
+    <string name="pref_retry_failed_video_parts_summary">When the connection or the server fails, waits and downloads that part again instead of skipping it, so playback doesn\'t jump ahead or show a broken picture. Applies the next time the player opens</string>
+    <string name="opening_external_player">Opening in external player…</string>
+    <!-- Opening and ending skip -->
+    <string name="pref_opening_skip_mode">Openings and recaps</string>
+    <string name="pref_ending_skip_mode">Endings</string>
+    <string name="pref_chapter_skip_off">Off</string>
+    <string name="pref_chapter_skip_button">Show skip button</string>
+    <string name="pref_chapter_skip_countdown">Skip after a countdown</string>
+    <string name="pref_chapter_skip_auto">Skip automatically</string>
+    <string name="pref_chapter_skip_play_next">Play next episode</string>
+    <string name="pref_chapter_skip_countdown_time">Countdown length</string>
+    <string name="player_ending_play_next_toast">%1$s - playing next episode in %2$d seconds</string>
+    <!-- Webtoon detection -->
+    <string name="pref_detect_webtoons">Detect webtoons automatically</string>
+    <string name="pref_show_auto_scroll_bar">Show auto-scroll bar</string>
+    <string name="pref_show_auto_scroll_bar_summary">Auto-scroll and retry all, below the chapter title in the reader menu</string>
+    <string name="pref_detect_webtoons_summary">Open series tagged as webtoon, manhwa or manhua, or with very tall pages, in long strip without gaps. A reading mode set on a series always wins.</string>
+
+    <!-- Video fallback -->
+    <string name="player_video_stalled">No playback progress for %d seconds</string>
+    <string name="player_custom_button_runtime_error">Custom button error: %s</string>
+    <!-- Download queue progress -->
+    <string name="download_state_queued">Queued</string>
+    <string name="download_state_starting">Finding a working server…</string>
+    <string name="download_state_preparing">Starting download…</string>
+    <string name="download_state_unfinished">Didn\'t finish, starts again with the queue</string>
+    <string name="download_state_stalled">Stalled, waiting for data</string>
+    <string name="download_state_finished">Finished</string>
+    <string name="download_progress_size">%1$s of %2$s</string>
+    <string name="download_progress_size_estimated">%1$s of ~%2$s</string>
+    <string name="download_time_left">%s left</string>
+    <string name="download_summary_active">Downloading %1$d of %2$d</string>
+    <string name="download_summary_queued">%d queued</string>
+    <string name="download_summary_paused">Paused, %d in queue</string>
+    <string name="download_summary_unfinished">%d didn\'t finish</string>
+    <string name="download_summary_time_left">%s left for the current downloads</string>
+    <!-- Secret categories -->
+    <string name="action_make_category_secret">Make secret</string>
+    <string name="action_make_category_not_secret">Stop keeping secret</string>
+    <string name="pref_secret_categories_require_auth">Unlock secret categories with screen lock</string>
+    <string name="pref_secret_categories_require_auth_summary">Ask for your fingerprint, face or device PIN after the unlock gesture</string>
+    <string name="secret_categories_info">Mark a category as secret with the lock button in Edit categories. Its entries stay out of the library, updates and history. Tap the library title 5 times quickly to show them, until you leave the library or the app.</string>
+    <string name="secret_categories_unlock_title">Show secret categories</string>
+    <!-- New episode downloads -->
+    <string name="pref_auto_download_restrictions">New episode downloads device restrictions</string>
+    <string name="pref_auto_download_restrictions_info">New episodes the library update queues wait in the download queue until the device meets these restrictions, besides Only on Wi-Fi. Episodes you download yourself don\'t wait.</string>
+    <string name="download_held_metered">New episodes will download on an unmetered network</string>
+    <string name="download_held_not_charging">New episodes will download when the device is charging</string>
+    <!-- Download storage -->
+    <string name="download_low_storage_title">Downloads paused: storage almost full</string>
+    <string name="download_low_storage">Only %1$s left on the download storage. Free up space, then resume the downloads.</string>
+
+    <string name="pref_keep_orientation_near_square">Don\'t rotate on near-square screens</string>
+    <string name="pref_keep_orientation_near_square_summary">On an unfolded foldable or other almost square screen, keep the screen as you hold it instead of forcing the orientation above</string>
+    <string name="pref_auto_portrait_vertical_videos">Auto-portrait for vertical videos</string>
+    <string name="pref_auto_portrait_vertical_videos_summary">Rotate to portrait when the video is taller than it is wide, like short dramas</string>
+
+    <!-- Download failures -->
+    <string name="download_failed_videos">Failed: %s</string>
+    <string name="download_no_video_file">The download didn\'t produce a video file</string>
+    <string name="download_video_unreadable">Couldn\'t open the video</string>
+    <string name="download_video_unresolved">Couldn\'t get the video link</string>
+    <string name="action_retry_with_other_video">Retry with another video</string>
+    <string name="download_no_other_videos">No other videos are left for this episode</string>
+    <string name="label_recent_download_issues">Recent download issues</string>
+    <string name="download_issues_empty">No download issues</string>
+    <string name="action_clear_download_issues">Clear</string>
+    <string name="download_issue_next_video">Moved on to the next video</string>
+    <string name="download_issue_retried">Retried the last video left</string>
+    <string name="download_issue_failed">Download failed</string>
+    <!-- Opening/ending detection -->
+    <string name="pref_detect_op_ed">Detect openings/endings in downloads (experimental)</string>
+    <string name="pref_detect_op_ed_summary">Finds the opening and ending of downloaded episodes from the audio they share with the other downloaded episodes of the show, so they can be skipped. Needs at least 2 downloaded episodes, and is only used when the source and AniSkip have no opening or ending for the episode.</string>
+    <string name="action_detect_op_ed">Detect openings/endings</string>
+    <string name="op_ed_detection_started">Detecting openings and endings in the downloaded episodes</string>
+    <string name="op_ed_detection_not_enough">Needs at least 2 downloaded episodes</string>
+    <string name="op_ed_detection_result">Found openings in %1$d and endings in %2$d of %3$d downloaded episodes</string>
+    <string name="op_ed_detection_result_some_unreadable">Found openings in %1$d and endings in %2$d of %3$d downloaded episodes; couldn\'t read %4$d of them</string>
+    <string name="op_ed_detection_unreadable">Couldn\'t read %1$d of %2$d downloaded episodes, needs at least 2 readable ones</string>
+    <!-- Auto-download new episodes -->
+    <string name="action_auto_download_new_episodes">Auto-download new episodes</string>
+    <string name="auto_download_dialog_message">Whether the library update downloads this show\'s new episodes. Default follows Settings > Downloads > Download new episodes and its categories.</string>
+    <string name="auto_download_dialog_message_season">Whether the library update downloads this season\'s new episodes. Default follows the show, then Settings > Downloads > Download new episodes and its categories.</string>
+    <string name="auto_download_default">Default</string>
+    <string name="auto_download_always">Always</string>
+    <string name="auto_download_never">Never</string>
+    <!-- Player horizontal swipe -->
+    <string name="pref_horizontal_swipe_gesture">Horizontal swipe</string>
+    <string name="horizontal_swipe_speed">Speed</string>
+    <string name="horizontal_swipe_off">Off</string>
+    <string name="player_video_option_priority">Audio and quality</string>
+    <string name="pref_parallel_downloads_any_source">Download in parallel from any source</string>
+    <string name="pref_download_retry_fresh_link">Retry failed downloads with a fresh link</string>
+    <string name="pref_download_try_other_servers">Try other servers when the chosen video fails</string>
+    <string name="pref_download_try_other_servers_summary">A download queued with a video picked by you, from the player or from the download queue, moves on to the other servers, in your server priority order, if that video can\'t be downloaded</string>
+    <string name="pref_download_retry_fresh_link_summary">When a server\'s link fails, for example because it expired, it gets a new one from the same server once before trying another server</string>
+    <string name="pref_download_read_ahead">Download ahead over several connections</string>
+    <string name="pref_download_read_ahead_summary">Fetches the next parts of an episode at the same time, which speeds up servers that are slow per connection, such as MP4Upload. Turn it off if a server refuses several connections</string>
+    <string name="pref_parallel_downloads_any_source_summary">Fills the maximum downloads with any queued episodes, whatever their source or anime. Some servers allow only one download at a time and make the rest wait</string>
+    <string name="pref_play_finished_download">Play downloads once finished</string>
+    <string name="pref_play_finished_download_summary">When the episode being watched finishes downloading, it keeps playing from the downloaded file, at the same position</string>
+    <string name="cast_episode_no_video">No video found to cast this episode</string>
+    <string name="cast_library_nothing_to_watch">The selected anime have no episodes left to watch</string>
+    <string name="cast_loading_video">Loading the video to cast…</string>
+    <string name="cast_sending_episodes">Loading the links of %1$d episodes and adding them to the queue…</string>
+    <string name="cast_episodes_sent">%1$d of %2$d episodes sent to the device</string>
+    <string name="cast_send_title">Send to the cast device</string>
+    <string name="cast_send_remember">Remember my choice</string>
+    <string name="cast_send_play_now">Play now</string>
+    <string name="cast_send_add_to_queue">Add to queue</string>
+    <string name="cast_send_play_now_summary">Replaces what the device is playing</string>
+    <string name="cast_send_add_to_queue_summary">Plays after what is on the device now</string>
+    <string name="pref_always_play_on_cast">Always play on Google Cast/Direct Cast</string>
+    <string name="pref_always_play_on_cast_summary">Tapping an episode sends it to the cast device, connecting to one first if none is</string>
+    <string name="cast_send_remember_summary">Change it in Settings > Player > Cast Settings</string>
+    <string name="pref_cast_skip_av1_videos">Avoid AV1 videos</string>
+    <string name="pref_cast_skip_av1_videos_summary">Most cast devices can't play AV1, so episodes are sent from another server when one has a different format</string>
+    <string name="cast_av1_warning">This video is AV1, which most cast devices can't play. If it doesn't start, pick another server</string>
+    <string name="cast_send_mode_ask">Ask every time</string>
+    <string name="pref_cast_send_mode">Sending an episode</string>
+    <string name="pref_cast_tapped_episodes">Cast tapped episodes</string>
+    <string name="pref_cast_tapped_episodes_summary">While a device is connected, tapping an episode sends it there instead of opening the player</string>
+    <string name="pref_cast_controls">Cast controls</string>
+    <string name="cast_controls_bubble">Floating button</string>
+    <string name="cast_controls_mini_player">Mini player</string>
+    <string name="pref_treat_early_end_as_error">Treat an early end as an error</string>
+    <string name="pref_treat_early_end_as_error_summary">A video that stops long before its end, or jumps to it by itself, isn\'t marked as watched and doesn\'t start the next episode</string>
+    <string name="player_video_ended_early">The video ended before its end</string>
+
+
+    <string name="pref_cast_retry_other_server">Retry episodes that fail</string>
+    <string name="pref_cast_retry_other_server_summary">When the TV can\'t play an online episode, it gets a fresh link from the same server, then up to 2 other servers, before moving on</string>
+    <string name="pref_cast_continue_same_episode">Continue the episode already on the TV</string>
+    <string name="pref_cast_continue_same_episode_summary">Sending the episode the TV is playing opens its controls instead of loading it again. Turn it off to resend from the start or to reload a frozen stream</string>
+    <string name="pref_cast_keep_queue_on_drop">Keep the queue when the connection drops</string>
+    <string name="pref_cast_keep_queue_on_drop_summary">If the Google Cast session ends on its own, the queue is kept so you can resume it after reconnecting</string>
+    <string name="pref_cast_queue_autoplay">Play the cast queue automatically</string>
+
+
+    <string name="pref_cast_remember_speed">Remember the cast speed</string>
+    <string name="pref_cast_remember_speed_summary">When off, every new episode starts at 1x</string>
+    <string name="pref_cast_queue_autoplay_summary">With direct casting, the next queued episode starts when one ends</string>
+
+
+    <string name="cast_command_failed">The TV didn\'t respond, try again</string>
+
+
+    <string name="cast_status_connecting">Connecting…</string>
+
+
+    <string name="cast_status_nothing_loaded">Nothing is playing</string>
+
+
+    <string name="cast_status_loading">Loading the video…</string>
+
+
+    <string name="cast_status_buffering">Buffering…</string>
+
+
+    <string name="cast_status_playing">Playing</string>
+
+
+    <string name="cast_status_paused">Paused</string>
+    <string name="cast_switch_time">Switch the time shown</string>
+
+
+    <string name="cast_status_finished">Finished</string>
+
+
+    <string name="cast_status_failed">The TV couldn\'t play this video</string>
+
+
+    <string name="cast_playing_on">On %1$s</string>
+
+
+    <string name="cast_up_next">Up next</string>
+
+
+    <string name="cast_next_starts_in">Next episode in %1$d s</string>
+
+
+    <string name="cast_queue_empty">Episodes you add to the queue play here one after another</string>
+
+
+    <string name="cast_move_up">Move up</string>
+
+
+    <string name="cast_speed">Speed</string>
+
+
+    <string name="cast_rewind_10s">Rewind 10s</string>
+
+
+    <string name="google_cast_sheet_title">Cast with Google Cast</string>
+    <string name="google_cast_sheet_subtitle">Pick a TV or Chromecast on your Wi-Fi</string>
+    <string name="cast_available_devices">Available devices</string>
+    <string name="cast_nothing_playing">Nothing is playing yet</string>
+    <string name="pref_google_cast_custom_picker">Animetail device picker for Google Cast</string>
+    <string name="pref_google_cast_custom_picker_summary">When off, Google’s own cast dialog is used</string>
+    <string name="cast_tv_volume">TV volume</string>
+    <string name="cast_mute">Mute</string>
+    <string name="cast_unmute">Unmute</string>
+    <string name="cast_muted">Muted</string>
+    <string name="cast_status_stopped">Stopped</string>
+    <string name="cast_queue_now_playing">Now playing</string>
+    <string name="cast_queue_played_label">Played</string>
+    <string name="cast_queue_next">Next</string>
+    <string name="cast_queue_waiting">In queue</string>
+    <string name="cast_move_down">Move down</string>
+    <string name="cast_play_again">Play again</string>
+    <string name="cast_queue_history">History</string>
+    <string name="cast_queue_removed_label">Removed from the queue</string>
+    <string name="cast_queue_add_again">Add to the queue again</string>
+    <string name="cast_queue_nothing_next">Nothing else in the queue</string>
+    <string name="cast_volume_hold_hint">Hold a button to change it faster</string>
+    <string name="cast_queue_play_now">Play now</string>
+    <string name="cast_queue_options">Episode options</string>
+    <string name="cast_muted_level">The volume stays at %1$d%%</string>
+    <string name="cast_queue_forget">Delete from history</string>
+    <string name="cast_queue_failed_label">Couldn't play</string>
+    <string name="cast_stop_video">Stop video</string>
+    <string name="cast_stop_casting">Stop casting</string>
+
+
+
+
+    <string name="cast_minimize">Minimize</string>
+
+
+    <string name="cast_sheet_title">Cast to a device</string>
+
+
+    <string name="cast_sheet_subtitle">The phone and the TV must be on the same Wi-Fi network</string>
+
+
+    <string name="cast_direct_mode">Direct casting, no Google Play services needed</string>
+
+
+    <string name="cast_device_tap_to_connect">Tap to connect</string>
+    <string name="cast_device_connect">Connect</string>
+
+
+    <string name="cast_device_connected">Connected</string>
+
+
+    <string name="cast_open_controls">Open controls</string>
+
+
+    <string name="cast_disconnect">Disconnect</string>
+    <string name="cast_disconnect_title">Disconnect from %1$s?</string>
+    <string name="cast_disconnect_message">The TV stops playing and the episodes waiting in the playback queue are removed.</string>
+
+
+    <string name="cast_search_again">Search again</string>
+
+
+    <string name="cast_no_devices_tips">Make sure the TV is on and connected to the same Wi-Fi. Guest networks and VPNs often block casting.</string>
+
+
+    <string name="cast_now_casting">Casting now</string>
+
+
+    <string name="cast_send_current_video">Send this video</string>
+    <string name="cast_quality">Quality</string>
+    <string name="cast_forward_10s">Forward 10s</string>
+    <string name="pref_library_progress_banner">Show progress banner</string>
+    <string name="pref_library_progress_banner_summary">Shows library updates and syncs at the top of the app</string>
+    <string name="pref_library_progress_banner_style">Progress banner style</string>
+    <string name="progress_banner_simple">Simple</string>
+    <string name="progress_banner_detailed">Detailed</string>
+    <string name="progress_banner_show_details">Show details</string>
+    <string name="progress_banner_hide_details">Hide details</string>
+    <string name="progress_banner_counts">%1$d of %2$d</string>
+    <string name="progress_banner_checking_label">Checking</string>
+    <string name="progress_banner_tile_checked">Checked</string>
+    <string name="progress_banner_tile_updates">With updates</string>
+    <string name="progress_banner_tile_failed">Failed</string>
+    <string name="progress_banner_tile_left">Left</string>
+    <string name="progress_banner_seconds">~%d s</string>
+    <string name="progress_banner_minutes">~%d min</string>
+    <string name="progress_banner_calculating">Calculating…</string>
+    <string name="label_library_update_errors">Library update errors</string>
+    <string name="label_library_update_errors_count">Library update errors (%d)</string>
+    <string name="library_update_errors_empty">No library update errors</string>
+    <string name="action_clear_library_update_errors">Clear errors</string>
+    <string name="action_reshuffle_library">Reshuffle library</string>
+    <string name="pref_manual_update_ignores_release_period">Check every entry when updating manually</string>
+    <string name="pref_manual_update_ignores_release_period_summary">Updates you start yourself don\'t skip entries outside their predicted release time. Scheduled updates still do.</string>
+    <string name="library_menu_update_library_summary">Look for new episodes or chapters in every category</string>
+    <string name="library_menu_update_category">Update “%1$s”</string>
+    <string name="library_menu_update_category_summary">Only the entries in this tab</string>
+    <string name="library_menu_check_every_entry">Check everything now</string>
+    <string name="library_update_nothing_due">Nothing due today: no entry expects something new.</string>
+    <string name="library_menu_check_every_entry_summary">Updates the library without skipping entries not expected to release today</string>
+    <string name="library_menu_sync_summary">Sends and receives your library and progress through your sync service</string>
+    <string name="library_menu_reindex_downloads_summary">Checks again which episodes or chapters are on the device</string>
+    <string name="library_menu_random_summary">Opens a random entry from this tab</string>
+    <string name="pref_notify_skipped_updates">Notify skipped entries</string>
+    <string name="pref_notify_skipped_updates_summary">After an update you start yourself, show how many entries it skipped and why</string>
+    <string name="pref_use_tracker_airing_time">Use the next episode\'s airing time</string>
+    <string name="pref_use_tracker_airing_time_summary">When a tracker knows when the next episode airs, smart updates check for it then</string>
+
+    <!-- Downloaded titles -->
+    <string name="downloads_library_title">Downloads</string>
+    <string name="downloads_library_refresh">Rescan downloads</string>
+    <string name="downloads_cast_connect">Connect a Cast device</string>
+    <string name="downloads_library_empty">No completed downloads yet</string>
+    <string name="downloads_all_titles">All titles</string>
+    <string name="downloads_in_library">In library</string>
+    <string name="downloads_outside_library">Outside library</string>
+    <string name="downloads_all_sources">All sources</string>
+    <string name="downloads_sort_count">Most downloads</string>
+    <string name="downloads_open_title">Open title</string>
+    <string name="downloads_more_actions">More actions</string>
+    <string name="downloads_delete_finished">Delete finished downloads</string>
+    <string name="downloads_no_playable_items">No downloaded episodes or chapters are available to open.</string>
+    <string name="downloads_watched">Watched</string>
+    <string name="downloads_read">Read</string>
+    <string name="downloads_in_progress">Started</string>
+    <string name="downloads_delete_message">This removes the downloaded files. Downloads protected by your settings are kept.</string>
+    <string name="downloads_file_missing">This download is no longer available on disk.</string>
+    <string name="downloads_load_error">Could not load downloads.</string>
+    <string name="downloads_open_error">Could not open this download.</string>
+    <string name="downloads_queue_count">%1$s (%2$d)</string>
+    <string name="downloads_showing_titles">%1$d of %2$d titles</string>
+    <string name="downloads_your_library">Downloaded titles</string>
+    <string name="downloads_sort_size">Largest first</string>
+    <string name="downloads_clear_filters">Clear filters</string>
+    <string name="downloads_measuring_size">Calculating…</string>
+    <string name="downloads_size_unavailable">Unavailable</string>
+    <string name="downloads_storage_details">Storage details</string>
+    <string name="downloads_volume_free">Free space</string>
+    <string name="downloads_volume_used">Volume used</string>
+    <string name="downloads_volume_total">Volume capacity</string>
+    <string name="downloads_location">Downloads folder</string>
+    <string name="downloads_watched_count">%1$d/%2$d watched</string>
+    <string name="downloads_read_count">%1$d/%2$d read</string>
+    <string name="downloads_watch_position">Resume at %1$s</string>
+    <string name="downloads_read_position">Resume at page %1$d</string>
+    <string name="downloads_file_size">File size</string>
+    <string name="downloads_file_name">File name</string>
+    <string name="downloads_file_path">File path</string>
+    <string name="downloads_file_format">Format</string>
+    <string name="downloads_item_duration">Duration</string>
+    <string name="downloads_file_modified">File modified</string>
+    <string name="downloads_item_release">Release</string>
+    <string name="downloads_file_section">File</string>
+    <string name="downloads_video_section">Media details</string>
+    <string name="downloads_video_resolution">Resolution</string>
+    <string name="downloads_video_resolution_value">%1$d × %2$d · %3$s</string>
+    <string name="downloads_video_codec">Video codec</string>
+    <string name="downloads_video_bitrate">Video bitrate</string>
+    <string name="downloads_video_frame_rate">Frame rate</string>
+    <string name="downloads_audio_codec">Audio codec</string>
+    <string name="downloads_audio_bitrate">Audio bitrate</string>
+    <string name="downloads_audio_sample_rate">Sample rate</string>
+    <string name="downloads_audio_channels">Audio channels</string>
+    <string name="downloads_audio_channels_value">%1$d · %2$s</string>
+    <string name="downloads_audio_mono">Mono</string>
+    <string name="downloads_audio_stereo">Stereo</string>
+    <string name="downloads_audio_surround">Surround</string>
+    <string name="downloads_video_tracks">Video tracks</string>
+    <string name="downloads_audio_tracks">Audio tracks</string>
+    <string name="downloads_subtitle_tracks">Subtitle tracks</string>
+    <string name="downloads_page_count">Pages</string>
+    <string name="downloads_page_count_value">%1$d pages</string>
+    <string name="downloads_storage_heading">Storage</string>
+    <string name="downloads_view_storage">View details</string>
+    <string name="downloads_storage_anime">Anime downloads</string>
+    <string name="downloads_storage_manga">Manga downloads</string>
+    <string name="downloads_other_used">Other space used</string>
+    <string name="downloads_largest_titles">Largest downloads</string>
+    <string name="downloads_carousel_position">Cover %1$d of %2$d</string>
+    <string name="downloads_cast_all">Add all downloaded episodes to the Cast queue</string>
+    <string name="downloads_genres">Genres</string>
+    <string name="downloads_episode_view">View</string>
+    <string name="downloads_chapter_view">View</string>
+    <string name="downloads_episode_card_overlay">Text and menu over artwork</string>
+    <string name="downloads_episodes_per_row">Grid · %1$d per row</string>
+    <string name="downloads_chapters_per_row">Grid · %1$d per row</string>
+    <string name="downloads_item_status">Status</string>
+    <string name="downloads_showing_items">%1$d of %2$s</string>
+    <string name="downloads_show_all_items">Show all</string>
+    <string name="downloads_order_original">Original order</string>
+    <string name="downloads_order_modified">Recently modified</string>
+    <string name="downloads_order_number_ascending">Number: lowest first</string>
+    <string name="downloads_order_number_descending">Number: highest first</string>
+    <string name="downloads_more_summary">Anime and manga saved on this device</string>
+    <string name="downloads_delete_all">Delete all downloads</string>
+    <string name="downloads_delete_selected">Delete selected downloads</string>
+    <string name="downloads_select">Select</string>
+    <string name="downloads_filter_in_progress">In progress</string>
+    <string name="downloads_delete_titles_summary">%1$d titles · %2$s</string>
+    <string name="downloads_item_details">Download details</string>
+    <string name="downloads_synopsis">Synopsis</string>
+    <string name="downloads_sort_recent">Most recent</string>
+    <string name="downloads_quality_4k">4K</string>
+    <string name="downloads_quality_progressive">%1$sp</string>
+    <string name="downloads_bitrate_mbps">%1$s Mb/s</string>
+    <string name="downloads_bitrate_kbps">%1$s kb/s</string>
+    <string name="downloads_frame_rate">%1$s fps</string>
+    <string name="downloads_sample_rate_khz">%1$s kHz</string>
+    <string name="pref_enable_dlna_cast">Enable DLNA casting</string>
+    <string name="pref_enable_dlna_cast_summary">Find compatible TVs from the player’s cast menu. Downloaded episodes are recommended: online links often fail or stop on DLNA TVs</string>
+    <string name="pref_dlna_autoplay_next">Play the next queued episode on DLNA</string>
+    <string name="pref_dlna_autoplay_next_summary">When an episode ends, the next one in the queue starts on the TV by itself</string>
+    <string name="cast_dlna_speed_unsupported">DLNA TVs play at normal speed only</string>
+    <string name="cast_dlna_error">Could not complete the DLNA request. Check the TV and try again.</string>
+    <string name="cast_dlna_video_unavailable">This video is unavailable for DLNA. Open an online video or a downloaded episode and try again.</string>
+    <string name="cast_device_type_google_cast">Google Cast</string>
+    <string name="cast_device_type_dlna">DLNA</string>
+    <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
+    <string name="cast_device_type_samsung">Samsung · %1$s</string>
+    <string name="pref_use_tracker_info">Use the tracker\'s info</string>
+    <string name="pref_use_tracker_info_summary">When you start tracking an entry, show the tracker\'s title, author, artist and description. Anything missing comes from the extension. Your own edits and the tags don\'t change</string>
+    <string name="pref_show_feed_tab">Feed tab</string>
+    <string name="pref_show_in_library_items">Show entries already in library</string>
+    <string name="pref_show_in_anime_library_items">Show anime entries already in library</string>
+    <string name="pref_show_in_manga_library_items">Show manga entries already in library</string>
+    <string name="pref_show_hidden_categories">Show hidden categories in the categories and storage screens</string>
+    <string name="pref_show_missing_chapter_indicators">Show missing chapter indicators</string>
+    <string name="pref_swipe_seek_live_video">Move the video while swiping to seek</string>
+    <string name="pref_swipe_seek_live_video_summary">Pauses and seeks the video itself instead of showing a small preview above the seekbar. Online videos may take a moment to catch up</string>
+    <string name="upcoming_this_week">This week</string>
+    <string name="upcoming_next_week">Next week</string>
+    <string name="upcoming_last_week">Last week</string>
+    <string name="upcoming_week_of">Week of %1$s</string>
+    <string name="upcoming_tomorrow">Tomorrow</string>
+    <string name="upcoming_yesterday">Yesterday</string>
+    <string name="upcoming_next_release">Up next</string>
+    <string name="upcoming_show_month">Show month</string>
+    <string name="upcoming_show_week">Show week</string>
+    <string name="upcoming_previous_week">Previous week</string>
+    <string name="upcoming_next_week_action">Next week</string>
+    <string name="updates_filter_all">All</string>
+    <string name="updates_time_left">%1$d min left</string>
+    <string name="updates_page_badge">Page %1$d</string>
+    <string name="updates_new_entry">NEW · %1$s</string>
+    <string name="updates_time_now">Now</string>
+    <string name="updates_time_minutes_ago">%1$d min ago</string>
+    <string name="updates_time_hours_ago">%1$d h ago</string>
+    <string name="updates_seen_badge">Seen</string>
+    <string name="updates_read_badge">Read</string>
+    <string name="updates_grid_portrait">Portrait</string>
+    <string name="updates_grid_landscape">Landscape</string>
+    <string name="updates_grid_title">Grid layout</string>
+    <string name="updates_grid_description">How many small covers each row shows. The large card and the row of two stay as they are.</string>
+    <string name="updates_grid_portrait_caption">With the phone upright</string>
+    <string name="updates_grid_landscape_caption">With the phone sideways or on a tablet</string>
+    <string name="updates_grid_active">In use</string>
+    <string name="updates_grid_auto_caption">Automatic: depends on the screen width</string>
+    <string name="updates_more_filters">More filters</string>
+    <string name="player_link_works">%s: the new link works</string>
+    <string name="player_link_still_fails">%s: the link still fails</string>
+    <string name="pref_category_download_conversion">Conversion</string>
+    <string name="pref_convert_downloads">Convert downloaded episodes</string>
+    <string name="pref_convert_downloads_summary">Converts each episode once downloaded, for players or devices that can\'t play the format the server sends</string>
+    <string name="pref_converted_container">Format</string>
+    <string name="download_container_mp4">MP4 (plays almost everywhere)</string>
+    <string name="download_container_mkv">MKV (keeps every audio track, subtitle and font)</string>
+    <string name="pref_converted_video_codec">Video codec</string>
+    <string name="download_video_codec_original">Keep the original (no quality loss)</string>
+    <string name="download_video_codec_h264">H.264 / AVC (most compatible)</string>
+    <string name="download_video_codec_h265">H.265 / HEVC (smaller files)</string>
+    <string name="pref_delete_original_after_converting">Delete the original after converting</string>
+    <string name="pref_delete_original_after_converting_summary">Recommended. The original is only deleted once the converted video is checked to be playable. When off, it is kept next to it and the app plays the converted one</string>
+    <string name="download_conversion_info">Converting uses the device\'s hardware encoder: re-encoding takes a few minutes per episode and lowers the quality a little. Videos are never upscaled. HDR and Dolby Vision videos keep their original video, since the encoder would wash out their colors, and re-encoded video is 8-bit. MP4 can\'t hold image subtitles or fonts: they are dropped and styled subtitles become plain text. If a conversion fails, the downloaded video is kept as it is</string>
+    <string name="downloads_kept_original">Converted, original kept (%1$s)</string>
+    <string name="downloads_delete_kept_original">Delete the original</string>
+    <string name="downloads_restore_kept_original">Go back to the original</string>
+    <string name="downloads_delete_kept_originals">Delete the kept originals</string>
+    <string name="downloads_restore_kept_originals">Go back to the originals</string>
+    <string name="downloads_keep_video_failed">Some videos couldn\'t be changed</string>
+    <string name="pref_conversion_preset">Preset</string>
+    <string name="download_preset_automatic">Automatic: only what this device can\'t play (recommended)</string>
+    <string name="download_preset_balanced">Quality and size: MKV + H.265</string>
+    <string name="download_preset_compatible">Universal compatibility: MP4 + H.264 + AAC</string>
+    <string name="download_preset_space_saver">Space saver: MKV + H.265, up to 720p</string>
+    <string name="download_preset_custom">Custom: the options below</string>
+    <string name="pref_converted_max_height">Maximum resolution</string>
+    <string name="download_max_height_original">Keep the original</string>
+    <string name="pref_converted_quality">Quality</string>
+    <string name="download_quality_high">High (bigger files)</string>
+    <string name="download_quality_balanced">Balanced (about like the original)</string>
+    <string name="download_quality_small">Small files</string>
+    <string name="pref_converted_audio">Audio</string>
+    <string name="download_audio_original">Keep the original</string>
+    <string name="download_audio_aac">AAC (most compatible)</string>
+    <string name="download_converting_progress">Converting (%d%%)</string>
+    <string name="download_state_converting">Converting to the format picked in the settings…</string>
+    <string name="download_conversion_failed">A download couldn\'t be converted, so the original video was kept</string>
+    <string name="history_layout_compact">Compact view</string>
+    <string name="history_layout_detailed">Detailed view</string>
+    <string name="history_select">Select</string>
+    <string name="history_play_selected">Play</string>
+    <string name="pref_library_removal">Removing entries</string>
+    <string name="pref_confirm_library_removal">Confirm before removing from library</string>
+    <string name="pref_confirm_library_removal_summary">When off, entries are removed right away. The library and the entry\'s page still ask what to do with their downloads</string>
+    <string name="pref_confirm_database_clear">Confirm before clearing the database</string>
+    <string name="pref_confirm_database_clear_summary">When off, the selected sources are cleared right away. Entries with read chapters or seen episodes are kept</string>
+    <string name="delete_removed_downloads_title">Delete the downloads too?</string>
+    <string name="delete_removed_downloads_message">Some of the entries you are removing have downloads.</string>
+    <string name="delete_removed_downloads_keep">Keep</string>
+    <string name="track_no_services_available">None of your connected tracking services can track this entry</string>
+
+    <string name="pref_category_long_press">Long press</string>
+    <string name="pref_long_press_gesture">Long press action</string>
+    <string name="long_press_screenshot">Screenshot options</string>
+    <string name="long_press_speed_2x">Hold to play at 2x speed</string>
+    <string name="player_sheets_more_screenshot">Screenshot</string>
+    <string name="clear_db_keep_seen">Keep entries with watched episodes</string>
+    <string name="clear_db_seen_warning">Watched episodes and progress of non-library entries will be lost</string>
+</resources>

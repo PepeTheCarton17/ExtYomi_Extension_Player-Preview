@@ -101,6 +101,7 @@ import eu.kanade.tachiyomi.ui.player.carousel.buildCarouselEntryItems
 import eu.kanade.tachiyomi.ui.player.carousel.carouselStableKey
 import eu.kanade.tachiyomi.ui.player.carousel.normalizeCarouselChannel
 import eu.kanade.tachiyomi.ui.player.carousel.runCarouselCatching
+import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.controls.components.IndexedSegment
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
@@ -318,6 +319,7 @@ class PlayerViewModel @JvmOverloads constructor(
     val selectedAudio = _selectedAudio.asStateFlow()
 
     val isLoadingTracks = MutableStateFlow(true)
+    val isCasting = MutableStateFlow(false)
 
     private val _hosterList = MutableStateFlow<List<Hoster>>(emptyList())
     val hosterList = _hosterList.asStateFlow()
@@ -1250,6 +1252,10 @@ class PlayerViewModel @JvmOverloads constructor(
         // An unasked jump to the last frame is not watched time; ignore it for progress/history.
         val totalSeconds = effectiveDurationSeconds()
         if (!earlyEndDetector.onPosition(pos, totalSeconds.takeIf { it > 0f })) return false
+        // The paused phone still reports its own, older position (a resize redraws by seeking); while
+        // casting, the device's position is the one shown and saved.
+        if (isCasting.value) return false
+        if (!paused.value) forgetCastPosition()
         if (pos > playbackStartPosition + 0.25f) playbackProgressed = true
         onSecondReached(pos.toInt(), totalSeconds.toInt())
         _pos.update { pos }
@@ -1314,7 +1320,9 @@ class PlayerViewModel @JvmOverloads constructor(
                     delay(1.seconds)
                     if (playbackId != this@PlayerViewModel.playbackId) break
                     // The player pauses itself while a video loads; only a pause after that is the user's
-                    val pausedByUser = (paused.value && !isLoadingEpisode.value) || activity.isInPictureInPictureMode
+                    val pausedByUser = (paused.value && !isLoadingEpisode.value) ||
+                        isCasting.value ||
+                        activity.isInPictureInPictureMode
                     if (stallDetector.tick(pausedByUser)) {
                         activity.runOnUiThread { MPVLib.command(arrayOf("stop")) }
                         onPlaybackError(
@@ -1886,7 +1894,8 @@ class PlayerViewModel @JvmOverloads constructor(
 
     private fun setPausedState() {
         pausedState.value?.let {
-            if (it) {
+            // A video that finishes loading while casting would otherwise start playing on the phone too.
+            if (it || isCasting.value) {
                 pause()
             } else {
                 unpause()
@@ -1997,13 +2006,20 @@ class PlayerViewModel @JvmOverloads constructor(
         }
     }
 
+    // A seek on the phone, even while paused, moves it away from where the cast device stopped.
+    private fun forgetCastPosition() {
+        currentEpisode.value?.id?.let(CastProgressSync::forgetLastSeen)
+    }
+
     fun seekBy(offset: Int, precise: Boolean = false) {
+        forgetCastPosition()
         chapterSkipPlanner.onUserSeek()
         earlyEndDetector.onSeekRequested(target = null, duration = null)
         MPVLib.command(arrayOf("seek", offset.toString(), if (precise) "relative+exact" else "relative"))
     }
 
     fun seekTo(position: Int, precise: Boolean = true) {
+        forgetCastPosition()
         chapterSkipPlanner.onUserSeek()
         seekToInternal(position, precise)
     }
@@ -2411,6 +2427,25 @@ class PlayerViewModel @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Shows the cast device's position and, while it plays this same episode, saves its progress
+     * like local playback does. A queue may have moved the device on to another episode.
+     */
+    fun updateCastProgress(position: Float, castDuration: Float, castEpisodeId: Long?) {
+        _pos.update { position }
+        if (castEpisodeId == null || castEpisodeId != currentEpisode.value?.id) return
+        // The phone may not have loaded the video yet, so its duration can be 0 and would skip the
+        // save; the device's own duration is used first. Nothing is saved only when neither is known.
+        onSecondReached(position.toInt(), castDuration.toInt().takeIf { it > 0 } ?: duration.value.toInt())
+    }
+
+    fun resumeFromCast() {
+        val lastPosition = _pos.value
+        if (lastPosition > 0) {
+            seekTo(lastPosition.toInt())
+        }
+    }
+
     // ====== OLD ======
 
     private val eventChannel = Channel<Event>()
@@ -2465,6 +2500,7 @@ class PlayerViewModel @JvmOverloads constructor(
                 !downloadManager.isEpisodeDownloaded(
                     it.name,
                     it.scanlator,
+                    it.url,
                     anime.title,
                     anime.source,
                 ) ||
@@ -2472,6 +2508,7 @@ class PlayerViewModel @JvmOverloads constructor(
                 downloadManager.isEpisodeDownloaded(
                     it.name,
                     it.scanlator,
+                    it.url,
                     anime.title,
                     anime.source,
                 ) ||
@@ -5425,6 +5462,7 @@ class PlayerViewModel @JvmOverloads constructor(
                     downloadManager.isEpisodeDownloaded(
                         episode.name,
                         episode.scanlator,
+                        episode.url,
                         anime.title,
                         anime.source,
                     )
@@ -6436,6 +6474,7 @@ class PlayerViewModel @JvmOverloads constructor(
             downloadManager.isEpisodeDownloaded(
                 episode.name,
                 episode.scanlator,
+                episode.url,
                 anime.title,
                 resolvedSourceId,
             )

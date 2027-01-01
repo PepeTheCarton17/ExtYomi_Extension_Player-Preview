@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.outlined.LabelOff
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkRemove
+import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Image
@@ -68,6 +69,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.icons.MaterialSymbols
@@ -92,6 +94,7 @@ fun EntryBottomActionMenu(
     onDeleteClicked: (() -> Unit)? = null,
     onExternalClicked: (() -> Unit)? = null,
     onInternalClicked: (() -> Unit)? = null,
+    onCastClicked: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -111,9 +114,22 @@ fun EntryBottomActionMenu(
             val haptic = LocalHapticFeedback.current
             val confirm =
                 remember {
-                    mutableStateListOf(false, false, false, false, false, false, false, false, false, false, false)
+                    mutableStateListOf(
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                    )
                 }
-            val confirmRange = 0..<11
+            val confirmRange = 0..<12
             var resetJob: Job? = remember { null }
             val onLongClickItem: (Int) -> Unit = { toConfirmIndex ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -245,6 +261,15 @@ fun EntryBottomActionMenu(
                         onClick = onInternalClicked,
                     )
                 }
+                if (!isManga && onCastClicked != null) {
+                    Button(
+                        title = stringResource(TLMR.strings.action_cast),
+                        icon = Icons.Outlined.Cast,
+                        toConfirm = confirm[11],
+                        onLongClick = { onLongClickItem(11) },
+                        onClick = onCastClicked,
+                    )
+                }
             }
         }
     }
@@ -314,6 +339,7 @@ fun LibraryBottomActionMenu(
     hasGroupCover: Boolean,
     isManga: Boolean,
     modifier: Modifier = Modifier,
+    onCastClicked: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -332,7 +358,7 @@ fun LibraryBottomActionMenu(
             val compactActions by uiPreferences.libraryActionsAsList().collectAsState()
             val scope = rememberCoroutineScope()
             val haptic = LocalHapticFeedback.current
-            val confirm = remember { mutableStateListOf(false, false, false, false, false) }
+            val confirm = remember { mutableStateListOf(false, false, false, false, false, false) }
             var resetJob: Job? = remember { null }
             val onLongClickItem: (Int) -> Unit = { toConfirmIndex ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -422,6 +448,15 @@ fun LibraryBottomActionMenu(
                             isManga = isManga,
                         )
                     }
+                }
+                if (!isManga && onCastClicked != null) {
+                    Button(
+                        title = stringResource(TLMR.strings.action_cast),
+                        icon = Icons.Outlined.Cast,
+                        toConfirm = confirm[5],
+                        onLongClick = { onLongClickItem(5) },
+                        onClick = onCastClicked,
+                    )
                 }
                 Button(
                     title = stringResource(MR.strings.action_delete),

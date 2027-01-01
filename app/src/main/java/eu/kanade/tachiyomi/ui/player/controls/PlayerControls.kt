@@ -61,6 +61,7 @@ import eu.kanade.presentation.more.settings.screen.player.HosterPriorityDialog
 import eu.kanade.presentation.more.settings.screen.player.custombutton.getButtons
 import eu.kanade.presentation.theme.playerRippleConfiguration
 import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.Dialogs
 import eu.kanade.tachiyomi.ui.player.Panels
 import eu.kanade.tachiyomi.ui.player.PlayerActivity
@@ -68,6 +69,11 @@ import eu.kanade.tachiyomi.ui.player.PlayerUpdates
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
 import eu.kanade.tachiyomi.ui.player.Sheets
 import eu.kanade.tachiyomi.ui.player.VideoAspect
+import eu.kanade.tachiyomi.ui.player.cast.CastBackend
+import eu.kanade.tachiyomi.ui.player.cast.components.CastSheet
+import eu.kanade.tachiyomi.ui.player.cast.components.ConnectedCast
+import eu.kanade.tachiyomi.ui.player.cast.components.rememberConnectedCast
+import eu.kanade.tachiyomi.ui.player.cast.dlna.openDlnaControls
 import eu.kanade.tachiyomi.ui.player.controls.components.BrightnessOverlay
 import eu.kanade.tachiyomi.ui.player.controls.components.BrightnessSlider
 import eu.kanade.tachiyomi.ui.player.controls.components.ControlsButton
@@ -100,10 +106,16 @@ val LocalPlayerButtonsClickEvent = staticCompositionLocalOf { {} }
 @Composable
 fun PlayerControls(
     viewModel: PlayerViewModel,
+    castManager: CastManager,
     onBackPress: () -> Unit,
     modifier: Modifier = Modifier,
     carouselMode: Boolean = false,
 ) {
+    var showCastSheet by remember { mutableStateOf(false) }
+    val castState by castManager.castState.collectAsState()
+    val dlnaConnected = rememberConnectedCast() == ConnectedCast.DLNA
+    val context = LocalContext.current
+    val isSendingToCast by castManager.isLoading.collectAsState()
     val spacing = MaterialTheme.padding
     val playerPreferences = remember { Injekt.get<PlayerPreferences>() }
     val gesturePreferences = remember { Injekt.get<GesturePreferences>() }
@@ -507,6 +519,14 @@ fun PlayerControls(
                             isEpisodeOnline = isEpisodeOnline,
                             onMoreClick = { viewModel.showSheet(Sheets.More) },
                             onMoreLongClick = { viewModel.showPanel(Panels.VideoFilters) },
+                            castState = if (dlnaConnected) CastManager.CastState.CONNECTED else castState,
+                            onCastClick = { if (dlnaConnected) openDlnaControls(context) else showCastSheet = true },
+                            isCastEnabled = { playerPreferences.enableCast().get() },
+                            useGoogleCastButton = castManager.backend == CastBackend.GOOGLE_CAST &&
+                                !playerPreferences.googleCastCustomPicker().get() &&
+                                !playerPreferences.enableDlnaCast().get(),
+                            onSendToCastClick = { castManager.loadRemoteMedia() },
+                            isSendingToCast = isSendingToCast,
                         )
                     }
                     // Bottom right controls
@@ -764,6 +784,14 @@ fun PlayerControls(
 
         BrightnessOverlay(
             brightness = currentBrightness,
+        )
+    }
+
+    if (showCastSheet) {
+        CastSheet(
+            castManager = castManager,
+            viewModel = viewModel,
+            onDismissRequest = { showCastSheet = false },
         )
     }
 }

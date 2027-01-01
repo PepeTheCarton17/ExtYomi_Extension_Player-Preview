@@ -21,8 +21,8 @@ android {
     defaultConfig {
         applicationId = "com.pepethecarton17.extyomi"
 
-        versionCode = 228
-        versionName = "0.4.43"
+        versionCode = 229
+        versionName = "0.4.44"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")
@@ -208,6 +208,7 @@ kotlin {
 dependencies {
     implementation(projects.i18n)
     implementation(projects.i18nAniyomi)
+    implementation(projects.i18nTail)
     implementation(projects.core.archive)
     implementation(projects.core.common)
     implementation(projects.coreMetadata)
@@ -317,6 +318,12 @@ dependencies {
         exclude(module = "image-decoder")
     }
     implementation(libs.image.decoder)
+    implementation(libs.webgpuviewer) {
+        // Keep the app's Compose 2025.03 and core 1.15 stack: the viewer only needs androidx.webgpu.
+        isTransitive = false
+    }
+    implementation(libs.webgpu)
+    implementation(libs.bundles.cast)
 
     // UI libraries
     implementation(libs.material)
