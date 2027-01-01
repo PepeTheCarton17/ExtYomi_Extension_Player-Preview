@@ -105,7 +105,7 @@ internal class AnimeExtensionApi {
 
             val extensions = with(json) {
                 response
-                    .parseAs<List<AnimeExtensionJsonObject>>()
+                    .parseAs<List<AnimeExtensionJsonObject>>(json)
                     .toExtensions(repoBaseUrl)
             }
             if (extensions.isNotEmpty()) {
@@ -129,7 +129,7 @@ internal class AnimeExtensionApi {
 
             val parsedIndex = with(json) {
                 // Explicit serializer lookup so R8 full mode keeps the nested store graph.
-                decodeFromJsonResponse(AnimeExtensionStoreJsonObject.serializer(), response)
+                decodeFromJsonResponse(AnimeExtensionStoreJsonObject.serializer(), response, json)
             }
             rememberRepoSigningKey(repoBaseUrl, parsedIndex.signingKey)
             val extensions = parsedIndex.extensionList.extensions.toExtensions(repoBaseUrl)

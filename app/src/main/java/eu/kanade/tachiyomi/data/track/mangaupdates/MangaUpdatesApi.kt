@@ -44,7 +44,7 @@ class MangaUpdatesApi(
         val listItem = with(json) {
             authClient.newCall(GET("$BASE_URL/v1/lists/series/${track.remote_id}"))
                 .awaitSuccess()
-                .parseAs<MUListItem>()
+                .parseAs<MUListItem>(json)
         }
 
         val rating = getSeriesRating(track)
@@ -118,7 +118,7 @@ class MangaUpdatesApi(
             with(json) {
                 authClient.newCall(GET("$BASE_URL/v1/series/${track.remote_id}/rating"))
                     .awaitSuccess()
-                    .parseAs<MURating>()
+                    .parseAs<MURating>(json)
             }
         } catch (e: Exception) {
             null
@@ -166,7 +166,7 @@ class MangaUpdatesApi(
                 ),
             )
                 .awaitSuccess()
-                .parseAs<MUSearchResult>()
+                .parseAs<MUSearchResult>(json)
                 .results
                 .map { it.record }
         }
@@ -185,7 +185,7 @@ class MangaUpdatesApi(
                 ),
             )
                 .awaitSuccess()
-                .parseAs<MULoginResponse>()
+                .parseAs<MULoginResponse>(json)
                 .context
         }
     }

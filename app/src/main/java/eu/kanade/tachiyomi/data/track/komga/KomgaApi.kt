@@ -40,12 +40,12 @@ class KomgaApi(
                     if (url.contains(READLIST_API)) {
                         client.newCall(GET(url, headers))
                             .awaitSuccess()
-                            .parseAs<ReadListDto>()
+                            .parseAs<ReadListDto>(json)
                             .toTrack()
                     } else {
                         client.newCall(GET(url, headers))
                             .awaitSuccess()
-                            .parseAs<SeriesDto>()
+                            .parseAs<SeriesDto>(json)
                             .toTrack()
                     }
                 }
@@ -57,9 +57,9 @@ class KomgaApi(
                     .awaitSuccess().let {
                         with(json) {
                             if (url.contains("/api/v1/series/")) {
-                                it.parseAs<ReadProgressV2Dto>()
+                                it.parseAs<ReadProgressV2Dto>(json)
                             } else {
-                                it.parseAs<ReadProgressDto>().toV2()
+                                it.parseAs<ReadProgressDto>(json).toV2()
                             }
                         }
                     }

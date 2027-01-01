@@ -75,7 +75,7 @@ class HomeFeedDataSource(
                 ),
             )
                 .awaitSuccess()
-                .parseAs<AniListFeedResponse>()
+                .parseAs<AniListFeedResponse>(json)
                 .data
                 .page
                 .media

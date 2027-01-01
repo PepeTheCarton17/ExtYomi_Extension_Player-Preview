@@ -117,7 +117,7 @@ class OpenSubtitlesProvider(
         return with(json) {
             client.newCall(GET(url, headers(withBody = false)))
                 .awaitSuccess()
-                .parseAs<SearchResponse>()
+                .parseAs<SearchResponse>(json)
         }
     }
 
@@ -129,7 +129,7 @@ class OpenSubtitlesProvider(
         val download = with(json) {
             client.newCall(POST("$API_URL/download", headers(withBody = true), body = payload))
                 .awaitSuccess()
-                .parseAs<DownloadResponse>()
+                .parseAs<DownloadResponse>(json)
         }
         val link = download.link?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException(

@@ -175,7 +175,7 @@ class FlareSolverrInterceptor(
                                         ),
                                     ).toRequestBody(jsonMediaType),
                                 ),
-                            ).awaitSuccess().parseAs<FlareSolverResponse>()
+                            ).awaitSuccess().parseAs<FlareSolverResponse>(json)
                     }
                 }
 

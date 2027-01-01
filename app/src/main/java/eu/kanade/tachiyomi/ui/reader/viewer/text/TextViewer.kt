@@ -946,7 +946,7 @@ private class TextPageHolder(
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
                 logcat(LogPriority.ERROR, e) { "TextViewer: failed to load page text" }
-                errorMessage = with(webView.context) { e.formattedMessage }
+                errorMessage = e.formattedMessage(webView.context)
                 ""
             }
             val hasText = html.isNotBlank()

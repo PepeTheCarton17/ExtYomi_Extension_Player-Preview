@@ -70,7 +70,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                     ),
                 )
                     .awaitSuccess()
-                    .parseAs<ALAddEntryResult>()
+                    .parseAs<ALAddEntryResult>(json)
                     .let {
                         track
                     }
@@ -163,7 +163,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                     ),
                 )
                     .awaitSuccess()
-                    .parseAs<ALAddEntryResult>()
+                    .parseAs<ALAddEntryResult>(json)
                     .let {
                         track
                     }
@@ -283,7 +283,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                     ),
                 )
                     .awaitSuccess()
-                    .parseAs<ALSearchResult>()
+                    .parseAs<ALSearchResult>(json)
                     .data.page.media
                     .map { it.toALManga().toTrack() }
             }
@@ -340,7 +340,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                     ),
                 )
                     .awaitSuccess()
-                    .parseAs<ALSearchResult>()
+                    .parseAs<ALSearchResult>(json)
                     .data.page.media
                     .map { it.toALAnime().toTrack() }
             }
@@ -419,7 +419,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                     ),
                 )
                     .awaitSuccess()
-                    .parseAs<ALUserListEntryQueryResult>()
+                    .parseAs<ALUserListEntryQueryResult>(json)
                     .data.page.mediaList
                     .map { it.toALUserManga() }
                     .firstOrNull()
@@ -495,7 +495,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                     ),
                 )
                     .awaitSuccess()
-                    .parseAs<ALUserListEntryQueryResult>()
+                    .parseAs<ALUserListEntryQueryResult>(json)
                     .data.page.mediaList
                     .map { it.toALUserAnime() }
                     .firstOrNull()
@@ -540,7 +540,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                     ),
                 )
                     .awaitSuccess()
-                    .parseAs<ALCurrentUserResult>()
+                    .parseAs<ALCurrentUserResult>(json)
                     .let {
                         val viewer = it.data.viewer
                         Pair(viewer.id, viewer.mediaListOptions.scoreFormat)

@@ -170,7 +170,7 @@ internal class MangaExtensionApi {
             val parsedIndex = with(json) {
                 // Use the explicit compiler-generated serializer rather than the reified serializer<T>()
                 // lookup, which R8 full mode can break for a nested @Serializable graph like this one.
-                decodeFromJsonResponse(ExtensionRepoJsonObject.serializer(), response)
+                decodeFromJsonResponse(ExtensionRepoJsonObject.serializer(), response, json)
             }
             rememberRepoSigningKey(repoBaseUrl, parsedIndex.signingKey)
             val extensions = parsedIndex.extensionList.extensions.toExtensions(repoBaseUrl)
@@ -197,7 +197,7 @@ internal class MangaExtensionApi {
 
             val extensions = with(json) {
                 response
-                    .parseAs<List<ExtensionJsonObject>>()
+                    .parseAs<List<ExtensionJsonObject>>(json)
                     .toExtensions(repoBaseUrl)
             }
             if (extensions.isNotEmpty()) {
