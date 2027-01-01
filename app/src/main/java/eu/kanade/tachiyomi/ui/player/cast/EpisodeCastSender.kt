@@ -74,7 +74,8 @@ class EpisodeCastSender(private val context: Context) {
             return sendToDlna(anime, episode, video, mode, quiet)
         }
         val livePositionMs = withUIContext { CastProgressSync.livePositionMs(context, episode.id) }
-        val keepsPlaying = mode != CastSendMode.ADD_TO_QUEUE && video == null &&
+        val keepsPlaying = mode != CastSendMode.ADD_TO_QUEUE &&
+            video == null &&
             continuesOnDevice(livePositionMs, openControls = !quiet)
         if (keepsPlaying) return true
         val castVideo = video ?: withIOContext { bestVideo(anime, episode) }
@@ -161,7 +162,8 @@ class EpisodeCastSender(private val context: Context) {
         alreadyLoaded: Boolean,
     ): Boolean {
         val playerState = client.mediaStatus?.playerState
-        val append = alreadyLoaded || (playerState != null && playerState != MediaStatus.PLAYER_STATE_IDLE) ||
+        val append = alreadyLoaded ||
+            (playerState != null && playerState != MediaStatus.PLAYER_STATE_IDLE) ||
             client.mediaQueue.itemCount > 0
         val result = if (append) {
             client.queueInsertItems(items.toTypedArray(), MediaQueueItem.INVALID_ITEM_ID, null).awaitResult()

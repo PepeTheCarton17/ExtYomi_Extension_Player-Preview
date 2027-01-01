@@ -124,11 +124,12 @@ class AnimeCastController internal constructor(
 
     // A DLNA receiver is picked in the same sheet as either cast backend.
     private val isConnectedToCurrentBackend: Boolean
-        get() = connected == ConnectedCast.DLNA || if (castManager.backend == CastBackend.DIRECT) {
-            connected == ConnectedCast.DIRECT
-        } else {
-            connected == ConnectedCast.GOOGLE_CAST
-        }
+        get() = connected == ConnectedCast.DLNA ||
+            if (castManager.backend == CastBackend.DIRECT) {
+                connected == ConnectedCast.DIRECT
+            } else {
+                connected == ConnectedCast.GOOGLE_CAST
+            }
 
     internal fun onConnectionChanged() {
         if (!isConnectedToCurrentBackend) return
