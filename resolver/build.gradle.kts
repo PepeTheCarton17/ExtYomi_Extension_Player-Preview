@@ -1,5 +1,6 @@
 plugins {
     id("mihon.android.application")
+    kotlin("android")
 }
 
 base {
