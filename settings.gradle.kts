@@ -1,7 +1,7 @@
 pluginManagement {
     resolutionStrategy {
         eachPlugin {
-            val regex = "com.android.(library|application)".toRegex()
+            val regex = "com.android.(library|application|kotlin.multiplatform.library)".toRegex()
             if (regex matches requested.id.id) {
                 useModule("com.android.tools.build:gradle:${requested.version}")
             }

@@ -1,6 +1,7 @@
 package mihon.buildlogic
 
 import com.android.build.api.dsl.CommonExtension
+import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import org.gradle.accessors.dm.LibrariesForAndroidx
 import org.gradle.accessors.dm.LibrariesForCompose
 import org.gradle.accessors.dm.LibrariesForKotlinx
@@ -15,6 +16,8 @@ import org.gradle.kotlin.dsl.the
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginExtension
 import org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
+import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.io.File
 
@@ -58,6 +61,26 @@ internal fun Project.configureAndroid(commonExtension: CommonExtension) {
     dependencies {
         "coreLibraryDesugaring"(libs.desugar)
     }
+}
+
+@OptIn(ExperimentalKotlinGradlePluginApi::class)
+internal fun Project.configureKmpAndroid(
+    namespace: String,
+    consumerProguard: String? = null,
+    withHostTest: Boolean = true,
+) {
+    val kotlin = extensions.getByName("kotlin") as KotlinMultiplatformExtension
+    kotlin.applyDefaultHierarchyTemplate()
+    kotlin.targets.withType<KotlinMultiplatformAndroidLibraryTarget>().configureEach {
+        this.namespace = namespace
+        compileSdk = AndroidConfig.COMPILE_SDK
+        minSdk = AndroidConfig.MIN_SDK
+        enableCoreLibraryDesugaring = true
+        if (withHostTest) withHostTest { }
+        if (consumerProguard != null) optimization.consumerKeepRules.files(file(consumerProguard))
+    }
+    configureTest()
+    dependencies.add("coreLibraryDesugaring", libs.desugar.get())
 }
 
 internal fun Project.configureCompose(commonExtension: CommonExtension) {
