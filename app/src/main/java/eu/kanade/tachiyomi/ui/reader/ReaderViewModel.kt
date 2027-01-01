@@ -7,6 +7,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import ca.mpreg.imagedecoder.ImageDecoder
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.entries.manga.interactor.SetMangaViewerFlags
 import eu.kanade.domain.entries.manga.model.readerOrientation
@@ -72,7 +73,6 @@ import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.decoder.ImageDecoder
 import tachiyomi.domain.category.manga.interactor.GetMangaCategories
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.entries.manga.interactor.GetManga
@@ -847,16 +847,7 @@ class ReaderViewModel @JvmOverloads constructor(
     @Suppress("TooGenericExceptionCaught")
     private fun readPageSize(page: ReaderPage): WebtoonDetection.PageSize? = try {
         page.stream?.invoke()?.use { stream ->
-            val decoder = ImageDecoder.newInstance(stream, false, null) ?: return@use null
-            try {
-                if (decoder.width > 0 && decoder.height > 0) {
-                    WebtoonDetection.PageSize(decoder.width, decoder.height)
-                } else {
-                    null
-                }
-            } finally {
-                decoder.recycle()
-            }
+            ImageDecoder.open(stream).use { WebtoonDetection.PageSize(it.width, it.height) }
         }
     } catch (e: Exception) {
         logcat(LogPriority.WARN, e) { "Could not measure page ${page.index}" }
