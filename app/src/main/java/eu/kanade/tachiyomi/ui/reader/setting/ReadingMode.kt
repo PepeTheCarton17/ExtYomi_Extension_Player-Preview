@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.setting
 
 import androidx.annotation.DrawableRes
+import ca.mpreg.webgpuviewer.renderer.WebGpuRenderer
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.R
@@ -71,8 +72,17 @@ enum class ReadingMode(
             return mode.type is ViewerType.Pager
         }
 
-        fun toViewer(preference: Int?, activity: ReaderActivity): Viewer {
-            if (Injekt.get<BasePreferences>().highQualityRenderer().get()) {
+        fun toViewer(
+            preference: Int?,
+            activity: ReaderActivity,
+            allowHighQuality: Boolean = true,
+        ): Viewer {
+            // The WebGPU renderer needs a compatible adapter/device (and its WGSL features);
+            // without one the viewer would draw nothing, so use the standard viewer instead.
+            val highQualityAvailable = allowHighQuality &&
+                Injekt.get<BasePreferences>().highQualityRenderer().get() &&
+                runCatching { WebGpuRenderer.isAvailable }.getOrDefault(false)
+            if (highQualityAvailable) {
                 return when (fromPreference(preference)) {
                     LEFT_TO_RIGHT -> WebGpuViewer(activity, isReversed = false, isVertical = false)
                     RIGHT_TO_LEFT -> WebGpuViewer(activity, isReversed = true, isVertical = false)

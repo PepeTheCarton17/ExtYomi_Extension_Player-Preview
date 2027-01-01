@@ -24,6 +24,7 @@ import ca.mpreg.webgpuviewer.renderer.GainmapInput
 import ca.mpreg.webgpuviewer.renderer.Image
 import ca.mpreg.webgpuviewer.renderer.ImageFilterWgsl
 import ca.mpreg.webgpuviewer.renderer.Sampler
+import ca.mpreg.webgpuviewer.renderer.WebGpuRenderer
 import ca.mpreg.webgpuviewer.transition.TransitionBasic
 import ca.mpreg.webgpuviewer.transition.TransitionCube
 import ca.mpreg.webgpuviewer.transition.TransitionCubeOuter
@@ -235,7 +236,20 @@ open class WebGpuViewer(
         }
     }
 
+    private val onDeviceLostCallback: () -> Unit = {
+        activity.onWebGpuRendererUnavailable(
+            runCatching { WebGpuRenderer.unavailableReason }.getOrNull(),
+        )
+    }
+
     init {
+        // Fail soft: when the GPU cannot draw (no adapter, surface lost, device lost), leave the
+        // WebGPU viewer instead of staying on a black screen.
+        viewerState.onRenderUnavailable = { reason ->
+            activity.onWebGpuRendererUnavailable(reason)
+        }
+        WebGpuRenderer.onDeviceLost = onDeviceLostCallback
+
         scope.launch(decodeDispatcher) {
             try {
                 while (!destroyed) {
@@ -1043,6 +1057,11 @@ open class WebGpuViewer(
     }
 
     override fun destroy() {
+        viewerState.onRenderUnavailable = null
+        if (WebGpuRenderer.onDeviceLost === onDeviceLostCallback) {
+            WebGpuRenderer.onDeviceLost = null
+        }
+
         // Before the interrupt: taken mid-decode, only the flag stops the worker parking.
         destroyed = true
         scope.cancel()
