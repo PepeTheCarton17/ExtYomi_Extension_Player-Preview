@@ -12,8 +12,8 @@ jobs:
   build:
     if: github.repository == 'PepeTheCarton17/ExtYomi_Extension_Player-Preview'
     runs-on: ubuntu-latest
-    # Release builds take ~13 min; anything past this is a hang, not a slow build.
-    timeout-minutes: 45
+    # Release builds with all ABIs and R8 can take over 30 min; anything past this is a hang.
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
@@ -36,7 +36,7 @@ jobs:
           echo "KEYSTORE_FILE=$RUNNER_TEMP/extyomi-preview.p12" >> "$GITHUB_ENV"
 
       - name: Build signed preview APKs
-        timeout-minutes: 35
+        timeout-minutes: 50
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}

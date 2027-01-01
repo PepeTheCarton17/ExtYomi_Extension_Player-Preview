@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.watchparty.connection
 
+import eu.kanade.tachiyomi.BuildConfig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -26,9 +27,10 @@ class RelayAddressTest {
     }
 
     @Test
-    fun `its port is kept, and one of the same network can go without HTTPS while testing`() {
+    fun `its port is kept, and one of the same network can go without HTTPS only while testing`() {
         assertEquals("https://party.example.dev:8443", findRelayAddress("party.example.dev:8443/health"))
-        assertEquals("http://192.168.1.5:8080", findRelayAddress("ws://192.168.1.5:8080/health"))
+        val local = findRelayAddress("ws://192.168.1.5:8080/health")
+        assertEquals(if (BuildConfig.DEBUG) "http://192.168.1.5:8080" else null, local)
     }
 
     @ParameterizedTest

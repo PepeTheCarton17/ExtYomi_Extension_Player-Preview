@@ -2,9 +2,11 @@ package eu.kanade.tachiyomi.data.watchparty.episode
 
 import app.cash.sqldelight.Query
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
+import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.watchparty.room.WatchedContent
 import io.mockk.coEvery
 import io.mockk.every
@@ -22,6 +24,7 @@ import tachiyomi.domain.entries.anime.interactor.GetAnimeFavorites
 import tachiyomi.domain.entries.anime.interactor.NetworkToLocalAnime
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
+import tachiyomi.domain.source.anime.model.StubAnimeSource
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.mi.data.AnimeDatabase
 
@@ -58,11 +61,19 @@ class PartyEpisodeFinderTest {
             coEvery { await(any()) } answers { entries.first { it.title == firstArg<Anime>().title } }
         },
         updateFromRemote = mockk(relaxed = true),
-        sourceManager = mockk<AnimeSourceManager> {
-            every { getCatalogueSources() } returns listOf(source)
-            every { this@mockk.get(any<Long>()) } returns source
-            every { getOrStub(any()).name } returns "Source"
-            every { isInitialized } returns MutableStateFlow(true)
+        sourceManager = object : AnimeSourceManager {
+            override val isInitialized = MutableStateFlow(true)
+            override val catalogueSources = MutableStateFlow(listOf(source))
+
+            override fun get(sourceKey: Long): AnimeSource = source
+
+            override fun getOrStub(sourceKey: Long): AnimeSource = source
+
+            override fun getOnlineSources(): List<AnimeHttpSource> = emptyList()
+
+            override fun getCatalogueSources(): List<AnimeCatalogueSource> = listOf(source)
+
+            override fun getStubSources(): List<StubAnimeSource> = emptyList()
         },
         sourcePreferences = mockk {
             every { pinnedAnimeSources().get() } returns emptySet()
