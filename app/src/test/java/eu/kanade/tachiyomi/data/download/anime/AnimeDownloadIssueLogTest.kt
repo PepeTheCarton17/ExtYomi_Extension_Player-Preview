@@ -22,7 +22,7 @@ class AnimeDownloadIssueLogTest {
         every { getSharedPreferences("download_issues_anime", any()) } returns preferences
     }
     private val source = mockk<AnimeHttpSource> { every { name } returns "Test source" }
-    private val anime = Anime.create().copy(id = 1, ogTitle = "Show")
+    private val anime = Anime.create().copy(id = 1, title = "Show")
 
     private fun log() = AnimeDownloadIssueLog(context, json)
 
