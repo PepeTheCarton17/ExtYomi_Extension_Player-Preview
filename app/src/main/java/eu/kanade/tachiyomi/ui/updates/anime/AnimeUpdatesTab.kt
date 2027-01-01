@@ -11,17 +11,22 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.UpdatesDesign
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.NavigatorAdaptiveSheet
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.entries.anime.EpisodeOptionsDialogScreen
+import eu.kanade.presentation.updates.AnimeUpdatesFilterDialog
 import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog
 import eu.kanade.presentation.updates.anime.AnimeUpdateScreen
+import eu.kanade.presentation.updates.anime.DetailedAnimeUpdatesScreen
 import eu.kanade.presentation.util.LocalNavigateUp
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
 import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
@@ -35,10 +40,14 @@ import kotlinx.coroutines.launch
 import mihon.feature.upcoming.anime.UpcomingAnimeScreen
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.domain.updates.service.UpdatesPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
+import tachiyomi.presentation.core.util.collectAsState as collectPreferenceAsState
 
 @Composable
 fun Screen.animeUpdatesTab(
@@ -49,6 +58,10 @@ fun Screen.animeUpdatesTab(
     val screenModel = rememberScreenModel { AnimeUpdatesScreenModel() }
     val scope = rememberCoroutineScope()
     val state by screenModel.state.collectAsState()
+    val uiPreferences = remember { Injekt.get<UiPreferences>() }
+    val updatesPreferences = remember { Injekt.get<UpdatesPreferences>() }
+    val updatesDesign = remember { uiPreferences.updatesDesign() }
+    val design by updatesDesign.collectPreferenceAsState()
     val cast = rememberAnimeCastController()
 
     val navigateUp: (() -> Unit)? = if (fromMore) LocalNavigateUp.current else null
@@ -73,32 +86,65 @@ fun Screen.animeUpdatesTab(
         titleRes = AYMR.strings.label_anime_updates,
         searchEnabled = false,
         content = { contentPadding, _ ->
-            AnimeUpdateScreen(
-                state = state,
-                snackbarHostState = screenModel.snackbarHostState,
-                lastUpdated = screenModel.lastUpdated,
-                onClickCover = { item -> navigator.push(AnimeScreen(item.update.animeId)) },
-                onSelectAll = screenModel::toggleAllSelection,
-                onInvertSelection = screenModel::invertSelection,
-                onUpdateLibrary = screenModel::updateLibrary,
-                onDownloadEpisode = screenModel::downloadEpisodes,
-                onMultiBookmarkClicked = screenModel::bookmarkUpdates,
-                onMultiFillermarkClicked = screenModel::fillermarkUpdates,
-                onMultiMarkAsSeenClicked = screenModel::markUpdatesSeen,
-                onMultiDeleteClicked = screenModel::showConfirmDeleteEpisodes,
-                onUpdateSelected = screenModel::toggleSelection,
-                onOpenEpisode = { updateItem: AnimeUpdatesItem, altPlayer: Boolean ->
-                    scope.launchIO {
-                        openEpisode(updateItem, altPlayer)
-                    }
-                    Unit
-                },
-                onCastClicked = ::castUpdates.takeIf { cast.canSendEpisodes },
-            )
+            if (design == UpdatesDesign.DETAILED) {
+                DetailedAnimeUpdatesScreen(
+                    state = state,
+                    snackbarHostState = screenModel.snackbarHostState,
+                    onClickCover = { item -> navigator.push(AnimeScreen(item.update.animeId)) },
+                    onSelectAll = screenModel::toggleAllSelection,
+                    onInvertSelection = screenModel::invertSelection,
+                    onUpdateLibrary = screenModel::updateLibrary,
+                    onDownloadEpisode = screenModel::downloadEpisodes,
+                    onMultiBookmarkClicked = screenModel::bookmarkUpdates,
+                    onMultiFillermarkClicked = screenModel::fillermarkUpdates,
+                    onMultiMarkAsSeenClicked = screenModel::markUpdatesSeen,
+                    onMultiDeleteClicked = screenModel::showConfirmDeleteEpisodes,
+                    onGroupSelected = screenModel::toggleGroupSelection,
+                    onUpdateSelected = screenModel::toggleSelection,
+                    onOpenEpisode = { updateItem: AnimeUpdatesItem, altPlayer: Boolean ->
+                        scope.launchIO {
+                            openEpisode(updateItem, altPlayer)
+                        }
+                        Unit
+                    },
+                    onCastClicked = ::castUpdates.takeIf { cast.canSendEpisodes },
+                    onQuickFilterSelected = screenModel::setQuickFilter,
+                    onOpenMoreFilters = screenModel::showFilterDialog,
+                )
+            } else {
+                AnimeUpdateScreen(
+                    state = state,
+                    snackbarHostState = screenModel.snackbarHostState,
+                    lastUpdated = screenModel.lastUpdated,
+                    onClickCover = { item -> navigator.push(AnimeScreen(item.update.animeId)) },
+                    onSelectAll = screenModel::toggleAllSelection,
+                    onInvertSelection = screenModel::invertSelection,
+                    onUpdateLibrary = screenModel::updateLibrary,
+                    onDownloadEpisode = screenModel::downloadEpisodes,
+                    onMultiBookmarkClicked = screenModel::bookmarkUpdates,
+                    onMultiFillermarkClicked = screenModel::fillermarkUpdates,
+                    onMultiMarkAsSeenClicked = screenModel::markUpdatesSeen,
+                    onMultiDeleteClicked = screenModel::showConfirmDeleteEpisodes,
+                    onUpdateSelected = screenModel::toggleSelection,
+                    onOpenEpisode = { updateItem: AnimeUpdatesItem, altPlayer: Boolean ->
+                        scope.launchIO {
+                            openEpisode(updateItem, altPlayer)
+                        }
+                        Unit
+                    },
+                    onCastClicked = ::castUpdates.takeIf { cast.canSendEpisodes },
+                )
+            }
             AnimeCastDialogs(cast)
 
             val onDismissDialog = { screenModel.setDialog(null) }
             when (val dialog = state.dialog) {
+                is AnimeUpdatesScreenModel.Dialog.FilterSheet -> {
+                    AnimeUpdatesFilterDialog(
+                        onDismissRequest = onDismissDialog,
+                        preferences = updatesPreferences,
+                    )
+                }
                 is AnimeUpdatesScreenModel.Dialog.DeleteConfirmation -> {
                     UpdatesDeleteConfirmationDialog(
                         onDismissRequest = onDismissDialog,

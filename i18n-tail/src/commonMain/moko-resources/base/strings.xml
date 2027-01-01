@@ -970,6 +970,15 @@
     <string name="updates_grid_portrait_caption">With the phone upright</string>
     <string name="updates_grid_landscape_caption">With the phone sideways or on a tablet</string>
     <string name="updates_grid_active">In use</string>
+    <string name="updates_grid_preview">Preview</string>
+    <string name="updates_detailed_settings_title">Detailed updates</string>
+    <string name="updates_detailed_settings_summary">Columns and preview of the detailed Updates design</string>
+    <string name="pref_updates_and_history">Updates and history</string>
+    <string name="pref_updates_design">Updates design</string>
+    <string name="updates_design_compact">Compact (default)</string>
+    <string name="updates_design_detailed">Detailed</string>
+    <string name="action_filter_excluded_scanlators">Filter excluded scanlators</string>
+    <string name="pref_filter_update_categories_details">Updates in excluded categories will not be shown even if they are also in any included categories.</string>
     <string name="updates_grid_auto_caption">Automatic: depends on the screen width</string>
     <string name="updates_more_filters">More filters</string>
     <string name="player_link_works">%s: the new link works</string>

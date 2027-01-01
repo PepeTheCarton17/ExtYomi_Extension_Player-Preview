@@ -11,13 +11,18 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.UpdatesDesign
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog
+import eu.kanade.presentation.updates.UpdatesFilterDialog
+import eu.kanade.presentation.updates.manga.DetailedMangaUpdatesScreen
 import eu.kanade.presentation.updates.manga.MangaUpdateScreen
 import eu.kanade.presentation.util.LocalNavigateUp
 import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen
@@ -28,9 +33,13 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.collectLatest
 import mihon.feature.upcoming.manga.UpcomingMangaScreen
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.domain.updates.service.UpdatesPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import tachiyomi.presentation.core.util.collectAsState as collectPreferenceAsState
 
 @Composable
 fun Screen.mangaUpdatesTab(
@@ -44,6 +53,10 @@ fun Screen.mangaUpdatesTab(
         MangaUpdatesScreenModel(novelOnly = novelOnly)
     }
     val state by screenModel.state.collectAsState()
+    val uiPreferences = remember { Injekt.get<UiPreferences>() }
+    val updatesPreferences = remember { Injekt.get<UpdatesPreferences>() }
+    val updatesDesign = remember { uiPreferences.updatesDesign() }
+    val design by updatesDesign.collectPreferenceAsState()
 
     val navigateUp: (() -> Unit)? = if (fromMore) LocalNavigateUp.current else null
 
@@ -51,28 +64,56 @@ fun Screen.mangaUpdatesTab(
         titleRes = if (novelOnly) AYMR.strings.label_novel else AYMR.strings.label_updates,
         searchEnabled = false,
         content = { contentPadding, _ ->
-            MangaUpdateScreen(
-                state = state,
-                snackbarHostState = screenModel.snackbarHostState,
-                lastUpdated = screenModel.lastUpdated,
-                onClickCover = { item -> navigator.push(MangaScreen(item.update.mangaId)) },
-                onSelectAll = screenModel::toggleAllSelection,
-                onInvertSelection = screenModel::invertSelection,
-                onUpdateLibrary = screenModel::updateLibrary,
-                onDownloadChapter = screenModel::downloadChapters,
-                onMultiBookmarkClicked = screenModel::bookmarkUpdates,
-                onMultiMarkAsReadClicked = screenModel::markUpdatesRead,
-                onMultiDeleteClicked = screenModel::showConfirmDeleteChapters,
-                onUpdateSelected = screenModel::toggleSelection,
-                onOpenChapter = {
-                    val intent =
-                        ReaderActivity.newIntent(context, it.update.mangaId, it.update.chapterId)
-                    context.startActivity(intent)
-                },
-            )
+            val openChapter: (MangaUpdatesItem) -> Unit = {
+                val intent =
+                    ReaderActivity.newIntent(context, it.update.mangaId, it.update.chapterId)
+                context.startActivity(intent)
+            }
+            if (design == UpdatesDesign.DETAILED) {
+                DetailedMangaUpdatesScreen(
+                    state = state,
+                    snackbarHostState = screenModel.snackbarHostState,
+                    onClickCover = { item -> navigator.push(MangaScreen(item.update.mangaId)) },
+                    onSelectAll = screenModel::toggleAllSelection,
+                    onInvertSelection = screenModel::invertSelection,
+                    onUpdateLibrary = screenModel::updateLibrary,
+                    onDownloadChapter = screenModel::downloadChapters,
+                    onMultiBookmarkClicked = screenModel::bookmarkUpdates,
+                    onMultiMarkAsReadClicked = screenModel::markUpdatesRead,
+                    onMultiDeleteClicked = screenModel::showConfirmDeleteChapters,
+                    onGroupSelected = screenModel::toggleGroupSelection,
+                    onUpdateSelected = screenModel::toggleSelection,
+                    onOpenChapter = openChapter,
+                    onQuickFilterSelected = screenModel::setQuickFilter,
+                    onOpenMoreFilters = screenModel::showFilterDialog,
+                )
+            } else {
+                MangaUpdateScreen(
+                    state = state,
+                    snackbarHostState = screenModel.snackbarHostState,
+                    lastUpdated = screenModel.lastUpdated,
+                    onClickCover = { item -> navigator.push(MangaScreen(item.update.mangaId)) },
+                    onSelectAll = screenModel::toggleAllSelection,
+                    onInvertSelection = screenModel::invertSelection,
+                    onUpdateLibrary = screenModel::updateLibrary,
+                    onDownloadChapter = screenModel::downloadChapters,
+                    onMultiBookmarkClicked = screenModel::bookmarkUpdates,
+                    onMultiMarkAsReadClicked = screenModel::markUpdatesRead,
+                    onMultiDeleteClicked = screenModel::showConfirmDeleteChapters,
+                    onUpdateSelected = screenModel::toggleSelection,
+                    onOpenChapter = openChapter,
+                )
+            }
 
             val onDismissDialog = { screenModel.setDialog(null) }
             when (val dialog = state.dialog) {
+                is MangaUpdatesScreenModel.Dialog.FilterSheet -> {
+                    UpdatesFilterDialog(
+                        onDismissRequest = onDismissDialog,
+                        preferences = updatesPreferences,
+                        novelOnly = novelOnly,
+                    )
+                }
                 is MangaUpdatesScreenModel.Dialog.DeleteConfirmation -> {
                     UpdatesDeleteConfirmationDialog(
                         onDismissRequest = onDismissDialog,

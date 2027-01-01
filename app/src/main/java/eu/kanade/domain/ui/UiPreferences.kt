@@ -15,6 +15,7 @@ import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.domain.ui.model.UnifiedLibrarySectionStyle
 import eu.kanade.domain.ui.model.UnifiedLibrarySwipeMode
+import eu.kanade.domain.ui.model.UpdatesDesign
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.isDynamicColorAvailable
 import kotlinx.serialization.builtins.ListSerializer
@@ -156,6 +157,9 @@ class UiPreferences(
 
     // Design of the History screen; SYSTEM_DEFAULT keeps the legacy history.
     fun historyDesign() = preferenceStore.getEnum("pref_history_design", HistoryDesign.COMPACT)
+
+    // Design of the Updates screen; COMPACT keeps the classic list, DETAILED the day-grouped grid.
+    fun updatesDesign() = preferenceStore.getEnum("pref_updates_design", UpdatesDesign.COMPACT)
 
     // Scope of a generated standalone app: the single extension it is built around.
     fun standaloneSourceId() = preferenceStore.getLong("standalone_source_id", -1L)

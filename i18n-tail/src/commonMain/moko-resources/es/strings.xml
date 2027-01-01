@@ -713,6 +713,15 @@
     <string name="updates_grid_portrait_caption">Con el teléfono en vertical</string>
     <string name="updates_grid_landscape_caption">Con el teléfono en horizontal o en tablet</string>
     <string name="updates_grid_active">En uso</string>
+    <string name="updates_grid_preview">Vista previa</string>
+    <string name="updates_detailed_settings_title">Novedades detalladas</string>
+    <string name="updates_detailed_settings_summary">Columnas y vista previa del diseño detallado de Novedades</string>
+    <string name="pref_updates_and_history">Novedades e Historial</string>
+    <string name="pref_updates_design">Diseño de Novedades</string>
+    <string name="updates_design_compact">Compacto (normal)</string>
+    <string name="updates_design_detailed">Detallado</string>
+    <string name="action_filter_excluded_scanlators">Ocultar equipos de traducción excluidos</string>
+    <string name="pref_filter_update_categories_details">Las novedades de categorías excluidas no se mostrarán aunque también estén en alguna categoría incluida.</string>
     <string name="updates_grid_auto_caption">Automático: según el ancho de la pantalla</string>
     <string name="updates_more_filters">Más filtros</string>
     <string name="player_link_works">%s: el enlace nuevo funciona</string>

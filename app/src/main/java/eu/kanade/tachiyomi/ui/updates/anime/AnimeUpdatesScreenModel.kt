@@ -10,6 +10,8 @@ import eu.kanade.core.preference.asState
 import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.items.episode.interactor.SetSeenStatus
+import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.UpdatesDesign
 import eu.kanade.presentation.entries.anime.components.EpisodeDownloadAction
 import eu.kanade.presentation.entries.anime.components.cast.CastEpisode
 import eu.kanade.presentation.updates.anime.AnimeUpdatesUiModel
@@ -19,20 +21,27 @@ import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.collections.immutable.PersistentList
-import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import mihon.domain.calendar.DateGroupEntry
+import mihon.domain.calendar.firstDayOfWeekOf
+import mihon.domain.calendar.groupByDay
+import mihon.domain.calendar.itemsInDisplayOrder
+import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.withIOContext
@@ -46,9 +55,14 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.updates.anime.interactor.GetAnimeUpdates
 import tachiyomi.domain.updates.anime.model.AnimeUpdatesWithRelations
+import tachiyomi.domain.updates.model.UpdatesQuickFilter
+import tachiyomi.domain.updates.model.matchesMarkFilters
+import tachiyomi.domain.updates.service.UpdatesPreferences
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.time.DayOfWeek
 import java.time.ZonedDateTime
+import java.util.Locale
 
 class AnimeUpdatesScreenModel(
     private val sourceManager: AnimeSourceManager = Injekt.get(),
@@ -60,6 +74,8 @@ class AnimeUpdatesScreenModel(
     private val getAnime: GetAnime = Injekt.get(),
     private val getEpisode: GetEpisode = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
+    private val updatesPreferences: UpdatesPreferences = Injekt.get(),
+    private val uiPreferences: UiPreferences = Injekt.get(),
     val snackbarHostState: SnackbarHostState = SnackbarHostState(),
     downloadPreferences: DownloadPreferences = Injekt.get(),
 ) : StateScreenModel<AnimeUpdatesScreenModel.State>(State()) {
@@ -73,68 +89,143 @@ class AnimeUpdatesScreenModel(
 
     // First and last selected index in list
     private val selectedPositions: Array<Int> = arrayOf(-1, -1)
-    private val selectedEpisodeIds: HashSet<Long> = HashSet()
+    private val selectedEpisodeIds = MutableStateFlow<Set<Long>>(emptySet())
+    private val dialogFlow = MutableStateFlow<Dialog?>(null)
+    private val downloadStates = MutableStateFlow<Map<Long, AnimeDownload.State>>(emptyMap())
+    private val downloadProgress = MutableStateFlow<Map<Long, Int>>(emptyMap())
+
+    private val filterFlow = combine(
+        updatesPreferences.animeQuickFilter.changes(),
+        updatesPreferences.animeFilterBookmarked.changes(),
+        updatesPreferences.animeFilterFillermarked.changes(),
+        uiPreferences.updatesDesign().changes(),
+    ) { quickFilter, bookmarkFilter, fillermarkFilter, design ->
+        AnimeFilters(
+            quickFilter = quickFilter,
+            bookmarked = bookmarkFilter,
+            fillermarked = fillermarkFilter,
+            detailed = design == UpdatesDesign.DETAILED,
+        )
+    }
+        .distinctUntilChanged()
+
+    private val rawItemsFlow = combine(
+        getUpdates.subscribe(
+            ZonedDateTime.now().minusMonths(3).toInstant(),
+        ).distinctUntilChanged(),
+        downloadCache.changes,
+        downloadManager.queueState,
+    ) { updates, _, _ -> updates }
+        .mapLatest { updates ->
+            val episodeUrls = updates
+                .mapNotNull { update -> getEpisode.await(update.episodeId)?.let { it.id to it.url } }
+                .toMap()
+            updates.map { update -> update.toUpdateItem(episodeUrls[update.episodeId].orEmpty()) }
+        }
+        .catch {
+            logcat(LogPriority.ERROR, it)
+            _events.send(Event.InternalError)
+        }
+        .flowOn(Dispatchers.IO)
+
+    private val filteredItemsFlow = combine(rawItemsFlow, filterFlow) { items, filters ->
+        items to filters
+    }
+        .mapLatest { (items, filters) ->
+            if (!filters.detailed) {
+                return@mapLatest items
+            }
+            items.filter { item ->
+                filters.quickFilter.matches(
+                    seen = item.update.seen,
+                    started = item.update.lastSecondSeen > 0L,
+                    downloaded = item.downloadStateProvider() == AnimeDownload.State.DOWNLOADED,
+                ) &&
+                    matchesMarkFilters(
+                        bookmarked = item.update.bookmark,
+                        fillermarked = item.update.fillermark,
+                        bookmarkFilter = filters.bookmarked,
+                        fillermarkFilter = filters.fillermarked,
+                    )
+            }
+        }
+        .flowOn(Dispatchers.IO)
+
+    private val downloadsFlow = combine(downloadStates, downloadProgress) { states, progress ->
+        states to progress
+    }
 
     init {
         screenModelScope.launchIO {
-            // Set date limit for recent episodes
-
-            val limit = ZonedDateTime.now().minusMonths(3).toInstant()
             combine(
-                getUpdates.subscribe(limit).distinctUntilChanged(),
-                downloadCache.changes,
-                downloadManager.queueState,
-            ) { updates, _, _ -> updates }
-                .catch {
-                    logcat(LogPriority.ERROR, it)
-                    _events.send(Event.InternalError)
-                }
-                .collectLatest { updates ->
-                    val episodeUrls = updates
-                        .mapNotNull { update -> getEpisode.await(update.episodeId)?.let { it.id to it.url } }
-                        .toMap()
-                    mutableState.update {
-                        it.copy(
-                            isLoading = false,
-                            items = updates.toUpdateItems(episodeUrls),
+                filteredItemsFlow,
+                selectedEpisodeIds,
+                downloadsFlow,
+                dialogFlow,
+                filterFlow,
+            ) { items, selectedIds, downloadData, dialog, filters ->
+                val (downloads, progress) = downloadData
+                State(
+                    isLoading = false,
+                    items = items.map { item ->
+                        val episodeId = item.update.episodeId
+                        val downloadOverride = downloads[episodeId]
+                        item.copy(
+                            selected = episodeId in selectedIds,
+                            downloadStateProvider = if (downloadOverride != null) {
+                                { downloadOverride }
+                            } else {
+                                item.downloadStateProvider
+                            },
+                            downloadProgressProvider = { progress[episodeId] ?: 0 },
                         )
-                    }
-                }
+                    }.toPersistentList(),
+                    dialog = dialog,
+                    quickFilter = filters.quickFilter,
+                    bookmarkFilter = filters.bookmarked,
+                    fillermarkFilter = filters.fillermarked,
+                )
+            }
+                .collectLatest { newState -> mutableState.value = newState }
         }
 
         screenModelScope.launchIO {
-            merge(downloadManager.statusFlow(), downloadManager.progressFlow())
+            downloadManager.statusFlow()
                 .catch { logcat(LogPriority.ERROR, it) }
                 .collect(this@AnimeUpdatesScreenModel::updateDownloadState)
         }
+
+        screenModelScope.launchIO {
+            downloadManager.progressFlow()
+                .catch { logcat(LogPriority.ERROR, it) }
+                .collect { download ->
+                    val episodeId = download.episode.id
+                    downloadProgress.update { it + (episodeId to download.progress) }
+                    downloadStates.update { it + (episodeId to download.status) }
+                }
+        }
     }
 
-    private fun List<AnimeUpdatesWithRelations>.toUpdateItems(
-        episodeUrls: Map<Long, String>,
-    ): PersistentList<AnimeUpdatesItem> {
-        return this
-            .map { update ->
-                val activeDownload = downloadManager.getQueuedDownloadOrNull(update.episodeId)
-                val downloaded = downloadManager.isEpisodeDownloaded(
-                    update.episodeName,
-                    update.scanlator,
-                    episodeUrls[update.episodeId].orEmpty(),
-                    update.animeTitle,
-                    update.sourceId,
-                )
-                val downloadState = when {
-                    activeDownload != null -> activeDownload.status
-                    downloaded -> AnimeDownload.State.DOWNLOADED
-                    else -> AnimeDownload.State.NOT_DOWNLOADED
-                }
-                AnimeUpdatesItem(
-                    update = update,
-                    downloadStateProvider = { downloadState },
-                    downloadProgressProvider = { activeDownload?.progress ?: 0 },
-                    selected = update.episodeId in selectedEpisodeIds,
-                )
-            }
-            .toPersistentList()
+    private fun AnimeUpdatesWithRelations.toUpdateItem(episodeUrl: String): AnimeUpdatesItem {
+        val activeDownload = downloadManager.getQueuedDownloadOrNull(episodeId)
+        val downloaded = downloadManager.isEpisodeDownloaded(
+            episodeName,
+            scanlator,
+            episodeUrl,
+            animeTitle,
+            sourceId,
+        )
+        val downloadState = when {
+            activeDownload != null -> activeDownload.status
+            downloaded -> AnimeDownload.State.DOWNLOADED
+            else -> AnimeDownload.State.NOT_DOWNLOADED
+        }
+        return AnimeUpdatesItem(
+            update = this,
+            downloadStateProvider = { downloadState },
+            downloadProgressProvider = { downloadProgress.value[episodeId] ?: 0 },
+            selected = false,
+        )
     }
 
     fun updateLibrary(): Boolean {
@@ -151,18 +242,12 @@ class AnimeUpdatesScreenModel(
      * @param download download object containing progress.
      */
     private fun updateDownloadState(download: AnimeDownload) {
-        mutableState.update { state ->
-            val newItems = state.items.mutate { list ->
-                val modifiedIndex = list.indexOfFirst { it.update.episodeId == download.episode.id }
-                if (modifiedIndex < 0) return@mutate
-
-                val item = list[modifiedIndex]
-                list[modifiedIndex] = item.copy(
-                    downloadStateProvider = { download.status },
-                    downloadProgressProvider = { download.progress },
-                )
-            }
-            state.copy(items = newItems)
+        val episodeId = download.episode.id
+        downloadStates.update { it + (episodeId to download.status) }
+        if (download.status == AnimeDownload.State.DOWNLOADING) {
+            downloadProgress.update { it + (episodeId to download.progress) }
+        } else {
+            downloadProgress.update { it - episodeId }
         }
     }
 
@@ -324,105 +409,136 @@ class AnimeUpdatesScreenModel(
         userSelected: Boolean = false,
         fromLongPress: Boolean = false,
     ) {
-        mutableState.update { state ->
-            val newItems = state.items.toMutableList().apply {
-                val selectedIndex = indexOfFirst { it.update.episodeId == item.update.episodeId }
-                if (selectedIndex < 0) return@apply
+        val items = state.value.items
+        val selectedIndex = items.indexOfFirst { it.update.episodeId == item.update.episodeId }
+        if (selectedIndex < 0) return
 
-                val selectedItem = get(selectedIndex)
-                if (selectedItem.selected == selected) return@apply
+        val currentSelection = selectedEpisodeIds.value
+        if ((item.update.episodeId in currentSelection) == selected) return
 
-                val firstSelection = none { it.selected }
-                set(selectedIndex, selectedItem.copy(selected = selected))
-                selectedEpisodeIds.addOrRemove(item.update.episodeId, selected)
+        val firstSelection = items.none { it.selected }
+        val newSelection = currentSelection.toHashSet()
+        newSelection.addOrRemove(item.update.episodeId, selected)
 
-                if (selected && userSelected && fromLongPress) {
-                    if (firstSelection) {
-                        selectedPositions[0] = selectedIndex
-                        selectedPositions[1] = selectedIndex
-                    } else {
-                        // Try to select the items in-between when possible
-                        val range: IntRange
-                        if (selectedIndex < selectedPositions[0]) {
-                            range = selectedIndex + 1..<selectedPositions[0]
-                            selectedPositions[0] = selectedIndex
-                        } else if (selectedIndex > selectedPositions[1]) {
-                            range = (selectedPositions[1] + 1)..<selectedIndex
-                            selectedPositions[1] = selectedIndex
-                        } else {
-                            // Just select itself
-                            range = IntRange.EMPTY
-                        }
+        if (selected && fromLongPress) {
+            if (firstSelection) {
+                selectedPositions[0] = selectedIndex
+                selectedPositions[1] = selectedIndex
+            } else {
+                // Try to select the items in-between when possible
+                val range: IntRange
+                if (selectedIndex < selectedPositions[0]) {
+                    range = selectedIndex + 1..<selectedPositions[0]
+                    selectedPositions[0] = selectedIndex
+                } else if (selectedIndex > selectedPositions[1]) {
+                    range = (selectedPositions[1] + 1)..<selectedIndex
+                    selectedPositions[1] = selectedIndex
+                } else {
+                    // Just select itself
+                    range = IntRange.EMPTY
+                }
 
-                        range.forEach {
-                            val inbetweenItem = get(it)
-                            if (!inbetweenItem.selected) {
-                                selectedEpisodeIds.add(inbetweenItem.update.episodeId)
-                                set(it, inbetweenItem.copy(selected = true))
-                            }
-                        }
-                    }
-                } else if (userSelected && !fromLongPress) {
-                    if (!selected) {
-                        if (selectedIndex == selectedPositions[0]) {
-                            selectedPositions[0] = indexOfFirst { it.selected }
-                        } else if (selectedIndex == selectedPositions[1]) {
-                            selectedPositions[1] = indexOfLast { it.selected }
-                        }
-                    } else {
-                        if (selectedIndex < selectedPositions[0]) {
-                            selectedPositions[0] = selectedIndex
-                        } else if (selectedIndex > selectedPositions[1]) {
-                            selectedPositions[1] = selectedIndex
-                        }
-                    }
+                range.forEach { newSelection.add(items[it].update.episodeId) }
+            }
+        } else if (!fromLongPress) {
+            if (!selected) {
+                if (selectedIndex == selectedPositions[0]) {
+                    selectedPositions[0] = items.indexOfFirst { it.update.episodeId in newSelection }
+                } else if (selectedIndex == selectedPositions[1]) {
+                    selectedPositions[1] = items.indexOfLast { it.update.episodeId in newSelection }
+                }
+            } else {
+                if (selectedIndex < selectedPositions[0]) {
+                    selectedPositions[0] = selectedIndex
+                } else if (selectedIndex > selectedPositions[1]) {
+                    selectedPositions[1] = selectedIndex
                 }
             }
-            state.copy(items = newItems.toPersistentList())
         }
+
+        selectedEpisodeIds.value = newSelection
+    }
+
+    /** Selects or deselects every update of a group at once, as one tap on its card. */
+    fun toggleGroupSelection(group: List<AnimeUpdatesItem>, selected: Boolean) {
+        val groupIds = group.map { it.update.episodeId }
+        selectedEpisodeIds.update { current -> if (selected) current + groupIds else current - groupIds.toSet() }
+
+        val items = state.value.items
+        val selectedIds = selectedEpisodeIds.value
+        selectedPositions[0] = items.indexOfFirst { it.update.episodeId in selectedIds }
+        selectedPositions[1] = items.indexOfLast { it.update.episodeId in selectedIds }
     }
 
     fun toggleAllSelection(selected: Boolean) {
-        mutableState.update { state ->
-            val newItems = state.items.map {
-                selectedEpisodeIds.addOrRemove(it.update.episodeId, selected)
-                it.copy(selected = selected)
-            }
-            state.copy(items = newItems.toPersistentList())
-        }
+        val ids = if (selected) state.value.items.map { it.update.episodeId }.toSet() else emptySet()
+        selectedEpisodeIds.value = ids
 
         selectedPositions[0] = -1
         selectedPositions[1] = -1
     }
 
     fun invertSelection() {
-        mutableState.update { state ->
-            val newItems = state.items.map {
-                selectedEpisodeIds.addOrRemove(it.update.episodeId, !it.selected)
-                it.copy(selected = !it.selected)
-            }
-            state.copy(items = newItems.toPersistentList())
-        }
+        val current = selectedEpisodeIds.value
+        val ids = state.value.items
+            .map { it.update.episodeId }
+            .filterNot { it in current }
+            .toSet()
+        selectedEpisodeIds.value = ids
+
         selectedPositions[0] = -1
         selectedPositions[1] = -1
     }
 
     fun setDialog(dialog: Dialog?) {
-        mutableState.update { it.copy(dialog = dialog) }
+        dialogFlow.value = dialog
+    }
+
+    fun showFilterDialog() {
+        setDialog(Dialog.FilterSheet)
+    }
+
+    fun setQuickFilter(filter: UpdatesQuickFilter) {
+        updatesPreferences.animeQuickFilter.set(filter)
     }
 
     fun resetNewUpdatesCount() {
         libraryPreferences.newAnimeUpdatesCount().set(0)
     }
 
+    private data class AnimeFilters(
+        val quickFilter: UpdatesQuickFilter,
+        val bookmarked: TriState,
+        val fillermarked: TriState,
+        val detailed: Boolean,
+    )
+
     @Immutable
     data class State(
         val isLoading: Boolean = true,
         val items: PersistentList<AnimeUpdatesItem> = persistentListOf(),
         val dialog: Dialog? = null,
+        val quickFilter: UpdatesQuickFilter = UpdatesQuickFilter.ALL,
+        val bookmarkFilter: TriState = TriState.DISABLED,
+        val fillermarkFilter: TriState = TriState.DISABLED,
     ) {
         val selected = items.filter { it.selected }
         val selectionMode = selected.isNotEmpty()
+        val activeFilterCount = listOf(bookmarkFilter, fillermarkFilter).count { it != TriState.DISABLED }
+
+        val firstDayOfWeek: DayOfWeek = firstDayOfWeekOf(Locale.getDefault())
+
+        val uiModel: List<DateGroupEntry<AnimeUpdatesItem>> by lazy {
+            groupByDay(
+                items = items,
+                dateOf = { it.update.dateFetch.toLocalDate() },
+                entryOf = { it.update.animeId },
+                firstDayOfWeek = firstDayOfWeek,
+            )
+        }
+
+        /** The items in the order the grid draws them, which range selection follows. */
+        val itemsInDisplayOrder: List<AnimeUpdatesItem> by lazy { uiModel.itemsInDisplayOrder() }
 
         fun getUiModel(): List<AnimeUpdatesUiModel> {
             return items
@@ -441,6 +557,7 @@ class AnimeUpdatesScreenModel(
 
     sealed interface Dialog {
         data class DeleteConfirmation(val toDelete: List<AnimeUpdatesItem>) : Dialog
+        data object FilterSheet : Dialog
         data class ShowQualities(
             val episodeTitle: String,
             val episodeId: Long,
