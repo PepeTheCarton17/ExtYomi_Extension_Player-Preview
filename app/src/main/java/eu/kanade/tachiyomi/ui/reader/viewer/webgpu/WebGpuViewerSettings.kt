@@ -61,6 +61,7 @@ import sh.calvin.reorderable.ReorderableColumn
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.BaseSliderItem
 import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.HeadingItem
@@ -142,6 +143,18 @@ internal fun WebGpuViewerSettings(screenModel: ReaderSettingsScreenModel) {
                 pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             )
         }
+
+        val autoScrollSpeed by prefs.webtoonAutoScrollSpeed().collectAsState()
+        SliderItem(
+            value = autoScrollSpeed,
+            valueRange = 1..10,
+            label = stringResource(AYMR.strings.pref_auto_scroll_speed),
+            valueText = "$autoScrollSpeed",
+            onChange = {
+                prefs.webtoonAutoScrollSpeed().set(it)
+            },
+            pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        )
 
         CheckboxItem(
             label = stringResource(MR.strings.pref_webtoon_disable_zoom_out),

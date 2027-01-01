@@ -7,7 +7,10 @@ import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuous
 import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuousState
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.viewer.AutoScrollFrameClock
 import eu.kanade.tachiyomi.ui.reader.viewer.mouseWheelPaging
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.max
 
@@ -30,8 +33,21 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
         ImageViewerContinuous(modifier = modifier.mouseWheelPaging(this), state = state)
     }
 
+    private var autoScrollJob: Job? = null
+    private val autoScrollClock = AutoScrollFrameClock()
+
     init {
         state.backgroundColor = readerBackgroundColor()
+
+        viewerState.onTap = { offset ->
+            // Only pause on a tap when the menu is hidden; while the menu is up, a tap is meant to
+            // dismiss/use it and shouldn't stop the scroll.
+            if (!activity.viewModel.state.value.menuVisible && pauseAutoScroll()) {
+                scope.launch { activity.showMenu() }
+            } else {
+                activity.onViewerTap(offset)
+            }
+        }
 
         state.onViewport = { readThrough ->
             val pageChanged = readThrough !== lastReadThrough
@@ -82,7 +98,55 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
         return (viewerPageFor(imagePage) as? ViewerReaderPage)?.page
     }
 
+    /**
+     * Toggles webtoon auto-scroll and returns whether it is now running. Speed follows
+     * [eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.webtoonAutoScrollSpeed], refreshed
+     * a few times per second so the slider still responds live.
+     */
+    fun toggleAutoScroll(): Boolean {
+        if (autoScrollJob?.isActive == true) stopAutoScroll() else startAutoScroll()
+        return autoScrollJob?.isActive == true
+    }
+
+    private fun startAutoScroll() {
+        autoScrollJob?.cancel()
+        autoScrollClock.reset()
+        val density = activity.resources.displayMetrics.density
+        autoScrollJob = scope.launch {
+            var cachedDpPerSecond = 0f
+            var framesUntilSpeedRefresh = 0
+            while (isActive) {
+                val deltaMs = autoScrollClock.awaitFrameDeltaMs()
+                if (framesUntilSpeedRefresh <= 0) {
+                    val level = readerPreferences.webtoonAutoScrollSpeed().get().coerceIn(1, MAX_AUTO_SCROLL_LEVEL)
+                    cachedDpPerSecond = AUTO_SCROLL_MIN_DP_PER_SEC +
+                        (level - 1) * (AUTO_SCROLL_MAX_DP_PER_SEC - AUTO_SCROLL_MIN_DP_PER_SEC) /
+                        (MAX_AUTO_SCROLL_LEVEL - 1)
+                    framesUntilSpeedRefresh = SPEED_REFRESH_FRAMES
+                }
+                framesUntilSpeedRefresh--
+                // Don't fight a drag, fling or pinch; resume automatically when it settles.
+                if (!state.isPanning && !state.isFlinging && !state.isScaleAnimating) {
+                    state.scrollBy(cachedDpPerSecond * density * deltaMs / 1000f)
+                }
+            }
+        }
+    }
+
+    private fun stopAutoScroll() {
+        autoScrollJob?.cancel()
+        autoScrollJob = null
+    }
+
+    private fun pauseAutoScroll(): Boolean {
+        if (autoScrollJob?.isActive != true) return false
+        stopAutoScroll()
+        activity.viewModel.setAutoScrollActive(false)
+        return true
+    }
+
     override fun destroy() {
+        stopAutoScroll()
         state.onViewport = null
         lastReadThrough = null
         wasAtEdge = null
@@ -109,3 +173,9 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
         state.animateSlideIn(direction)
     }
 }
+
+// Auto-scroll speed: level 1 (slowest) = 25 dp/s ... level 10 (fastest) = 400 dp/s, interpolated linearly.
+private const val MAX_AUTO_SCROLL_LEVEL = 10
+private const val AUTO_SCROLL_MIN_DP_PER_SEC = 25f
+private const val AUTO_SCROLL_MAX_DP_PER_SEC = 400f
+private const val SPEED_REFRESH_FRAMES = 30

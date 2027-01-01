@@ -85,7 +85,8 @@ fun ReaderAppBars(
     ttsActive: Boolean = false,
 ) {
     val isRtl = viewer is R2LPagerViewer || (viewer as? WebGpuViewer)?.isReversed == true
-    val supportsAutoScroll = viewer is WebtoonViewer || viewer is TextViewer
+    val supportsAutoScroll = viewer is WebtoonViewer || viewer is TextViewer ||
+        (viewer is WebGpuViewer && viewer.isContinuous)
     val backgroundColor = MaterialTheme.colorScheme
         .surfaceColorAtElevation(3.dp)
         .copy(alpha = if (isSystemInDarkTheme()) 0.9f else 0.95f)
