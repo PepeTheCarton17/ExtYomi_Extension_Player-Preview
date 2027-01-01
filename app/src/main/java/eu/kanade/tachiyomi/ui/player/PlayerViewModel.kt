@@ -252,7 +252,7 @@ class PlayerViewModelProviderFactory(
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
         val viewModel = PlayerViewModel(activity, extras.createSavedStateHandle())
-        return modelClass.cast(viewModel)
+        return modelClass.cast(viewModel) ?: error("Unexpected ViewModel type ${modelClass.name}")
     }
 }
 

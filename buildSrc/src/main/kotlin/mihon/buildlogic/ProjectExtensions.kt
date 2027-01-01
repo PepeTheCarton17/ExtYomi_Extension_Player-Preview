@@ -101,11 +101,18 @@ internal fun Project.configureCompose(commonExtension: CommonExtension) {
             rootBuildDir.resolve("compose-reports").resolve(relativePath).let(reportsDestination::set)
         }
     }
+
+    // The mapping report logs tokenization warnings for Glance widgets; the mapping file itself is
+    // still produced and merged for crash stack traces.
+    tasks.matching { it.name.startsWith("report") && it.name.endsWith("ComposeMappingErrors") }.configureEach {
+        enabled = false
+    }
 }
 
 internal fun Project.configureTest() {
     tasks.withType<Test> {
         useJUnitPlatform()
+        jvmArgs("-Xshare:off")
         testLogging {
             events(TestLogEvent.PASSED, TestLogEvent.SKIPPED, TestLogEvent.FAILED)
         }

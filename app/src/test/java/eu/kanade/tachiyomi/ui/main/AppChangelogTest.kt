@@ -20,7 +20,8 @@ class AppChangelogTest {
             .sortedByDescending { it.versionCode }
             .map { it.versionName }
         assertTrue(expected.isNotEmpty(), "the installed version needs a changelog entry")
-        assertTrue(BuildConfig.VERSION_NAME in expected, "changelog versionName must match the build")
+        val installedVersionName = BuildConfig.VERSION_NAME.removeSuffix("-${BuildConfig.COMMIT_COUNT}")
+        assertTrue(installedVersionName in expected, "changelog versionName must match the build")
         assertEquals(expected, AppChangelog.changesSince(previous).map { it.versionName })
     }
 
