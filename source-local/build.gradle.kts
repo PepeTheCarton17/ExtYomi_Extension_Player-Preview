@@ -45,5 +45,5 @@ kotlin {
 
 dependencies {
     // FFmpeg-kit
-    implementation(aniyomilibs.ffmpeg.kit)
+    add("implementation", aniyomilibs.ffmpeg.kit)
 }
