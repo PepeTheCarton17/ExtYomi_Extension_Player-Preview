@@ -62,6 +62,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.withStarted
@@ -2642,9 +2643,9 @@ private suspend fun Lifecycle.awaitResumed() {
     if (currentState.isAtLeast(Lifecycle.State.RESUMED)) return
     suspendCancellableCoroutine { continuation ->
         val observer = object : LifecycleEventObserver {
-            override fun onStateChanged(source: Lifecycle, event: Lifecycle.Event) {
-                if (source.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                    source.removeObserver(this)
+            override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+                if (source.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    source.lifecycle.removeObserver(this)
                     if (continuation.isActive) continuation.resume(Unit)
                 }
             }
