@@ -231,7 +231,7 @@ class ShikimoriApi(
             with(json) {
                 client.newCall(accessTokenRequest(code))
                     .awaitSuccess()
-                    .parseAs()
+                    .parseAs(json)
             }
         }
     }

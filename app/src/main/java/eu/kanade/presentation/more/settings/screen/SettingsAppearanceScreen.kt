@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -807,11 +808,15 @@ private fun BackdropSliderRow(
             color = accent,
         )
     }
-    Slider(
+    val state = rememberSliderState(
         value = value,
+        trackRange = valueRange,
+    )
+    state.value = value
+    Slider(
+        state = state,
         onValueChange = onValueChange,
         onValueChangeFinished = onValueChangeFinished,
-        valueRange = valueRange,
         enabled = enabled,
         thumb = {
             Box(

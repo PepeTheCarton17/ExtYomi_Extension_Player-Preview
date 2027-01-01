@@ -217,7 +217,7 @@ class SimklApi(private val client: OkHttpClient, interceptor: SimklInterceptor) 
             with(json) {
                 client.newCall(accessTokenRequest(code))
                     .awaitSuccess()
-                    .parseAs()
+                    .parseAs(json)
             }
         }
     }

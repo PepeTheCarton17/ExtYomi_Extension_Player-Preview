@@ -136,5 +136,3 @@ internal fun UserNameSheet(
         ) { Text(stringResource(MR.strings.action_save)) }
     }
 }
-
-private const val MAX_NAME_LENGTH = 40

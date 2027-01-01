@@ -58,7 +58,7 @@ class MyAnimeListApi(
             with(json) {
                 client.newCall(POST("$BASE_OAUTH_URL/token", body = formBody))
                     .awaitSuccess()
-                    .parseAs()
+                    .parseAs(json)
             }
         }
     }
@@ -335,7 +335,7 @@ class MyAnimeListApi(
             with(json) {
                 authClient.newCall(request)
                     .awaitSuccess()
-                    .parseAs()
+                    .parseAs(json)
             }
         }
     }

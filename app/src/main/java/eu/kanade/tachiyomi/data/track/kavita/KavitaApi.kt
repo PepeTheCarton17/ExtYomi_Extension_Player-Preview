@@ -152,7 +152,7 @@ class KavitaApi(private val client: OkHttpClient, interceptor: KavitaInterceptor
             val seriesDto: SeriesDto = with(json) {
                 authClient.newCall(GET(url))
                     .awaitSuccess()
-                    .parseAs()
+                    .parseAs(json)
             }
 
             val track = seriesDto.toTrack()
