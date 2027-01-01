@@ -252,6 +252,7 @@ internal class Av1TranscodeSession(
         const val WORK_DIR = "av1_transcode"
         const val POLL_INTERVAL_MS = 100L
         const val STALE_SESSION_MS = 24 * 60 * 60 * 1000L
+
         // Streams usually carry AAC, which can be copied into MPEG-TS without an encoder. Trying
         // COPY first avoids a failed attempt on builds without a software AAC encoder.
         val AUDIO_MODES = listOf(Av1AudioMode.COPY, Av1AudioMode.AAC, Av1AudioMode.NONE)
