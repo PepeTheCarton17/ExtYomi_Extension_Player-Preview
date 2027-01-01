@@ -400,6 +400,13 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
   configuracion de Transmision). App 0.4.45 / 230.
 - Validacion: GitHub Actions y dispositivo real a cargo del usuario.
 
+## 0.4.46 - Cierre al abrir Ajustes
+
+- Voyager actualizado de `1.0.1` a `2.2.21-1.10.3`, que incluye
+  `safeHandleLifecycleEvent` para no mover a `STARTED` un `AndroidScreenLifecycleOwner` ya destruido
+  durante las transiciones de `AnimatedContent` (crash al abrir Ajustes con Compose 1.11).
+- App 0.4.46 / 231.
+
 ## 0.4.40 - Historial nuevo adaptado a pantallas grandes
 
 - Corrige 0.4.39: en pantallas grandes ya NO se vuelve al historial legacy; se adapta el diseno
