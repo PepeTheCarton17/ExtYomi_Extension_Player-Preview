@@ -60,14 +60,19 @@ internal class Av1TranscodeSession(
     private val token = UUID.randomUUID().toString().replace("-", "")
     private val relay = DownloadStreamRelay(client, headers)
     private val released = AtomicBoolean(false)
+
     @Volatile
     private var server: Av1TranscodeServer? = null
+
     @Volatile
     private var ffmpegSession: FFmpegSession? = null
+
     @Volatile
     private var attemptId = 0
+
     @Volatile
     private var attemptFailed = false
+
     @Volatile
     private var stopped = false
 
