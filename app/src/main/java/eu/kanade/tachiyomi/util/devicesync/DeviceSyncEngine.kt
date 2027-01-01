@@ -66,6 +66,7 @@ data class DeviceSyncUiState(
     val endpoint: String = "",
     val endpoints: List<String> = emptyList(),
     val relayUrl: String = "",
+    val networkMode: DeviceSyncNetworkMode = DeviceSyncNetworkMode.WIFI,
     val candidates: List<DevicePairingMessage> = emptyList(),
     val confirmedCandidates: Set<String> = emptySet(),
     val joinConfirmed: Boolean = false,
@@ -111,6 +112,12 @@ object DeviceSyncEngine {
 
     /** Wi-Fi-only is on and the active network is metered; no library payload may be sent. */
     const val WAITING_WIFI = "WAITING_WIFI"
+
+    /** The relay URL is invalid (for example http:// in a release build). */
+    const val RELAY_URL_INVALID = "RELAY_URL_INVALID"
+
+    /** Any network mode has no relay configured and the local network is unreachable. */
+    const val NO_PATH_NO_RELAY = "NO_PATH_NO_RELAY"
 
     /**
      * A single cycle without a route is routine: mailboxes and ACKs arrive out of phase with our
@@ -217,6 +224,13 @@ object DeviceSyncEngine {
         val id = requireStore().deviceId()
         val categoryStatesMigrated = requireStore().migrateCategoryStatesV2()
         config = requireStore().loadConfig()
+        // Sanitize a relay saved by an older build or another mode: invalid/insecure URLs are
+        // dropped instead of being used silently. Blank is valid ("no relay").
+        val sanitizedRelay = normalizeDeviceSyncRelayUrl(config.relayUrl)
+        if (sanitizedRelay == null || sanitizedRelay != config.relayUrl) {
+            config = config.copy(relayUrl = sanitizedRelay.orEmpty())
+            requireStore().saveConfig(config)
+        }
         if (config.deviceId != id) {
             config = config.copy(deviceId = id)
             requireStore().saveConfig(config)
@@ -296,6 +310,7 @@ object DeviceSyncEngine {
             natHint = natHint,
             hosting = config.hosting,
             relayUrl = config.relayUrl,
+            networkMode = config.networkMode,
             code = config.code,
             // A published invite outlives the process. Restore the local secret too, otherwise
             // the QR comes back after a restart with an empty password underneath it.
@@ -313,8 +328,8 @@ object DeviceSyncEngine {
         )
         // Keep the connection alive without opening the settings screen. Both devices poll the
         // relay and each other's mailbox, so replies flow in either direction after a restart.
-        if (config.peers.isNotEmpty() || config.code.isNotBlank() || config.relayUrl.isNotBlank()) {
-            transport.relayUrl = config.relayUrl
+        if (config.peers.isNotEmpty() || config.code.isNotBlank() || effectiveRelayUrl().isNotBlank()) {
+            transport.relayUrl = effectiveRelayUrl()
             transport.start()
             // A background worker only needs one bounded cycle; leaving these loops alive would
             // keep the process syncing after the worker finished, even when no events are coming.
@@ -327,7 +342,7 @@ object DeviceSyncEngine {
             // The listening port is ephemeral, so after a reboot both peers hold stale addresses.
             // Re-announce on every init (including worker cycles): a paired peer only merges these
             // LAN hints and never treats them as proof of identity.
-            if (phase == DeviceSyncPhase.PAIRED && config.code.isNotBlank()) {
+            if (phase == DeviceSyncPhase.PAIRED && config.code.isNotBlank() && networkAllowed()) {
                 transport.broadcast(
                     DevicePairingMessage(
                         type = "OFFER",
@@ -339,7 +354,7 @@ object DeviceSyncEngine {
                         endpoint = transport.endpoint,
                         endpoints = transport.endpoints,
                         code = config.code,
-                        relayUrl = config.relayUrl,
+                        relayUrl = effectiveRelayUrl(),
                     ),
                 )
             }
@@ -363,6 +378,15 @@ object DeviceSyncEngine {
 
     suspend fun startHost(context: Context, relayUrl: String = "") {
         init(context)
+        val suppliedRelay = relayUrl.trim().takeIf { it.isNotEmpty() }
+        val normalizedRelay = if (suppliedRelay == null) {
+            config.relayUrl
+        } else {
+            normalizeDeviceSyncRelayUrl(suppliedRelay) ?: run {
+                _state.value = _state.value.copy(error = RELAY_URL_INVALID)
+                return
+            }
+        }
         stop()
         // A new code invalidates every old peer. Keeping them made "wait for ACK from all peers"
         // impossible and left thousands of events pending forever.
@@ -370,7 +394,7 @@ object DeviceSyncEngine {
         config = config.copy(
             code = DevicePairing.newCode(),
             password = DevicePairing.newPassword(),
-            relayUrl = relayUrl.trim(),
+            relayUrl = normalizedRelay,
             peers = emptyList(),
             hosting = true,
             joinTarget = null,
@@ -381,7 +405,7 @@ object DeviceSyncEngine {
         )
         requireStore().saveConfig(config)
         key = DeviceSyncCrypto.deriveKey(config.code, config.password)
-        transport.relayUrl = config.relayUrl
+        transport.relayUrl = effectiveRelayUrl()
         transport.start()
         joinTarget = null
         confirmedCandidates = emptySet()
@@ -396,6 +420,7 @@ object DeviceSyncEngine {
             endpoint = transport.endpoint,
             endpoints = transport.endpoints,
             relayUrl = config.relayUrl,
+            networkMode = config.networkMode,
             candidates = emptyList(),
             confirmedCandidates = emptySet(),
             joinConfirmed = false,
@@ -410,20 +435,22 @@ object DeviceSyncEngine {
         backgroundJobs = listOf(
             scope.launch {
                 while (isActive) {
-                    transport.broadcast(
-                        DevicePairingMessage(
-                            type = "OFFER",
-                            from = config.deviceId,
-                            deviceName = localDeviceLabel(),
-                            deviceModel = localDeviceLabel(),
-                            variant = localDeviceSyncVariant(),
-                            crossPolicy = config.crossVersionDirection.name,
-                            endpoint = transport.endpoint,
-                            endpoints = transport.endpoints,
-                            code = config.code,
-                            relayUrl = config.relayUrl,
-                        ),
-                    )
+                    if (networkAllowed()) {
+                        transport.broadcast(
+                            DevicePairingMessage(
+                                type = "OFFER",
+                                from = config.deviceId,
+                                deviceName = localDeviceLabel(),
+                                deviceModel = localDeviceLabel(),
+                                variant = localDeviceSyncVariant(),
+                                crossPolicy = config.crossVersionDirection.name,
+                                endpoint = transport.endpoint,
+                                endpoints = transport.endpoints,
+                                code = config.code,
+                                relayUrl = effectiveRelayUrl(),
+                            ),
+                        )
+                    }
                     delay(3_000L)
                 }
             },
@@ -458,12 +485,14 @@ object DeviceSyncEngine {
     suspend fun startJoinWithInvite(context: Context, invite: DevicePairingQr) {
         init(context)
         stop()
+        // Never trust an insecure/invalid relay carried by an invite; LAN still works without it.
+        val invitedRelay = normalizeDeviceSyncRelayUrl(invite.relayUrl).orEmpty()
         // Remember the relay and the unfinished join: without them the joiner loses the only path
         // to the host and is dumped back to the code screen after a restart.
         config.peers.filter { it.code != invite.code }.forEach { requireStore().forgetPeer(it.deviceId) }
         config = config.copy(
             code = invite.code,
-            relayUrl = invite.relayUrl,
+            relayUrl = invitedRelay,
             peers = config.peers.filter { it.code == invite.code },
             hosting = false,
             password = "",
@@ -474,9 +503,9 @@ object DeviceSyncEngine {
             verifyAckNonces = emptyList(),
         )
         requireStore().saveConfig(config)
-        // Use only the relay carried by the invite: a stale local relay would send the
-        // confirmation to a mailbox the host is not polling.
-        transport.relayUrl = invite.relayUrl
+        // Use only the relay carried by the invite (and only in Any network mode): a stale local
+        // relay would send the confirmation to a mailbox the host is not polling.
+        transport.relayUrl = effectiveRelayUrl()
         transport.start()
         joinEndpoints = (invite.endpoints + invite.endpoint)
             .map { it.trim() }
@@ -492,7 +521,7 @@ object DeviceSyncEngine {
             endpoint = invite.endpoint,
             endpoints = joinEndpoints,
             code = invite.code,
-            relayUrl = invite.relayUrl,
+            relayUrl = invitedRelay,
         )
         config = config.copy(joinTarget = joinTarget)
         requireStore().saveConfig(config)
@@ -505,7 +534,8 @@ object DeviceSyncEngine {
             passwordVisible = false,
             endpoint = transport.endpoint,
             endpoints = joinEndpoints,
-            relayUrl = transport.relayUrl,
+            relayUrl = config.relayUrl,
+            networkMode = config.networkMode,
             candidates = emptyList(),
             confirmedCandidates = emptySet(),
             joinConfirmed = false,
@@ -628,10 +658,11 @@ object DeviceSyncEngine {
             // transport success (or a local mailbox queue) is not proof and must not finish pairing.
             _state.value = _state.value.copy(
                 phase = DeviceSyncPhase.JOIN_WAITING_ACK,
-                error = when (result) {
-                    DeviceSyncDelivery.MAILBOX -> MAILBOX_QUEUED
-                    DeviceSyncDelivery.TOO_LARGE -> MESSAGE_TOO_LARGE
-                    DeviceSyncDelivery.FAILED -> NO_PATH_ERROR
+                error = when {
+                    !networkAllowed() -> WAITING_WIFI
+                    result == DeviceSyncDelivery.MAILBOX -> MAILBOX_QUEUED
+                    result == DeviceSyncDelivery.TOO_LARGE -> MESSAGE_TOO_LARGE
+                    result == DeviceSyncDelivery.FAILED -> NO_PATH_ERROR
                     else -> null
                 },
             )
@@ -761,6 +792,11 @@ object DeviceSyncEngine {
         config = config.copy(peers = peers)
         requireStore().saveConfig(config)
         _state.value = _state.value.copy(peers = peers)
+        // A newly verified device must receive the current settings baseline without waiting
+        // for the next local edit. Re-offer all syncable settings once the link is proven.
+        if (verified && old.verifiedAt <= 0L && config.code.isNotBlank()) {
+            reemitSyncableSettings()
+        }
         return updated
     }
 
@@ -1001,8 +1037,18 @@ object DeviceSyncEngine {
                     !hasWork -> null
                     anyTooLarge -> MESSAGE_TOO_LARGE
                     !stalled -> WAITING_CONFIRMATION
-                    anyQueued -> if (linked) NO_PATH_LINK_OK else NO_PATH_ERROR
-                    results.isNotEmpty() -> if (linked) NO_PATH_LINK_OK else NO_PATH_ERROR
+                    anyQueued -> when {
+                        linked -> NO_PATH_LINK_OK
+                        config.networkMode == DeviceSyncNetworkMode.ANY && effectiveRelayUrl().isBlank() ->
+                            NO_PATH_NO_RELAY
+                        else -> NO_PATH_ERROR
+                    }
+                    results.isNotEmpty() -> when {
+                        linked -> NO_PATH_LINK_OK
+                        config.networkMode == DeviceSyncNetworkMode.ANY && effectiveRelayUrl().isBlank() ->
+                            NO_PATH_NO_RELAY
+                        else -> NO_PATH_ERROR
+                    }
                     else -> WAITING_CONFIRMATION
                 },
             )
@@ -1153,6 +1199,7 @@ object DeviceSyncEngine {
                     requireStore(),
                     config.deviceId,
                     persistLocalState = false,
+                    includeDeviceSettings = config.syncDeviceSettings,
                 )
                 val snapshot = builder.build()
                 val hashes = requireStore().loadHashes().toMutableMap()
@@ -1358,7 +1405,7 @@ object DeviceSyncEngine {
         }
     }
 
-    /** Device-specific settings sync is per device and off by default. */
+    /** Portable device preferences are opt-in per sender; off by default. */
     suspend fun setSyncDeviceSettings(context: Context, enabled: Boolean) {
         init(context)
         config = config.copy(syncDeviceSettings = enabled)
@@ -1366,6 +1413,95 @@ object DeviceSyncEngine {
         _state.value = _state.value.copy(syncDeviceSettings = enabled)
         requireStore().saveSettingHashes(emptyMap())
         recordLocalChanges()
+    }
+
+    /**
+     * Re-offers every currently syncable preference as individual filter events with a fresh
+     * timestamp. Used when a device becomes verified so a new peer gets the current settings even
+     * though the local hash baseline says nothing changed.
+     */
+    private suspend fun reemitSyncableSettings() = withContext(Dispatchers.IO) {
+        if (activePeers(requireStore().loadConfig().peers).isEmpty()) return@withContext
+        localMutex.withLock {
+            inboxMutex.withLock {
+                val now = System.currentTimeMillis()
+                val (filters, hashes) = runCatching {
+                    DeviceSyncSettings.snapshot(now, config.syncDeviceSettings)
+                }.getOrDefault(emptyList<DeviceSyncFilter>() to emptyMap<String, String>())
+                if (filters.isEmpty()) return@withLock
+                val revision = requireStore().loadRevision() + 1L
+                requireStore().saveRevision(revision)
+                val applied = requireStore().loadApplied().toMutableMap()
+                val events = mutableListOf<DeviceSyncEvent>()
+                filters.forEach { filter ->
+                    val effectiveUpdatedAt = maxOf(filter.updatedAt, (applied[filter.key] ?: 0L) + 1L)
+                    applied[filter.key] = effectiveUpdatedAt
+                    events += DeviceSyncEvent(
+                        opId = UUID.randomUUID().toString(),
+                        author = config.deviceId,
+                        seq = ++seq,
+                        createdAt = now,
+                        revision = revision,
+                        filter = filter.copy(updatedAt = effectiveUpdatedAt),
+                    )
+                }
+                requireStore().enqueueAll(events)
+                requireStore().saveApplied(applied)
+                val settingHashes = requireStore().loadSettingHashes().toMutableMap()
+                settingHashes.putAll(hashes)
+                requireStore().saveSettingHashes(settingHashes)
+                refreshCounts(requireStore().loadConfig().peers)
+            }
+        }
+        scheduleOutbound()
+    }
+
+    /** Network mode: WIFI disables the relay entirely; ANY keeps it as fallback. */
+    suspend fun setNetworkMode(context: Context, mode: DeviceSyncNetworkMode) {
+        init(context)
+        if (config.networkMode == mode) return
+        config = config.copy(networkMode = mode)
+        requireStore().saveConfig(config)
+        transport.relayUrl = effectiveRelayUrl()
+        _state.value = _state.value.copy(
+            networkMode = mode,
+            error = if (_state.value.error == RELAY_URL_INVALID) null else _state.value.error,
+            linkCheck = DeviceSyncLinkCheck.IDLE,
+        )
+        scheduleOutbound()
+    }
+
+    /**
+     * Saves the relay base URL. Returns false when the URL is invalid (or http:// in a release
+     * build). Blank clears it. In WIFI mode the URL is stored for later but never used.
+     */
+    suspend fun setRelayUrl(context: Context, url: String): Boolean {
+        init(context)
+        val normalized = normalizeDeviceSyncRelayUrl(url) ?: run {
+            _state.value = _state.value.copy(error = RELAY_URL_INVALID)
+            return false
+        }
+        config = config.copy(relayUrl = normalized)
+        requireStore().saveConfig(config)
+        transport.relayUrl = effectiveRelayUrl()
+        _state.value = _state.value.copy(
+            relayUrl = normalized,
+            error = if (_state.value.error == RELAY_URL_INVALID) null else _state.value.error,
+        )
+        scheduleOutbound()
+        return true
+    }
+
+    private fun effectiveRelayUrl(): String =
+        if (config.networkMode == DeviceSyncNetworkMode.ANY) config.relayUrl.trim() else ""
+
+    private fun relayForTarget(target: DevicePairingMessage): String {
+        if (config.networkMode != DeviceSyncNetworkMode.ANY) return ""
+        val fromTarget = normalizeDeviceSyncRelayUrl(target.relayUrl).orEmpty()
+        if (fromTarget.isNotBlank()) return fromTarget
+        val fromTransport = normalizeDeviceSyncRelayUrl(transport.relayUrl).orEmpty()
+        if (fromTransport.isNotBlank()) return fromTransport
+        return normalizeDeviceSyncRelayUrl(config.relayUrl).orEmpty()
     }
 
     /** The app is in the foreground; only then may engine loops keep running between worker cycles. */
@@ -1652,6 +1788,20 @@ object DeviceSyncEngine {
                                 joinTarget = joinTarget?.copy(endpoints = merged)
                                 _state.value = _state.value.copy(endpoints = merged)
                             }
+                            // A bare 8-digit code has no relay either; in Any network mode learn
+                            // the host's relay from its broadcast so cross-network pairing works.
+                            if (config.networkMode == DeviceSyncNetworkMode.ANY) {
+                                val learnedRelay = normalizeDeviceSyncRelayUrl(message.relayUrl).orEmpty()
+                                if (learnedRelay.isNotBlank()) {
+                                    if (config.relayUrl != learnedRelay) {
+                                        config = config.copy(relayUrl = learnedRelay)
+                                        requireStore().saveConfig(config)
+                                        transport.relayUrl = effectiveRelayUrl()
+                                        _state.value = _state.value.copy(relayUrl = learnedRelay)
+                                    }
+                                    joinTarget = joinTarget?.copy(relayUrl = learnedRelay)
+                                }
+                            }
                         }
                         val current = _state.value.candidates
                         if (current.none { it.from == message.from && it.code == message.code }) {
@@ -1705,6 +1855,16 @@ object DeviceSyncEngine {
                                 )
                             }
                             _state.value = _state.value.copy(endpoints = merged)
+                        }
+                        if (config.networkMode == DeviceSyncNetworkMode.ANY) {
+                            val learnedRelay = normalizeDeviceSyncRelayUrl(message.relayUrl).orEmpty()
+                            if (learnedRelay.isNotBlank() && config.relayUrl != learnedRelay) {
+                                config = config.copy(relayUrl = learnedRelay)
+                                requireStore().saveConfig(config)
+                                transport.relayUrl = effectiveRelayUrl()
+                                _state.value = _state.value.copy(relayUrl = learnedRelay)
+                                joinTarget = joinTarget?.copy(relayUrl = learnedRelay)
+                            }
                         }
                         _state.value = _state.value.copy(joinConfirmed = true, error = null)
                     }
@@ -1890,6 +2050,7 @@ object DeviceSyncEngine {
                         _state.value = _state.value.copy(
                             phase = DeviceSyncPhase.PAIRED,
                             joinConfirmed = true,
+                            error = null,
                         )
                         // Tell the host we actually processed its answer. Without this it could
                         // never distinguish "VERIFY decrypted" from "pairing complete".
@@ -1939,7 +2100,7 @@ object DeviceSyncEngine {
                             endpoints = message.endpoints,
                             verified = true,
                         )
-                        _state.value = _state.value.copy(phase = DeviceSyncPhase.PAIRED)
+                        _state.value = _state.value.copy(phase = DeviceSyncPhase.PAIRED, error = null)
                     }
                     "SYNC_START" -> {
                         // First handshake of a bounded exchange. The digest is the comparison
@@ -2190,6 +2351,10 @@ object DeviceSyncEngine {
             _state.value = _state.value.copy(linkCheck = DeviceSyncLinkCheck.IDLE)
             return@withContext
         }
+        if (!networkAllowed()) {
+            _state.value = _state.value.copy(linkCheck = DeviceSyncLinkCheck.IDLE, error = WAITING_WIFI)
+            return@withContext
+        }
         _state.value = _state.value.copy(linkCheck = DeviceSyncLinkCheck.CHECKING)
         val before = peers.associate { it.deviceId to it.lastSeen }
         peers.forEach { peer ->
@@ -2341,7 +2506,7 @@ object DeviceSyncEngine {
                             }
                             event.filter?.let { filter ->
                                 // Filters are LWW by key and use the same applied cursor as entries.
-                                val result = applier.applyFilter(filter, config.syncDeviceSettings)
+                                val result = applier.applyFilter(filter)
                                 val settingHash = result.settingHash
                                 if (result.applied && settingHash != null) {
                                     val hashes = settingHashes ?: requireStore().loadSettingHashes()
@@ -2363,6 +2528,22 @@ object DeviceSyncEngine {
                                 applier.apply(entry)
                                 affectedKeys += entry.key
                                 highestRevision = maxOf(highestRevision, entry.revision)
+                            }
+                            event.snapshot?.filters?.forEach { filter ->
+                                // Baseline snapshot settings are applied with the same LWW cursor
+                                // as individual filter events, so a new device receives the current
+                                // settings immediately after pairing.
+                                val result = applier.applyFilter(filter)
+                                val settingHash = result.settingHash
+                                if (result.applied && settingHash != null) {
+                                    val hashes = settingHashes ?: requireStore().loadSettingHashes()
+                                        .toMutableMap()
+                                        .also { settingHashes = it }
+                                    if (hashes[filter.key] != settingHash) {
+                                        hashes[filter.key] = settingHash
+                                        settingHashesDirty = true
+                                    }
+                                }
                             }
                         }.isSuccess
                         // A failed event stays in the inbox for the next tick and is not acknowledged.
@@ -2539,6 +2720,7 @@ object DeviceSyncEngine {
     }
 
     private suspend fun pollRelay() {
+        if (config.networkMode != DeviceSyncNetworkMode.ANY) return
         if (!networkAllowed()) return
         val joining = _state.value.phase == DeviceSyncPhase.JOIN_WAITING_PASSWORD ||
             _state.value.phase == DeviceSyncPhase.JOIN_WAITING_ACK
@@ -2555,6 +2737,13 @@ object DeviceSyncEngine {
     }
 
     private suspend fun sendPairing(target: DevicePairingMessage, type: String) {
+        if (!networkAllowed()) {
+            _state.value = _state.value.copy(error = WAITING_WIFI)
+            return
+        }
+        // Mode-aware: WIFI never advertises or uses a relay, ANY carries the configured relay so
+        // the other device replies on the same channel and completes the handshake.
+        val relay = relayForTarget(target)
         val pairing = DevicePairingMessage(
             type = type,
             from = config.deviceId,
@@ -2565,25 +2754,26 @@ object DeviceSyncEngine {
             endpoint = transport.endpoint,
             endpoints = transport.endpoints,
             code = target.code,
-            // Carry the relay so the other device replies on the same channel. Without this,
-            // a relay-backed pairing could confirm but never complete the handshake.
-            relayUrl = target.relayUrl.ifBlank { transport.relayUrl },
+            relayUrl = relay,
             to = target.from,
         )
         val body = pairing.toJson()
         val attempts = mutableListOf<Result<Unit>>()
-        val relay = pairing.relayUrl
         val endpoints = endpointsOf(target)
         val recipient = pairing.to.ifBlank { target.from }
-        if (relay.isNotBlank() && recipient.isNotBlank()) {
+        // Same network first, relay only as fallback: LAN is faster and keeps pairing local.
+        for (endpoint in endpoints) {
+            val result = transport.send(endpoint, "/pairing", body)
+            attempts += result
+            if (result.isSuccess) break
+        }
+        if (attempts.none { it.isSuccess } && relay.isNotBlank() && recipient.isNotBlank()) {
             attempts += transport.relaySend(target.code, "/pairing", body, recipient)
         }
-        endpoints.forEach { endpoint ->
-            if (attempts.lastOrNull()?.isSuccess == true) return@forEach
-            attempts += transport.send(endpoint, "/pairing", body)
-        }
         if (attempts.any { it.isSuccess }) {
-            if (_state.value.error == NO_PATH_ERROR) _state.value = _state.value.copy(error = null)
+            if (_state.value.error == NO_PATH_ERROR || _state.value.error == WAITING_WIFI) {
+                _state.value = _state.value.copy(error = null)
+            }
             return
         }
         // Either device may be behind NAT/WSA: leave the reply in our mailbox so the other
@@ -2595,7 +2785,9 @@ object DeviceSyncEngine {
                 body = body,
                 dedupeKey = "${pairing.type}:${pairing.code}:${pairing.to}",
             )
-            if (_state.value.error == NO_PATH_ERROR) _state.value = _state.value.copy(error = null)
+            if (_state.value.error == NO_PATH_ERROR || _state.value.error == WAITING_WIFI) {
+                _state.value = _state.value.copy(error = null)
+            }
         } else if (relay.isNotBlank() || endpoints.isNotEmpty()) {
             _state.value = _state.value.copy(error = NO_PATH_ERROR)
         }
@@ -2607,6 +2799,11 @@ object DeviceSyncEngine {
         target: DevicePairingMessage,
         message: DeviceSyncMessage,
     ): DeviceSyncDelivery {
+        // No pairing handshake or sync payload may bypass the Wi-Fi/unmetered guard.
+        if (!networkAllowed()) {
+            _state.value = _state.value.copy(error = WAITING_WIFI)
+            return DeviceSyncDelivery.FAILED.also { setDelivery(it) }
+        }
         val activeKey = key ?: return DeviceSyncDelivery.FAILED.also { setDelivery(it) }
         val outgoing = message.copy(
             variant = message.variant.ifBlank { localDeviceSyncVariant() },
@@ -2632,17 +2829,20 @@ object DeviceSyncEngine {
             _state.value = _state.value.copy(error = MESSAGE_TOO_LARGE)
             return DeviceSyncDelivery.TOO_LARGE.also { setDelivery(it) }
         }
-        val relay = target.relayUrl.ifBlank { transport.relayUrl }
+        val relay = relayForTarget(target)
         val attempts = mutableListOf<Result<Unit>>()
         var directSent = false
-        if (relay.isNotBlank() && target.from.isNotBlank()) {
-            attempts += transport.relaySend(messageCode, "/sync", envelope, target.from)
-        }
-        endpointsOf(target).forEach { endpoint ->
-            if (attempts.lastOrNull()?.isSuccess == true) return@forEach
+        // ANY mode tries the local network first and only falls back to the relay when needed.
+        for (endpoint in endpointsOf(target)) {
             val result = transport.send(endpoint, "/sync", envelope)
-            if (result.isSuccess) directSent = true
             attempts += result
+            if (result.isSuccess) {
+                directSent = true
+                break
+            }
+        }
+        if (!directSent && relay.isNotBlank() && target.from.isNotBlank()) {
+            attempts += transport.relaySend(messageCode, "/sync", envelope, target.from)
         }
         if (attempts.any { it.isSuccess }) {
             val result = if (directSent) DeviceSyncDelivery.DIRECT else DeviceSyncDelivery.RELAY
@@ -2703,6 +2903,6 @@ object DeviceSyncEngine {
         endpoint = endpoint,
         endpoints = endpoints,
         code = code,
-        relayUrl = transport.relayUrl,
+        relayUrl = effectiveRelayUrl(),
     )
 }

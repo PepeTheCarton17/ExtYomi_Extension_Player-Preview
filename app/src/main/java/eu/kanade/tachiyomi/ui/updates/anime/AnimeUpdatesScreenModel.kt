@@ -104,7 +104,7 @@ class AnimeUpdatesScreenModel(
             quickFilter = quickFilter,
             bookmarked = bookmarkFilter,
             fillermarked = fillermarkFilter,
-            detailed = design == UpdatesDesign.DETAILED,
+            designed = design != UpdatesDesign.SYSTEM_DEFAULT,
         )
     }
         .distinctUntilChanged()
@@ -132,7 +132,7 @@ class AnimeUpdatesScreenModel(
         items to filters
     }
         .mapLatest { (items, filters) ->
-            if (!filters.detailed) {
+            if (!filters.designed) {
                 return@mapLatest items
             }
             items.filter { item ->
@@ -521,7 +521,7 @@ class AnimeUpdatesScreenModel(
         val quickFilter: UpdatesQuickFilter,
         val bookmarked: TriState,
         val fillermarked: TriState,
-        val detailed: Boolean,
+        val designed: Boolean,
     )
 
     @Immutable

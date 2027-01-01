@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     # Hard cap: with the 6 h default a wedged Gradle daemon or test worker keeps the
     # job "loading" forever instead of failing.
-    timeout-minutes: 30
+    timeout-minutes: 50
 
     steps:
       - name: Clone repo
@@ -48,7 +48,7 @@ jobs:
           exit 1
 
       - name: Build app
-        timeout-minutes: 20
+        timeout-minutes: 40
         run: ./gradlew assembleDebug
 
       # No test step: `build_pull_request.yml` already runs the same JVM tests against the

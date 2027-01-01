@@ -133,13 +133,14 @@ object SettingsAppearanceScreen : SearchableSettings {
                     entries = persistentMapOf(
                         UpdatesDesign.COMPACT to stringResource(TLMR.strings.updates_design_compact),
                         UpdatesDesign.DETAILED to stringResource(TLMR.strings.updates_design_detailed),
+                        UpdatesDesign.SYSTEM_DEFAULT to stringResource(TLMR.strings.updates_design_system_default),
                     ),
                     title = stringResource(TLMR.strings.pref_updates_design),
                     onValueChanged = { true },
                 ),
                 Preference.PreferenceItem.TextPreference(
-                    title = stringResource(TLMR.strings.updates_detailed_settings_title),
-                    subtitle = stringResource(TLMR.strings.updates_detailed_settings_summary),
+                    title = stringResource(TLMR.strings.updates_appearance_settings_title),
+                    subtitle = stringResource(TLMR.strings.updates_appearance_settings_summary),
                     onClick = { navigator.pushOnce(UpdatesGridScreen()) },
                 ),
                 Preference.PreferenceItem.ListPreference(

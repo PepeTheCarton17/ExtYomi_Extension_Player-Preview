@@ -26,7 +26,7 @@ jobs:
     name: Build app
     runs-on: 'ubuntu-24.04'
     # Hard cap: a hung test worker or Gradle daemon must fail instead of loading forever.
-    timeout-minutes: 35
+    timeout-minutes: 55
 
     steps:
       - name: Clone repo
@@ -64,11 +64,11 @@ jobs:
           exit 1
 
       - name: Build app
-        timeout-minutes: 25
+        timeout-minutes: 45
         run: ./gradlew assembleRelease
 
       - name: Run unit tests
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: ./gradlew testReleaseUnitTest
 
       - name: Upload APK

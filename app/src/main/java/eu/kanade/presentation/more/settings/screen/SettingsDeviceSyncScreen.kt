@@ -3,8 +3,10 @@ package eu.kanade.presentation.more.settings.screen
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -12,16 +14,18 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -45,29 +49,21 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
-import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.util.pushOnce
 import eu.kanade.tachiyomi.util.devicesync.DevicePairing
 import eu.kanade.tachiyomi.util.devicesync.DevicePairingQr
-import eu.kanade.tachiyomi.util.devicesync.DeviceSyncCrossVersionDirection
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncEngine
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncLinkCheck
+import eu.kanade.tachiyomi.util.devicesync.DeviceSyncNetworkMode
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncPhase
-import eu.kanade.tachiyomi.util.devicesync.DeviceSyncUiState
-import eu.kanade.tachiyomi.util.devicesync.crossVersionPolicyConflict
-import eu.kanade.tachiyomi.util.devicesync.isCrossVersionPair
 import eu.kanade.tachiyomi.util.devicesync.isVerifiedFor
 import eu.kanade.tachiyomi.util.devicesync.localDeviceSyncVariant
-import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.util.collectAsState
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 
 /** Lives under Más → Ajustes → Seguimiento, as a nested settings screen. */
 object SettingsDeviceSyncScreen : SearchableSettings {
@@ -77,20 +73,27 @@ object SettingsDeviceSyncScreen : SearchableSettings {
     override fun getTitleRes() = MR.strings.pref_device_sync
 
     @Composable
+    override fun RowScope.AppBarAction() {
+        val navigator = LocalNavigator.currentOrThrow
+        IconButton(onClick = { navigator.pushOnce(DeviceSyncSettingsScreen) }) {
+            Icon(
+                imageVector = Icons.Outlined.Tune,
+                contentDescription = stringResource(MR.strings.device_sync_configuration),
+            )
+        }
+    }
+
+    @Composable
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val clipboard: ClipboardManager = LocalClipboardManager.current
         val state by DeviceSyncEngine.state.collectAsState()
-        val basePreferences = remember { Injekt.get<BasePreferences>() }
-        val showCrossVersionOptions by basePreferences.showDeviceSyncCrossVersionOptions().collectAsState()
 
-        var relay by rememberSaveable { mutableStateOf("") }
         var inviteInput by rememberSaveable { mutableStateOf("") }
         var inviteError by rememberSaveable { mutableStateOf<String?>(null) }
         var password by rememberSaveable { mutableStateOf("") }
-        var confirmDeviceSettings by rememberSaveable { mutableStateOf(false) }
 
         LaunchedEffect(Unit) { DeviceSyncEngine.init(context) }
 
@@ -99,17 +102,16 @@ object SettingsDeviceSyncScreen : SearchableSettings {
         val isHost = state.hosting
         val showInvite = isHost && state.code.length == 8 && state.endpoint.isNotBlank()
         val localVariant = state.variant.ifBlank { localDeviceSyncVariant() }
-        val crossVersionPeers = state.peers.filter { isCrossVersionPair(localVariant, it.variant) }
-        val crossVersionConflict = crossVersionPeers.any {
-            crossVersionPolicyConflict(localVariant, state.crossVersionDirection, it.variant, it.crossPolicy)
-        }
+        // In WIFI mode the relay is disabled even if a URL is stored for later use.
+        val effectiveRelayUrl = if (state.networkMode == DeviceSyncNetworkMode.ANY) state.relayUrl else ""
+        val modeLabel = stringResource(networkModeTitleRes(state.networkMode))
         val pairingQr = remember(
             showInvite,
             state.code,
             state.deviceId,
             state.endpoint,
             state.endpoints,
-            state.relayUrl,
+            effectiveRelayUrl,
             localVariant,
             state.crossVersionDirection,
         ) {
@@ -125,14 +127,14 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                     crossPolicy = state.crossVersionDirection.name,
                     endpoint = state.endpoint,
                     endpoints = state.endpoints,
-                    relayUrl = state.relayUrl,
+                    relayUrl = effectiveRelayUrl,
                 )
             }
         }
         val invite = remember(pairingQr) { pairingQr?.let { DevicePairing.encodeInvite(it) }.orEmpty() }
         val qrBitmap = remember(pairingQr) { pairingQr?.let { renderQr(DevicePairing.encodeQr(it)) } }
         // A published invite is not a busy state: the user must still be able to switch roles,
-        // change the relay or scan another device instead of being locked behind the QR.
+        // change the network mode or scan another device instead of being locked behind the QR.
         val pairingBusy = state.phase == DeviceSyncPhase.HOST_WAITING ||
             state.phase == DeviceSyncPhase.JOIN_WAITING_PASSWORD ||
             state.phase == DeviceSyncPhase.JOIN_WAITING_ACK
@@ -149,6 +151,10 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                 stringResource(MR.strings.device_sync_status_no_path_link_ok)
             DeviceSyncEngine.NO_PATH_ERROR ->
                 stringResource(MR.strings.device_sync_status_no_path)
+            DeviceSyncEngine.NO_PATH_NO_RELAY ->
+                stringResource(MR.strings.device_sync_status_no_path_no_relay)
+            DeviceSyncEngine.RELAY_URL_INVALID ->
+                stringResource(MR.strings.device_sync_relay_invalid)
             DeviceSyncEngine.WAITING_CONFIRMATION ->
                 stringResource(MR.strings.device_sync_status_waiting_local)
             DeviceSyncEngine.WAITING_WIFI ->
@@ -176,17 +182,24 @@ object SettingsDeviceSyncScreen : SearchableSettings {
         }
         // Engine exceptions are not localized; keep the detail visible for diagnosis, but never
         // duplicate one of the sentinels that already have a proper translation above.
-        val rawError = state.error?.takeIf {
-            it !in setOf(
-                DeviceSyncEngine.PASSWORD_REJECTED,
-                DeviceSyncEngine.PASSWORD_INVALID_FORMAT,
-                DeviceSyncEngine.MAILBOX_QUEUED,
-                DeviceSyncEngine.MESSAGE_TOO_LARGE,
-                DeviceSyncEngine.NO_PATH_LINK_OK,
-                DeviceSyncEngine.NO_PATH_ERROR,
-                DeviceSyncEngine.WAITING_CONFIRMATION,
-                DeviceSyncEngine.WAITING_WIFI,
-            )
+        val sentinels = setOf(
+            DeviceSyncEngine.PASSWORD_REJECTED,
+            DeviceSyncEngine.PASSWORD_INVALID_FORMAT,
+            DeviceSyncEngine.MAILBOX_QUEUED,
+            DeviceSyncEngine.MESSAGE_TOO_LARGE,
+            DeviceSyncEngine.NO_PATH_LINK_OK,
+            DeviceSyncEngine.NO_PATH_ERROR,
+            DeviceSyncEngine.NO_PATH_NO_RELAY,
+            DeviceSyncEngine.RELAY_URL_INVALID,
+            DeviceSyncEngine.WAITING_CONFIRMATION,
+            DeviceSyncEngine.WAITING_WIFI,
+        )
+        val rawError = state.error?.takeIf { it !in sentinels }?.let { raw ->
+            if (raw.contains("relay", ignoreCase = true)) {
+                stringResource(MR.strings.device_sync_status_relay_error)
+            } else {
+                raw
+            }
         }
         val pendingConfirmations = state.candidates.filter { it.type == "CODE_CONFIRM" }
         val unconfirmed = pendingConfirmations.filter { it.from !in state.confirmedCandidates }
@@ -200,10 +213,9 @@ object SettingsDeviceSyncScreen : SearchableSettings {
             }
             inviteError = null
             if (autofill) {
-                // The QR carries the relay and the invite, but deliberately NOT the password:
-                // it is the second factor of the encryption and must be entered out-of-band.
+                // The QR carries the endpoint and optional relay, but deliberately NOT the
+                // password: it is the second factor of the encryption and stays out-of-band.
                 inviteInput = text
-                if (parsed.relayUrl.isNotBlank()) relay = parsed.relayUrl
             }
             scope.launch { DeviceSyncEngine.startJoinWithInvite(context, parsed) }
         }
@@ -217,31 +229,6 @@ object SettingsDeviceSyncScreen : SearchableSettings {
             }
         }
 
-        if (confirmDeviceSettings) {
-            AlertDialog(
-                onDismissRequest = { confirmDeviceSettings = false },
-                title = { Text(stringResource(MR.strings.device_sync_device_settings_title)) },
-                text = { Text(stringResource(MR.strings.device_sync_device_settings_warning)) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            confirmDeviceSettings = false
-                            scope.launch {
-                                DeviceSyncEngine.setSyncDeviceSettings(context, true)
-                            }
-                        },
-                    ) {
-                        Text(stringResource(MR.strings.action_ok))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmDeviceSettings = false }) {
-                        Text(stringResource(MR.strings.action_cancel))
-                    }
-                },
-            )
-        }
-
         val preferences = mutableListOf<Preference>(
             Preference.PreferenceItem.CustomPreference(
                 title = stringResource(MR.strings.pref_device_sync),
@@ -253,58 +240,88 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                             // Keep the focused field above the soft keyboard.
                             .imePadding(),
                     ) {
-                        Text(stringResource(MR.strings.pref_device_sync_summary))
-                        Text(stringResource(MR.strings.device_sync_ack_info))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = state.syncDeviceSettings,
-                                onCheckedChange = { enabled ->
-                                    if (enabled) {
-                                        confirmDeviceSettings = true
-                                    } else {
-                                        scope.launch {
-                                            DeviceSyncEngine.setSyncDeviceSettings(context, false)
-                                        }
-                                    }
-                                },
-                            )
-                            Text(stringResource(MR.strings.device_sync_settings_toggle))
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = state.backgroundSync,
-                                onCheckedChange = { enabled ->
-                                    scope.launch {
-                                        DeviceSyncEngine.setBackgroundSync(context, enabled)
-                                    }
-                                },
-                            )
-                            Text(stringResource(MR.strings.device_sync_background_toggle))
-                        }
-                        Text(stringResource(MR.strings.device_sync_background_hint))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = state.wifiOnly,
-                                onCheckedChange = { enabled ->
-                                    scope.launch {
-                                        DeviceSyncEngine.setWifiOnly(context, enabled)
-                                    }
-                                },
-                            )
-                            Text(stringResource(MR.strings.device_sync_wifi_only_toggle))
-                        }
-                        Text(stringResource(MR.strings.device_sync_wifi_only_hint))
+                        Text(stringResource(MR.strings.device_sync_summary))
                         Spacer(Modifier.height(8.dp))
-
-                        OutlinedTextField(
-                            value = relay,
-                            onValueChange = { relay = it },
-                            label = { Text(stringResource(MR.strings.device_sync_relay)) },
-                            enabled = !pairingBusy,
-                            singleLine = true,
+                        OutlinedButton(
+                            onClick = { navigator.pushOnce(DeviceSyncSettingsScreen) },
                             modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Tune,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.size(8.dp))
+                            Text(stringResource(MR.strings.device_sync_configuration))
+                        }
+                        Text(
+                            stringResource(MR.strings.device_sync_configuration_summary),
+                            style = MaterialTheme.typography.bodySmall,
                         )
-                        Text(stringResource(MR.strings.device_sync_relay_hint))
+                        Spacer(Modifier.height(12.dp))
+
+                        Text(
+                            stringResource(MR.strings.device_sync_network_mode_title),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        NetworkModeRow(
+                            selected = state.networkMode == DeviceSyncNetworkMode.WIFI,
+                            title = stringResource(MR.strings.device_sync_network_mode_wifi),
+                            hint = stringResource(MR.strings.device_sync_network_mode_wifi_hint),
+                            onClick = {
+                                scope.launch {
+                                    DeviceSyncEngine.setNetworkMode(context, DeviceSyncNetworkMode.WIFI)
+                                }
+                            },
+                        )
+                        NetworkModeRow(
+                            selected = state.networkMode == DeviceSyncNetworkMode.ANY,
+                            title = stringResource(MR.strings.device_sync_network_mode_any),
+                            hint = stringResource(MR.strings.device_sync_network_mode_any_hint),
+                            onClick = {
+                                scope.launch {
+                                    DeviceSyncEngine.setNetworkMode(context, DeviceSyncNetworkMode.ANY)
+                                }
+                            },
+                        )
+                        if (state.networkMode == DeviceSyncNetworkMode.ANY && state.relayUrl.isBlank()) {
+                            Text(
+                                text = stringResource(MR.strings.device_sync_network_mode_any_no_relay),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Text(
+                            text = stringResource(MR.strings.device_sync_network_mode_current, modeLabel),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(12.dp))
+
+                        Text(stringResource(MR.strings.device_sync_ack_info))
+                        Spacer(Modifier.height(12.dp))
+
+                        Button(
+                            // Reopening the panel must resume the published invite, not mint a new
+                            // code and forget every peer. Only a real first publish starts a host.
+                            onClick = {
+                                scope.launch {
+                                    if (showInvite) {
+                                        DeviceSyncEngine.init(context)
+                                    } else {
+                                        DeviceSyncEngine.startHost(context)
+                                    }
+                                }
+                            },
+                            // WSA/emulators cannot accept an inbound connection from the LAN.
+                            enabled = !pairingBusy && !state.natHint,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(MR.strings.device_sync_host_start))
+                        }
+                        Text(
+                            text = stringResource(MR.strings.device_sync_network_mode_current, modeLabel),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                         if (state.natHint) {
                             Spacer(Modifier.height(8.dp))
                             Text(
@@ -318,25 +335,6 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                             )
                         }
                         Spacer(Modifier.height(8.dp))
-
-                        Button(
-                            // Reopening the panel must resume the published invite, not mint a new
-                            // code and forget every peer. Only a real first publish starts a host.
-                            onClick = {
-                                scope.launch {
-                                    if (showInvite) {
-                                        DeviceSyncEngine.init(context)
-                                    } else {
-                                        DeviceSyncEngine.startHost(context, relay)
-                                    }
-                                }
-                            },
-                            // WSA/emulators cannot accept an inbound connection from the LAN.
-                            enabled = !pairingBusy && !state.natHint,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(MR.strings.device_sync_host_start))
-                        }
 
                         if (showInvite) {
                             Spacer(Modifier.height(8.dp))
@@ -420,6 +418,10 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                         ) {
                             Text(stringResource(MR.strings.device_sync_join_qr))
                         }
+                        Text(
+                            text = stringResource(MR.strings.device_sync_network_mode_current, modeLabel),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
                             value = inviteInput,
@@ -487,6 +489,10 @@ object SettingsDeviceSyncScreen : SearchableSettings {
 
                         Spacer(Modifier.height(16.dp))
                         Text(stringResource(MR.strings.device_sync_peers))
+                        Text(
+                            text = stringResource(MR.strings.device_sync_network_mode_current, modeLabel),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                         state.peers.forEach { peer ->
                             Column(Modifier.fillMaxWidth()) {
                                 Row(
@@ -564,118 +570,33 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                 },
             ),
         )
-        if (showCrossVersionOptions) {
-            preferences += Preference.PreferenceGroup(
-                title = stringResource(MR.strings.pref_device_sync_cross_version_section),
-                preferenceItems = persistentListOf(
-                    Preference.PreferenceItem.CustomPreference(
-                        title = stringResource(MR.strings.device_sync_cross_version_section),
-                        content = {
-                            CrossVersionSyncOptions(
-                                state = state,
-                                localVariant = localVariant,
-                                crossPeerCount = crossVersionPeers.size,
-                                policyConflict = crossVersionConflict,
-                                onAutoSyncChange = { enabled ->
-                                    scope.launch {
-                                        DeviceSyncEngine.setCrossVersionAutoSync(context, enabled)
-                                    }
-                                },
-                                onDirectionChange = { direction ->
-                                    scope.launch {
-                                        DeviceSyncEngine.setCrossVersionDirection(context, direction)
-                                    }
-                                },
-                                onSyncNow = { scope.launch { DeviceSyncEngine.syncNowManually() } },
-                            )
-                        },
-                    ),
-                ),
-            )
-        }
         return preferences
     }
 
     @Composable
-    private fun CrossVersionSyncOptions(
-        state: DeviceSyncUiState,
-        localVariant: String,
-        crossPeerCount: Int,
-        policyConflict: Boolean,
-        onAutoSyncChange: (Boolean) -> Unit,
-        onDirectionChange: (DeviceSyncCrossVersionDirection) -> Unit,
-        onSyncNow: () -> Unit,
+    private fun NetworkModeRow(
+        selected: Boolean,
+        title: String,
+        hint: String,
+        onClick: () -> Unit,
     ) {
-        Column(
-            Modifier
+        Row(
+            modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = MaterialTheme.padding.medium),
+                .clickable(onClick = onClick),
+            verticalAlignment = Alignment.Top,
         ) {
-            Text(stringResource(MR.strings.device_sync_cross_version_info))
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(
-                    MR.strings.device_sync_cross_version_this_app,
-                    deviceSyncVariantLabel(localVariant),
-                ),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = state.crossVersionAutoSync,
-                    onCheckedChange = onAutoSyncChange,
-                )
-                Text(stringResource(MR.strings.device_sync_cross_version_auto))
-            }
-            Text(stringResource(MR.strings.device_sync_cross_version_direction))
-            DeviceSyncCrossVersionDirection.entries.forEach { direction ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(
-                        selected = state.crossVersionDirection == direction,
-                        onClick = { onDirectionChange(direction) },
-                    )
-                    Text(stringResource(crossVersionDirectionLabel(direction)))
-                }
-            }
-            Text(stringResource(MR.strings.device_sync_cross_version_direction_hint))
-            if (policyConflict) {
-                Text(
-                    text = stringResource(MR.strings.device_sync_cross_version_conflict),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            Text(stringResource(MR.strings.device_sync_cross_version_peers, crossPeerCount))
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = onSyncNow,
-                enabled = !state.syncBusy,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (state.syncBusy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text(stringResource(MR.strings.device_sync_sync_working))
-                } else {
-                    Text(stringResource(MR.strings.device_sync_cross_version_sync_now))
-                }
+            RadioButton(selected = selected, onClick = null)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(hint, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
 
-    private fun crossVersionDirectionLabel(direction: DeviceSyncCrossVersionDirection) = when (direction) {
-        DeviceSyncCrossVersionDirection.BOTH -> MR.strings.device_sync_cross_version_both
-        DeviceSyncCrossVersionDirection.STABLE_TO_PREVIEW -> MR.strings.device_sync_cross_version_stable_to_preview
-        DeviceSyncCrossVersionDirection.PREVIEW_TO_STABLE -> MR.strings.device_sync_cross_version_preview_to_stable
-    }
-
-    @Composable
-    private fun deviceSyncVariantLabel(variant: String): String = when (variant) {
-        "stable" -> stringResource(MR.strings.device_sync_variant_stable)
-        "preview" -> stringResource(MR.strings.device_sync_variant_preview)
-        "debug" -> stringResource(MR.strings.device_sync_variant_debug)
-        else -> stringResource(MR.strings.device_sync_variant_unknown)
+    private fun networkModeTitleRes(mode: DeviceSyncNetworkMode) = when (mode) {
+        DeviceSyncNetworkMode.WIFI -> MR.strings.device_sync_network_mode_wifi
+        DeviceSyncNetworkMode.ANY -> MR.strings.device_sync_network_mode_any
     }
 
     private fun renderQr(text: String) = runCatching {

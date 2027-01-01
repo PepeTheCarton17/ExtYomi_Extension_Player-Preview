@@ -38,6 +38,7 @@ import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Rational
 import android.view.KeyEvent
 import android.view.View
@@ -59,8 +60,12 @@ import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.withStarted
 import androidx.media.AudioAttributesCompat
 import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
@@ -89,6 +94,7 @@ import eu.kanade.tachiyomi.ui.player.carousel.CarouselLauncher
 import eu.kanade.tachiyomi.ui.player.carousel.CarouselOverlayHost
 import eu.kanade.tachiyomi.ui.player.controls.PlayerControls
 import eu.kanade.tachiyomi.ui.player.external.ExternalPlayback
+import eu.kanade.tachiyomi.ui.player.network.NetworkStreamRequest
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
@@ -102,6 +108,7 @@ import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
 import eu.kanade.tachiyomi.ui.player.utils.DownloadSegmentStamps
 import eu.kanade.tachiyomi.ui.player.utils.episodeDurationSecondsFromMillis
 import eu.kanade.tachiyomi.ui.reader.viewer.text.NovelFontStore
+import eu.kanade.tachiyomi.ui.watchparty.player.PlayerWatchParty
 import eu.kanade.tachiyomi.util.system.DeviceCapabilities
 import eu.kanade.tachiyomi.util.system.powerManager
 import eu.kanade.tachiyomi.util.system.toShareIntent
@@ -117,6 +124,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
@@ -124,10 +132,13 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
+import mihon.app.di.appGraph
 import okhttp3.Headers
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.PreferenceStore
@@ -141,8 +152,10 @@ import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.domain.storage.service.ensureDirectory
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlin.coroutines.resume
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -277,6 +290,8 @@ class PlayerActivity : BaseActivity() {
     }
 
     companion object {
+        private const val WINDOW_CHANGE_MILLIS = 1_500L
+
         fun newIntent(
             context: Context,
             animeId: Long?,
@@ -293,6 +308,16 @@ class PlayerActivity : BaseActivity() {
                 vidIndex?.let { putExtra("vidIndex", it) }
                 hostList?.let { putExtra("hostList", it.serialize()) }
                 position?.let { putExtra("position", it) }
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+        }
+
+        fun newStreamIntent(
+            context: Context,
+            request: NetworkStreamRequest,
+        ): Intent {
+            return Intent(context, PlayerActivity::class.java).apply {
+                putExtra(NetworkStreamRequest.EXTRA_KEY, Json.encodeToString(request))
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
         }
@@ -329,6 +354,27 @@ class PlayerActivity : BaseActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
 
+        val networkStreamPayload = intent.getStringExtra(NetworkStreamRequest.EXTRA_KEY)
+        if (networkStreamPayload != null) {
+            val request = runCatching {
+                Json.decodeFromString<NetworkStreamRequest>(networkStreamPayload)
+            }.getOrElse { error ->
+                logcat(LogPriority.ERROR, error) { "Failed to parse network stream payload" }
+                toast(MR.strings.internal_error)
+                null
+            }
+            intent.removeExtra(NetworkStreamRequest.EXTRA_KEY)
+            setIntent(intent)
+            if (request != null) {
+                if (appGraph.watchPartyManager.mayOpen(request)) {
+                    handleNetworkStreamIntent(request)
+                } else {
+                    refuseToOpen()
+                }
+            }
+            return
+        }
+
         // Another app (Aniyomi and its forks, a browser, a file manager) shared a video. Turn it
         // into a hidden Anime+Episode pair first, so the normal player path keeps History,
         // subtitles and downloads working.
@@ -355,6 +401,12 @@ class PlayerActivity : BaseActivity() {
         }
 
         handlePlayerIntent(intent)
+    }
+
+    /** The host of the watch party keeps everyone on what the room watches. */
+    private fun refuseToOpen() {
+        toast(TLMR.strings.watch_party_only_host_chooses)
+        if (viewModel.currentEpisode.value == null) finish()
     }
 
     private fun handlePlayerIntent(intent: Intent) {
@@ -389,9 +441,15 @@ class PlayerActivity : BaseActivity() {
         if (carouselSourceId != -1L &&
             (carouselEntryAnimeId == -1L || animeId == -1L || episodeId == -1L)
         ) {
-            viewModel.saveCurrentEpisodeWatchingProgress()
-            lifecycleScope.launchNonCancellable {
-                viewModel.startCarousel(carouselSourceId)
+            lifecycleScope.launch {
+                if (!appGraph.watchPartyManager.mayOpen(animeId, episodeId)) {
+                    refuseToOpen()
+                    return@launch
+                }
+                viewModel.saveCurrentEpisodeWatchingProgress()
+                lifecycleScope.launchNonCancellable {
+                    viewModel.startCarousel(carouselSourceId)
+                }
             }
             return
         }
@@ -405,37 +463,45 @@ class PlayerActivity : BaseActivity() {
             animeId.hashCode(),
             Notifications.ID_NEW_EPISODES,
         )
+        val asksForMore = hostList.isNotEmpty() || intent.hasExtra(PLAYBACK_QUEUE)
+        if (!asksForMore && appGraph.watchPartyManager.isOpenInPlayer(episodeId)) return
+        setIntent(intent)
 
-        if (!leavingCarousel) {
-            viewModel.saveCurrentEpisodeWatchingProgress()
-        }
-
-        lifecycleScope.launchNonCancellable {
-            viewModel.updateIsLoadingEpisode(true)
-            viewModel.updateIsLoadingHosters(true)
-
-            val initResult = viewModel.init(animeId, episodeId, hostList, hostIndex, vidIndex, queue)
-            val initSucceeded = initResult.second.getOrDefault(false)
-            if (!initSucceeded) {
-                val exception = initResult.second.exceptionOrNull() ?: IllegalStateException(
-                    "Unknown error",
-                )
-                withUIContext {
-                    setInitialEpisodeError(exception)
-                }
-            } else if (carouselSourceId != -1L && carouselEntryAnimeId != -1L) {
-                viewModel.startCarouselEntry(animeId, episodeId, carouselSourceId)
+        lifecycleScope.launch {
+            if (!appGraph.watchPartyManager.mayOpen(animeId, episodeId)) {
+                refuseToOpen()
+                return@launch
             }
+            if (!leavingCarousel) {
+                viewModel.saveCurrentEpisodeWatchingProgress()
+            }
+            lifecycleScope.launchNonCancellable {
+                viewModel.updateIsLoadingEpisode(true)
+                viewModel.updateIsLoadingHosters(true)
 
-            viewModel.updateIsLoadingHosters(false)
+                val initResult = viewModel.init(animeId, episodeId, hostList, hostIndex, vidIndex, queue)
+                val initSucceeded = initResult.second.getOrDefault(false)
+                if (!initSucceeded) {
+                    val exception = initResult.second.exceptionOrNull() ?: IllegalStateException(
+                        "Unknown error",
+                    )
+                    withUIContext {
+                        setInitialEpisodeError(exception)
+                    }
+                } else if (carouselSourceId != -1L && carouselEntryAnimeId != -1L) {
+                    viewModel.startCarouselEntry(animeId, episodeId, carouselSourceId)
+                }
 
-            lifecycleScope.launch {
-                viewModel.loadHosters(
-                    source = viewModel.currentSource.value!!,
-                    hosterList = initResult.first.hosterList ?: emptyList(),
-                    hosterIndex = initResult.first.videoIndex.first,
-                    videoIndex = initResult.first.videoIndex.second,
-                )
+                viewModel.updateIsLoadingHosters(false)
+
+                lifecycleScope.launch {
+                    viewModel.loadHosters(
+                        source = viewModel.currentSource.value!!,
+                        hosterList = initResult.first.hosterList ?: emptyList(),
+                        hosterIndex = initResult.first.videoIndex.first,
+                        videoIndex = initResult.first.videoIndex.second,
+                    )
+                }
             }
         }
     }
@@ -472,6 +538,38 @@ class PlayerActivity : BaseActivity() {
             setupPlayerOrientation()
         }
         playerRunning = true
+
+        lifecycleScope.launch {
+            PlayerWatchParty(
+                viewModel,
+                appGraph.watchPartyManager,
+                appGraph.partyEntries,
+                isOnScreen = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
+                isChangingWindow = { SystemClock.elapsedRealtime() - windowChangedAt < WINDOW_CHANGE_MILLIS },
+            ).attach()
+        }
+        lifecycle.addObserver(
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_RESUME) onWindowChanging()
+            },
+        )
+        lifecycleScope.launch {
+            appGraph.watchPartyManager.episodeChanges.collectLatest { episode ->
+                lifecycle.withStarted {
+                    // The room may have moved on, or be over, by the time this is on screen again.
+                    if (appGraph.watchPartyManager.isStillWanted(episode)) {
+                        onNewIntent(newIntent(this@PlayerActivity, episode.animeId, episode.episodeId))
+                    }
+                }
+            }
+        }
+        lifecycleScope.launch {
+            appGraph.watchPartyManager.hostVideoChanges.collectLatest { request ->
+                lifecycle.withStarted {
+                    if (appGraph.watchPartyManager.isStillWanted(request)) handleNetworkStreamIntent(request)
+                }
+            }
+        }
 
         viewModel.eventFlow
             .onEach { event ->
@@ -1327,8 +1425,16 @@ class PlayerActivity : BaseActivity() {
         return builder.build()
     }
 
+    private var windowChangedAt = 0L
+
+    /** Going to picture-in-picture and back can stop the video for a moment, which isn't a pause of the user. */
+    private fun onWindowChanging() {
+        windowChangedAt = SystemClock.elapsedRealtime()
+    }
+
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        onWindowChanging()
         isInPipMode = isInPictureInPictureMode
         if (!isInPictureInPictureMode) {
             pipReceiver?.let {
@@ -1576,6 +1682,17 @@ class PlayerActivity : BaseActivity() {
      * @param autoPlay whether the episode is switching due to auto play
      */
     internal fun changeEpisode(episodeId: Long?, autoPlay: Boolean = false) {
+        lifecycleScope.launch {
+            val animeId = viewModel.currentAnime.value?.id
+            if (animeId == null || episodeId == null || appGraph.watchPartyManager.mayOpen(animeId, episodeId)) {
+                switchToEpisode(episodeId, autoPlay)
+            } else if (!autoPlay) {
+                toast(TLMR.strings.watch_party_only_host_chooses)
+            }
+        }
+    }
+
+    private fun switchToEpisode(episodeId: Long?, autoPlay: Boolean) {
         viewModel.sheetShown.update { _ -> Sheets.None }
         viewModel.panelShown.update { _ -> Panels.None }
         viewModel.pause()
@@ -1683,6 +1800,7 @@ class PlayerActivity : BaseActivity() {
                 val preservePos = playerPreferences.preserveWatchingPosition().get()
                 val resumePosition = position
                     ?: requestedStartPositionMs
+                    ?: episode.id?.let(appGraph.watchPartyManager::roomPositionMillis)
                     ?: if (episode.seen && !preservePos) {
                         0L
                     } else {
@@ -1750,7 +1868,9 @@ class PlayerActivity : BaseActivity() {
             }
             // The cache proxy is built for extension streams. Direct links shared to ExtYomi can
             // reject the loopback request (Google Storage answered 403), so let mpv fetch them.
-            val isExternalVideo = viewModel.currentAnime.value?.source == ExternalVideoSource.ID
+            // Network streams (watch party host video / shared links) are relayed outside it too.
+            val isExternalVideo = viewModel.currentAnime.value?.source == ExternalVideoSource.ID ||
+                viewModel.isNetworkStream
             var playbackUrl = videoUrl
             if (!isExternalVideo &&
                 playerPreferences.videoCacheMaxMegabytes().get() > 0 &&
@@ -2054,6 +2174,22 @@ class PlayerActivity : BaseActivity() {
         finish()
     }
 
+    private fun handleNetworkStreamIntent(request: NetworkStreamRequest) {
+        viewModel.saveCurrentEpisodeWatchingProgress()
+        requestedStartPositionMs = null
+        if (viewModel.isCarouselMode.value) {
+            viewModel.stopCarousel()
+            setupPlayerOrientation()
+        }
+        lifecycleScope.launch {
+            // ExtYomi ignores setVideo while paused/exiting; wait until the player is actually on screen.
+            lifecycle.awaitResumed()
+            if (!isFinishing && !isDestroyed) {
+                lifecycleScope.launchNonCancellable { viewModel.prepareNetworkStream(request) }
+            }
+        }
+    }
+
     private suspend fun torrentLinkHandler(
         videoUrl: String,
         title: String,
@@ -2117,13 +2253,17 @@ class PlayerActivity : BaseActivity() {
     }
 
     fun setHttpOptions(video: Video) {
-        if (viewModel.isEpisodeOnline() != true) return
-        val source = viewModel.currentSource.value as? AnimeHttpSource ?: return
+        val source = viewModel.currentSource.value as? AnimeHttpSource
+        if (!viewModel.isNetworkStream) {
+            if (viewModel.isEpisodeOnline() != true) return
+            source ?: return
+        }
 
-        val headers = (video.headers ?: source.headers)
-            .toMultimap()
-            .mapValues { it.value.firstOrNull() ?: "" }
-            .toMutableMap()
+        val headers = (video.headers ?: source?.headers)
+            ?.toMultimap()
+            ?.mapValues { it.value.firstOrNull() ?: "" }
+            ?.toMutableMap()
+            ?: mutableMapOf()
 
         val httpHeaderString = headers.map {
             it.key + ": " + it.value.replace(",", "\\,")
@@ -2495,5 +2635,22 @@ class PlayerActivity : BaseActivity() {
         if (viewModel.isLoadingEpisode.value || duration < 1f) return
         if (viewModel.pos.value < duration - 5f) return
         viewModel.changeEpisode(previous = false, autoPlay = true)
+    }
+}
+
+/** Suspends until the lifecycle is at least resumed. */
+private suspend fun Lifecycle.awaitResumed() {
+    if (currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+    suspendCancellableCoroutine { continuation ->
+        val observer = object : LifecycleEventObserver {
+            override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+                if (source.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    source.lifecycle.removeObserver(this)
+                    if (continuation.isActive) continuation.resume(Unit)
+                }
+            }
+        }
+        addObserver(observer)
+        continuation.invokeOnCancellation { removeObserver(observer) }
     }
 }

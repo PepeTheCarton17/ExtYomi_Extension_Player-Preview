@@ -21,13 +21,14 @@ android {
     defaultConfig {
         applicationId = "com.pepethecarton17.extyomi"
 
-        versionCode = 233
-        versionName = "0.4.48"
+        versionCode = 234
+        versionName = "0.4.49"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")
         buildConfigField("String", "BUILD_TIME", "\"${getBuildTime(useLastCommitTime = false)}\"")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
+        buildConfigField("String", "WATCH_PARTY_KEY", "\"${System.getenv("WATCH_PARTY_KEY").orEmpty()}\"")
 
         // Put these fields in acra.properties
         // val acraProperties = Properties()
@@ -324,6 +325,9 @@ dependencies {
     }
     implementation(libs.webgpu)
     implementation(libs.bundles.cast)
+    implementation(libs.zxing.embedded)
+    // Watch party between different networks
+    implementation(libs.webrtc)
 
     // UI libraries
     implementation(libs.material)

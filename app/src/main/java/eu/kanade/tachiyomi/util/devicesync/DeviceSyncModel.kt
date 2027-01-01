@@ -13,6 +13,16 @@ internal val deviceSyncJson = Json {
     encodeDefaults = true
 }
 
+/**
+ * How devices reach each other. [WIFI] keeps everything on the local network (UDP discovery +
+ * direct HTTP, no relay at all); [ANY] tries the local network first and falls back to the
+ * configured relay for peers on a different network.
+ */
+enum class DeviceSyncNetworkMode {
+    WIFI,
+    ANY,
+}
+
 /** Sync direction between the Stable and Preview apps. Same-version peers are always bidirectional. */
 enum class DeviceSyncCrossVersionDirection {
     BOTH,
@@ -504,7 +514,15 @@ data class DeviceSyncConfig(
     val deviceId: String = "",
     val code: String = "",
     val password: String = "",
+    /** Relay base URL. Only used when [networkMode] is [DeviceSyncNetworkMode.ANY]. */
     val relayUrl: String = "",
+    /** Local network only by default; [DeviceSyncNetworkMode.ANY] enables the relay fallback. */
+    val networkMode: DeviceSyncNetworkMode = DeviceSyncNetworkMode.WIFI,
+    /**
+     * Whether this device offers its portable player/reader preferences to peers. The sender
+     * decides what it sends; the receiver always accepts the allowed portable keys so an off
+     * toggle on one side never drops settings sent by the other.
+     */
     val syncDeviceSettings: Boolean = false,
     /**
      * Opt-in: with this off, closing the app stops syncing. With this on, a WorkManager job keeps

@@ -178,7 +178,7 @@ fun DetailedMangaUpdatesScreen(
 }
 
 @Composable
-private fun DetailedMangaUpdatesBottomBar(
+internal fun DetailedMangaUpdatesBottomBar(
     selected: List<MangaUpdatesItem>,
     onDownloadChapter: (List<MangaUpdatesItem>, ChapterDownloadAction) -> Unit,
     onMultiBookmarkClicked: (List<MangaUpdatesItem>, bookmark: Boolean) -> Unit,

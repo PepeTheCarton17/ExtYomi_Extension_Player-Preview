@@ -78,6 +78,7 @@ import eu.kanade.domain.ui.model.NavTab
 import eu.kanade.domain.ui.model.StandaloneHomeMode
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.isTabletUi
+import eu.kanade.presentation.util.pushOnce
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.download.DownloadsTab
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
@@ -98,11 +99,14 @@ import eu.kanade.tachiyomi.ui.player.cast.components.rememberConnectedCast
 import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaMiniController
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
+import eu.kanade.tachiyomi.ui.watchparty.WatchPartyRouteScreen
+import eu.kanade.tachiyomi.ui.watchparty.components.PartyMiniBar
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import tachiyomi.core.common.preference.PreferenceStore
@@ -329,6 +333,11 @@ object HomeScreen : Screen() {
                                     Injekt.get<PlayerPreferences>().castControls()
                                 }.collectAsState()
                                 val bottomNavShown = bottomNavVisible && tabNavigator.current !in hiddenTabs
+                                PartyMiniBar(
+                                    manager = context.appGraph.watchPartyManager,
+                                    onClick = { navigator.pushOnce(WatchPartyRouteScreen()) },
+                                    modifier = if (bottomNavShown) Modifier else Modifier.navigationBarsPadding(),
+                                )
                                 AnimatedVisibility(
                                     visible = (castState == CastManager.CastState.CONNECTED || dlnaConnected) &&
                                         castControls == CastControls.MINI_PLAYER,

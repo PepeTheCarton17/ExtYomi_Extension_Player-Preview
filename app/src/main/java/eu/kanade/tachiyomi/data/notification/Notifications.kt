@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.util.system.buildNotificationChannelGroup
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 
 /**
  * Class to manage the basic information of all the notifications used in the app.
@@ -90,6 +91,14 @@ object Notifications {
      */
     const val CHANNEL_HTTP_SERVER = "http_server_channel"
     const val ID_HTTP_SERVER = -901
+
+    /**
+     * Notification channels and ids used by watch parties.
+     */
+    const val CHANNEL_WATCH_PARTY = "watch_party_channel"
+    const val CHANNEL_WATCH_PARTY_REQUESTS = "watch_party_requests_channel"
+    const val ID_WATCH_PARTY = -1001
+    const val ID_WATCH_PARTY_REQUEST = -1002
 
     /**
      * Notification channel and ids used for app and extension updates.
@@ -193,6 +202,13 @@ object Notifications {
                 buildNotificationChannel(CHANNEL_HTTP_SERVER, IMPORTANCE_LOW) {
                     setName(context.stringResource(AYMR.strings.pref_http_server_name))
                     setShowBadge(false)
+                },
+                buildNotificationChannel(CHANNEL_WATCH_PARTY, IMPORTANCE_LOW) {
+                    setName(context.stringResource(TLMR.strings.watch_party))
+                    setShowBadge(false)
+                },
+                buildNotificationChannel(CHANNEL_WATCH_PARTY_REQUESTS, IMPORTANCE_HIGH) {
+                    setName(context.stringResource(TLMR.strings.watch_party_requests))
                 },
                 buildNotificationChannel(CHANNEL_APP_UPDATE, IMPORTANCE_DEFAULT) {
                     setGroup(GROUP_APK_UPDATES)

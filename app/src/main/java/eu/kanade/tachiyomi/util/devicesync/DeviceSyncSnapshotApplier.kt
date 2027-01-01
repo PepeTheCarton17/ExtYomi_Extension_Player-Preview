@@ -142,15 +142,14 @@ class DeviceSyncSnapshotApplier(
      * hash is returned even when the preference itself was ignored, so the caller can persist the
      * applied marker and avoid echoing it.
      */
-    suspend fun applyFilter(
-        filter: DeviceSyncFilter,
-        includeDeviceSettings: Boolean,
-    ): DeviceSyncFilterApplyResult {
+    suspend fun applyFilter(filter: DeviceSyncFilter): DeviceSyncFilterApplyResult {
         val applied = applied()
         if (filter.updatedAt <= (applied[filter.key] ?: 0L)) {
             return DeviceSyncFilterApplyResult(applied = false, settingHash = null)
         }
-        val settingHash = DeviceSyncSettings.apply(filter, includeDeviceSettings)
+        // Sender decides what it offers; the receiver accepts every allowed portable key here.
+        // Local-only keys are rejected inside DeviceSyncSettings.apply.
+        val settingHash = DeviceSyncSettings.apply(filter)
         applied[filter.key] = filter.updatedAt
         if (deferWrites) {
             appliedDirty = true

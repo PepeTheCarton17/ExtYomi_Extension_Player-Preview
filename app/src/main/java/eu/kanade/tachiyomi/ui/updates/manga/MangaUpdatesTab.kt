@@ -6,6 +6,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -20,15 +21,19 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.UpdatesDesign
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
+import eu.kanade.presentation.more.settings.screen.appearance.UpdatesGridScreen
 import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog
 import eu.kanade.presentation.updates.UpdatesFilterDialog
 import eu.kanade.presentation.updates.manga.DetailedMangaUpdatesScreen
 import eu.kanade.presentation.updates.manga.MangaUpdateScreen
+import eu.kanade.presentation.updates.manga.MangaUpdatesCompactScreen
 import eu.kanade.presentation.util.LocalNavigateUp
+import eu.kanade.presentation.util.pushOnce
 import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import eu.kanade.tachiyomi.ui.updates.updatesLayoutAction
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.collectLatest
 import mihon.feature.upcoming.manga.UpcomingMangaScreen
@@ -36,6 +41,7 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.updates.service.UpdatesPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -69,8 +75,8 @@ fun Screen.mangaUpdatesTab(
                     ReaderActivity.newIntent(context, it.update.mangaId, it.update.chapterId)
                 context.startActivity(intent)
             }
-            if (design == UpdatesDesign.DETAILED) {
-                DetailedMangaUpdatesScreen(
+            when (design) {
+                UpdatesDesign.DETAILED -> DetailedMangaUpdatesScreen(
                     state = state,
                     snackbarHostState = screenModel.snackbarHostState,
                     onClickCover = { item -> navigator.push(MangaScreen(item.update.mangaId)) },
@@ -87,8 +93,26 @@ fun Screen.mangaUpdatesTab(
                     onQuickFilterSelected = screenModel::setQuickFilter,
                     onOpenMoreFilters = screenModel::showFilterDialog,
                 )
-            } else {
-                MangaUpdateScreen(
+
+                UpdatesDesign.COMPACT -> MangaUpdatesCompactScreen(
+                    state = state,
+                    snackbarHostState = screenModel.snackbarHostState,
+                    onClickCover = { item -> navigator.push(MangaScreen(item.update.mangaId)) },
+                    onSelectAll = screenModel::toggleAllSelection,
+                    onInvertSelection = screenModel::invertSelection,
+                    onUpdateLibrary = screenModel::updateLibrary,
+                    onDownloadChapter = screenModel::downloadChapters,
+                    onMultiBookmarkClicked = screenModel::bookmarkUpdates,
+                    onMultiMarkAsReadClicked = screenModel::markUpdatesRead,
+                    onMultiDeleteClicked = screenModel::showConfirmDeleteChapters,
+                    onGroupSelected = screenModel::toggleGroupSelection,
+                    onUpdateSelected = screenModel::toggleSelection,
+                    onOpenChapter = openChapter,
+                    onQuickFilterSelected = screenModel::setQuickFilter,
+                    onOpenMoreFilters = screenModel::showFilterDialog,
+                )
+
+                UpdatesDesign.SYSTEM_DEFAULT -> MangaUpdateScreen(
                     state = state,
                     snackbarHostState = screenModel.snackbarHostState,
                     lastUpdated = screenModel.lastUpdated,
@@ -177,6 +201,7 @@ fun Screen.mangaUpdatesTab(
             )
         } else {
             persistentListOf(
+                updatesLayoutAction(),
                 AppBar.Action(
                     title = stringResource(MR.strings.action_view_upcoming),
                     icon = Icons.Outlined.CalendarMonth,
@@ -186,6 +211,11 @@ fun Screen.mangaUpdatesTab(
                     title = stringResource(MR.strings.action_update_library),
                     icon = Icons.Outlined.Refresh,
                     onClick = { screenModel.updateLibrary() },
+                ),
+                AppBar.Action(
+                    title = stringResource(TLMR.strings.updates_appearance_settings_title),
+                    icon = Icons.Outlined.Tune,
+                    onClick = { navigator.pushOnce(UpdatesGridScreen()) },
                 ),
             )
         },

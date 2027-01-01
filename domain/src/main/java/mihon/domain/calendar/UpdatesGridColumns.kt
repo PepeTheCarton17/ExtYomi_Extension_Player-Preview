@@ -4,7 +4,8 @@ package mihon.domain.calendar
 const val AUTOMATIC_COLUMNS = 0
 
 private const val MIN_AUTOMATIC_COLUMNS = 2
-private const val AUTOMATIC_TILE_WIDTH_DP = 120
+private const val PORTRAIT_TILE_WIDTH_DP = 160
+private const val LANDSCAPE_TILE_WIDTH_DP = 120
 private const val SCREEN_MARGINS_DP = 32
 private const val PORTRAIT_PREVIEW_COLUMNS = 2
 private const val LANDSCAPE_PREVIEW_COLUMNS = 5
@@ -26,7 +27,8 @@ fun updatesColumnsFor(
 ): Int {
     val chosen = if (landscape) landscapeColumns else portraitColumns
     if (chosen >= 1) return chosen.coerceAtMost(MAX_COLUMNS)
-    return ((screenWidthDp - SCREEN_MARGINS_DP) / AUTOMATIC_TILE_WIDTH_DP)
+    val tileWidth = if (landscape) LANDSCAPE_TILE_WIDTH_DP else PORTRAIT_TILE_WIDTH_DP
+    return ((screenWidthDp - SCREEN_MARGINS_DP) / tileWidth)
         .coerceIn(MIN_AUTOMATIC_COLUMNS, MAX_COLUMNS)
 }
 

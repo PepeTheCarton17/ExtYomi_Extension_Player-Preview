@@ -187,7 +187,7 @@ fun DetailedAnimeUpdatesScreen(
 }
 
 @Composable
-private fun DetailedAnimeUpdatesBottomBar(
+internal fun DetailedAnimeUpdatesBottomBar(
     selected: List<AnimeUpdatesItem>,
     onDownloadEpisode: (List<AnimeUpdatesItem>, EpisodeDownloadAction) -> Unit,
     onMultiBookmarkClicked: (List<AnimeUpdatesItem>, bookmark: Boolean) -> Unit,
