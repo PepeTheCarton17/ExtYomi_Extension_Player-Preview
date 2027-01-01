@@ -92,6 +92,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.navigation.LNavigation
 import eu.kanade.tachiyomi.ui.reader.viewer.navigation.RightAndLeftNavigation
 import eu.kanade.tachiyomi.ui.reader.viewer.text.TextViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewer
+import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewerContinuous
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.hasDisplayCutout
@@ -524,6 +525,7 @@ class ReaderActivity : BaseActivity() {
                     when (val viewer = state.viewer) {
                         is WebtoonViewer -> viewModel.setAutoScrollActive(viewer.toggleAutoScroll())
                         is TextViewer -> viewModel.setAutoScrollActive(viewer.toggleAutoScroll())
+                        is WebGpuViewerContinuous -> viewModel.setAutoScrollActive(viewer.toggleAutoScroll())
                         else -> {}
                     }
                 },

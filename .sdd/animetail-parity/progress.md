@@ -384,6 +384,22 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
 - Validacion: GitHub Actions (spotless, assembleRelease, testReleaseUnitTest) y dispositivo real a
   cargo del usuario. App 0.4.44 / 229.
 
+## 0.4.45 - Historial, WebGPU y textos
+
+- Historial: restaurado el boton Reproducir en la seleccion de anime (una entrada abre el episodio;
+  varias usan la cola local de `PlayerActivity.newQueueIntent`/`playbackQueue` en `PlayerViewModel`)
+  y anadido Leer en la seleccion de manga/novelas para abrir el capitulo que se estaba viendo.
+- WebGPU: el visor portado exige `Composer.shouldExecute` (Compose 1.8+); se actualiza la BOM de
+  Compose a 2026.06.01 (Compose 1.11.4, Material3 1.4.0) manteniendo AGP 8.13.2, Kotlin 2.2.0,
+  `compileSdk 37`, Coil 3.1.0 y `webgpuviewer:58` sin transitivas. Corrige el `NoSuchMethodError`
+  al abrir el renderizador de alta calidad.
+- Lector: restaurado el autoscroll en `WebGpuViewerContinuous` con `AutoScrollFrameClock`,
+  velocidad de `webtoonAutoScrollSpeed`, pausa al tocar/gesticular y slider en ajustes WebGPU;
+  el boton de autoscroll vuelve a mostrarse en la barra del lector.
+- Textos: reemplazadas las menciones visibles a Animetail en `i18n-tail` por ExtYomi (incluida la
+  configuracion de Transmision). App 0.4.45 / 230.
+- Validacion: GitHub Actions y dispositivo real a cargo del usuario.
+
 ## 0.4.40 - Historial nuevo adaptado a pantallas grandes
 
 - Corrige 0.4.39: en pantallas grandes ya NO se vuelve al historial legacy; se adapta el diseno

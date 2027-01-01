@@ -1524,6 +1524,7 @@
     <string name="history_layout_compact">Compact view</string>
     <string name="history_layout_detailed">Detailed view</string>
     <string name="history_play_selected">Play</string>
+    <string name="history_read_selected">Read</string>
     <string name="history_select">Select</string>
     <string name="pref_history_design">History design</string>
     <string name="history_design_compact">Compact (default)</string>
@@ -1541,6 +1542,9 @@
     <string name="changelog_0_4_44_2">Downloads and conversion: parallel downloads across sources, retry with a fresh link and with other servers, read-ahead, device restrictions for auto-download, FFmpeg conversion to MKV/MP4 (H.264/H.265) with automatic, balanced, compatible, space saver and custom presets, keeping the original file, per-episode metadata, thumbnails and progress, list and grid views with overlays, download issues, and playing downloaded episodes in the internal or an external player.</string>
     <string name="changelog_0_4_44_3">Reader: optional high quality WebGPU renderer for manga pages and webtoon strips, with its own decoder and settings.</string>
     <string name="changelog_0_4_44_4">Cloudflare: optional FlareSolverr in Advanced settings to solve challenges through an external server, with a connection test.</string>
+    <string name="changelog_0_4_45_1">History: added the Play button to anime selection (with a local playback queue) and Read to manga selection so it opens the chapter you were viewing.</string>
+    <string name="changelog_0_4_45_2">Reader: fixed the unexpected close when using the high quality WebGPU renderer and restored webtoon auto-scroll.</string>
+    <string name="changelog_0_4_45_3">Text update.</string>
     <string name="pref_high_quality_renderer">Use high quality renderer</string>
     <string name="pref_dual_page_view">Dual page view</string>
     <string name="dual_page_view_never">Never</string>

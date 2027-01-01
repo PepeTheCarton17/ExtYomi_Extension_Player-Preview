@@ -39,6 +39,7 @@ import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
 import eu.kanade.tachiyomi.ui.history.historyLayoutAction
 import eu.kanade.tachiyomi.ui.history.showHistoryRemoved
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.player.PlayerActivity
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Job
@@ -106,6 +107,17 @@ fun Screen.animeHistoryTab(
         }
     }
 
+    fun playEntries(entries: List<HistoryEntry>) {
+        scope.launch {
+            val single = entries.singleOrNull()
+            if (single != null) {
+                openEpisode(context, screenModel.getEpisode(single.itemId))
+            } else {
+                context.startActivity(PlayerActivity.newQueueIntent(context, entries.map { it.titleId to it.itemId }))
+            }
+        }
+    }
+
     val historyActions = HistoryActions(
         onClickCover = { navigator.push(AnimeScreen(it.titleId)) },
         onClickResume = {
@@ -120,7 +132,7 @@ fun Screen.animeHistoryTab(
         } else {
             null
         },
-        onPlaySelected = null,
+        onPlaySelected = ::playEntries,
         onCastSelected = ::castEntries.takeIf { cast.canSendEpisodes },
     )
 
