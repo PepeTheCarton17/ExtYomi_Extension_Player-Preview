@@ -199,6 +199,8 @@ class AnimeHistoryScreenModel(
 
     suspend fun getAnime(animeId: Long): Anime? = withIOContext { getAnime.await(animeId) }
 
+    suspend fun getEpisode(episodeId: Long): Episode? = withIOContext { getEpisode.await(episodeId) }
+
     /** The episodes of [entries] with their anime, in the same order. */
     suspend fun castEpisodes(entries: List<HistoryEntry>): List<CastEpisode> = withIOContext {
         val animeById = entries.map { it.titleId }.distinct()

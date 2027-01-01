@@ -259,6 +259,14 @@ class PlayerActivity : BaseActivity() {
             }
         }
 
+        /** Plays [queue], pairs of anime and episode ids, one after another. */
+        internal fun newQueueIntent(context: Context, queue: List<Pair<Long, Long>>): Intent {
+            val (animeId, episodeId) = queue.first()
+            return newIntent(context, animeId, episodeId)
+                .putExtra(PLAYBACK_QUEUE, queue.flatMap { (title, item) -> listOf(title, item) }.toLongArray())
+        }
+
+        private const val PLAYBACK_QUEUE = "playback_queue"
         internal const val MPV_DIR = MpvEnvironment.MPV_DIR
         private const val MPV_SCRIPTS_DIR = "scripts"
 
@@ -315,6 +323,9 @@ class PlayerActivity : BaseActivity() {
         val hostList = intent.extras?.getString("hostList") ?: ""
         val hostIndex = intent.extras?.getInt("hostIndex") ?: -1
         val vidIndex = intent.extras?.getInt("vidIndex") ?: -1
+        val queue = intent.getLongArrayExtra(PLAYBACK_QUEUE)
+            ?.asList()?.chunked(2)?.mapNotNull { pair -> if (pair.size == 2) pair[0] to pair[1] else null }
+            .orEmpty()
         val carouselSourceId = intent.getLongExtra(CarouselLauncher.EXTRA_CAROUSEL_SOURCE_ID, -1L)
         val carouselEntryAnimeId = intent.getLongExtra(CarouselLauncher.EXTRA_CAROUSEL_ENTRY_ANIME_ID, -1L)
         if (carouselSourceId != -1L) {
@@ -363,7 +374,7 @@ class PlayerActivity : BaseActivity() {
             viewModel.updateIsLoadingEpisode(true)
             viewModel.updateIsLoadingHosters(true)
 
-            val initResult = viewModel.init(animeId, episodeId, hostList, hostIndex, vidIndex)
+            val initResult = viewModel.init(animeId, episodeId, hostList, hostIndex, vidIndex, queue)
             val initSucceeded = initResult.second.getOrDefault(false)
             if (!initSucceeded) {
                 val exception = initResult.second.exceptionOrNull() ?: IllegalStateException(
@@ -433,6 +444,20 @@ class PlayerActivity : BaseActivity() {
                     }
                     is PlayerViewModel.Event.SetArtResult -> {
                         onSetAsArtResult(event.result, event.artType)
+                    }
+                    is PlayerViewModel.Event.ChangeQueueTitle -> {
+                        if (viewModel.isLoadingEpisode.value) return@onEach
+                        viewModel.sheetShown.update { _ -> Sheets.None }
+                        viewModel.panelShown.update { _ -> Panels.None }
+                        viewModel.pause()
+                        viewModel.isLoading.update { _ -> true }
+                        resetFilePlaybackJobs()
+                        viewModel.resetState()
+                        viewModel.cancelHosterVideoLinksJob()
+                        onNewIntent(
+                            newIntent(this@PlayerActivity, event.animeId, event.episodeId)
+                                .putExtra(PLAYBACK_QUEUE, intent.getLongArrayExtra(PLAYBACK_QUEUE)),
+                        )
                     }
                 }
             }
@@ -513,7 +538,15 @@ class PlayerActivity : BaseActivity() {
             .launchIn(lifecycleScope)
         // <-- Cast
 
-        onNewIntent(this.intent)
+        val savedState = savedInstanceState
+        val savedQueue = savedState?.getLongArray(PLAYBACK_QUEUE)
+        val playbackIntent = if (savedState != null && savedQueue != null) {
+            newIntent(this, savedState.getLong("animeId"), savedState.getLong("episodeId"))
+                .putExtra(PLAYBACK_QUEUE, savedQueue)
+        } else {
+            intent
+        }
+        onNewIntent(playbackIntent)
     }
 
     override fun finish() {
@@ -1476,6 +1509,11 @@ class PlayerActivity : BaseActivity() {
         if (!isChangingConfigurations) {
             viewModel.onSaveInstanceStateNonConfigurationChange()
         }
+        intent.getLongArrayExtra(PLAYBACK_QUEUE)?.let { queue ->
+            outState.putLongArray(PLAYBACK_QUEUE, queue)
+            outState.putLong("animeId", intent.getLongExtra("animeId", -1L))
+            outState.putLong("episodeId", intent.getLongExtra("episodeId", -1L))
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -1532,19 +1570,16 @@ class PlayerActivity : BaseActivity() {
                         logcat(LogPriority.ERROR) { "Error getting links" }
                     }
 
+                    viewModel.updateEpisodeNavigation()
+                    if (intent.hasExtra(PLAYBACK_QUEUE) && episodeId != null) {
+                        intent.putExtra("episodeId", episodeId)
+                    }
                     if (isInPictureInPictureMode && pipEpisodeToasts) {
                         launchUI { toast(switchMethod.episodeTitle) }
                     }
                 }
             }
         }
-
-        viewModel.updateHasPreviousEpisode(
-            viewModel.getCurrentEpisodeIndex() != 0,
-        )
-        viewModel.updateHasNextEpisode(
-            viewModel.getCurrentEpisodeIndex() != viewModel.currentPlaylist.value.size - 1,
-        )
     }
 
     /** Recovers a FILE_LOADED that was dropped while the activity was in the background. */
