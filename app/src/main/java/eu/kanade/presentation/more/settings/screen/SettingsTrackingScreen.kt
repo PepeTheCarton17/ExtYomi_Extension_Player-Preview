@@ -143,7 +143,7 @@ object SettingsTrackingScreen : SearchableSettings {
         return listOf(
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(MR.strings.pref_device_sync),
-                subtitle = stringResource(MR.strings.pref_device_sync_summary),
+                subtitle = stringResource(MR.strings.device_sync_summary),
                 onClick = { navigator.pushOnce(SettingsDeviceSyncScreen) },
             ),
             Preference.PreferenceItem.SwitchPreference(

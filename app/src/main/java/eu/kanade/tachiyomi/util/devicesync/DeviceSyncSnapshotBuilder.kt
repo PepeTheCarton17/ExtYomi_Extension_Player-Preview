@@ -50,6 +50,15 @@ class DeviceSyncSnapshotBuilder(
      * [persistLocalState] is called after the derived events were safely enqueued.
      */
     private val persistLocalState: Boolean = true,
+    /** Whether the snapshot also carries this device's portable device preferences. */
+    private val includeDeviceSettings: Boolean = false,
+    /**
+     * Current syncable settings for the baseline snapshot. Injectable so tests and relaxed
+     * protocol mocks never need the global preference store.
+     */
+    private val settingsSnapshot: (Boolean, Long) -> List<DeviceSyncFilter> = { include, now ->
+        DeviceSyncSettings.snapshotFilters(now, include)
+    },
 ) {
 
     private var pendingRevision: Long? = null
@@ -130,11 +139,17 @@ class DeviceSyncSnapshotBuilder(
                     pendingPrivacyMarker
             }
         }
+        // The baseline carries the current syncable settings, not only changed ones, so a newly
+        // paired device receives them without waiting for the other side to edit something.
+        val filters = runCatching {
+            settingsSnapshot(includeDeviceSettings, now)
+        }.getOrDefault(emptyList())
         return DeviceSyncSnapshot(
             deviceId = deviceId,
             generatedAt = now,
             revision = revision,
             entries = entries,
+            filters = filters,
             categoryOps = normalizedOps,
             categoryStates = states.values.toList().sortedBy { categoryKey(it.kind, it.name) },
         )

@@ -18,15 +18,31 @@ class UpdatesGridColumnsTest {
     }
 
     @Test
-    fun `automatic grows with the width but never drops below two`() {
+    fun `automatic gives two columns on portrait phones`() {
         assertEquals(2, updatesColumnsFor(false, AUTOMATIC_COLUMNS, AUTOMATIC_COLUMNS, 360))
+        assertEquals(2, updatesColumnsFor(false, AUTOMATIC_COLUMNS, AUTOMATIC_COLUMNS, 400))
+        assertEquals(2, updatesColumnsFor(false, AUTOMATIC_COLUMNS, AUTOMATIC_COLUMNS, 411))
+        assertEquals(2, updatesColumnsFor(false, AUTOMATIC_COLUMNS, AUTOMATIC_COLUMNS, 511))
         assertEquals(2, updatesColumnsFor(false, AUTOMATIC_COLUMNS, AUTOMATIC_COLUMNS, 200))
+    }
+
+    @Test
+    fun `automatic scales up on wider portrait screens`() {
+        assertEquals(3, updatesColumnsFor(false, AUTOMATIC_COLUMNS, AUTOMATIC_COLUMNS, 512))
+        assertEquals(4, updatesColumnsFor(false, AUTOMATIC_COLUMNS, AUTOMATIC_COLUMNS, 800))
+        assertEquals(7, updatesColumnsFor(false, AUTOMATIC_COLUMNS, AUTOMATIC_COLUMNS, 1200))
+        assertEquals(12, updatesColumnsFor(false, AUTOMATIC_COLUMNS, AUTOMATIC_COLUMNS, 2200))
+    }
+
+    @Test
+    fun `automatic landscape follows the width`() {
+        assertEquals(3, updatesColumnsFor(true, AUTOMATIC_COLUMNS, AUTOMATIC_COLUMNS, 400))
         assertEquals(6, updatesColumnsFor(true, AUTOMATIC_COLUMNS, AUTOMATIC_COLUMNS, 800))
     }
 
     @Test
     fun `a stored value below one counts as automatic`() {
-        assertEquals(2, updatesColumnsFor(false, portraitColumns = 0, landscapeColumns = 6, screenWidthDp = 360))
+        assertEquals(2, updatesColumnsFor(false, portraitColumns = 0, landscapeColumns = 6, screenWidthDp = 400))
         assertEquals(6, updatesColumnsFor(true, portraitColumns = 4, landscapeColumns = -2, screenWidthDp = 800))
     }
 

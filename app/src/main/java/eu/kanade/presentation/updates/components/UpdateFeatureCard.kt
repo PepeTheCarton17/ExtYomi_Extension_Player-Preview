@@ -25,12 +25,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.math.roundToInt
 
 private val HeroShape = RoundedCornerShape(20.dp)
 private val WideShape = RoundedCornerShape(16.dp)
@@ -39,6 +43,8 @@ private val HeroHeight = 210.dp
 // Room under the text for the progress bar so it never touches the episode line.
 private val ProgressBarClearance = 10.dp
 private const val WIDE_ASPECT_RATIO = 4f / 3f
+private const val WIDE_SCREEN_ASPECT_RATIO = 16f / 9f
+private val WideScreenMaxHeight = 280.dp
 
 /** Size of the large card of a day or of one of the two cards under it. */
 enum class UpdateFeatureSize { HERO, WIDE }
@@ -80,6 +86,7 @@ fun UpdateFeatureCard(
 ) {
     val hero = size == UpdateFeatureSize.HERO
     val shape = if (hero) HeroShape else WideShape
+    val heroBeside = heroBesideWideCards()
     val haptic = LocalHapticFeedback.current
     val longClick = {
         onLongClick()
@@ -90,10 +97,10 @@ fun UpdateFeatureCard(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (hero && !heroBesideWideCards()) {
-                    Modifier.height(HeroHeight)
-                } else {
-                    Modifier.aspectRatio(WIDE_ASPECT_RATIO)
+                when {
+                    hero && !heroBeside -> Modifier.height(HeroHeight)
+                    heroBeside -> Modifier.aspectRatioUpTo(WIDE_SCREEN_ASPECT_RATIO, WideScreenMaxHeight)
+                    else -> Modifier.aspectRatio(WIDE_ASPECT_RATIO)
                 },
             )
             .clip(shape)
@@ -177,4 +184,18 @@ fun UpdateFeatureCard(
             UpdateSelectedBadge(modifier = Modifier.align(Alignment.TopEnd))
         }
     }
+}
+
+/**
+ * Takes the full width at [ratio], but no taller than [maxHeight]: a card spanning a whole landscape row
+ * would otherwise be taller than the screen.
+ */
+private fun Modifier.aspectRatioUpTo(ratio: Float, maxHeight: Dp): Modifier = layout { measurable, constraints ->
+    val width = constraints.maxWidth
+    val height = minOf(
+        (width / ratio).roundToInt(),
+        maxHeight.roundToPx(),
+    ).coerceIn(constraints.minHeight, constraints.maxHeight)
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    layout(width, height) { placeable.place(0, 0) }
 }

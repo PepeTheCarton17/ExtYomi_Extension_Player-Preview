@@ -347,49 +347,86 @@ class DeviceSyncFoundationTest {
     }
 
     @Test
-    fun `library settings sync always but device settings require consent`() {
+    fun `library settings sync always and portable device preferences require opt in`() {
         val libraryKeys = listOf(
             "pref_display_mode_library",
             "library_sorting_mode",
             "animelib_sorting_mode",
             "display_category_tabs",
             "hidden_categories",
-            "auto_hide_anime_categories",
             "library_group_mode_anime",
-            "library_pinned_anime_ids",
             "pref_filter_animelib_unread_v2",
             "pref_filter_novellib_bookmarked_v2",
             "pref_filter_animelib_genres_include",
             "pref_filter_animelib_completed_v2",
+            "pref_filter_library_interval_custom",
         )
-        val deviceKeys = listOf(
-            // Decodificador
+        val portableDeviceKeys = listOf(
+            "pref_player_speed",
+            "pref_audio_lang",
+            "pref_subtitle_lang",
+            "pref_bold_subtitles",
+            "pref_opening_skip_mode",
+            "pref_ending_skip_mode",
+            "pref_default_reading_mode_key",
+        )
+        val localOnlyKeys = listOf(
+            // Local ids, random seeds and screen-dependent grid columns.
+            "library_pinned_anime_ids",
+            "library_pinned_manga_ids",
+            "library_pinned_novel_ids",
+            "library_random_anime_sort_seed",
+            "library_random_manga_sort_seed",
+            "pref_library_columns_portrait_key",
+            "pref_animelib_columns_landscape_key",
+            "pref_novellib_columns_portrait_key",
+            // Decoder / mpv / audio config / WSA defaults.
             "pref_try_hwdec",
             "pref_gpu_next",
             "pref_video_debanding",
             "use_yuv420p",
             "wsa_player_defaults_applied",
-            // Reproductor interno
-            "pref_player_speed",
-            "player_fullscreen",
-            "pref_player_statistics_page",
-            "external_player_preference",
-            // Visor / lector
-            "pref_default_reading_mode_key",
-            "pref_reader_theme_key",
-            "reader_navigation_mode_webtoon",
-            // Avanzadas
             "pref_mpv_conf",
             "mpv_scripts",
+            "pref_audio_config",
+            "pref_audio_pitch_correction",
+            // External player, screen/aspect/orientation/PiP, brightness/volume.
+            "external_player_preference",
+            "pref_always_use_external_player",
+            "player_fullscreen",
+            "pref_player_aspect_state",
+            "pref_default_orientation_type_key",
+            "pref_default_player_orientation_type_key",
+            "pref_enable_pip",
+            "pref_pip_on_exit",
+            "player_brightness_value",
+            "player_volume_value",
+            "pref_player_statistics_page",
+            // Reader theme/image scale/zoom/padding/novel text/cutout.
+            "pref_reader_theme_key",
+            "pref_image_scale_type_key",
+            "pref_zoom_start_key",
+            "webtoon_side_padding",
+            "pref_novel_text_scale",
+            "pref_novel_margin",
+            "cutout_short",
+            "fullscreen",
+            // Download paths and advanced player.
+            "create_folder_per_manga",
+            "pref_reader_flash_mode",
         )
 
         libraryKeys.forEach { key ->
             assertTrue(DeviceSyncSettings.canSync(key, false), key)
             assertTrue(DeviceSyncSettings.canSync(key, true), key)
         }
-        deviceKeys.forEach { key ->
+        portableDeviceKeys.forEach { key ->
             assertFalse(DeviceSyncSettings.canSync(key, false), key)
             assertTrue(DeviceSyncSettings.canSync(key, true), key)
+        }
+        localOnlyKeys.forEach { key ->
+            assertFalse(DeviceSyncSettings.canSync(key, false), key)
+            assertFalse(DeviceSyncSettings.canSync(key, true), key)
         }
     }
 
@@ -471,6 +508,39 @@ class DeviceSyncFoundationTest {
             ),
         )
         assertEquals(config, config.toJson().toDeviceSyncConfig())
+    }
+
+    @Test
+    fun `network mode defaults to local wifi and survives a config round trip`() {
+        val legacy = """{"deviceId":"phone","code":"12345678","password":"ABCDEF23456","peers":[]}"""
+        assertEquals(
+            DeviceSyncNetworkMode.WIFI,
+            deviceSyncJson.decodeFromString<DeviceSyncConfig>(legacy).networkMode,
+        )
+        val any = DeviceSyncConfig(networkMode = DeviceSyncNetworkMode.ANY)
+        assertEquals(
+            any,
+            deviceSyncJson.decodeFromString<DeviceSyncConfig>(any.toJson()),
+        )
+    }
+
+    @Test
+    fun `relay url is normalized and rejects insecure addresses unless allowed`() {
+        assertEquals(
+            "https://relay.example.com",
+            normalizeDeviceSyncRelayUrl("relay.example.com", allowInsecure = false),
+        )
+        assertEquals(
+            "https://relay.example.com",
+            normalizeDeviceSyncRelayUrl(" https://relay.example.com/ ", allowInsecure = false),
+        )
+        assertTrue(normalizeDeviceSyncRelayUrl("http://relay.example.com", allowInsecure = false) == null)
+        assertEquals(
+            "http://relay.example.com",
+            normalizeDeviceSyncRelayUrl("http://relay.example.com/", allowInsecure = true),
+        )
+        assertEquals("", normalizeDeviceSyncRelayUrl("   ", allowInsecure = false))
+        assertTrue(normalizeDeviceSyncRelayUrl("ftp://relay.example.com", allowInsecure = true) == null)
     }
 
     @Test

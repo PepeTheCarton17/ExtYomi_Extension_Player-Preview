@@ -118,7 +118,7 @@ class MangaUpdatesScreenModel(
         mangaPreferencesFlow,
         uiPreferences.updatesDesign().changes(),
     ) { filters, design ->
-        filters.copy(detailed = design == UpdatesDesign.DETAILED)
+        filters.copy(designed = design != UpdatesDesign.SYSTEM_DEFAULT)
     }
         .distinctUntilChanged()
 
@@ -144,7 +144,7 @@ class MangaUpdatesScreenModel(
         items to filters
     }
         .mapLatest { (items, filters) ->
-            if (!filters.detailed) {
+            if (!filters.designed) {
                 return@mapLatest items
             }
             val matching = items.filter { item -> item.matchesSimpleFilters(filters) }
@@ -536,7 +536,7 @@ class MangaUpdatesScreenModel(
         val excludedScanlators: Boolean,
         val includedCategories: List<Long>,
         val excludedCategories: List<Long>,
-        val detailed: Boolean = false,
+        val designed: Boolean = false,
     )
 
     @Immutable
