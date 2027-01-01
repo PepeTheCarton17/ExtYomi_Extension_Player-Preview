@@ -1620,7 +1620,7 @@ class AnimeScreenModel(
     private suspend fun alignNextUpdateWithAiring(animeId: Long) {
         if (!libraryPreferences.useTrackerAiringTime().get()) return
         val stored = animeRepository.getAnimeById(animeId)
-        if (stored.fetchInterval < 0 || stored.nextEpisodeAiringAt == 0L) return
+        if (stored.fetchInterval < 0) return
         updateAnime.awaitUpdateFetchInterval(stored)
     }
 

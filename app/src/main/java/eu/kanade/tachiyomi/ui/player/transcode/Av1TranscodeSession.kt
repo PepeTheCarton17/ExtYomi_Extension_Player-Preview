@@ -157,7 +157,7 @@ internal class Av1TranscodeSession(
                         break
                     }
                     val tracked: Session = session
-                    val state = tracked.state
+                    val state = tracked.getState()
                     if (
                         attemptFailed ||
                         relay.failure != null ||

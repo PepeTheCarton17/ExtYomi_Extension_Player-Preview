@@ -169,14 +169,18 @@ class AnimeUpdatesScreenModel(
                     isLoading = false,
                     items = items.map { item ->
                         val episodeId = item.update.episodeId
+                        val baseState = item.downloadStateProvider()
                         val downloadOverride = downloads[episodeId]
+                        val effectiveState = when {
+                            baseState == AnimeDownload.State.NOT_DOWNLOADED &&
+                                (downloadOverride == null || downloadOverride == AnimeDownload.State.DOWNLOADED) ->
+                                baseState
+                            downloadOverride != null -> downloadOverride
+                            else -> baseState
+                        }
                         item.copy(
                             selected = episodeId in selectedIds,
-                            downloadStateProvider = if (downloadOverride != null) {
-                                { downloadOverride }
-                            } else {
-                                item.downloadStateProvider
-                            },
+                            downloadStateProvider = { effectiveState },
                             downloadProgressProvider = { progress[episodeId] ?: 0 },
                         )
                     }.toPersistentList(),
@@ -243,7 +247,11 @@ class AnimeUpdatesScreenModel(
      */
     private fun updateDownloadState(download: AnimeDownload) {
         val episodeId = download.episode.id
-        downloadStates.update { it + (episodeId to download.status) }
+        if (download.status == AnimeDownload.State.NOT_DOWNLOADED) {
+            downloadStates.update { it - episodeId }
+        } else {
+            downloadStates.update { it + (episodeId to download.status) }
+        }
         if (download.status == AnimeDownload.State.DOWNLOADING) {
             downloadProgress.update { it + (episodeId to download.progress) }
         } else {
@@ -363,6 +371,9 @@ class AnimeUpdatesScreenModel(
      * @param updatesItem list of episodes
      */
     fun deleteEpisodes(updatesItem: List<AnimeUpdatesItem>) {
+        val deletedIds = updatesItem.map { it.update.episodeId }.toSet()
+        downloadStates.update { it - deletedIds }
+        downloadProgress.update { it - deletedIds }
         screenModelScope.launchNonCancellable {
             updatesItem
                 .groupBy { it.update.animeId }

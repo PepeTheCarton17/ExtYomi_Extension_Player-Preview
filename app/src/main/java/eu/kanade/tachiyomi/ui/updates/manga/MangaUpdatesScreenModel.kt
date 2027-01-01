@@ -214,14 +214,18 @@ class MangaUpdatesScreenModel(
                     quickFilter = filters.quickFilter,
                     items = items.map { item ->
                         val chapterId = item.update.chapterId
+                        val baseState = item.downloadStateProvider()
                         val downloadOverride = downloads[chapterId]
+                        val effectiveState = when {
+                            baseState == MangaDownload.State.NOT_DOWNLOADED &&
+                                (downloadOverride == null || downloadOverride == MangaDownload.State.DOWNLOADED) ->
+                                baseState
+                            downloadOverride != null -> downloadOverride
+                            else -> baseState
+                        }
                         item.copy(
                             selected = chapterId in selectedIds,
-                            downloadStateProvider = if (downloadOverride != null) {
-                                { downloadOverride }
-                            } else {
-                                item.downloadStateProvider
-                            },
+                            downloadStateProvider = { effectiveState },
                             downloadProgressProvider = { progress[chapterId] ?: 0 },
                         )
                     }.toPersistentList(),
@@ -294,7 +298,11 @@ class MangaUpdatesScreenModel(
      */
     private fun updateDownloadState(download: MangaDownload) {
         val chapterId = download.chapter.id
-        downloadStates.update { it + (chapterId to download.status) }
+        if (download.status == MangaDownload.State.NOT_DOWNLOADED) {
+            downloadStates.update { it - chapterId }
+        } else {
+            downloadStates.update { it + (chapterId to download.status) }
+        }
         if (download.status == MangaDownload.State.DOWNLOADING) {
             downloadProgress.update { it + (chapterId to download.progress) }
         } else {
@@ -393,6 +401,9 @@ class MangaUpdatesScreenModel(
      * @param updatesItem list of chapters
      */
     fun deleteChapters(updatesItem: List<MangaUpdatesItem>) {
+        val deletedIds = updatesItem.map { it.update.chapterId }.toSet()
+        downloadStates.update { it - deletedIds }
+        downloadProgress.update { it - deletedIds }
         screenModelScope.launchNonCancellable {
             updatesItem
                 .groupBy { it.update.mangaId }
