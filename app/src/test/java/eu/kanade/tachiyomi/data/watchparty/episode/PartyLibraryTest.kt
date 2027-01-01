@@ -10,7 +10,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
-import tachiyomi.data.handlers.anime.AnimeDatabaseHandler
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.entries.anime.interactor.GetAnime
 import tachiyomi.domain.entries.anime.interactor.GetLibraryAnime
@@ -37,7 +36,7 @@ class PartyLibraryTest {
         },
         getLibrary = mockk<GetLibraryAnime> {
             every { subscribe() } returns
-                flowOf(entries.map { LibraryAnime(it, 0, 0, 0, 0, 0, 0, 0, 0) })
+                flowOf(entries.map { LibraryAnime(it, 0, 0, 0, 0, 0, 0, 0, 0, 0) })
         },
         getCategories = mockk {
             every { subscribe() } returns flowOf(
@@ -55,7 +54,9 @@ class PartyLibraryTest {
         updateFromRemote = mockk(),
         downloads = mockk { every { getDownloadCount(any<Anime>()) } returns 0 },
         sourceManager = mockk { every { getOrStub(any()).name } returns "Source" },
-        database = mockk<AnimeDatabaseHandler>(),
+        database = mockk {
+            every { subscribeToList(any()) } returns flowOf(emptyList<Long>())
+        },
     )
 
     @Test

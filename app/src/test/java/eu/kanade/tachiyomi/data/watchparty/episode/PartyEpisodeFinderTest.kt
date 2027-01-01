@@ -16,7 +16,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import tachiyomi.data.handlers.anime.AnimeDatabaseHandler
 import tachiyomi.domain.entries.anime.interactor.GetAnime
 import tachiyomi.domain.entries.anime.interactor.GetAnimeFavorites
 import tachiyomi.domain.entries.anime.interactor.NetworkToLocalAnime
@@ -64,11 +63,13 @@ class PartyEpisodeFinderTest {
             every { isInitialized } returns MutableStateFlow(true)
         },
         sourcePreferences = mockk {
-            every { pinnedAnimeSources.get() } returns emptySet()
-            every { enabledLanguages.get() } returns setOf("es")
-            every { disabledAnimeSources.get() } returns emptySet()
+            every { pinnedAnimeSources().get() } returns emptySet()
+            every { enabledLanguages().get() } returns setOf("es")
+            every { disabledAnimeSources().get() } returns emptySet()
         },
-        database = mockk<AnimeDatabaseHandler>(),
+        database = mockk {
+            every { subscribeToList(any()) } returns flowOf(emptyList<Long>())
+        },
         episodeDownload = mockk { coEvery { isInDevice(any(), any()) } returns false },
         library = mockk { every { recent() } returns flowOf(listOf(PartyAnime(4, watched.title, "Source", mockk()))) },
     )
