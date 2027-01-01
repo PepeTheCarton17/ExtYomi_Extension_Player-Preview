@@ -20,24 +20,24 @@ class LibraryPreferencesTest {
 
     @Test
     fun `release period restriction applies unless the update skips it`() {
-        ENTRY_OUTSIDE_RELEASE_PERIOD in preferences.entryUpdateRestrictions(manual = false) shouldBe true
-        ENTRY_OUTSIDE_RELEASE_PERIOD in preferences.entryUpdateRestrictions(manual = true) shouldBe true
+        (ENTRY_OUTSIDE_RELEASE_PERIOD in preferences.entryUpdateRestrictions(manual = false)) shouldBe true
+        (ENTRY_OUTSIDE_RELEASE_PERIOD in preferences.entryUpdateRestrictions(manual = true)) shouldBe true
     }
 
     @Test
     fun `turning off the release period check for manual updates only affects manual updates`() {
         preferences.manualUpdateIgnoresReleasePeriod().set(true)
 
-        ENTRY_OUTSIDE_RELEASE_PERIOD in preferences.entryUpdateRestrictions(manual = true) shouldBe false
-        ENTRY_OUTSIDE_RELEASE_PERIOD in preferences.entryUpdateRestrictions(manual = false) shouldBe true
+        (ENTRY_OUTSIDE_RELEASE_PERIOD in preferences.entryUpdateRestrictions(manual = true)) shouldBe false
+        (ENTRY_OUTSIDE_RELEASE_PERIOD in preferences.entryUpdateRestrictions(manual = false)) shouldBe true
     }
 
     @Test
     fun `checking every entry ignores the release period even for scheduled updates`() {
         val restrictions = preferences.entryUpdateRestrictions(manual = false, checkEveryEntry = true)
 
-        ENTRY_OUTSIDE_RELEASE_PERIOD in restrictions shouldBe false
-        ENTRY_OUTSIDE_RELEASE_PERIOD in preferences.autoUpdateItemRestrictions().get() shouldBe true
+        (ENTRY_OUTSIDE_RELEASE_PERIOD in restrictions) shouldBe false
+        (ENTRY_OUTSIDE_RELEASE_PERIOD in preferences.autoUpdateItemRestrictions().get()) shouldBe true
     }
 
     @Test
