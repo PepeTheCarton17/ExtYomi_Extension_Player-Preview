@@ -12,6 +12,7 @@ import eu.kanade.presentation.more.settings.screen.player.editor.components.Edit
 import eu.kanade.presentation.more.settings.screen.player.editor.components.FileCreateDialog
 import eu.kanade.presentation.more.settings.screen.player.editor.components.FileDeleteDialog
 import eu.kanade.presentation.util.Screen
+import eu.kanade.presentation.util.pushOnce
 
 object PlayerSettingsEditorScreen : Screen() {
 
@@ -62,7 +63,7 @@ object PlayerSettingsEditorScreen : Screen() {
             onSelectType = screenModel::onSelectType,
             onClickItem = {
                 screenModel.getFilePath(it.name).let { filePath ->
-                    navigator.push(CodeEditScreen(filePath))
+                    navigator.pushOnce(CodeEditScreen(filePath))
                 }
             },
             onRenameItem = { screenModel.showDialog(EditorFileDialog.Edit(it)) },

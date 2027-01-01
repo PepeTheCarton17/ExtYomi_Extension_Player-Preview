@@ -27,6 +27,7 @@ import eu.kanade.presentation.more.LogoHeader
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
+import eu.kanade.presentation.util.pushOnce
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
 import eu.kanade.tachiyomi.data.updater.GITHUB_REPO
@@ -127,7 +128,7 @@ object AboutScreen : Screen() {
                                                     releaseLink = result.release.releaseLink,
                                                     downloadLink = result.release.downloadLink,
                                                 )
-                                                navigator.push(updateScreen)
+                                                navigator.pushOnce(updateScreen)
                                             },
                                             onFinish = {
                                                 isCheckingUpdates = false
@@ -152,7 +153,7 @@ object AboutScreen : Screen() {
                 item {
                     TextPreferenceWidget(
                         title = stringResource(MR.strings.licenses),
-                        onPreferenceClick = { navigator.push(OpenSourceLicensesScreen()) },
+                        onPreferenceClick = { navigator.pushOnce(OpenSourceLicensesScreen()) },
                     )
                 }
 

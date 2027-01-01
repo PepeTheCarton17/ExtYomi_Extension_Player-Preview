@@ -38,10 +38,10 @@ enum class NavTab(
     Home(HomeFeedTab, "home", MR.strings.label_home),
     Anime(AnimeLibraryTab, "anime", AYMR.strings.label_anime_library),
     Manga(MangaLibraryTab, "manga", AYMR.strings.label_manga_library),
+    Novel(NovelLibraryTab, "novel", AYMR.strings.label_novel),
     Updates(UpdatesTab, "updates", MR.strings.label_recent_updates),
     History(HistoriesTab, "history", MR.strings.history),
     Browse(BrowseTab, "browse", MR.strings.browse),
-    Novel(NovelLibraryTab, "novel", AYMR.strings.label_novel),
 
     /**
      * The single library tab of the unified mode. It is not stored in the enabled set; it stands in

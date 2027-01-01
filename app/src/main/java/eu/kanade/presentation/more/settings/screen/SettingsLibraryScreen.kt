@@ -20,6 +20,7 @@ import eu.kanade.domain.ui.StandaloneScope
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
+import eu.kanade.presentation.util.pushOnce
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob
 import eu.kanade.tachiyomi.ui.category.CategoriesTab
@@ -151,7 +152,7 @@ object SettingsLibraryScreen : SearchableSettings {
                         count = userAnimeCategoriesCount,
                         userAnimeCategoriesCount,
                     ),
-                    onClick = { navigator.push(CategoriesTab) },
+                    onClick = { navigator.pushOnce(CategoriesTab) },
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = libraryPreferences.defaultAnimeCategory(),
@@ -172,7 +173,7 @@ object SettingsLibraryScreen : SearchableSettings {
                         userCategoriesCount,
                     ),
                     onClick = {
-                        navigator.push(CategoriesTab)
+                        navigator.pushOnce(CategoriesTab)
                         CategoriesTab.showMangaCategory()
                     },
                 ),
@@ -195,7 +196,7 @@ object SettingsLibraryScreen : SearchableSettings {
                         userNovelCategoriesCount,
                     ),
                     onClick = {
-                        navigator.push(CategoriesTab)
+                        navigator.pushOnce(CategoriesTab)
                         CategoriesTab.showNovelCategory()
                     },
                 ),

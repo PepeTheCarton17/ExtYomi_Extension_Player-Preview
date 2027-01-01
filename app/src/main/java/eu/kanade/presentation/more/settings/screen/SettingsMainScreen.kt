@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.ui.StandaloneScope
@@ -45,6 +44,7 @@ import eu.kanade.presentation.more.settings.screen.about.AboutScreen
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
+import eu.kanade.presentation.util.navigateOnce
 import eu.kanade.tachiyomi.ui.setting.PlayerSettingsScreen
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
@@ -95,7 +95,7 @@ object SettingsMainScreen : Screen() {
                                 AppBar.Action(
                                     title = stringResource(MR.strings.action_search),
                                     icon = Icons.Outlined.Search,
-                                    onClick = { navigator.navigate(SettingsSearchScreen(), twoPane) },
+                                    onClick = { navigator.navigateOnce(SettingsSearchScreen(), twoPane) },
                                 ),
                             ),
                         )
@@ -155,20 +155,13 @@ object SettingsMainScreen : Screen() {
                                 title = stringResource(item.titleRes),
                                 subtitle = item.formatSubtitle(),
                                 icon = item.icon,
-                                onPreferenceClick = { navigator.navigate(item.screen, twoPane) },
+                                onPreferenceClick = { navigator.navigateOnce(item.screen, twoPane) },
                             )
                         }
                     }
                 }
             },
         )
-    }
-
-    private fun Navigator.navigate(screen: VoyagerScreen, twoPane: Boolean) {
-        // Navigating to the screen already shown, or pushing it twice, gives AnimatedContent the
-        // same saveable-state key twice and crashes ("Key ... was used multiple times").
-        if (lastItem.key == screen.key) return
-        if (twoPane) replaceAll(screen) else push(screen)
     }
 
     private data class Item(

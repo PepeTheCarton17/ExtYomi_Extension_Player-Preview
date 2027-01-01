@@ -63,6 +63,23 @@ abstract class Screen : Screen {
 }
 
 /**
+ * Pushes [screen] only when a screen of the same class is not already on top. Comparing the key
+ * is not enough: settings lists rebuild their screen instances, each with a fresh unique key, so
+ * a second tap during the transition would push a duplicate and AnimatedContent would reuse the
+ * same saveable-state key ("Key ... was used multiple times").
+ */
+fun Navigator.pushOnce(screen: Screen) {
+    if (lastItem::class == screen::class) return
+    push(screen)
+}
+
+/** Two-pane variant of [pushOnce]: replaces the end pane without duplicating the screen. */
+fun Navigator.navigateOnce(screen: Screen, twoPane: Boolean) {
+    if (lastItem::class == screen::class) return
+    if (twoPane) replaceAll(screen) else push(screen)
+}
+
+/**
  * A variant of ScreenModel.coroutineScope except with the IO dispatcher instead of the
  * main dispatcher.
  */

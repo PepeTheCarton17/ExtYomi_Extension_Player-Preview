@@ -15,6 +15,7 @@ import eu.kanade.presentation.more.settings.screen.browse.AnimeExtensionReposScr
 import eu.kanade.presentation.more.settings.screen.browse.ExploreNavigationScreen
 import eu.kanade.presentation.more.settings.screen.browse.MangaExtensionReposScreen
 import eu.kanade.presentation.more.settings.screen.browse.NovelExtensionReposScreen
+import eu.kanade.presentation.util.pushOnce
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.combine
@@ -68,7 +69,7 @@ object SettingsBrowseScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(AYMR.strings.pref_explore_navigation_style),
                         subtitle = stringResource(AYMR.strings.pref_explore_navigation_style_summary),
-                        onClick = { navigator.push(ExploreNavigationScreen()) },
+                        onClick = { navigator.pushOnce(ExploreNavigationScreen()) },
                     ),
                 ),
             ),
@@ -91,7 +92,7 @@ object SettingsBrowseScreen : SearchableSettings {
                             animeReposCount,
                         ),
                         onClick = {
-                            navigator.push(AnimeExtensionReposScreen())
+                            navigator.pushOnce(AnimeExtensionReposScreen())
                         },
                     ),
                     Preference.PreferenceItem.TextPreference(
@@ -102,7 +103,7 @@ object SettingsBrowseScreen : SearchableSettings {
                             mangaReposCount,
                         ),
                         onClick = {
-                            navigator.push(MangaExtensionReposScreen())
+                            navigator.pushOnce(MangaExtensionReposScreen())
                         },
                     ),
                     Preference.PreferenceItem.TextPreference(
@@ -113,7 +114,7 @@ object SettingsBrowseScreen : SearchableSettings {
                             novelReposCount,
                         ),
                         onClick = {
-                            navigator.push(NovelExtensionReposScreen())
+                            navigator.pushOnce(NovelExtensionReposScreen())
                         },
                     ),
                 ),

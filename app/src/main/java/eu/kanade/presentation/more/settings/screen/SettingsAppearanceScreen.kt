@@ -77,6 +77,7 @@ import eu.kanade.presentation.more.settings.screen.appearance.NavBarOrderScreen
 import eu.kanade.presentation.more.settings.screen.browse.ExploreSectionsScreen
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
+import eu.kanade.presentation.util.pushOnce
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.main.AppIconManager
 import eu.kanade.tachiyomi.util.system.toast
@@ -232,7 +233,7 @@ object SettingsAppearanceScreen : SearchableSettings {
                 add(
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.pref_app_language),
-                        onClick = { navigator.push(AppLanguageScreen()) },
+                        onClick = { navigator.pushOnce(AppLanguageScreen()) },
                     ),
                 )
                 if (StandaloneScope.isActive) {
@@ -364,7 +365,7 @@ object SettingsAppearanceScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(AYMR.strings.pref_navigation_style),
                         subtitle = stringResource(AYMR.strings.pref_navigation_style_summary),
-                        onClick = { navigator.push(NavBarOrderScreen()) },
+                        onClick = { navigator.pushOnce(NavBarOrderScreen()) },
                     ),
                 )
                 if (!StandaloneScope.isActive) {
@@ -473,7 +474,7 @@ object SettingsAppearanceScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(AYMR.strings.pref_explore_sections),
                         subtitle = stringResource(AYMR.strings.pref_explore_sections_summary),
-                        onClick = { navigator.push(ExploreSectionsScreen()) },
+                        onClick = { navigator.pushOnce(ExploreSectionsScreen()) },
                     ),
                 )
                 add(

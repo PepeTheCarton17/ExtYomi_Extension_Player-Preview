@@ -19,6 +19,7 @@ import eu.kanade.domain.source.anime.interactor.GetEnabledAnimeSources
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
+import eu.kanade.presentation.util.pushOnce
 import eu.kanade.tachiyomi.ui.browse.migration.MigrationSourcePriorityScreen
 import eu.kanade.tachiyomi.ui.player.AMNIS
 import eu.kanade.tachiyomi.ui.player.JUST_PLAYER
@@ -325,7 +326,7 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                     title = stringResource(AYMR.strings.migration_source_priority),
                     subtitle = stringResource(AYMR.strings.pref_source_priority_summary),
                     enabled = fallbackEnabled,
-                    onClick = { navigator.push(MigrationSourcePriorityScreen(isManga = false)) },
+                    onClick = { navigator.pushOnce(MigrationSourcePriorityScreen(isManga = false)) },
                 ),
             ),
         )
