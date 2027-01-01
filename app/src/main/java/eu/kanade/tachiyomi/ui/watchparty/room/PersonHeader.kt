@@ -50,6 +50,7 @@ internal fun PersonHeader(person: Person, state: WatchPartyState.InRoom, modifie
                 state = person.state,
                 surface = MaterialTheme.colorScheme.surfaceContainerHigh,
                 size = 80.dp,
+                avatar = state.avatars[participant.id],
             )
         }
         Text(

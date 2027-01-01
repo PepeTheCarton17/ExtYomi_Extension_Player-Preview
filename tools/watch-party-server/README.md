@@ -1,6 +1,6 @@
 # Watch party relay for Cloudflare
 
-Joins the devices of an Animetail watch party when they can't reach each other directly. It runs on the free plan of
+Joins the devices of an ExtYomi watch party when they can't reach each other directly. It runs on the free plan of
 Cloudflare Workers, and passes on bytes that are encrypted between the devices: it can't read names, titles or messages,
 and it keeps nothing about who connects. It doesn't carry videos.
 
@@ -16,7 +16,7 @@ You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up) and No
     npx wrangler login      # opens the browser
     npx wrangler deploy     # prints https://watch-party.<your-name>.workers.dev
 
-Open that address followed by `/health`: it has to say `ok`. Then add the address, without `/health`, in Animetail under
+Open that address followed by `/health`: it has to say `ok`. Then add the address, without `/health`, in ExtYomi under
 More > Watch party > Settings > Watch party servers > Add your own server.
 
 To update it, run `npx wrangler deploy` again. To remove it, `npx wrangler delete`.

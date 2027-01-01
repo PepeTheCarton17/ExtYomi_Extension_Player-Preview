@@ -49,7 +49,7 @@ internal fun PartyMiniBar(manager: WatchPartyManager, onClick: () -> Unit, modif
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                 ) {
-                    AvatarStack(inRoom.room.participants)
+                    AvatarStack(inRoom.room.participants, avatars = inRoom.avatars)
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = inRoom.room.name,

@@ -1,26 +1,25 @@
 [versions]
-aboutlib_version = "11.6.3"
+aboutlib_version = "15.3.0"
 leakcanary = "2.14"
-moko = "0.24.5"
+moko = "0.26.4"
 okhttp_version = "5.4.0"
 nanohttpd = "2.3.1"
 richtext = "0.20.0"
 shizuku_version = "13.1.0"
-sqldelight = "2.0.2"
+sqldelight = "2.4.1"
 sqlite = "2.4.0"
 voyager = "2.2.21-1.10.3"
 camerax = "1.3.4"
 zxing = "3.5.3"
 zxing-embedded = "4.3.0"
 webrtc = "150.7871.10"
-spotless = "7.0.2"
+spotless = "8.12.0"
 ktlint-core = "1.5.0"
 mlkit-translate = "17.0.3"
 mlkit-language-id = "17.0.6"
 
 [libraries]
 desugar = "com.android.tools:desugar_jdk_libs:2.1.5"
-android-shortcut-gradle = "com.github.zellius:android-shortcut-gradle-plugin:0.1.2"
 
 rxjava = "io.reactivex:rxjava:1.3.8"
 
@@ -70,7 +69,7 @@ coil-gif = { module = "io.coil-kt.coil3:coil-gif" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp" }
 
-subsamplingscaleimageview = "com.github.tachiyomiorg:subsampling-scale-image-view:66e0db195d"
+subsamplingscaleimageview = "com.github.mihonapp:subsampling-scale-image-view:72a0537151"
 image-decoder = "ca.mpreg:imagedecoder:18"
 webgpuviewer = "ca.mpreg:webgpuviewer:58"
 webgpu = "androidx.webgpu:webgpu:1.0.0-alpha06"
@@ -130,7 +129,7 @@ spotless-gradle = { group = "com.diffplug.spotless", name = "spotless-plugin-gra
 ktlint-core = { module = "com.pinterest.ktlint:ktlint-cli", version.ref = "ktlint-core" }
 
 [plugins]
-aboutLibraries = { id = "com.mikepenz.aboutlibraries.plugin", version.ref = "aboutlib_version" }
+aboutLibraries = { id = "com.mikepenz.aboutlibraries.plugin.android", version.ref = "aboutlib_version" }
 sqldelight = { id = "app.cash.sqldelight", version.ref = "sqldelight" }
 moko = { id = "dev.icerock.mobile.multiplatform-resources", version.ref = "moko" }
 

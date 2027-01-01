@@ -30,6 +30,8 @@ sealed interface ParticipantMessage {
         val deviceId: String? = null,
         val friendMark: String? = null,
         val personMark: String? = null,
+        /** Base64 JPEG of the participant's picture, capped and validated by [PartyAvatar]. */
+        val avatar: String? = null,
     ) : ParticipantMessage
 
     /** The only message of a device that wants to know about the room before entering, answered with a [HostMessage.Glimpse]. */
@@ -43,7 +45,12 @@ sealed interface ParticipantMessage {
 
     @Serializable
     @SerialName("rename")
-    data class Rename(val name: String) : ParticipantMessage
+    data class Rename(val name: String, val avatar: String? = null) : ParticipantMessage
+
+    /** Changes only the picture, so it doesn't resend the room to everyone. Null removes it. */
+    @Serializable
+    @SerialName("avatar")
+    data class SetAvatar(val avatar: String?) : ParticipantMessage
 
     @Serializable
     @SerialName("chat")
@@ -188,6 +195,11 @@ sealed interface HostMessage {
     @Serializable
     @SerialName("video_refused")
     data object VideoRefused : HostMessage
+
+    /** Someone's picture changed, or null when they removed it. Sent separately from the room. */
+    @Serializable
+    @SerialName("avatar")
+    data class Avatar(val participantId: String, val avatar: String?) : HostMessage
 
     /** One of a newer version, which this one leaves aside. */
     @Serializable

@@ -17,7 +17,7 @@ data class SyncplayPlace(val address: SyncplayAddress, val roomName: String) {
         fun of(key: String): SyncplayPlace {
             val hash = "syncplay $key".encodeUtf8().sha256()
             val port = PORTS.first + (hash[hash.size - 1].toInt() and 0xFF) % PORTS.count()
-            return SyncplayPlace(SyncplayAddress(HOST, port), "animetail-" + hash.hex().take(ROOM_NAME_DIGITS))
+            return SyncplayPlace(SyncplayAddress(HOST, port), "extyomi-" + hash.hex().take(ROOM_NAME_DIGITS))
         }
     }
 }

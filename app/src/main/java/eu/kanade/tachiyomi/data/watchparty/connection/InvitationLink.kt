@@ -88,14 +88,14 @@ object InvitationLink {
     fun serversOf(texts: List<String>): List<PartyServer> = texts.take(MAX_SERVERS).mapNotNull(::serverOf)
 
     fun textOf(server: PartyServer): String = when (server) {
-        is Relay.Animetail -> APP_SERVER
+        is Relay.App -> APP_SERVER
         is PartyServer.Public -> PUBLIC_SERVERS
         is PartyServer.Syncplay -> SYNCPLAY
         is Relay.Own -> server.address
     }
 
     private fun serverOf(text: String): PartyServer? = when (text) {
-        APP_SERVER -> Relay.Animetail
+        APP_SERVER -> Relay.App
         PUBLIC_SERVERS -> PartyServer.Public
         SYNCPLAY -> PartyServer.Syncplay
         else -> relayAddress(text)?.let(Relay::Own)

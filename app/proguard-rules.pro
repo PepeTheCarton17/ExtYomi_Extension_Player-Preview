@@ -38,6 +38,7 @@
 -keep class org.luaj.** { *; }
 -dontwarn javax.script.**
 -dontwarn org.apache.bcel.**
+-dontwarn android.hardware.fingerprint.FingerprintManager$AuthenticationCallback
 -keepclassmembers class eu.kanade.tachiyomi.novelplugin.runtime.ShosetsuPluginRuntime$* { public *; }
 -keep,allowoptimization class uy.kohesive.injekt.** { public protected *; }
 -keep,allowoptimization class is.xyz.mpv.** { public protected *; }

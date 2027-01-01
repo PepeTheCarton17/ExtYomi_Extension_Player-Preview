@@ -41,11 +41,13 @@ internal fun PersonAvatar(
     surface: Color,
     modifier: Modifier = Modifier,
     size: Dp = PERSON_AVATAR_SIZE,
+    avatar: String? = null,
 ) {
     Box(modifier) {
         ParticipantAvatar(
             name = name,
             size = size,
+            avatar = avatar,
             modifier = Modifier.alpha(if (state == PersonState.Disconnected) DISCONNECTED_ALPHA else 1f),
         )
         val icon = state.icon() ?: return@Box

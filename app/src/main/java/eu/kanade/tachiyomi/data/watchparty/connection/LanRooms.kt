@@ -28,7 +28,7 @@ class LanRooms(context: Context) {
     /** Lets the devices of the network find the room until it's closed. */
     fun announce(invitation: RoomInvitation, lanPort: Int): Closeable {
         val service = NsdServiceInfo().apply {
-            serviceName = "Animetail-${invitation.roomId.take(8)}"
+            serviceName = "ExtYomi-${invitation.roomId.take(8)}"
             serviceType = SERVICE_TYPE
             port = lanPort
             setAttribute(ROOM_ID, invitation.roomId)

@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.watchparty
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
@@ -36,6 +37,7 @@ import eu.kanade.tachiyomi.data.watchparty.room.BlockedPerson
 import eu.kanade.tachiyomi.data.watchparty.room.HostMessage
 import eu.kanade.tachiyomi.data.watchparty.room.NewPoll
 import eu.kanade.tachiyomi.data.watchparty.room.ParticipantMessage
+import eu.kanade.tachiyomi.data.watchparty.room.PartyAvatar
 import eu.kanade.tachiyomi.data.watchparty.room.PlannedAnime
 import eu.kanade.tachiyomi.data.watchparty.room.PlayerStatus
 import eu.kanade.tachiyomi.data.watchparty.room.RoomOptions
@@ -76,10 +78,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.system.logcat
+import java.io.File
 import java.io.IOException
+import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 
@@ -96,6 +101,11 @@ class WatchPartyManager(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val lanRooms = LanRooms(appContext)
     private val roomGlimpses = ConcurrentHashMap<String, HostMessage.Glimpse>()
+    private val avatarFile = File(appContext.filesDir, "watch_party_avatar.jpg")
+    private val _avatar = MutableStateFlow(readStoredAvatar())
+
+    /** This user's picture, as base64 JPEG, or null when they use their initial. */
+    val avatar: StateFlow<String?> = _avatar.asStateFlow()
 
     private val _state = MutableStateFlow<WatchPartyState>(WatchPartyState.None)
     val state: StateFlow<WatchPartyState> = _state.asStateFlow()
@@ -213,7 +223,50 @@ class WatchPartyManager(
     /** Also tells the room, when there is one. */
     fun changeUserName(name: String) {
         preferences.userName().set(name)
-        send(ParticipantMessage.Rename(userName()))
+        send(ParticipantMessage.Rename(userName(), avatar.value))
+    }
+
+    /** Decodes, crops and compresses a picture chosen by the user, then shares it with the room. */
+    suspend fun changeAvatarFromUri(uri: Uri): Boolean {
+        val encoded = withContext(Dispatchers.IO) { PartyAvatar.encodeFromUri(appContext, uri) } ?: return false
+        return changeAvatar(encoded)
+    }
+
+    /** Sets this user's picture. Null removes it. Returns false when [avatar] isn't a valid image. */
+    fun changeAvatar(avatar: String?): Boolean {
+        val cleaned = avatar?.let(PartyAvatar::clean)
+        if (avatar != null && cleaned == null) return false
+        _avatar.value = cleaned
+        session?.onOwnAvatarChanged(cleaned)
+        send(ParticipantMessage.SetAvatar(cleaned))
+        scope.launch(Dispatchers.IO) { writeAvatar(cleaned) }
+        return true
+    }
+
+    private fun readStoredAvatar(): String? = runCatching {
+        if (!avatarFile.isFile || avatarFile.length() !in 4..PartyAvatar.MAX_RAW_BYTES.toLong()) {
+            null
+        } else {
+            val encoded = Base64.getEncoder().encodeToString(avatarFile.readBytes())
+            PartyAvatar.clean(encoded)
+        }
+    }.getOrNull()
+
+    private fun writeAvatar(avatar: String?) = runCatching {
+        if (avatar == null) {
+            if (avatarFile.exists()) avatarFile.delete()
+            return@runCatching
+        }
+        val bytes = Base64.getDecoder().decode(avatar)
+        avatarFile.parentFile?.mkdirs()
+        val temporary = File(avatarFile.parentFile, "${avatarFile.name}.tmp")
+        temporary.writeBytes(bytes)
+        if (!temporary.renameTo(avatarFile)) {
+            avatarFile.writeBytes(bytes)
+            temporary.delete()
+        }
+    }.onFailure { e ->
+        logcat(LogPriority.WARN, e) { "The watch party avatar couldn't be saved" }
     }
 
     /** The rooms of the local network and what they watch, looking for them again with each value of [searches]. */
@@ -251,6 +304,7 @@ class WatchPartyManager(
                 context = appContext,
                 name = name,
                 userName = userName(),
+                userAvatar = avatar.value,
                 password = password,
                 startsDiscoverable = options.isDiscoverable,
                 startsListed = options.isListed,
@@ -402,8 +456,17 @@ class WatchPartyManager(
         leave()
         _state.value = WatchPartyState.Joining(invitation.name)
         val deviceId = preferences.deviceId()
-        val entered =
-            ParticipantSession(scope, events, friends, invitation, ::userName, deviceId, password, appContext)
+        val entered = ParticipantSession(
+            scope,
+            events,
+            friends,
+            invitation,
+            ::userName,
+            { avatar.value },
+            deviceId,
+            password,
+            appContext,
+        )
         rejoin = { join(entered.invitation, password) }
         start(entered)
         // The host may take long to accept, and it can't be started once the app is in the background.

@@ -144,4 +144,4 @@ private enum class AlphaTopic(val icon: ImageVector, val title: StringResource, 
     ),
 }
 
-private const val ISSUES_URL = "https://github.com/Animetailapp/Animetail/issues"
+private const val ISSUES_URL = "https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview/issues"

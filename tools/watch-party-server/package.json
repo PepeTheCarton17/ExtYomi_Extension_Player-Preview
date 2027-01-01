@@ -1,7 +1,7 @@
 {
   "name": "watch-party-server",
   "version": "1.0.0",
-  "description": "The Animetail watch party relay for the free plan of Cloudflare Workers",
+  "description": "The ExtYomi watch party relay for the free plan of Cloudflare Workers",
   "private": true,
   "type": "module",
   "engines": {

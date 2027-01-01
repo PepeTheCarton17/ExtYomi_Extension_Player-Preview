@@ -96,7 +96,7 @@ internal enum class ServerFeature(val title: StringResource, val servers: Set<Se
 
 internal val PartyServer.help: ServerHelp
     get() = when (this) {
-        is Relay.Animetail -> ServerHelp.App
+        is Relay.App -> ServerHelp.App
         is PartyServer.Public -> ServerHelp.Public
         is PartyServer.Syncplay -> ServerHelp.Syncplay
         is Relay.Own -> ServerHelp.Own

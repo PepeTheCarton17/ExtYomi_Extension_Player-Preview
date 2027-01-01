@@ -55,7 +55,12 @@ internal fun PersonRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
     ) {
-        PersonAvatar(participant.name, person.state, surface)
+        PersonAvatar(
+            name = participant.name,
+            state = person.state,
+            surface = surface,
+            avatar = room.avatars[participant.id],
+        )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             NameLine(
                 name = participant.name,

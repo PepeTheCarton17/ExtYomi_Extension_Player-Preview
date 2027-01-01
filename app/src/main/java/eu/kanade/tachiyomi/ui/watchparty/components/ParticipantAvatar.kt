@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.ui.watchparty.components
 
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -10,23 +13,61 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.data.watchparty.room.Participant
+import eu.kanade.tachiyomi.data.watchparty.room.PartyAvatar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Base64
 
-/** The initial of [name] over a color that is always the same for that name. */
+/** The picture of [name], or their initial over a color that is always the same for that name. */
 @Composable
-internal fun ParticipantAvatar(name: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+internal fun ParticipantAvatar(
+    name: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    avatar: String? = null,
+) {
+    val normalized = remember(avatar) { PartyAvatar.clean(avatar) }
+    val picture by produceState<ImageBitmap?>(
+        initialValue = AvatarBitmaps.cached(normalized),
+        key1 = normalized,
+    ) {
+        value = AvatarBitmaps.cached(normalized)
+        if (value == null && normalized != null) value = AvatarBitmaps.load(normalized)
+    }
+    val baseModifier = modifier.size(size).clip(CircleShape).clearAndSetSemantics {}
+    if (picture != null) {
+        Box(
+            modifier = baseModifier.background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                bitmap = picture!!,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        return
+    }
     val (container, content) = avatarColors(name)
     Box(
-        modifier = modifier.size(size).clip(CircleShape).background(container).clearAndSetSemantics {},
+        modifier = baseModifier.background(container),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -53,18 +94,59 @@ private fun avatarColors(name: String): Pair<Color, Color> {
 
 /** The first few people of a room, each one over the previous. */
 @Composable
-internal fun AvatarStack(participants: List<Participant>, modifier: Modifier = Modifier, size: Dp = 32.dp) {
+internal fun AvatarStack(
+    participants: List<Participant>,
+    modifier: Modifier = Modifier,
+    size: Dp = 32.dp,
+    avatars: Map<String, String> = emptyMap(),
+) {
     Row(modifier) {
         participants.take(MAX_STACKED).forEachIndexed { index, participant ->
             ParticipantAvatar(
                 name = participant.name,
                 size = size,
+                avatar = avatars[participant.id],
                 modifier = Modifier
                     .offset(x = -(size * OVERLAP) * index)
                     .border(2.dp, MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
             )
         }
     }
+}
+
+private object AvatarBitmaps {
+    private val cache = LruCache<String, ImageBitmap>(CACHE_SIZE)
+
+    fun cached(raw: String?): ImageBitmap? = raw?.let { synchronized(cache) { cache.get(it) } }
+
+    suspend fun load(raw: String): ImageBitmap? {
+        cached(raw)?.let { return it }
+        val picture = withContext(Dispatchers.IO) { decode(raw) } ?: return null
+        synchronized(cache) { cache.put(raw, picture) }
+        return picture
+    }
+
+    private fun decode(raw: String): ImageBitmap? = runCatching {
+        val bytes = Base64.getDecoder().decode(raw)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val width = bounds.outWidth
+        val height = bounds.outHeight
+        if (width <= 0 || height <= 0 || width > MAX_DIMENSION || height > MAX_DIMENSION) {
+            return@runCatching null
+        }
+        var sample = 1
+        while (width / sample > DECODE_SIZE || height / sample > DECODE_SIZE) sample *= 2
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+    }.getOrNull()
+
+    private const val CACHE_SIZE = 24
+    private const val DECODE_SIZE = 256
+    private const val MAX_DIMENSION = 8192
 }
 
 private const val INITIAL_RATIO = .42f
