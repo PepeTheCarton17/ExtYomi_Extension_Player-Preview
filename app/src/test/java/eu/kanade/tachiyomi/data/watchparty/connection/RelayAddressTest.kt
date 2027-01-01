@@ -30,7 +30,10 @@ class RelayAddressTest {
     fun `its port is kept, and one of the same network can go without HTTPS only while testing`() {
         assertEquals("https://party.example.dev:8443", findRelayAddress("party.example.dev:8443/health"))
         val local = findRelayAddress("ws://192.168.1.5:8080/health")
-        assertEquals(if (BuildConfig.DEBUG) "http://192.168.1.5:8080" else null, local)
+        assertEquals(
+            if (BuildConfig.DEBUG) "http://192.168.1.5:8080" else "https://192.168.1.5:8080",
+            local,
+        )
     }
 
     @ParameterizedTest
