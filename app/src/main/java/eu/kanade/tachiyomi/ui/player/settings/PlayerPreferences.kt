@@ -5,9 +5,36 @@ import eu.kanade.tachiyomi.ui.player.VideoAspect
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastControls
 import eu.kanade.tachiyomi.ui.player.cast.CastSendMode
+import eu.kanade.tachiyomi.ui.player.transcode.DeviceAv1Support
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
+import kotlinx.coroutines.flow.stateIn as flowStateIn
+
+/** How AV1 videos are converted live in the player. */
+enum class Av1TranscodeMode {
+    /** Convert only on devices without hardware 10-bit AV1 decoding. */
+    AUTO,
+
+    /** Always convert (the user turned the switch on). */
+    ON,
+
+    /** Never convert; play AV1 as it is. */
+    OFF,
+    ;
+
+    fun enabled(deviceDecodesAv1: Boolean): Boolean = when (this) {
+        AUTO -> !deviceDecodesAv1
+        ON -> true
+        OFF -> false
+    }
+}
 
 class PlayerPreferences(
     private val preferenceStore: PreferenceStore,
@@ -91,6 +118,22 @@ class PlayerPreferences(
 
     /** Asks the source again, skipping the link cache, when no cached video works. */
     fun reloadLinksWhenNoneWork() = preferenceStore.getBoolean("pref_reload_links_when_none_work", true)
+
+    /** Stored AV1 conversion choice; defaults to AUTO. */
+    fun av1TranscodeMode() = preferenceStore.getEnum("pref_av1_transcode_mode", Av1TranscodeMode.AUTO)
+
+    /** Whether an AV1 video should be converted live on this device. */
+    fun av1TranscodeEnabled(): Boolean =
+        av1TranscodeMode().get().enabled(DeviceAv1Support.hasHardwareAv1Decoder)
+
+    /**
+     * Switch for the settings screen: AUTO shows on only on devices that can't decode AV1. Turning
+     * it on forces conversion everywhere; turning it off disables it everywhere.
+     */
+    fun av1Transcode(): Preference<Boolean> = Av1TranscodeSwitchPreference(
+        mode = av1TranscodeMode(),
+        deviceDecodesAv1 = { DeviceAv1Support.hasHardwareAv1Decoder },
+    )
 
     // Display
 
@@ -201,4 +244,29 @@ class PlayerPreferences(
     // Old
 
     fun autoplayEnabled() = preferenceStore.getBoolean("pref_auto_play_enabled", false)
+}
+
+private class Av1TranscodeSwitchPreference(
+    private val mode: Preference<Av1TranscodeMode>,
+    private val deviceDecodesAv1: () -> Boolean,
+) : Preference<Boolean> {
+
+    override fun key(): String = mode.key()
+
+    override fun get(): Boolean = mode.get().enabled(deviceDecodesAv1())
+
+    override fun set(value: Boolean) {
+        mode.set(if (value) Av1TranscodeMode.ON else Av1TranscodeMode.OFF)
+    }
+
+    override fun isSet(): Boolean = mode.isSet()
+
+    override fun delete() = mode.delete()
+
+    override fun defaultValue(): Boolean = mode.defaultValue().enabled(deviceDecodesAv1())
+
+    override fun changes(): Flow<Boolean> = mode.changes().map { it.enabled(deviceDecodesAv1()) }
+
+    override fun stateIn(scope: CoroutineScope): StateFlow<Boolean> =
+        changes().flowStateIn(scope, SharingStarted.Eagerly, get())
 }

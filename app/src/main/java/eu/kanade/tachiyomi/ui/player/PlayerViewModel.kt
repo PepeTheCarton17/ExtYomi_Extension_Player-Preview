@@ -213,6 +213,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
 private const val STALL_TIMEOUT_SECONDS = 30
@@ -1395,7 +1396,11 @@ class PlayerViewModel @JvmOverloads constructor(
                             carouselStallAnchorSeconds = seekTarget
                             runCatching {
                                 MPVLib.command(
-                                    arrayOf("seek", seekTarget.coerceAtLeast(0f).toString(), "absolute"),
+                                    arrayOf(
+                                        "seek",
+                                        activity.toMpvSeekSeconds(seekTarget.coerceAtLeast(0f)).toString(),
+                                        "absolute",
+                                    ),
                                 )
                             }
                         }
@@ -2015,6 +2020,11 @@ class PlayerViewModel @JvmOverloads constructor(
         forgetCastPosition()
         chapterSkipPlanner.onUserSeek()
         earlyEndDetector.onSeekRequested(target = null, duration = null)
+        val currentEpisodePosition = activity.currentEpisodePositionSeconds()
+        if (currentEpisodePosition != null) {
+            val target = (currentEpisodePosition + offset).roundToInt().coerceAtLeast(0)
+            if (activity.restartTranscodeIfNeeded(target)) return
+        }
         MPVLib.command(arrayOf("seek", offset.toString(), if (precise) "relative+exact" else "relative"))
     }
 
@@ -2025,14 +2035,16 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     private fun seekToInternal(position: Int, precise: Boolean) {
-        val total = activity.player.duration?.takeIf { it > 0 }
+        val total = activity.currentEpisodeDurationSeconds()?.toInt()?.takeIf { it > 0 }
             ?: effectiveDurationSeconds().toInt().takeIf { it > 0 }
             ?: 0
         if (position < 0) return
         val target = if (total > 0) position.coerceAtMost(total) else position
         earlyEndDetector.onSeekRequested(target.toFloat(), total.takeIf { it > 0 }?.toFloat())
         chapterSkipPlanner.onSeekStarted()
-        MPVLib.command(arrayOf("seek", target.toString(), if (precise) "absolute+exact" else "absolute+keyframes"))
+        if (activity.restartTranscodeIfNeeded(target)) return
+        val mpvTarget = activity.toMpvSeekSeconds(target.toFloat()).roundToInt()
+        MPVLib.command(arrayOf("seek", mpvTarget.toString(), if (precise) "absolute+exact" else "absolute+keyframes"))
     }
 
     fun changeBrightnessTo(
@@ -4500,7 +4512,7 @@ class PlayerViewModel @JvmOverloads constructor(
     private fun currentCarouselPositionSeconds(): Double {
         val mpvPosition = runCatching { MPVLib.getPropertyDouble("time-pos") }.getOrNull()
             ?.takeIf { it.isFinite() }
-        return mpvPosition ?: pos.value.toDouble()
+        return mpvPosition?.plus(activity.transcodeOffsetSeconds.toDouble()) ?: pos.value.toDouble()
     }
 
     private fun refreshCarouselSubtitle(

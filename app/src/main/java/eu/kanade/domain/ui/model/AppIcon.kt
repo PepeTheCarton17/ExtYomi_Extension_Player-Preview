@@ -26,4 +26,5 @@ enum class AppIcon(
     Happy("HappyIcon", AYMR.strings.app_icon_happy, R.mipmap.ic_launcher_happy),
     Stretch("StretchIcon", AYMR.strings.app_icon_stretch, R.mipmap.ic_launcher_stretch),
     Napping("NappingIcon", AYMR.strings.app_icon_napping, R.mipmap.ic_launcher_napping),
+    Honoka("HonokaIcon", AYMR.strings.app_icon_honoka, R.mipmap.ic_launcher_honoka),
 }

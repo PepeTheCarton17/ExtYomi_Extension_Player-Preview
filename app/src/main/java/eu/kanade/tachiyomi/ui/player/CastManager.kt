@@ -160,6 +160,7 @@ class CastManager(
     private var castContext: CastContext? = null
     var castSession: CastSession? = null
     private var sessionListener: CastSessionListener? = null
+    private var listenerRegistered = false
     private var observedMediaClient: RemoteMediaClient? = null
     private var castProgressJob: Job? = null
     private var directSessionJob: Job? = null
@@ -279,13 +280,18 @@ class CastManager(
     }
 
     // Session Management
+    @Synchronized
     fun registerSessionListener() {
-        sessionListener?.let { listener ->
-            castContext?.sessionManager?.addSessionManagerListener(listener, CastSession::class.java)
-        }
+        if (listenerRegistered) return
+        val listener = sessionListener ?: return
+        castContext?.sessionManager?.addSessionManagerListener(listener, CastSession::class.java)
+        listenerRegistered = true
     }
 
+    @Synchronized
     fun unregisterSessionListener() {
+        if (!listenerRegistered) return
+        listenerRegistered = false
         sessionListener?.let { listener ->
             castContext?.sessionManager?.removeSessionManagerListener(listener, CastSession::class.java)
         }
@@ -342,6 +348,7 @@ class CastManager(
         releaseMulticastLock()
         observeMediaClient(null)
         unregisterSessionListener()
+        sessionListener = null
         castSession = null
     }
 

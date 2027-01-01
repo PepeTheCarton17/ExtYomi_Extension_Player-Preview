@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -39,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
@@ -151,6 +153,9 @@ object HomeScreen : Screen() {
         val context = LocalContext.current
         val castManager = remember(context) {
             CastManager(context as ComponentActivity, Injekt.get<PreferenceStore>())
+        }
+        DisposableEffect(castManager) {
+            onDispose { castManager.cleanup() }
         }
         LaunchedEffect(Unit) {
             // The direct backend only scans while the cast sheet is open.
@@ -323,6 +328,7 @@ object HomeScreen : Screen() {
                                 val castControls by remember {
                                     Injekt.get<PlayerPreferences>().castControls()
                                 }.collectAsState()
+                                val bottomNavShown = bottomNavVisible && tabNavigator.current !in hiddenTabs
                                 AnimatedVisibility(
                                     visible = (castState == CastManager.CastState.CONNECTED || dlnaConnected) &&
                                         castControls == CastControls.MINI_PLAYER,
@@ -332,6 +338,7 @@ object HomeScreen : Screen() {
                                     val miniPlayerModifier = Modifier
                                         .fillMaxWidth()
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .then(if (bottomNavShown) Modifier else Modifier.navigationBarsPadding())
                                     if (dlnaConnected) {
                                         DlnaMiniController(miniPlayerModifier)
                                     } else {
@@ -339,7 +346,7 @@ object HomeScreen : Screen() {
                                     }
                                 }
                                 AnimatedVisibility(
-                                    visible = bottomNavVisible && tabNavigator.current !in hiddenTabs,
+                                    visible = bottomNavShown,
                                     enter = expandVertically(),
                                     exit = shrinkVertically(),
                                 ) {

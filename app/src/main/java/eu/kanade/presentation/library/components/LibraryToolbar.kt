@@ -36,8 +36,10 @@ import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.tachiyomi.ui.library.LocalUnifiedLibrarySectionMenu
 import eu.kanade.tachiyomi.ui.library.UnifiedLibrarySectionMenu
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.active
@@ -59,6 +61,7 @@ fun LibraryToolbar(
     onSearchQueryChange: (String?) -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?,
     navigateUp: (() -> Unit)? = null,
+    onClickCheckEveryEntry: (() -> Unit)? = null,
 ) = when {
     selectedCount > 0 -> LibrarySelectionToolbar(
         selectedCount = selectedCount,
@@ -74,6 +77,7 @@ fun LibraryToolbar(
         onClickFilter = onClickFilter,
         onClickRefresh = onClickRefresh,
         onClickGlobalUpdate = onClickGlobalUpdate,
+        onClickCheckEveryEntry = onClickCheckEveryEntry,
         onClickOpenRandomEntry = onClickOpenRandomEntry,
         onClickSync = onClickSync,
         scrollBehavior = scrollBehavior,
@@ -90,6 +94,7 @@ private fun LibraryRegularToolbar(
     onClickFilter: () -> Unit,
     onClickRefresh: () -> Unit,
     onClickGlobalUpdate: () -> Unit,
+    onClickCheckEveryEntry: (() -> Unit)?,
     onClickOpenRandomEntry: () -> Unit,
     onClickSync: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?,
@@ -124,37 +129,55 @@ private fun LibraryRegularToolbar(
         actions = {
             val filterTint = if (hasFilters) MaterialTheme.colorScheme.active else LocalContentColor.current
             AppBarActions(
-                persistentListOf(
-                    AppBar.Action(
-                        title = stringResource(MR.strings.action_filter),
-                        icon = Icons.Outlined.FilterList,
-                        iconTint = filterTint,
-                        onClick = onClickFilter,
-                    ),
-                    AppBar.OverflowAction(
-                        title = stringResource(MR.strings.action_update_library),
-                        onClick = onClickGlobalUpdate,
-                    ),
-                    AppBar.OverflowAction(
-                        title = stringResource(MR.strings.action_update_category),
-                        onClick = onClickRefresh,
-                    ),
-                    AppBar.OverflowAction(
-                        title = stringResource(MR.strings.action_open_random_manga),
-                        onClick = onClickOpenRandomEntry,
-                    ),
-                    AppBar.Action(
-                        title = stringResource(
-                            if (eu.kanade.domain.ui.StandaloneScope.isActive) {
-                                MR.strings.action_sync_with_extyomi
-                            } else {
-                                MR.strings.action_sync_standalones
-                            },
+                buildList<AppBar.AppBarAction> {
+                    add(
+                        AppBar.Action(
+                            title = stringResource(MR.strings.action_filter),
+                            icon = Icons.Outlined.FilterList,
+                            iconTint = filterTint,
+                            onClick = onClickFilter,
                         ),
-                        icon = Icons.Outlined.Sync,
-                        onClick = onClickSync,
-                    ),
-                ),
+                    )
+                    add(
+                        AppBar.OverflowAction(
+                            title = stringResource(MR.strings.action_update_library),
+                            onClick = onClickGlobalUpdate,
+                        ),
+                    )
+                    onClickCheckEveryEntry?.let {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(TLMR.strings.library_menu_check_every_entry),
+                                onClick = it,
+                            ),
+                        )
+                    }
+                    add(
+                        AppBar.OverflowAction(
+                            title = stringResource(MR.strings.action_update_category),
+                            onClick = onClickRefresh,
+                        ),
+                    )
+                    add(
+                        AppBar.OverflowAction(
+                            title = stringResource(MR.strings.action_open_random_manga),
+                            onClick = onClickOpenRandomEntry,
+                        ),
+                    )
+                    add(
+                        AppBar.Action(
+                            title = stringResource(
+                                if (eu.kanade.domain.ui.StandaloneScope.isActive) {
+                                    MR.strings.action_sync_with_extyomi
+                                } else {
+                                    MR.strings.action_sync_standalones
+                                },
+                            ),
+                            icon = Icons.Outlined.Sync,
+                            onClick = onClickSync,
+                        ),
+                    )
+                }.toImmutableList(),
             )
         },
         scrollBehavior = scrollBehavior,

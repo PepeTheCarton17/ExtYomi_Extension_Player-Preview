@@ -460,12 +460,7 @@ class MangaScreenModel(
 
     fun setFetchInterval(manga: Manga, interval: Int) {
         screenModelScope.launchIO {
-            if (
-                updateManga.awaitUpdateFetchInterval(
-                    // Custom intervals are negative
-                    manga.copy(fetchInterval = -interval),
-                )
-            ) {
+            if (updateManga.awaitSetCustomFetchInterval(manga, interval)) {
                 val updatedManga = mangaRepository.getMangaById(manga.id)
                 updateSuccessState { it.copy(manga = updatedManga) }
             }
@@ -1189,6 +1184,7 @@ class MangaScreenModel(
         data class DuplicateManga(val manga: Manga, val duplicate: Manga) : Dialog
         data class Migrate(val newManga: Manga, val oldManga: Manga) : Dialog
         data class SetMangaFetchInterval(val manga: Manga) : Dialog
+        data object RemoveFromLibrary : Dialog
         data object SettingsSheet : Dialog
         data object TrackSheet : Dialog
         data object FullCover : Dialog
@@ -1196,6 +1192,16 @@ class MangaScreenModel(
 
     fun dismissDialog() {
         updateSuccessState { it.copy(dialog = null) }
+    }
+
+    /** Removes the manga from the library, asking first unless the user turned the confirmation off. */
+    fun requestRemoval() {
+        if (successState?.manga?.favorite != true) return
+        if (libraryPreferences.confirmLibraryRemoval().get()) {
+            updateSuccessState { it.copy(dialog = Dialog.RemoveFromLibrary) }
+        } else {
+            toggleFavorite()
+        }
     }
 
     fun showDeleteChapterDialog(chapters: List<Chapter>) {

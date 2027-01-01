@@ -420,6 +420,31 @@ Merge only after the user confirms and in order (#123 → #124 → #125).
   ella si el render falla.
 - App 0.4.47 / 232. Validacion: GitHub Actions y dispositivo real a cargo del usuario.
 
+## 0.4.48 - Novedades detalladas, Biblioteca inteligente, AV1, iconos y Cast
+
+- Novedades: modo Detallado opcional portado de Animetail (agrupacion por dia/semana, hero/wide/tiles,
+  filtros y filtros rapidos, seleccion, descargas y Cast) manteniendo el modo Compacto actual por
+  defecto. Apariencia agrupa "Novedades e Historial" con selector de diseno y pagina dedicada
+  (`UpdatesGridScreen`) para columnas vertical/horizontal; el modo automatico usa minimo de 2
+  columnas (antes 3). Preferencias en `UpdatesPreferences`, dominio `mihon.domain.calendar` y tests.
+- Biblioteca: actualizaciones inteligentes con `ExpectedReleaseDay`, `NothingDue`,
+  `entryUpdateRestrictions(manual, checkEveryEntry)`, `manualUpdateIgnoresReleasePeriod`,
+  `useTrackerAiringTime`, `notifySkippedUpdates`, `KEY_CHECK_EVERY_ENTRY`, notificacion/archivo de
+  omitidos, toast de nada pendiente, intervalos personalizados/estimados y alineacion con airing;
+  ajustes nuevos en Biblioteca (Removal/confirmLibraryRemoval, hideMissingChapters) y Advanced
+  (`confirmDatabaseClear`). No se portaron secretCategories ni group update type por falta del
+  sistema de categorias secretas/grupos en ExtYomi; banner de progreso omitido.
+- Reproductor: conversion AV1 al vuelo (`Av1TranscodeMode` AUTO/ON/OFF, deteccion AV1 HLS/MP4,
+  FFmpegKit a HLS creciente con NanoHTTPD local, seek reiniciando conversion) y espera de surface
+  antes de `loadfile` para evitar `h264_mediacodec` sin surface; eliminado `subfont.ttf` inexistente.
+- Interfaz/Cast: iconos `ic_ani` e `ic_splash_paw` reescalados a tamano equivalente al anterior;
+  nuevo icono de app Honoka en Apariencia (alias `HonokaIcon`, recursos `ic_launcher_honoka*`);
+  orden inicial de barra Anime, Manga, Novelas, Actualizaciones, Explorar, Mas; mini reproductor Cast
+  con `navigationBarsPadding`; `CastManager` con cleanup en Home/controles expandidos y registro
+  idempotente de listeners; navegacion segura `pushOnce`/`navigateOnce` por clase para evitar el
+  crash de Ajustes por doble pulsacion.
+- App 0.4.48 / 233. Validacion: GitHub Actions y dispositivo real a cargo del usuario.
+
 ## 0.4.40 - Historial nuevo adaptado a pantallas grandes
 
 - Corrige 0.4.39: en pantallas grandes ya NO se vuelve al historial legacy; se adapta el diseno

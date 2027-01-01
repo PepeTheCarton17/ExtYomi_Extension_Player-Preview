@@ -47,6 +47,7 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.util.pushOnce
 import eu.kanade.tachiyomi.util.devicesync.DevicePairing
 import eu.kanade.tachiyomi.util.devicesync.DevicePairingQr
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncCrossVersionDirection
@@ -413,7 +414,7 @@ object SettingsDeviceSyncScreen : SearchableSettings {
 
                         Spacer(Modifier.height(16.dp))
                         Button(
-                            onClick = { navigator.push(DeviceQrScannerScreen) },
+                            onClick = { navigator.pushOnce(DeviceQrScannerScreen) },
                             enabled = !pairingBusy,
                             modifier = Modifier.fillMaxWidth(),
                         ) {

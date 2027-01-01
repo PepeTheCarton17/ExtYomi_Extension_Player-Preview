@@ -166,13 +166,15 @@ object MpvEnvironment {
 
     private fun copyAssets(context: Context, mpvDir: UniFile) {
         val assetManager = context.assets
-        val files = arrayOf("subfont.ttf", "cacert.pem")
+        val files = arrayOf("cacert.pem")
         for (filename in files) {
             var ins: InputStream? = null
             var out: OutputStream? = null
             try {
                 ins = assetManager.open(filename, AssetManager.ACCESS_STREAMING)
-                val outFile = mpvDir.createFile(filename)!!
+                val outFile = mpvDir.findFile(filename)
+                    ?: mpvDir.createFile(filename)
+                    ?: throw IOException("Could not create $filename")
                 // Note that .available() officially returns an *estimated* number of bytes available
                 // this is only true for generic streams, asset streams return the full file size
                 if (outFile.length() == ins.available().toLong()) {

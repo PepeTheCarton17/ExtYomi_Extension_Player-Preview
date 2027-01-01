@@ -79,6 +79,7 @@ import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.databinding.PlayerLayoutBinding
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.source.anime.ExternalVideoSource
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
@@ -92,6 +93,10 @@ import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
+import eu.kanade.tachiyomi.ui.player.transcode.Av1PlaybackProbe
+import eu.kanade.tachiyomi.ui.player.transcode.Av1ProbeResult
+import eu.kanade.tachiyomi.ui.player.transcode.Av1TranscodeSession
+import eu.kanade.tachiyomi.ui.player.transcode.DeviceAv1Support
 import eu.kanade.tachiyomi.ui.player.utils.AniSkipResult
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
 import eu.kanade.tachiyomi.ui.player.utils.DownloadSegmentStamps
@@ -102,10 +107,13 @@ import eu.kanade.tachiyomi.util.system.powerManager
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import `is`.xyz.mpv.MPVLib
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -116,8 +124,11 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
+import okhttp3.Headers
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.lang.launchIO
@@ -135,6 +146,7 @@ import uy.kohesive.injekt.api.get
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 class PlayerActivity : BaseActivity() {
     private val viewModel by viewModels<PlayerViewModel>(factoryProducer = { PlayerViewModelProviderFactory(this) })
@@ -196,6 +208,32 @@ class PlayerActivity : BaseActivity() {
 
     @Volatile
     private var aniSkipRequestGeneration = 0L
+
+    private val networkHelper: NetworkHelper = Injekt.get()
+    private val av1PlaybackProbe by lazy { Av1PlaybackProbe(networkHelper.client) }
+
+    // Main-thread scope for live conversion work; setVideo may be called from an IO coroutine, so
+    // lifecycleScope (which registers a lifecycle observer) must not be touched from there.
+    private val transcodeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    // Live AV1 conversion state. The offset is where the episode's current local stream starts;
+    // mpv positions are relative to it and must be offset when reported as episode positions.
+    @Volatile
+    private var transcodeJob: Job? = null
+
+    @Volatile
+    private var transcodeSession: Av1TranscodeSession? = null
+
+    @Volatile
+    private var transcodeSource: TranscodeSource? = null
+
+    @Volatile
+    private var transcodeStartOffsetMs = 0L
+
+    // loadfile commands wait until the SurfaceView has a surface: mpv's MediaCodec decoder fails
+    // with "Both surface and native_window are NULL" if a file is opened before the surface exists.
+    private val pendingMpvCommands = ArrayDeque<Array<String>>()
+    private val pendingMpvCommandsLock = Any()
 
     /** Server an extension started for the video currently playing, stopped on the next video. */
     private var httpServer: HttpServer? = null
@@ -283,6 +321,8 @@ class PlayerActivity : BaseActivity() {
         private const val FALLBACK_END_TOLERANCE_SECONDS = 5f
         private const val CAROUSEL_VIDEO_ASPECT = 9f / 16f
         private const val LARGE_WINDOW_MIN_WIDTH_DP = 600f
+        private const val AV1_PROBE_TIMEOUT_MS = 6_500L
+        private const val AV1_TRANSCODE_START_TIMEOUT_MS = 20_000L
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -561,8 +601,10 @@ class PlayerActivity : BaseActivity() {
     private fun sendExternalResult() {
         if (!externalPlayback || !externalReturnResult || externalResultSent) return
         externalResultSent = true
-        val position = runCatching { (player.timePos ?: 0).coerceAtLeast(0).toLong() }.getOrDefault(0L)
-        val duration = runCatching { (player.duration ?: 0).coerceAtLeast(0).toLong() }.getOrDefault(0L)
+        val position = currentEpisodePositionSeconds()?.coerceAtLeast(0f)?.toLong() ?: 0L
+        val knownDuration = currentEpisodeDurationSeconds()
+            ?: viewModel.effectiveDurationSeconds().takeIf { it > 0f }
+        val duration = knownDuration?.coerceAtLeast(0f)?.toLong() ?: 0L
         val ended = duration > 0 && position >= duration - 2
         setResult(
             RESULT_OK,
@@ -583,6 +625,10 @@ class PlayerActivity : BaseActivity() {
         binding.player.translationY = 0f
         sendExternalResult()
         player.isExiting = true
+        stopTranscode()
+        transcodeScope.cancel()
+        player.onSurfaceAvailable = null
+        synchronized(pendingMpvCommandsLock) { pendingMpvCommands.clear() }
 
         audioFocusRequest?.let {
             AudioManagerCompat.abandonAudioFocusRequest(audioManager, it)
@@ -740,6 +786,8 @@ class PlayerActivity : BaseActivity() {
         }
         MPVLib.addLogObserver(playerObserver)
         MPVLib.addObserver(playerObserver)
+        player.onSurfaceAvailable = { flushPendingMpvCommands() }
+        flushPendingMpvCommands()
         copyFontsDirectory(mpvDir)
     }
 
@@ -922,8 +970,7 @@ class PlayerActivity : BaseActivity() {
 
         player.isExiting = false
         viewModel.resumeStallWatchdog()
-        val resumedPosition = runCatching { MPVLib.getPropertyDouble("time-pos") }.getOrNull()?.toFloat()
-            ?: player.timePos?.toFloat()
+        val resumedPosition = currentEpisodePositionSeconds()
         viewModel.onPlayerResumed(resumedPosition)
         ensureCurrentFileLoaded()
         super.onResume()
@@ -1051,7 +1098,9 @@ class PlayerActivity : BaseActivity() {
             }
             return true
         }
-        return viewModel.onPlaybackError(currentPlaybackId, message)
+        val handled = viewModel.onPlaybackError(currentPlaybackId, message)
+        if (handled) stopTranscode()
+        return handled
     }
 
     // A bunch of observers
@@ -1061,11 +1110,13 @@ class PlayerActivity : BaseActivity() {
         when (property) {
             "time-pos" -> {
                 if (currentFileStartedPlaybackId != currentPlaybackId) return
+                // The local AV1 conversion stream starts at transcodeStartOffsetMs of the episode.
+                val position = value.toFloat() + transcodeOffsetSeconds
                 // Chapter skipping must not depend on the early-end detector accepting the
                 // position: a rejected sample only means "don't save progress", not "ignore
                 // chapters" (otherwise AniSkip/auto-skip can go silent for the whole episode).
-                viewModel.updatePlayBackPos(value.toFloat())
-                viewModel.setChapter(value.toFloat())
+                viewModel.updatePlayBackPos(position)
+                viewModel.setChapter(position)
             }
             "demuxer-cache-time" -> {
                 if (currentFileStartedPlaybackId != currentPlaybackId) return
@@ -1077,12 +1128,16 @@ class PlayerActivity : BaseActivity() {
             // "chapter" -> viewModel.updateChapter(value)
             "duration" -> {
                 if (currentFileStartedPlaybackId != currentPlaybackId) return
-                viewModel.duration.update { value.toFloat() }
+                val transcoding = transcodeSource != null
+                val knownDuration = value > 0 &&
+                    (!transcoding || transcodeSession?.isPlaylistComplete() == true)
+                val total = if (knownDuration) value.toFloat() + transcodeOffsetSeconds else 0f
+                viewModel.duration.update { total }
                 // A late duration may be what lets a chapter skip decide its end (and it also
                 // makes the skip planner evaluate the current position again).
                 viewModel.setChapter(viewModel.pos.value)
-                if (currentPlaybackId == chaptersReadyPlaybackId && value > 0) {
-                    requestAniSkip(currentPlaybackId, value.toInt(), fromPlayer = true)
+                if (currentPlaybackId == chaptersReadyPlaybackId && total > 0f) {
+                    requestAniSkip(currentPlaybackId, total.toInt(), fromPlayer = true)
                 }
             }
             "user-data/current-anime/intro-length" -> viewModel.setAnimeSkipIntroLength(value)
@@ -1229,9 +1284,7 @@ class PlayerActivity : BaseActivity() {
             MPVLib.mpvEventId.MPV_EVENT_PLAYBACK_RESTART -> {
                 if (currentFileStartedPlaybackId != currentPlaybackId) return
                 player.isExiting = false
-                val position = runCatching { MPVLib.getPropertyDouble("time-pos") }.getOrNull()?.toFloat()
-                    ?: player.timePos?.toFloat()
-                    ?: viewModel.pos.value
+                val position = currentEpisodePositionSeconds() ?: viewModel.pos.value
                 viewModel.onPlaybackRestart(currentPlaybackId, position)
             }
         }
@@ -1623,6 +1676,7 @@ class PlayerActivity : BaseActivity() {
         currentFileStartedPlaybackId = -1
         setHttpOptions(video)
 
+        val previousOffsetSeconds = transcodeOffsetSeconds
         var startPositionSeconds = 0f
         if (viewModel.isLoadingEpisode.value) {
             viewModel.currentEpisode.value?.let { episode ->
@@ -1640,7 +1694,7 @@ class PlayerActivity : BaseActivity() {
             }
         } else {
             player.timePos?.let {
-                startPositionSeconds = it.toFloat()
+                startPositionSeconds = it + previousOffsetSeconds
                 MPVLib.command(arrayOf("set", "start", "$startPositionSeconds"))
             }
         }
@@ -1657,6 +1711,9 @@ class PlayerActivity : BaseActivity() {
             "Loading video id=$currentPlaybackId title='${video.videoTitle}' " +
                 "host=${videoUri.host} scheme=${videoUri.scheme} options=${videoOptions.length}"
         }
+
+        // A new video replaces any live conversion still running for the previous one.
+        stopTranscode()
 
         if (torrentPreferences.torrServerEnable().get() &&
             (
@@ -1694,29 +1751,67 @@ class PlayerActivity : BaseActivity() {
             // The cache proxy is built for extension streams. Direct links shared to ExtYomi can
             // reject the loopback request (Google Storage answered 403), so let mpv fetch them.
             val isExternalVideo = viewModel.currentAnime.value?.source == ExternalVideoSource.ID
+            var playbackUrl = videoUrl
             if (!isExternalVideo &&
                 playerPreferences.videoCacheMaxMegabytes().get() > 0 &&
                 videoUrl.startsWith("http")
             ) {
                 VideoCacheProxy.shared(applicationContext)
                     ?.proxyUrl(videoUrl, viewModel.videoCacheKey(playVideo))
-                    ?.let { videoUrl = it }
+                    ?.let { playbackUrl = it }
             }
-            viewModel.startStallWatchdog(currentPlaybackId)
-            logcat(LogPriority.INFO) {
-                "Playback URL host=${videoUrl.toUri().host} proxied=${videoUrl != playVideo.videoUrl}"
+            val playbackId = currentPlaybackId
+            if (!playerPreferences.av1TranscodeEnabled() || !videoUrl.startsWith("http")) {
+                startOriginalPlayback(playbackId, playbackUrl, videoOptions)
+                return
             }
-            handOffToMpv(
-                currentPlaybackId,
-                arrayOf(
-                    "loadfile",
-                    parseVideoUrl(videoUrl) ?: videoUrl,
-                    "replace",
-                    "0",
-                    videoOptions,
-                ),
-            )
+            val streamHeaders = playVideo.headers ?: httpSource?.headers ?: Headers.headersOf()
+            transcodeJob = transcodeScope.launch {
+                val probe = withTimeoutOrNull(AV1_PROBE_TIMEOUT_MS) {
+                    av1PlaybackProbe.probe(videoUrl, streamHeaders)
+                } ?: Av1ProbeResult.UNKNOWN
+                if (playbackId != currentPlaybackId || player.isExiting) return@launch
+                if (!probe.isAv1) {
+                    startOriginalPlayback(playbackId, playbackUrl, videoOptions)
+                    return@launch
+                }
+                logcat(LogPriority.INFO) { "AV1 stream detected; converting live to H.264" }
+                startTranscodePlayback(
+                    source = TranscodeSource(
+                        playbackId = playbackId,
+                        inputUrl = videoUrl,
+                        headers = streamHeaders,
+                        isHls = probe.isHls,
+                        videoOptions = videoOptions,
+                        fallbackUrl = playbackUrl,
+                        hardwareDecodeAv1 = DeviceAv1Support.hasHardwareAv1Decoder,
+                    ),
+                    startSeconds = startPositionSeconds,
+                )
+            }
         }
+    }
+
+    private fun startOriginalPlayback(playbackId: Int, url: String, videoOptions: String) {
+        if (playbackId != currentPlaybackId || player.isExiting) return
+        viewModel.startStallWatchdog(playbackId)
+        logcat(LogPriority.INFO) {
+            "Playback URL host=${url.toUri().host}"
+        }
+        handOffLoadFile(playbackId, url, videoOptions)
+    }
+
+    private fun handOffLoadFile(playbackId: Int, url: String, videoOptions: String) {
+        handOffToMpv(
+            playbackId,
+            arrayOf(
+                "loadfile",
+                parseVideoUrl(url) ?: url,
+                "replace",
+                "0",
+                videoOptions,
+            ),
+        )
     }
 
     private fun handOffToMpv(playbackId: Int, command: Array<String>) {
@@ -1727,9 +1822,216 @@ class PlayerActivity : BaseActivity() {
                 command.getOrNull(1)?.let { playbackPaths[playbackId] = it }
                 playbackHandoffIds.addLast(playbackId)
             }
+            if (!player.hasSurface) {
+                synchronized(pendingMpvCommandsLock) { pendingMpvCommands.addLast(command) }
+                return
+            }
             MPVLib.command(command)
         }
     }
+
+    private fun flushPendingMpvCommands() {
+        synchronized(playbackCommandLock) {
+            if (player.isExiting || !player.hasSurface) return
+            val commands = synchronized(pendingMpvCommandsLock) {
+                if (pendingMpvCommands.isEmpty()) return
+                pendingMpvCommands.toList().also { pendingMpvCommands.clear() }
+            }
+            commands.forEach { MPVLib.command(it) }
+        }
+    }
+
+    private suspend fun startTranscodePlayback(source: TranscodeSource, startSeconds: Float) {
+        val safeStart = startSeconds.coerceAtLeast(0f)
+        val session = Av1TranscodeSession(
+            context = applicationContext,
+            client = networkHelper.client,
+            inputUrl = source.inputUrl,
+            headers = source.headers,
+            isHls = source.isHls,
+            startMs = (safeStart * 1000f).roundToLong(),
+            hardwareDecodeAv1 = source.hardwareDecodeAv1,
+        )
+        transcodeSession = session
+        val ready = try {
+            withContext(Dispatchers.IO) { session.startAndAwait(AV1_TRANSCODE_START_TIMEOUT_MS) }
+        } catch (e: CancellationException) {
+            session.stop()
+            if (transcodeSession === session) transcodeSession = null
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "AV1 live conversion failed to start" }
+            false
+        }
+        if (source.playbackId != currentPlaybackId || player.isExiting) {
+            session.stop()
+            if (transcodeSession === session) transcodeSession = null
+            return
+        }
+        val localUrl = if (ready) session.playlistUrl else null
+        if (localUrl == null) {
+            logcat(LogPriority.WARN) { "AV1 live conversion produced no playlist; playing the original" }
+            session.stop()
+            transcodeSession = null
+            transcodeStartOffsetMs = 0L
+            MPVLib.command(arrayOf("set", "start", "$safeStart"))
+            startOriginalPlayback(source.playbackId, source.fallbackUrl, source.videoOptions)
+            return
+        }
+        transcodeSession = session
+        transcodeSource = source
+        transcodeStartOffsetMs = (safeStart * 1000f).roundToLong()
+        // FFmpeg already skipped to safeStart; the local playlist starts at zero.
+        MPVLib.command(arrayOf("set", "start", "0"))
+        viewModel.startStallWatchdog(source.playbackId)
+        logcat(LogPriority.INFO) { "Playing converted AV1 stream" }
+        handOffLoadFile(source.playbackId, localUrl, transcodeLoadOptions(source.videoOptions))
+    }
+
+    // The growing EVENT playlist has no ENDLIST yet, so mpv would treat it as a live stream and
+    // start three segments from its end. Start at its first (converted start) segment instead.
+    private fun transcodeLoadOptions(videoOptions: String): String {
+        val liveStart = """demuxer-lavf-o="live_start_index=0""""
+        return if (videoOptions.isBlank()) liveStart else "$videoOptions,$liveStart"
+    }
+
+    /**
+     * Restarts the live conversion at [targetEpisodeSeconds] and returns true when a conversion
+     * is active. mpv's HLS demuxer treats an EVENT playlist without ENDLIST as live, so seeking
+     * inside it isn't reliable; a new conversion starting at the target position is.
+     */
+    fun restartTranscodeIfNeeded(targetEpisodeSeconds: Int): Boolean {
+        val source = transcodeSource ?: return false
+        val currentSession = transcodeSession ?: return false
+        if (source.playbackId != currentPlaybackId || player.isExiting) return false
+        val target = targetEpisodeSeconds.coerceAtLeast(0)
+        val wasPaused = player.paused == true
+        currentFileStartedPlaybackId = -1
+        MPVLib.setPropertyBoolean("pause", true)
+        transcodeJob?.cancel()
+        transcodeJob = transcodeScope.launch {
+            restartTranscode(source, currentSession, target, wasPaused)
+        }
+        return true
+    }
+
+    private suspend fun restartTranscode(
+        source: TranscodeSource,
+        oldSession: Av1TranscodeSession,
+        targetSeconds: Int,
+        wasPaused: Boolean,
+    ) {
+        var newSession: Av1TranscodeSession? = null
+        try {
+            val session = Av1TranscodeSession(
+                context = applicationContext,
+                client = networkHelper.client,
+                inputUrl = source.inputUrl,
+                headers = source.headers,
+                isHls = source.isHls,
+                startMs = targetSeconds * 1000L,
+                hardwareDecodeAv1 = source.hardwareDecodeAv1,
+            )
+            newSession = session
+            val ready = withContext(Dispatchers.IO) {
+                session.startAndAwait(AV1_TRANSCODE_START_TIMEOUT_MS)
+            }
+            if (source.playbackId != currentPlaybackId || player.isExiting) return
+            val localUrl = if (ready) session.playlistUrl else null
+            if (localUrl != null) {
+                oldSession.stop()
+                transcodeSession = session
+                transcodeStartOffsetMs = targetSeconds * 1000L
+                newSession = null
+                currentFileStartedPlaybackId = -1
+                MPVLib.command(arrayOf("set", "start", "0"))
+                viewModel.onVideoStartSet(targetSeconds.toFloat())
+                handOffLoadFile(source.playbackId, localUrl, transcodeLoadOptions(source.videoOptions))
+                MPVLib.setPropertyBoolean("pause", wasPaused)
+            } else {
+                fallbackAfterFailedRestart(source, oldSession, targetSeconds, wasPaused)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "AV1 live conversion restart failed" }
+            if (source.playbackId == currentPlaybackId && !player.isExiting) {
+                fallbackAfterFailedRestart(source, oldSession, targetSeconds, wasPaused)
+            }
+        } finally {
+            newSession?.stop()
+        }
+    }
+
+    private fun fallbackAfterFailedRestart(
+        source: TranscodeSource,
+        oldSession: Av1TranscodeSession,
+        targetSeconds: Int,
+        wasPaused: Boolean,
+    ) {
+        oldSession.stop()
+        transcodeSession?.stop()
+        transcodeSession = null
+        transcodeSource = null
+        transcodeStartOffsetMs = 0L
+        if (source.playbackId != currentPlaybackId || player.isExiting) return
+        currentFileStartedPlaybackId = -1
+        MPVLib.command(arrayOf("set", "start", targetSeconds.toString()))
+        viewModel.onVideoStartSet(targetSeconds.toFloat())
+        handOffLoadFile(source.playbackId, source.fallbackUrl, source.videoOptions)
+        MPVLib.setPropertyBoolean("pause", wasPaused)
+    }
+
+    private fun stopTranscode() {
+        transcodeJob?.cancel()
+        transcodeJob = null
+        transcodeSession?.stop()
+        transcodeSession = null
+        transcodeSource = null
+        transcodeStartOffsetMs = 0L
+    }
+
+    /** How far into the episode the current local conversion stream starts, in seconds. */
+    val transcodeOffsetSeconds: Float
+        get() = transcodeStartOffsetMs / 1000f
+
+    /** Current position in the episode, adding the conversion offset when one is active. */
+    fun currentEpisodePositionSeconds(): Float? {
+        val raw = runCatching { MPVLib.getPropertyDouble("time-pos") }.getOrNull()
+            ?.takeIf { it.isFinite() }
+            ?.toFloat()
+            ?: player.timePos?.toFloat()
+        return raw?.let { it + transcodeOffsetSeconds }
+    }
+
+    /**
+     * Current duration of the episode, adding the conversion offset when one is active. While a
+     * growing conversion playlist isn't complete, mpv's duration only covers what was produced so
+     * far, so it is reported as unknown and callers fall back to the episode's metadata duration.
+     */
+    fun currentEpisodeDurationSeconds(): Float? {
+        val raw = runCatching { MPVLib.getPropertyDouble("duration") }.getOrNull()
+            ?.takeIf { it.isFinite() && it > 0.0 }
+            ?.toFloat()
+            ?: player.duration?.takeIf { it > 0 }?.toFloat()
+            ?: return null
+        if (transcodeSource != null && transcodeSession?.isPlaylistComplete() != true) return null
+        return raw + transcodeOffsetSeconds
+    }
+
+    /** Converts an episode position in seconds to mpv's position inside the current file. */
+    fun toMpvSeekSeconds(episodeSeconds: Float): Float =
+        (episodeSeconds - transcodeOffsetSeconds).coerceAtLeast(0f)
+
+    private data class TranscodeSource(
+        val playbackId: Int,
+        val inputUrl: String,
+        val headers: Headers,
+        val isHls: Boolean,
+        val videoOptions: String,
+        val fallbackUrl: String,
+        val hardwareDecodeAv1: Boolean,
+    )
 
     /**
      * An extension's own server fetches (and often decrypts) every part before answering, so its
@@ -1923,7 +2225,7 @@ class PlayerActivity : BaseActivity() {
         // Request immediately instead of waiting for mpv's duration: some HLS qualities never
         // report it. The episode length or 0 lets AniSkip return its entries; if the real player
         // duration arrives later, requestAniSkip refreshes once with it.
-        val playerDuration = player.duration?.takeIf { it > 0 }
+        val playerDuration = currentEpisodeDurationSeconds()?.toInt()?.takeIf { it > 0 }
             ?: viewModel.duration.value.takeIf { it > 0 }?.toInt()
         val fallbackDuration = episodeDurationSecondsFromMillis(
             viewModel.currentEpisode.value?.total_seconds ?: 0L,
@@ -2100,7 +2402,7 @@ class PlayerActivity : BaseActivity() {
             }
             ?: return
 
-        viewModel.setSourceTimestamps(timestamps, player.duration)
+        viewModel.setSourceTimestamps(timestamps, currentEpisodeDurationSeconds()?.toInt())
         viewModel.setChapter(viewModel.pos.value)
     }
 
@@ -2123,7 +2425,7 @@ class PlayerActivity : BaseActivity() {
         ) {
             return
         }
-        viewModel.setDownloadTimestamps(stamps, player.duration)
+        viewModel.setDownloadTimestamps(stamps, currentEpisodeDurationSeconds()?.toInt())
         viewModel.setChapter(viewModel.pos.value)
     }
 

@@ -40,6 +40,7 @@ import eu.kanade.domain.ui.model.NavTab
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.presentation.entries.components.DeleteRemovedDownloadsDialog
 import eu.kanade.presentation.entries.components.LibraryBottomActionMenu
 import eu.kanade.presentation.entries.components.LibrarySelectionActionsPopup
 import eu.kanade.presentation.library.DeleteLibraryEntryDialog
@@ -74,6 +75,8 @@ import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.library.manga.LibraryManga
+import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_OUTSIDE_RELEASE_PERIOD
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -81,7 +84,10 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.source.local.entries.manga.isLocal
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import kotlin.math.roundToInt
 
 data object MangaLibraryTab : Tab {
@@ -133,13 +139,35 @@ data object MangaLibraryTab : Tab {
             }
         }
 
-        val onClickRefresh: (Category?) -> Boolean = { category ->
-            val started = MangaLibraryUpdateJob.startNow(context, category)
+        val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+        val updateRestrictions by remember { libraryPreferences.autoUpdateItemRestrictions() }.collectAsState()
+        val manualUpdateChecksEverything by remember {
+            libraryPreferences.manualUpdateIgnoresReleasePeriod()
+        }.collectAsState()
+
+        fun startUpdate(category: Category?, checkEveryEntry: Boolean): Boolean {
+            val started = MangaLibraryUpdateJob.startNow(
+                context = context,
+                category = category,
+                checkEveryEntry = checkEveryEntry,
+            )
             scope.launch {
-                val msgRes = if (started) MR.strings.updating_category else MR.strings.update_already_running
+                val msgRes = when {
+                    !started -> MR.strings.update_already_running
+                    category == null -> MR.strings.updating_library
+                    else -> MR.strings.updating_category
+                }
                 snackbarHostState.showSnackbar(context.stringResource(msgRes))
             }
-            started
+            return started
+        }
+        val onClickRefresh: (Category?) -> Boolean = { startUpdate(it, checkEveryEntry = false) }
+        val onClickCheckEveryEntry: (() -> Unit)? = if (
+            ENTRY_OUTSIDE_RELEASE_PERIOD in updateRestrictions && !manualUpdateChecksEverything
+        ) {
+            { startUpdate(null, checkEveryEntry = true) }
+        } else {
+            null
         }
 
         val onClickSync: () -> Unit = {
@@ -310,6 +338,7 @@ data object MangaLibraryTab : Tab {
                             )
                         },
                         onClickGlobalUpdate = { onClickRefresh(null) },
+                        onClickCheckEveryEntry = onClickCheckEveryEntry,
                         onClickSync = onClickSync,
                         onClickOpenRandomEntry = {
                             scope.launch {
@@ -479,6 +508,19 @@ data object MangaLibraryTab : Tab {
                     onConfirm = { include, exclude ->
                         screenModel.clearSelection()
                         screenModel.setMangaCategories(dialog.manga, include, exclude)
+                    },
+                )
+            }
+            is MangaLibraryScreenModel.Dialog.DeleteDownloads -> {
+                DeleteRemovedDownloadsDialog(
+                    onDismissRequest = onDismissRequest,
+                    onConfirm = { deleteDownloads ->
+                        screenModel.removeMangas(
+                            dialog.manga,
+                            deleteFromLibrary = true,
+                            deleteChapters = deleteDownloads,
+                        )
+                        screenModel.clearSelection()
                     },
                 )
             }

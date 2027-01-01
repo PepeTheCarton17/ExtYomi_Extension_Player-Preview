@@ -9,7 +9,10 @@ import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.core.preference.asState
 import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
+import eu.kanade.domain.entries.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.items.chapter.interactor.SetReadStatus
+import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.UpdatesDesign
 import eu.kanade.presentation.entries.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.updates.manga.MangaUpdatesUiModel
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
@@ -18,23 +21,32 @@ import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
 import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.collections.immutable.PersistentList
-import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
+import mihon.domain.calendar.DateGroupEntry
+import mihon.domain.calendar.firstDayOfWeekOf
+import mihon.domain.calendar.groupByDay
+import mihon.domain.calendar.itemsInDisplayOrder
+import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.category.manga.interactor.GetMangaCategories
+import tachiyomi.domain.category.novel.interactor.GetNovelCategories
 import tachiyomi.domain.entries.manga.interactor.GetManga
 import tachiyomi.domain.items.chapter.interactor.GetChapter
 import tachiyomi.domain.items.chapter.interactor.UpdateChapter
@@ -43,9 +55,14 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import tachiyomi.domain.updates.manga.interactor.GetMangaUpdates
 import tachiyomi.domain.updates.manga.model.MangaUpdatesWithRelations
+import tachiyomi.domain.updates.model.UpdatesQuickFilter
+import tachiyomi.domain.updates.model.toBooleanOrNull
+import tachiyomi.domain.updates.service.UpdatesPreferences
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.time.DayOfWeek
 import java.time.ZonedDateTime
+import java.util.Locale
 
 class MangaUpdatesScreenModel(
     // When true this feed shows only novel updates; when false novels are excluded so they don't
@@ -60,6 +77,11 @@ class MangaUpdatesScreenModel(
     private val getManga: GetManga = Injekt.get(),
     private val getChapter: GetChapter = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
+    private val updatesPreferences: UpdatesPreferences = Injekt.get(),
+    private val uiPreferences: UiPreferences = Injekt.get(),
+    private val getMangaCategories: GetMangaCategories = Injekt.get(),
+    private val getNovelCategories: GetNovelCategories = Injekt.get(),
+    private val getExcludedScanlators: GetExcludedScanlators = Injekt.get(),
     val snackbarHostState: SnackbarHostState = SnackbarHostState(),
 ) : StateScreenModel<MangaUpdatesScreenModel.State>(State()) {
 
@@ -70,66 +92,195 @@ class MangaUpdatesScreenModel(
 
     // First and last selected index in list
     private val selectedPositions: Array<Int> = arrayOf(-1, -1)
-    private val selectedChapterIds: HashSet<Long> = HashSet()
+    private val selectedChapterIds = MutableStateFlow<Set<Long>>(emptySet())
+    private val dialogFlow = MutableStateFlow<Dialog?>(null)
+    private val downloadStates = MutableStateFlow<Map<Long, MangaDownload.State>>(emptyMap())
+    private val downloadProgress = MutableStateFlow<Map<Long, Int>>(emptyMap())
+
+    private val mangaPreferencesFlow = combine(
+        updatesPreferences.mangaQuickFilter.changes(),
+        updatesPreferences.filterBookmarked.changes(),
+        updatesPreferences.filterExcludedScanlators.changes(),
+        updatesPreferences.filterIncludedCategories.changes(),
+        updatesPreferences.filterExcludedCategories.changes(),
+    ) { quickFilter, bookmarked, excludedScanlators, included, excluded ->
+        MangaFilters(
+            quickFilter = quickFilter,
+            bookmarked = bookmarked,
+            excludedScanlators = excludedScanlators,
+            includedCategories = included,
+            excludedCategories = excluded,
+        )
+    }
+        .distinctUntilChanged()
+
+    private val filterFlow = combine(
+        mangaPreferencesFlow,
+        uiPreferences.updatesDesign().changes(),
+    ) { filters, design ->
+        filters.copy(detailed = design == UpdatesDesign.DETAILED)
+    }
+        .distinctUntilChanged()
+
+    private val rawItemsFlow = combine(
+        getUpdates.subscribe(
+            ZonedDateTime.now().minusMonths(3).toInstant(),
+        ).distinctUntilChanged(),
+        downloadCache.changes,
+        downloadManager.queueState,
+    ) { updates, _, _ ->
+        // Split by the persisted is_novel flag carried on each row, so novels no longer leak
+        // into the manga updates tab (or vice versa) during the cold-start source-loading race.
+        updates.filter { it.isNovel == novelOnly }
+    }
+        .mapLatest { updates -> updates.map { it.toUpdateItem() } }
+        .catch {
+            logcat(LogPriority.ERROR, it)
+            _events.send(Event.InternalError)
+        }
+        .flowOn(Dispatchers.IO)
+
+    private val filteredItemsFlow = combine(rawItemsFlow, filterFlow) { items, filters ->
+        items to filters
+    }
+        .mapLatest { (items, filters) ->
+            if (!filters.detailed) {
+                return@mapLatest items
+            }
+            val matching = items.filter { item -> item.matchesSimpleFilters(filters) }
+            val needScanlators = filters.excludedScanlators
+            val needCategories = filters.includedCategories.isNotEmpty() ||
+                filters.excludedCategories.isNotEmpty()
+            if (!needScanlators && !needCategories) {
+                return@mapLatest matching
+            }
+            val mangaIds = matching.map { it.update.mangaId }.distinct()
+            val excludedByManga = if (needScanlators) {
+                mangaIds.associateWith { mangaId -> getExcludedScanlators.await(mangaId) }
+            } else {
+                emptyMap()
+            }
+            val categoriesByManga = if (needCategories) {
+                mangaIds.associateWith { mangaId ->
+                    val categories = if (novelOnly) {
+                        getNovelCategories.await(mangaId)
+                    } else {
+                        getMangaCategories.await(mangaId)
+                    }
+                    categories.map { it.id }.toSet()
+                }
+            } else {
+                emptyMap()
+            }
+            matching.filter { item ->
+                val mangaId = item.update.mangaId
+                val scanlator = item.update.scanlator
+                val scanlatorOk = !needScanlators ||
+                    scanlator == null ||
+                    scanlator !in excludedByManga[mangaId].orEmpty()
+                val categories = categoriesByManga[mangaId].orEmpty()
+                val categoriesOk = !needCategories ||
+                    when {
+                        categories.any { it in filters.excludedCategories } -> false
+                        filters.includedCategories.isNotEmpty() -> categories.any { it in filters.includedCategories }
+                        else -> true
+                    }
+                scanlatorOk && categoriesOk
+            }
+        }
+        .flowOn(Dispatchers.IO)
+
+    private val downloadsFlow = combine(downloadStates, downloadProgress) { states, progress ->
+        states to progress
+    }
 
     init {
         screenModelScope.launchIO {
-            // Set date limit for recent chapters
-            val limit = ZonedDateTime.now().minusMonths(3).toInstant()
-
             combine(
-                getUpdates.subscribe(limit).distinctUntilChanged(),
-                downloadCache.changes,
-                downloadManager.queueState,
-            ) { updates, _, _ ->
-                // Split by the persisted is_novel flag carried on each row, so novels no longer leak
-                // into the manga updates tab (or vice versa) during the cold-start source-loading race.
-                updates.filter { it.isNovel == novelOnly }
-            }
-                .catch {
-                    logcat(LogPriority.ERROR, it)
-                    _events.send(Event.InternalError)
-                }
-                .collectLatest { updates ->
-                    mutableState.update {
-                        it.copy(
-                            isLoading = false,
-                            items = updates.toUpdateItems(),
+                filteredItemsFlow,
+                selectedChapterIds,
+                downloadsFlow,
+                dialogFlow,
+                filterFlow,
+            ) { items, selectedIds, downloadData, dialog, filters ->
+                val (downloads, progress) = downloadData
+                State(
+                    isLoading = false,
+                    activeFilterCount = listOf(
+                        filters.bookmarked != TriState.DISABLED,
+                        filters.excludedScanlators,
+                        filters.includedCategories.isNotEmpty() || filters.excludedCategories.isNotEmpty(),
+                    ).count { it },
+                    quickFilter = filters.quickFilter,
+                    items = items.map { item ->
+                        val chapterId = item.update.chapterId
+                        val baseState = item.downloadStateProvider()
+                        val downloadOverride = downloads[chapterId]
+                        val effectiveState = when {
+                            baseState == MangaDownload.State.NOT_DOWNLOADED &&
+                                (downloadOverride == null || downloadOverride == MangaDownload.State.DOWNLOADED) ->
+                                baseState
+                            downloadOverride != null -> downloadOverride
+                            else -> baseState
+                        }
+                        item.copy(
+                            selected = chapterId in selectedIds,
+                            downloadStateProvider = { effectiveState },
+                            downloadProgressProvider = { progress[chapterId] ?: 0 },
                         )
-                    }
-                }
+                    }.toPersistentList(),
+                    dialog = dialog,
+                )
+            }
+                .collectLatest { newState -> mutableState.value = newState }
         }
 
         screenModelScope.launchIO {
-            merge(downloadManager.statusFlow(), downloadManager.progressFlow())
+            downloadManager.statusFlow()
                 .catch { logcat(LogPriority.ERROR, it) }
                 .collect(this@MangaUpdatesScreenModel::updateDownloadState)
         }
+
+        screenModelScope.launchIO {
+            downloadManager.progressFlow()
+                .catch { logcat(LogPriority.ERROR, it) }
+                .collect { download ->
+                    val chapterId = download.chapter.id
+                    downloadProgress.update { it + (chapterId to download.progress) }
+                    downloadStates.update { it + (chapterId to download.status) }
+                }
+        }
     }
 
-    private fun List<MangaUpdatesWithRelations>.toUpdateItems(): PersistentList<MangaUpdatesItem> {
-        return this
-            .map { update ->
-                val activeDownload = downloadManager.getQueuedDownloadOrNull(update.chapterId)
-                val downloaded = downloadManager.isChapterDownloaded(
-                    update.chapterName,
-                    update.scanlator,
-                    update.mangaTitle,
-                    update.sourceId,
-                )
-                val downloadState = when {
-                    activeDownload != null -> activeDownload.status
-                    downloaded -> MangaDownload.State.DOWNLOADED
-                    else -> MangaDownload.State.NOT_DOWNLOADED
-                }
-                MangaUpdatesItem(
-                    update = update,
-                    downloadStateProvider = { downloadState },
-                    downloadProgressProvider = { activeDownload?.progress ?: 0 },
-                    selected = update.chapterId in selectedChapterIds,
-                )
-            }
-            .toPersistentList()
+    private fun MangaUpdatesWithRelations.toUpdateItem(): MangaUpdatesItem {
+        val activeDownload = downloadManager.getQueuedDownloadOrNull(chapterId)
+        val downloaded = downloadManager.isChapterDownloaded(
+            chapterName,
+            scanlator,
+            mangaTitle,
+            sourceId,
+        )
+        val downloadState = when {
+            activeDownload != null -> activeDownload.status
+            downloaded -> MangaDownload.State.DOWNLOADED
+            else -> MangaDownload.State.NOT_DOWNLOADED
+        }
+        return MangaUpdatesItem(
+            update = this,
+            downloadStateProvider = { downloadState },
+            downloadProgressProvider = { downloadProgress.value[chapterId] ?: 0 },
+            selected = false,
+        )
+    }
+
+    private fun MangaUpdatesItem.matchesSimpleFilters(filters: MangaFilters): Boolean {
+        val quickMatch = filters.quickFilter.matches(
+            seen = update.read,
+            started = update.lastPageRead > 0L,
+            downloaded = downloadStateProvider() == MangaDownload.State.DOWNLOADED,
+        )
+        val bookmarkMatch = filters.bookmarked.toBooleanOrNull()?.let { it == update.bookmark } ?: true
+        return quickMatch && bookmarkMatch
     }
 
     fun updateLibrary(): Boolean {
@@ -146,18 +297,16 @@ class MangaUpdatesScreenModel(
      * @param download download object containing progress.
      */
     private fun updateDownloadState(download: MangaDownload) {
-        mutableState.update { state ->
-            val newItems = state.items.mutate { list ->
-                val modifiedIndex = list.indexOfFirst { it.update.chapterId == download.chapter.id }
-                if (modifiedIndex < 0) return@mutate
-
-                val item = list[modifiedIndex]
-                list[modifiedIndex] = item.copy(
-                    downloadStateProvider = { download.status },
-                    downloadProgressProvider = { download.progress },
-                )
-            }
-            state.copy(items = newItems)
+        val chapterId = download.chapter.id
+        if (download.status == MangaDownload.State.NOT_DOWNLOADED) {
+            downloadStates.update { it - chapterId }
+        } else {
+            downloadStates.update { it + (chapterId to download.status) }
+        }
+        if (download.status == MangaDownload.State.DOWNLOADING) {
+            downloadProgress.update { it + (chapterId to download.progress) }
+        } else {
+            downloadProgress.update { it - chapterId }
         }
     }
 
@@ -252,6 +401,9 @@ class MangaUpdatesScreenModel(
      * @param updatesItem list of chapters
      */
     fun deleteChapters(updatesItem: List<MangaUpdatesItem>) {
+        val deletedIds = updatesItem.map { it.update.chapterId }.toSet()
+        downloadStates.update { it - deletedIds }
+        downloadProgress.update { it - deletedIds }
         screenModelScope.launchNonCancellable {
             updatesItem
                 .groupBy { it.update.mangaId }
@@ -276,91 +428,97 @@ class MangaUpdatesScreenModel(
         userSelected: Boolean = false,
         fromLongPress: Boolean = false,
     ) {
-        mutableState.update { state ->
-            val newItems = state.items.toMutableList().apply {
-                val selectedIndex = indexOfFirst { it.update.chapterId == item.update.chapterId }
-                if (selectedIndex < 0) return@apply
+        val items = state.value.items
+        val selectedIndex = items.indexOfFirst { it.update.chapterId == item.update.chapterId }
+        if (selectedIndex < 0) return
 
-                val selectedItem = get(selectedIndex)
-                if (selectedItem.selected == selected) return@apply
+        val currentSelection = selectedChapterIds.value
+        if ((item.update.chapterId in currentSelection) == selected) return
 
-                val firstSelection = none { it.selected }
-                set(selectedIndex, selectedItem.copy(selected = selected))
-                selectedChapterIds.addOrRemove(item.update.chapterId, selected)
+        val firstSelection = items.none { it.selected }
+        val newSelection = currentSelection.toHashSet()
+        newSelection.addOrRemove(item.update.chapterId, selected)
 
-                if (selected && userSelected && fromLongPress) {
-                    if (firstSelection) {
-                        selectedPositions[0] = selectedIndex
-                        selectedPositions[1] = selectedIndex
-                    } else {
-                        // Try to select the items in-between when possible
-                        val range: IntRange
-                        if (selectedIndex < selectedPositions[0]) {
-                            range = selectedIndex + 1..<selectedPositions[0]
-                            selectedPositions[0] = selectedIndex
-                        } else if (selectedIndex > selectedPositions[1]) {
-                            range = (selectedPositions[1] + 1)..<selectedIndex
-                            selectedPositions[1] = selectedIndex
-                        } else {
-                            // Just select itself
-                            range = IntRange.EMPTY
-                        }
+        if (selected && fromLongPress) {
+            if (firstSelection) {
+                selectedPositions[0] = selectedIndex
+                selectedPositions[1] = selectedIndex
+            } else {
+                // Try to select the items in-between when possible
+                val range: IntRange
+                if (selectedIndex < selectedPositions[0]) {
+                    range = selectedIndex + 1..<selectedPositions[0]
+                    selectedPositions[0] = selectedIndex
+                } else if (selectedIndex > selectedPositions[1]) {
+                    range = (selectedPositions[1] + 1)..<selectedIndex
+                    selectedPositions[1] = selectedIndex
+                } else {
+                    // Just select itself
+                    range = IntRange.EMPTY
+                }
 
-                        range.forEach {
-                            val inbetweenItem = get(it)
-                            if (!inbetweenItem.selected) {
-                                selectedChapterIds.add(inbetweenItem.update.chapterId)
-                                set(it, inbetweenItem.copy(selected = true))
-                            }
-                        }
-                    }
-                } else if (userSelected && !fromLongPress) {
-                    if (!selected) {
-                        if (selectedIndex == selectedPositions[0]) {
-                            selectedPositions[0] = indexOfFirst { it.selected }
-                        } else if (selectedIndex == selectedPositions[1]) {
-                            selectedPositions[1] = indexOfLast { it.selected }
-                        }
-                    } else {
-                        if (selectedIndex < selectedPositions[0]) {
-                            selectedPositions[0] = selectedIndex
-                        } else if (selectedIndex > selectedPositions[1]) {
-                            selectedPositions[1] = selectedIndex
-                        }
-                    }
+                range.forEach { newSelection.add(items[it].update.chapterId) }
+            }
+        } else if (!fromLongPress) {
+            if (!selected) {
+                if (selectedIndex == selectedPositions[0]) {
+                    selectedPositions[0] = items.indexOfFirst { it.update.chapterId in newSelection }
+                } else if (selectedIndex == selectedPositions[1]) {
+                    selectedPositions[1] = items.indexOfLast { it.update.chapterId in newSelection }
+                }
+            } else {
+                if (selectedIndex < selectedPositions[0]) {
+                    selectedPositions[0] = selectedIndex
+                } else if (selectedIndex > selectedPositions[1]) {
+                    selectedPositions[1] = selectedIndex
                 }
             }
-            state.copy(items = newItems.toPersistentList())
         }
+
+        selectedChapterIds.value = newSelection
+    }
+
+    /** Selects or deselects every update of a group at once, as one tap on its card. */
+    fun toggleGroupSelection(group: List<MangaUpdatesItem>, selected: Boolean) {
+        val groupIds = group.map { it.update.chapterId }
+        selectedChapterIds.update { current -> if (selected) current + groupIds else current - groupIds.toSet() }
+
+        val items = state.value.items
+        val selectedIds = selectedChapterIds.value
+        selectedPositions[0] = items.indexOfFirst { it.update.chapterId in selectedIds }
+        selectedPositions[1] = items.indexOfLast { it.update.chapterId in selectedIds }
     }
 
     fun toggleAllSelection(selected: Boolean) {
-        mutableState.update { state ->
-            val newItems = state.items.map {
-                selectedChapterIds.addOrRemove(it.update.chapterId, selected)
-                it.copy(selected = selected)
-            }
-            state.copy(items = newItems.toPersistentList())
-        }
+        val ids = if (selected) state.value.items.map { it.update.chapterId }.toSet() else emptySet()
+        selectedChapterIds.value = ids
 
         selectedPositions[0] = -1
         selectedPositions[1] = -1
     }
 
     fun invertSelection() {
-        mutableState.update { state ->
-            val newItems = state.items.map {
-                selectedChapterIds.addOrRemove(it.update.chapterId, !it.selected)
-                it.copy(selected = !it.selected)
-            }
-            state.copy(items = newItems.toPersistentList())
-        }
+        val current = selectedChapterIds.value
+        val ids = state.value.items
+            .map { it.update.chapterId }
+            .filterNot { it in current }
+            .toSet()
+        selectedChapterIds.value = ids
+
         selectedPositions[0] = -1
         selectedPositions[1] = -1
     }
 
     fun setDialog(dialog: Dialog?) {
-        mutableState.update { it.copy(dialog = dialog) }
+        dialogFlow.value = dialog
+    }
+
+    fun showFilterDialog() {
+        setDialog(Dialog.FilterSheet)
+    }
+
+    fun setQuickFilter(filter: UpdatesQuickFilter) {
+        updatesPreferences.mangaQuickFilter.set(filter)
     }
 
     fun resetNewUpdatesCount() {
@@ -372,16 +530,41 @@ class MangaUpdatesScreenModel(
         }
     }
 
+    private data class MangaFilters(
+        val quickFilter: UpdatesQuickFilter,
+        val bookmarked: TriState,
+        val excludedScanlators: Boolean,
+        val includedCategories: List<Long>,
+        val excludedCategories: List<Long>,
+        val detailed: Boolean = false,
+    )
+
     @Immutable
     data class State(
         val isLoading: Boolean = true,
         val items: PersistentList<MangaUpdatesItem> = persistentListOf(),
         val dialog: Dialog? = null,
+        val quickFilter: UpdatesQuickFilter = UpdatesQuickFilter.ALL,
+        val activeFilterCount: Int = 0,
     ) {
         val selected = items.filter { it.selected }
         val selectionMode = selected.isNotEmpty()
 
-        fun getUiModel(): List<MangaUpdatesUiModel> {
+        val firstDayOfWeek: DayOfWeek = firstDayOfWeekOf(Locale.getDefault())
+
+        val uiModel: List<DateGroupEntry<MangaUpdatesItem>> by lazy {
+            groupByDay(
+                items = items,
+                dateOf = { it.update.dateFetch.toLocalDate() },
+                entryOf = { it.update.mangaId },
+                firstDayOfWeek = firstDayOfWeek,
+            )
+        }
+
+        /** The items in the order the grid draws them, which range selection follows. */
+        val itemsInDisplayOrder: List<MangaUpdatesItem> by lazy { uiModel.itemsInDisplayOrder() }
+
+        fun compactUiModel(): List<MangaUpdatesUiModel> {
             return items
                 .map { MangaUpdatesUiModel.Item(it) }
                 .insertSeparators { before, after ->
@@ -398,6 +581,7 @@ class MangaUpdatesScreenModel(
 
     sealed interface Dialog {
         data class DeleteConfirmation(val toDelete: List<MangaUpdatesItem>) : Dialog
+        data object FilterSheet : Dialog
     }
 
     sealed interface Event {

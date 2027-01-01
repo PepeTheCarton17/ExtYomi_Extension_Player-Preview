@@ -70,13 +70,16 @@ import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.domain.ui.model.UnifiedLibrarySectionStyle
 import eu.kanade.domain.ui.model.UnifiedLibrarySwipeMode
+import eu.kanade.domain.ui.model.UpdatesDesign
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguageScreen
 import eu.kanade.presentation.more.settings.screen.appearance.NavBarOrderScreen
+import eu.kanade.presentation.more.settings.screen.appearance.UpdatesGridScreen
 import eu.kanade.presentation.more.settings.screen.browse.ExploreSectionsScreen
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
+import eu.kanade.presentation.util.pushOnce
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.main.AppIconManager
 import eu.kanade.tachiyomi.util.system.toast
@@ -87,6 +90,7 @@ import kotlinx.collections.immutable.toImmutableMap
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.SECONDARY_ALPHA
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -108,7 +112,7 @@ object SettingsAppearanceScreen : SearchableSettings {
         return listOf(
             getThemeGroup(uiPreferences = uiPreferences),
             getGeneralGroup(uiPreferences = uiPreferences),
-            getHistoryDesignGroup(uiPreferences = uiPreferences),
+            getUpdatesAndHistoryGroup(uiPreferences = uiPreferences),
             getNavigationGroup(uiPreferences = uiPreferences),
             getExploreGroup(uiPreferences = uiPreferences),
             getDateTimeGroup(uiPreferences = uiPreferences),
@@ -117,12 +121,27 @@ object SettingsAppearanceScreen : SearchableSettings {
     }
 
     @Composable
-    private fun getHistoryDesignGroup(
+    private fun getUpdatesAndHistoryGroup(
         uiPreferences: UiPreferences,
     ): Preference.PreferenceGroup {
+        val navigator = LocalNavigator.currentOrThrow
         return Preference.PreferenceGroup(
-            title = stringResource(MR.strings.pref_history_design),
+            title = stringResource(TLMR.strings.pref_updates_and_history),
             preferenceItems = persistentListOf(
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.updatesDesign(),
+                    entries = persistentMapOf(
+                        UpdatesDesign.COMPACT to stringResource(TLMR.strings.updates_design_compact),
+                        UpdatesDesign.DETAILED to stringResource(TLMR.strings.updates_design_detailed),
+                    ),
+                    title = stringResource(TLMR.strings.pref_updates_design),
+                    onValueChanged = { true },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(TLMR.strings.updates_detailed_settings_title),
+                    subtitle = stringResource(TLMR.strings.updates_detailed_settings_summary),
+                    onClick = { navigator.pushOnce(UpdatesGridScreen()) },
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = uiPreferences.historyDesign(),
                     entries = persistentMapOf(
@@ -232,7 +251,7 @@ object SettingsAppearanceScreen : SearchableSettings {
                 add(
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.pref_app_language),
-                        onClick = { navigator.push(AppLanguageScreen()) },
+                        onClick = { navigator.pushOnce(AppLanguageScreen()) },
                     ),
                 )
                 if (StandaloneScope.isActive) {
@@ -364,7 +383,7 @@ object SettingsAppearanceScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(AYMR.strings.pref_navigation_style),
                         subtitle = stringResource(AYMR.strings.pref_navigation_style_summary),
-                        onClick = { navigator.push(NavBarOrderScreen()) },
+                        onClick = { navigator.pushOnce(NavBarOrderScreen()) },
                     ),
                 )
                 if (!StandaloneScope.isActive) {
@@ -473,7 +492,7 @@ object SettingsAppearanceScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(AYMR.strings.pref_explore_sections),
                         subtitle = stringResource(AYMR.strings.pref_explore_sections_summary),
-                        onClick = { navigator.push(ExploreSectionsScreen()) },
+                        onClick = { navigator.pushOnce(ExploreSectionsScreen()) },
                     ),
                 )
                 add(

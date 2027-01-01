@@ -5,6 +5,7 @@ import android.content.pm.ServiceInfo
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import android.widget.Toast
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -31,6 +32,7 @@ import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import eu.kanade.tachiyomi.util.system.isConnectedToWifi
 import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
+import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -45,6 +47,7 @@ import mihon.domain.items.chapter.interactor.FilterChaptersForDownload
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.entries.manga.interactor.GetLibraryManga
@@ -63,9 +66,12 @@ import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_HAS_U
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_NON_COMPLETED
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_NON_VIEWED
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_OUTSIDE_RELEASE_PERIOD
+import tachiyomi.domain.library.service.isExpectedReleaseDay
+import tachiyomi.domain.library.service.isNothingDue
 import tachiyomi.domain.source.manga.model.SourceNotInstalledException
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.tail.TLMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
@@ -96,6 +102,9 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
     private var mangaToUpdate: List<LibraryManga> = mutableListOf()
 
+    private val skippedUpdates = mutableListOf<Pair<Manga, String?>>()
+    private var skippedByReleasePeriod = 0
+
     override suspend fun doWork(): Result {
         if (tags.contains(WORK_NAME_AUTO)) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
@@ -121,7 +130,13 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
         val categoryId = inputData.getLong(KEY_CATEGORY, -1L)
         val isNovelUpdate = inputData.getBoolean(KEY_NOVEL, false)
-        addMangaToQueue(categoryId, tags.contains(WORK_NAME_AUTO), isNovelUpdate)
+        addMangaToQueue(categoryId, isNovelUpdate)
+
+        // Entries checked earlier today aren't due again, so a second manual update can find nothing
+        // to check and end without a sign of having run.
+        if (isNothingDue(mangaToUpdate.size, skippedByReleasePeriod) && !tags.contains(WORK_NAME_AUTO)) {
+            withUIContext { context.toast(TLMR.strings.library_update_nothing_due, Toast.LENGTH_LONG) }
+        }
 
         return withIOContext {
             try {
@@ -161,9 +176,10 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
      *
      * @param categoryId the ID of the category to update, or -1 if no category specified.
      */
-    private suspend fun addMangaToQueue(categoryId: Long, isAutoUpdate: Boolean, isNovel: Boolean) {
+    private suspend fun addMangaToQueue(categoryId: Long, isNovel: Boolean) {
         // Extensions load asynchronously; wait for the source map to include them.
         sourceManager.isInitialized.first { it }
+        val isAutoUpdate = tags.contains(WORK_NAME_AUTO)
         val listToUpdate = when {
             // A specific category: read the matching library (novel category ids live in their own space).
             categoryId != -1L -> {
@@ -195,11 +211,23 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             )
         }
 
-        val restrictions = libraryPreferences.autoUpdateItemRestrictions().get()
-        val skippedUpdates = mutableListOf<Pair<Manga, String?>>()
-        val (_, fetchWindowUpperBound) = mangaFetchInterval.getWindow(ZonedDateTime.now())
+        val manual = !tags.contains(WORK_NAME_AUTO)
+        val restrictions = libraryPreferences.entryUpdateRestrictions(
+            manual = manual,
+            checkEveryEntry = inputData.getBoolean(KEY_CHECK_EVERY_ENTRY, false),
+        )
+        val now = ZonedDateTime.now()
+        val (_, fetchWindowUpperBound) = mangaFetchInterval.getWindow(now)
+        fun outsideReleasePeriod(entry: LibraryManga): Boolean {
+            if (entry.manga.nextUpdate <= fetchWindowUpperBound) return false
+            return !manual ||
+                !isExpectedReleaseDay(entry.latestUpload, entry.manga.fetchInterval, now.toLocalDate(), now.zone)
+        }
 
+        skippedUpdates.clear()
+        skippedByReleasePeriod = 0
         mangaToUpdate = listToUpdate
+            .distinctBy { it.manga.id }
             .filter {
                 when {
                     it.manga.updateStrategy != UpdateStrategy.ALWAYS_UPDATE -> {
@@ -209,34 +237,29 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                         false
                     }
 
-                    // Item restrictions only apply to automatic (scheduled) updates; a manual
-                    // update refreshes everything the user explicitly asked for.
-                    isAutoUpdate &&
-                        ENTRY_NON_COMPLETED in restrictions &&
-                        it.manga.status.toInt() == SManga.COMPLETED -> {
+                    ENTRY_NON_COMPLETED in restrictions && it.manga.status.toInt() == SManga.COMPLETED -> {
                         skippedUpdates.add(
                             it.manga to context.stringResource(MR.strings.skipped_reason_completed),
                         )
                         false
                     }
 
-                    isAutoUpdate && ENTRY_HAS_UNVIEWED in restrictions && it.unreadCount != 0L -> {
+                    ENTRY_HAS_UNVIEWED in restrictions && it.unreadCount != 0L -> {
                         skippedUpdates.add(
                             it.manga to context.stringResource(MR.strings.skipped_reason_not_caught_up),
                         )
                         false
                     }
 
-                    isAutoUpdate && ENTRY_NON_VIEWED in restrictions && it.totalChapters > 0L && !it.hasStarted -> {
+                    ENTRY_NON_VIEWED in restrictions && it.totalChapters > 0L && !it.hasStarted -> {
                         skippedUpdates.add(
                             it.manga to context.stringResource(MR.strings.skipped_reason_not_started),
                         )
                         false
                     }
 
-                    isAutoUpdate &&
-                        ENTRY_OUTSIDE_RELEASE_PERIOD in restrictions &&
-                        it.manga.nextUpdate > fetchWindowUpperBound -> {
+                    ENTRY_OUTSIDE_RELEASE_PERIOD in restrictions && outsideReleasePeriod(it) -> {
+                        skippedByReleasePeriod++
                         skippedUpdates.add(
                             it.manga to context.stringResource(MR.strings.skipped_reason_not_in_release_period),
                         )
@@ -250,7 +273,6 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         notifier.showQueueSizeWarningNotificationIfNeeded(mangaToUpdate)
 
         if (skippedUpdates.isNotEmpty()) {
-            // TODO: surface skipped reasons to user?
             logcat {
                 skippedUpdates
                     .groupBy { it.second }
@@ -381,7 +403,36 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         if (newUpdates.isEmpty() && failedUpdates.isEmpty() && tags.contains(WORK_NAME_MANUAL)) {
             notifier.showUpdateUpToDateNotification()
         }
+
+        // Scheduled updates skip the same entries every time, so only the ones the user starts tell
+        if (
+            skippedUpdates.isNotEmpty() &&
+            !tags.contains(WORK_NAME_AUTO) &&
+            libraryPreferences.notifySkippedUpdates().get()
+        ) {
+            showSkippedNotification()
+        }
     }
+
+    private fun showSkippedNotification() {
+        val visible = skippedUpdates.takeIf { it.isNotEmpty() } ?: return
+        writeSkippedFile(visible)?.let { file ->
+            notifier.showSkippedNotification(visible.map { it.second }, file.getUriCompat(context))
+        }
+    }
+
+    /** Writes the titles an update skipped, by reason, to the cache dir. */
+    private fun writeSkippedFile(skipped: List<Pair<Manga, String?>>): File? = runCatching {
+        context.createFileInCacheDir("extyomi_manga_update_skipped.txt").apply {
+            bufferedWriter().use { out ->
+                skipped.groupBy({ it.second }, { it.first.title }).forEach { (reason, titles) ->
+                    out.write("! $reason\n")
+                    titles.sorted().forEach { out.write("    - $it\n") }
+                    out.write("\n")
+                }
+            }
+        }
+    }.getOrNull()
 
     private fun downloadChapters(manga: Manga, chapters: List<Chapter>) {
         // We don't want to start downloading while the library is updating, because websites
@@ -498,6 +549,8 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
          */
         private const val KEY_NOVEL = "novel"
 
+        private const val KEY_CHECK_EVERY_ENTRY = "check_every_entry"
+
         fun cancelAllWorks(context: Context) {
             context.workManager.cancelAllWorkByTag(TAG)
         }
@@ -579,6 +632,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             context: Context,
             category: Category? = null,
             novel: Boolean = false,
+            checkEveryEntry: Boolean = false,
         ): Boolean {
             val wm = context.workManager
             if (wm.isRunning(TAG)) {
@@ -589,6 +643,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             val inputData = workDataOf(
                 KEY_CATEGORY to category?.id,
                 KEY_NOVEL to novel,
+                KEY_CHECK_EVERY_ENTRY to checkEveryEntry,
             )
             val request = OneTimeWorkRequestBuilder<MangaLibraryUpdateJob>()
                 .addTag(TAG)

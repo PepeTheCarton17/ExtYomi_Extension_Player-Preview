@@ -24,8 +24,14 @@ import mihon.app.di.appGraph
 
 class ExpandedControlsActivity : ComponentActivity() {
     private val preferences by lazy { applicationContext.appGraph.preferenceStore }
-    private val castManager by lazy { CastManager(this, preferences) }
+    private val castManagerHolder = lazy { CastManager(this, preferences) }
+    private val castManager by castManagerHolder
     private val castContext by lazy { CastContext.getSharedInstance(this) }
+
+    override fun onDestroy() {
+        if (castManagerHolder.isInitialized()) castManagerHolder.value.cleanup()
+        super.onDestroy()
+    }
 
     @SuppressLint("NewApi")
     override fun onCreate(savedInstanceState: Bundle?) {

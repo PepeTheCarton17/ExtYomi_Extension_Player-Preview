@@ -101,8 +101,11 @@ import tachiyomi.presentation.core.components.material.ExtendedFloatingActionBut
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.shouldExpandFAB
 import tachiyomi.source.local.entries.anime.isLocal
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
@@ -179,6 +182,8 @@ fun AnimeScreen(
     val onSettingsClicked: (() -> Unit)? = {
         navigator.push(AnimeSourcePreferencesScreen(state.source.id))
     }.takeIf { state.source is ConfigurableAnimeSource }
+    val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+    val hideMissingChapters by remember { libraryPreferences.hideMissingChapters() }.collectAsState()
 
     if (!isTabletUi) {
         AnimeScreenSmallImpl(
@@ -189,6 +194,7 @@ fun AnimeScreen(
             episodeSwipeEndAction = episodeSwipeEndAction,
             showNextEpisodeAirTime = showNextEpisodeAirTime,
             alwaysUseExternalPlayer = alwaysUseExternalPlayer,
+            hideMissingChapters = hideMissingChapters,
             navigateUp = navigateUp,
             onEpisodeClicked = onEpisodeClicked,
             onDownloadEpisode = onDownloadEpisode,
@@ -235,6 +241,7 @@ fun AnimeScreen(
             episodeSwipeEndAction = episodeSwipeEndAction,
             showNextEpisodeAirTime = showNextEpisodeAirTime,
             alwaysUseExternalPlayer = alwaysUseExternalPlayer,
+            hideMissingChapters = hideMissingChapters,
             navigateUp = navigateUp,
             onEpisodeClicked = onEpisodeClicked,
             onDownloadEpisode = onDownloadEpisode,
@@ -285,6 +292,7 @@ private fun AnimeScreenSmallImpl(
     episodeSwipeEndAction: LibraryPreferences.EpisodeSwipeAction,
     showNextEpisodeAirTime: Boolean,
     alwaysUseExternalPlayer: Boolean,
+    hideMissingChapters: Boolean,
     navigateUp: () -> Unit,
     onEpisodeClicked: (Episode, Boolean) -> Unit,
     onDownloadEpisode: ((List<EpisodeList.Item>, EpisodeDownloadAction) -> Unit)?,
@@ -565,7 +573,11 @@ private fun AnimeScreenSmallImpl(
                                 FetchType.Seasons -> seasons.size
                                 FetchType.Episodes -> episodes.size
                             },
-                            missingItemsCount = maxOf(missingEpisodesCount, missingSeasonsCount),
+                            missingItemsCount = if (hideMissingChapters) {
+                                0
+                            } else {
+                                maxOf(missingEpisodesCount, missingSeasonsCount)
+                            },
                             onClick = onFilterClicked,
                             isManga = false,
                             fetchType = state.anime.fetchType,
@@ -618,6 +630,7 @@ private fun AnimeScreenSmallImpl(
 
                             sharedEpisodeItems(
                                 anime = state.anime,
+                                hideMissingChapters = hideMissingChapters,
                                 episodes = listItem,
                                 isAnyEpisodeSelected = episodes.fastAny { it.selected },
                                 showSummaries = state.showSummaries,
@@ -649,6 +662,7 @@ fun AnimeScreenLargeImpl(
     episodeSwipeEndAction: LibraryPreferences.EpisodeSwipeAction,
     showNextEpisodeAirTime: Boolean,
     alwaysUseExternalPlayer: Boolean,
+    hideMissingChapters: Boolean,
     navigateUp: () -> Unit,
     onEpisodeClicked: (Episode, Boolean) -> Unit,
     onDownloadEpisode: ((List<EpisodeList.Item>, EpisodeDownloadAction) -> Unit)?,
@@ -909,7 +923,11 @@ fun AnimeScreenLargeImpl(
                                         FetchType.Seasons -> seasons.size
                                         FetchType.Episodes -> episodes.size
                                     },
-                                    missingItemsCount = maxOf(missingEpisodesCount, missingSeasonsCount),
+                                    missingItemsCount = if (hideMissingChapters) {
+                                        0
+                                    } else {
+                                        maxOf(missingEpisodesCount, missingSeasonsCount)
+                                    },
                                     onClick = onFilterButtonClicked,
                                     isManga = false,
                                     fetchType = state.anime.fetchType,
@@ -961,6 +979,7 @@ fun AnimeScreenLargeImpl(
 
                                     sharedEpisodeItems(
                                         anime = state.anime,
+                                        hideMissingChapters = hideMissingChapters,
                                         episodes = listItem,
                                         isAnyEpisodeSelected = episodes.fastAny { it.selected },
                                         showSummaries = state.showSummaries,
@@ -1083,6 +1102,7 @@ private fun LazyGridScope.sharedSeasons(
 
 private fun LazyGridScope.sharedEpisodeItems(
     anime: Anime,
+    hideMissingChapters: Boolean,
     episodes: List<EpisodeList>,
     isAnyEpisodeSelected: Boolean,
     showSummaries: Boolean,
@@ -1114,10 +1134,12 @@ private fun LazyGridScope.sharedEpisodeItems(
 
         when (episodeItem) {
             is EpisodeList.MissingCount -> {
-                MissingItemCountListItem(
-                    count = episodeItem.count,
-                    modifier = itemModifier,
-                )
+                if (!hideMissingChapters) {
+                    MissingItemCountListItem(
+                        count = episodeItem.count,
+                        modifier = itemModifier,
+                    )
+                }
             }
             is EpisodeList.Item -> {
                 val title = if (anime.displayMode == Anime.EPISODE_DISPLAY_NUMBER) {

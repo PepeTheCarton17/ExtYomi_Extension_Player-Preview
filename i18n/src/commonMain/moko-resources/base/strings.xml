@@ -1547,8 +1547,15 @@
     <string name="changelog_0_4_45_3">Text update.</string>
     <string name="changelog_0_4_46_1">Settings: fixed the unexpected close when opening Settings.</string>
     <string name="changelog_0_4_47_1">Reader: the high quality renderer now falls back to the standard viewer automatically when the device does not support it, avoiding the black screen.</string>
+    <string name="changelog_0_4_48_1">Updates: optional Detailed design with day grouping, featured and grid cards, filters and quick filters; Compact stays the default. Appearance now groups Updates and History, with a dedicated page for the detailed Updates grid.</string>
+    <string name="changelog_0_4_48_2">Library: smart updates with expected release day and chapter prediction, tracker airing time, manual updates that can ignore the release period, skipped-update notification, removal confirmation, missing chapter indicators and database clear confirmation.</string>
+    <string name="changelog_0_4_48_3">Player: optional live AV1 to H.264 conversion served locally while playing, without downloading the full episode; hardware decoder startup now waits for the video surface.</string>
+    <string name="changelog_0_4_48_4">Interface: notification and splash icons restored to their previous size, new Honoka app icon in Appearance, default navigation order is now Anime, Manga, Novels, Updates, Explore, More, and the Cast mini player respects the system navigation bar.</string>
+    <string name="changelog_0_4_48_5">Settings: fixed the crash when tapping Settings twice; Cast listeners no longer accumulate and the missing subfont asset error is gone.</string>
     <string name="pref_high_quality_renderer">Use high quality renderer</string>
     <string name="pref_high_quality_renderer_fallback">The high quality renderer is not available on this device. Using the standard viewer.</string>
+    <string name="av1_transcode_player">Convert AV1 videos on the fly</string>
+    <string name="av1_transcode_player_summary">Plays AV1 streams as H.264 using the device's hardware encoder. On by default only when this device can't decode AV1; uses temporary storage while playing.</string>
     <string name="pref_dual_page_view">Dual page view</string>
     <string name="dual_page_view_never">Never</string>
     <string name="dual_page_view_always">Always</string>

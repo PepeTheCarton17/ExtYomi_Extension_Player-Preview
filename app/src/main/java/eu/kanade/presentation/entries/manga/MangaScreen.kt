@@ -84,8 +84,11 @@ import tachiyomi.presentation.core.components.material.ExtendedFloatingActionBut
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.shouldExpandFAB
 import tachiyomi.source.local.entries.manga.isLocal
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.time.Instant
 
 @Composable
@@ -147,6 +150,8 @@ fun MangaScreen(
     val onSettingsClicked: (() -> Unit)? = {
         navigator.push(MangaSourcePreferencesScreen(state.source.id))
     }.takeIf { state.source is ConfigurableSource }
+    val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+    val hideMissingChapters by remember { libraryPreferences.hideMissingChapters() }.collectAsState()
 
     if (!isTabletUi) {
         MangaScreenSmallImpl(
@@ -155,6 +160,7 @@ fun MangaScreen(
             nextUpdate = nextUpdate,
             chapterSwipeStartAction = chapterSwipeStartAction,
             chapterSwipeEndAction = chapterSwipeEndAction,
+            hideMissingChapters = hideMissingChapters,
             navigateUp = navigateUp,
             onChapterClicked = onChapterClicked,
             onDownloadChapter = onDownloadChapter,
@@ -190,6 +196,7 @@ fun MangaScreen(
             snackbarHostState = snackbarHostState,
             chapterSwipeStartAction = chapterSwipeStartAction,
             chapterSwipeEndAction = chapterSwipeEndAction,
+            hideMissingChapters = hideMissingChapters,
             nextUpdate = nextUpdate,
             navigateUp = navigateUp,
             onChapterClicked = onChapterClicked,
@@ -230,6 +237,7 @@ private fun MangaScreenSmallImpl(
     nextUpdate: Instant?,
     chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
     chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
+    hideMissingChapters: Boolean,
     navigateUp: () -> Unit,
     onChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
@@ -452,7 +460,7 @@ private fun MangaScreenSmallImpl(
                     ItemHeader(
                         enabled = !isAnySelected,
                         itemCount = chapters.size,
-                        missingItemsCount = missingChaptersCount,
+                        missingItemsCount = if (hideMissingChapters) 0 else missingChaptersCount,
                         onClick = onFilterClicked,
                         isManga = true,
                     )
@@ -460,6 +468,7 @@ private fun MangaScreenSmallImpl(
 
                 sharedChapterItems(
                     manga = state.manga,
+                    hideMissingChapters = hideMissingChapters,
                     chapters = listItem,
                     isAnyChapterSelected = chapters.fastAny { it.selected },
                     chapterGridView = chapterGridView,
@@ -482,6 +491,7 @@ fun MangaScreenLargeImpl(
     nextUpdate: Instant?,
     chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
     chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
+    hideMissingChapters: Boolean,
     navigateUp: () -> Unit,
     onChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
@@ -696,7 +706,7 @@ fun MangaScreenLargeImpl(
                             ItemHeader(
                                 enabled = !isAnySelected,
                                 itemCount = chapters.size,
-                                missingItemsCount = missingChaptersCount,
+                                missingItemsCount = if (hideMissingChapters) 0 else missingChaptersCount,
                                 onClick = onFilterButtonClicked,
                                 isManga = true,
                             )
@@ -704,6 +714,7 @@ fun MangaScreenLargeImpl(
 
                         sharedChapterItems(
                             manga = state.manga,
+                            hideMissingChapters = hideMissingChapters,
                             chapters = listItem,
                             isAnyChapterSelected = chapters.fastAny { it.selected },
                             chapterGridView = chapterGridView,
@@ -766,6 +777,7 @@ private fun SharedMangaBottomActionMenu(
 
 private fun LazyGridScope.sharedChapterItems(
     manga: Manga,
+    hideMissingChapters: Boolean,
     chapters: List<ChapterList>,
     isAnyChapterSelected: Boolean,
     chapterGridView: Boolean,
@@ -794,7 +806,9 @@ private fun LazyGridScope.sharedChapterItems(
 
         when (item) {
             is ChapterList.MissingCount -> {
-                MissingItemCountListItem(count = item.count)
+                if (!hideMissingChapters) {
+                    MissingItemCountListItem(count = item.count)
+                }
             }
             is ChapterList.Item -> {
                 val title = if (manga.displayMode == Manga.CHAPTER_DISPLAY_NUMBER) {
