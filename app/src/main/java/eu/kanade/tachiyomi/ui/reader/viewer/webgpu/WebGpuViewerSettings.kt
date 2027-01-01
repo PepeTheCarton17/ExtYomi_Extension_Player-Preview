@@ -160,14 +160,25 @@ internal fun WebGpuViewerSettings(screenModel: ReaderSettingsScreenModel) {
         }
     }
 
-    val navigationModePager by prefs.navigationModePager().collectAsState()
-    val pagerNavInverted by prefs.pagerNavInverted().collectAsState()
-    TapZonesItems(
-        selected = navigationModePager,
-        onSelect = prefs.navigationModePager()::set,
-        invertMode = pagerNavInverted,
-        onSelectInvertMode = prefs.pagerNavInverted()::set,
-    )
+    if (isPaged) {
+        val navigationModePager by prefs.navigationModePager().collectAsState()
+        val pagerNavInverted by prefs.pagerNavInverted().collectAsState()
+        TapZonesItems(
+            selected = navigationModePager,
+            onSelect = prefs.navigationModePager()::set,
+            invertMode = pagerNavInverted,
+            onSelectInvertMode = prefs.pagerNavInverted()::set,
+        )
+    } else {
+        val navigationModeWebtoon by prefs.navigationModeWebtoon().collectAsState()
+        val webtoonNavInverted by prefs.webtoonNavInverted().collectAsState()
+        TapZonesItems(
+            selected = navigationModeWebtoon,
+            onSelect = prefs.navigationModeWebtoon()::set,
+            invertMode = webtoonNavInverted,
+            onSelectInvertMode = prefs.webtoonNavInverted()::set,
+        )
+    }
 
     if (isSingle) {
         val imageScaleType by prefs.imageScaleType().collectAsState()

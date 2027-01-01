@@ -60,7 +60,7 @@ preferencektx = "androidx.preference:preference-ktx:1.2.1"
 
 injekt = "com.github.mihonapp:injekt:91edab2317"
 
-coil-bom = { module = "io.coil-kt.coil3:coil-bom", version = "3.6.3" }
+coil-bom = { module = "io.coil-kt.coil3:coil-bom", version = "3.1.0" }
 coil-core = { module = "io.coil-kt.coil3:coil" }
 coil-gif = { module = "io.coil-kt.coil3:coil-gif" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose" }
@@ -69,6 +69,7 @@ coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp" }
 subsamplingscaleimageview = "com.github.tachiyomiorg:subsampling-scale-image-view:66e0db195d"
 image-decoder = "ca.mpreg:imagedecoder:18"
 webgpuviewer = "ca.mpreg:webgpuviewer:58"
+webgpu = "androidx.webgpu:webgpu:1.0.0-alpha06"
 cast-play-services = "com.google.android.gms:play-services-cast-framework:22.0.0"
 media-router = "androidx.mediarouter:mediarouter:1.7.0"
 

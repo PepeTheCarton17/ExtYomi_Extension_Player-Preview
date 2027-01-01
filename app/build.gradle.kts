@@ -319,10 +319,10 @@ dependencies {
     }
     implementation(libs.image.decoder)
     implementation(libs.webgpuviewer) {
-        // Keep the app's Compose 2025.03 and core 1.15 stack: the viewer only uses stable Compose APIs.
-        exclude(group = "androidx.compose")
-        exclude(group = "androidx.core")
+        // Keep the app's Compose 2025.03 and core 1.15 stack: the viewer only needs androidx.webgpu.
+        isTransitive = false
     }
+    implementation(libs.webgpu)
     implementation(libs.bundles.cast)
 
     // UI libraries

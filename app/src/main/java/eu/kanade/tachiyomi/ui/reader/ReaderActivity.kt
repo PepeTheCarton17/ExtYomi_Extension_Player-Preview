@@ -916,7 +916,12 @@ class ReaderActivity : BaseActivity() {
     fun onViewerTap(pos: Offset) {
         val viewer = viewModel.state.value.viewer as? WebGpuViewer ?: return
         val defaultNavigation = if (viewer.isVertical) LNavigation() else RightAndLeftNavigation()
-        val navigation = when (readerPreferences.navigationModePager().get()) {
+        val navigationMode = if (viewer.isContinuous) {
+            readerPreferences.navigationModeWebtoon().get()
+        } else {
+            readerPreferences.navigationModePager().get()
+        }
+        val navigation = when (navigationMode) {
             1 -> LNavigation()
             2 -> KindlishNavigation()
             3 -> EdgeNavigation()
@@ -924,7 +929,11 @@ class ReaderActivity : BaseActivity() {
             5 -> DisabledNavigation()
             else -> defaultNavigation
         }
-        navigation.invertMode = readerPreferences.pagerNavInverted().get()
+        navigation.invertMode = if (viewer.isContinuous) {
+            readerPreferences.webtoonNavInverted().get()
+        } else {
+            readerPreferences.pagerNavInverted().get()
+        }
         when (navigation.getAction(PointF(pos.x, pos.y))) {
             NavigationRegion.MENU -> toggleMenu()
             NavigationRegion.NEXT -> {
