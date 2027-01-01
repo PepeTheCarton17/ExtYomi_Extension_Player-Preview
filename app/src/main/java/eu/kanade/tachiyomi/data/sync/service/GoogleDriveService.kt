@@ -35,6 +35,9 @@ class GoogleDriveService(
     private val context: Context,
     private val syncPreferences: SyncPreferences = Injekt.get<SyncPreferences>(),
 ) {
+    // JacksonFactory is deprecated upstream, but replacing it requires google-http-client-gson,
+    // which is not on the app's classpath (and no new dependencies are allowed here).
+    @Suppress("DEPRECATION")
     private val jsonFactory: JsonFactory = JacksonFactory.getDefaultInstance()
     private val transport = NetHttpTransport()
 

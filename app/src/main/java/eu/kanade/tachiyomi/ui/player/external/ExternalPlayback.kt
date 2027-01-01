@@ -537,6 +537,9 @@ object ExternalPlayback {
             .toList()
     }
 
+    // External players put heterogeneous extras here (String or arrays of String/Uri), and there
+    // is no type-safe Bundle getter that can inspect the stored type without a deprecated call.
+    @Suppress("DEPRECATION")
     private fun readTracks(extras: Bundle?, urlKey: String, nameKey: String): List<ExternalTrack> {
         val urls = when (val raw = extras?.get(urlKey)) {
             is Array<*> -> raw.mapNotNull { it?.toString() }
@@ -553,6 +556,8 @@ object ExternalPlayback {
         }
     }
 
+    // "position" arrives as Int, Long or String depending on the external player.
+    @Suppress("DEPRECATION")
     private fun readLongExtra(extras: Bundle?, key: String): Long? {
         val value = extras?.get(key) ?: return null
         return when (value) {

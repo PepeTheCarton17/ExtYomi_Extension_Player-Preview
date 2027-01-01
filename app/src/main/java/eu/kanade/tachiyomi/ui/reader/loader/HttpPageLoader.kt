@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
+
 package eu.kanade.tachiyomi.ui.reader.loader
 
 import aniyomi.util.DataSaver

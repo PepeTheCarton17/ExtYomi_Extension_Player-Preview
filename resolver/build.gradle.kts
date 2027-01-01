@@ -1,7 +1,6 @@
 import com.android.build.api.dsl.ApplicationExtension
 plugins {
     id("mihon.android.application")
-    kotlin("android")
 }
 
 base {

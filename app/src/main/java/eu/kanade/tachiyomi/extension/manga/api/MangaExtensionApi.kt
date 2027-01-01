@@ -217,7 +217,7 @@ internal class MangaExtensionApi {
             val response = networkService.client
                 .newCall(GET("$repoBaseUrl/index.pb?ts=${System.currentTimeMillis()}"))
                 .awaitSuccess()
-            val bytes = response.body!!.source().decompressIfGzipped().use { it.readByteArray() }
+            val bytes = response.body.source().decompressIfGzipped().use { it.readByteArray() }
             val index = protoBuf.decodeFromByteArray(ExtensionIndexPbDto.serializer(), bytes)
             rememberRepoSigningKey(repoBaseUrl, index.signingKey)
             val extensions = index.extensionList?.extensions.orEmpty().toMangaExtensionsFromPb(repoBaseUrl)

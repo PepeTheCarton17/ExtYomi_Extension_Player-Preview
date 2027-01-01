@@ -17,7 +17,7 @@ class InvitationLinkTest {
         ticket = id.repeat(2),
         online = OnlineAccess(
             servers = listOf(
-                Relay.Animetail,
+                Relay.App,
                 PartyServer.Public,
                 PartyServer.Syncplay,
                 Relay.Own("https://relay.example.org"),
@@ -53,7 +53,7 @@ class InvitationLinkTest {
 
     @Test
     fun `it never has the address of the server of the app`() {
-        val token = InvitationLink.of(invitation.copy(online = OnlineAccess(listOf(Relay.Animetail))))
+        val token = InvitationLink.of(invitation.copy(online = OnlineAccess(listOf(Relay.App))))
             .substringAfterLast('/').decodeBase64()!!.utf8()
         assertFalse("http" in token)
         assertTrue(invitation.name in token)

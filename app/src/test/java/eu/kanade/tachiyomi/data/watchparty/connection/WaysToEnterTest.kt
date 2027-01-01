@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 class WaysToEnterTest {
     private val found =
         RoomInvitation("ab".repeat(16), "Friday", LanAddress("192.168.1.5", 4000), needsPassword = false)
-    private val app = WayIn.Through(Relay.Animetail)
+    private val app = WayIn.Through(Relay.App)
     private val public = WayIn.Through(PartyServer.Public)
     private val syncplay = WayIn.Through(PartyServer.Syncplay)
 
@@ -18,7 +18,7 @@ class WaysToEnterTest {
     @Test
     fun `a room found in the network can be entered through its servers once the host says them`() {
         assertEquals(listOf(WayIn.SameNetwork), ways(found))
-        val known = found.knowing(listOf(Relay.Animetail, PartyServer.Public))
+        val known = found.knowing(listOf(Relay.App, PartyServer.Public))
         assertEquals(listOf(WayIn.SameNetwork, app, public), ways(known, lastWay = WayIn.SameNetwork))
     }
 
@@ -27,24 +27,24 @@ class WaysToEnterTest {
         assertTrue(found.isOnlyNearby)
         assertTrue(found.copy(online = OnlineAccess()).isOnlyNearby)
         assertFalse(found.copy(online = OnlineAccess(key = "k")).isOnlyNearby)
-        assertFalse(found.knowing(listOf(Relay.Animetail)).isOnlyNearby)
+        assertFalse(found.knowing(listOf(Relay.App)).isOnlyNearby)
     }
 
     @Test
     fun `the servers are tried in the order of the host`() {
-        val invited = found.copy(online = OnlineAccess(listOf(PartyServer.Public, Relay.Animetail), key = "k"))
+        val invited = found.copy(online = OnlineAccess(listOf(PartyServer.Public, Relay.App), key = "k"))
         assertEquals(listOf(WayIn.SameNetwork, WayIn.Direct, public, app), ways(invited))
     }
 
     @Test
     fun `whoever comes back starts with the way they had`() {
-        val invited = found.copy(online = OnlineAccess(listOf(PartyServer.Public, Relay.Animetail), key = "k"))
+        val invited = found.copy(online = OnlineAccess(listOf(PartyServer.Public, Relay.App), key = "k"))
         assertEquals(listOf(app, WayIn.SameNetwork, WayIn.Direct, public), ways(invited, lastWay = app))
     }
 
     @Test
     fun `nobody has to wait long for a server when coming back`() {
-        val invited = found.copy(online = OnlineAccess(listOf(Relay.Animetail), key = "k"))
+        val invited = found.copy(online = OnlineAccess(listOf(Relay.App), key = "k"))
         fun waitFor(lastWay: WayIn?) = waysToEnter(invited, lastWay).takeWhile { it.first != app }.sumOf { it.second } +
             waysToEnter(invited, lastWay).first { it.first == app }.second
         assertTrue(waitFor(WayIn.SameNetwork) < 6_000)
@@ -53,7 +53,7 @@ class WaysToEnterTest {
 
     @Test
     fun `Syncplay only takes back who entered through it`() {
-        val invited = found.copy(online = OnlineAccess(listOf(PartyServer.Syncplay, Relay.Animetail), key = "k"))
+        val invited = found.copy(online = OnlineAccess(listOf(PartyServer.Syncplay, Relay.App), key = "k"))
         assertTrue(syncplay in ways(invited))
         assertFalse(syncplay in ways(invited, lastWay = app))
         assertEquals(syncplay, ways(invited, lastWay = syncplay).first())
@@ -62,7 +62,7 @@ class WaysToEnterTest {
     @Test
     fun `the direct key of the invitation isn't lost with the new servers`() {
         val invited = found.copy(online = OnlineAccess(listOf(PartyServer.Public), key = "k"))
-        assertEquals(OnlineAccess(listOf(Relay.Animetail), "k"), invited.knowing(listOf(Relay.Animetail)).online)
+        assertEquals(OnlineAccess(listOf(Relay.App), "k"), invited.knowing(listOf(Relay.App)).online)
         assertEquals(invited, invited.knowing(emptyList()))
     }
 }

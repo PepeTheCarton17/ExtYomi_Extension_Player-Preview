@@ -1194,7 +1194,7 @@ class AnimeDownloader(
 
         val logCallback = LogCallback { log ->
             if (log.level <= Level.AV_LOG_WARNING) {
-                log.message?.let {
+                log.message.let {
                     logcat(LogPriority.ERROR) { it }
                 }
             }
@@ -1419,7 +1419,7 @@ class AnimeDownloader(
         val returnCode = getReturnCode()
         return getAllLogs()
             .filter { it.level <= Level.AV_LOG_ERROR }
-            .firstNotNullOfOrNull { it.message?.trim()?.takeIf(String::isNotEmpty) }
+            .firstNotNullOfOrNull { it.message.trim().takeIf(String::isNotEmpty) }
             ?: returnCode?.let { ffmpegExitCodeText(it.value) }?.let { "exit code $returnCode ($it)" }
             ?: "exit code $returnCode"
     }

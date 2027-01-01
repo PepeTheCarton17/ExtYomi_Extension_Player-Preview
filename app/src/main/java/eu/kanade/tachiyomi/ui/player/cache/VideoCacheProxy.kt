@@ -697,7 +697,7 @@ class VideoCacheProxy(
                         activePreviewResponse = response
                     }
                     if (continuation.isActive) {
-                        continuation.resume(response) { response.close() }
+                        continuation.resume(response) { _, _, _ -> response.close() }
                     } else {
                         synchronized(previewLock) {
                             if (activePreviewResponse === response) activePreviewResponse = null
@@ -775,7 +775,9 @@ class VideoCacheProxy(
         )
             .use { stream ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                while (stream.read(buffer) != -1) Unit
+                while (stream.read(buffer) != -1) {
+                    // Keep reading until the end so the whole range is cached.
+                }
             }
     }
 

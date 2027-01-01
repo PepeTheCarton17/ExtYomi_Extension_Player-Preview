@@ -148,10 +148,6 @@ class TextWebView(
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
                 request?.url?.toString() != "about:blank"
 
-            @Suppress("DEPRECATION")
-            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean =
-                url != "about:blank"
-
             override fun onPageFinished(view: WebView?, url: String?) {
                 // Real content is on screen only once a non-placeholder load finishes rendering.
                 isContentLoaded = finalContent

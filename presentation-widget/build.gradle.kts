@@ -2,7 +2,6 @@ import com.android.build.api.dsl.LibraryExtension
 plugins {
     id("mihon.library")
     id("mihon.library.compose")
-    kotlin("android")
 }
 
 extensions.configure<LibraryExtension> {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Save
@@ -127,6 +128,9 @@ class CodeEditScreen(private val filePath: String) : Screen() {
     }
 }
 
+// The model stores syntax-highlighted AnnotatedString content in a TextFieldValue; the state-based
+// BasicTextField only supports plain TextFieldState, so keep the legacy overload for the editor.
+@Suppress("DEPRECATION")
 @Composable
 private fun CodeEditorContent(
     state: CodeEditScreenState.Success,
@@ -160,13 +164,14 @@ private fun CodeEditorContent(
                 )
                 .fillMaxHeight()
                 .width(12.dp * lineCount.toString().length),
-            value = IntRange(1, lineCount).joinToString(separator = "\n"),
+            state = remember(lineCount) {
+                TextFieldState(IntRange(1, lineCount).joinToString(separator = "\n"))
+            },
             readOnly = true,
             textStyle = codeStyle.copy(
                 color = codeStyle.color.copy(alpha = DISABLED_ALPHA),
                 textAlign = TextAlign.End,
             ),
-            onValueChange = {},
         )
 
         BasicTextField(

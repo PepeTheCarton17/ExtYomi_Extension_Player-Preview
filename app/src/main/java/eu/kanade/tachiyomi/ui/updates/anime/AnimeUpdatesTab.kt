@@ -111,7 +111,6 @@ fun Screen.animeUpdatesTab(
                         scope.launchIO {
                             openEpisode(updateItem, altPlayer)
                         }
-                        Unit
                     },
                     onCastClicked = ::castUpdates.takeIf { cast.canSendEpisodes },
                     onQuickFilterSelected = screenModel::setQuickFilter,
@@ -136,7 +135,6 @@ fun Screen.animeUpdatesTab(
                         scope.launchIO {
                             openEpisode(updateItem, altPlayer)
                         }
-                        Unit
                     },
                     onCastClicked = ::castUpdates.takeIf { cast.canSendEpisodes },
                     onQuickFilterSelected = screenModel::setQuickFilter,
@@ -161,7 +159,6 @@ fun Screen.animeUpdatesTab(
                         scope.launchIO {
                             openEpisode(updateItem, altPlayer)
                         }
-                        Unit
                     },
                     onCastClicked = ::castUpdates.takeIf { cast.canSendEpisodes },
                 )

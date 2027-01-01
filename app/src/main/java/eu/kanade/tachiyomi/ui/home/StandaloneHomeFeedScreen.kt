@@ -1967,16 +1967,14 @@ internal fun HeroCarousel(
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (isPreviewPage && preview != null) {
-                                Text(
-                                    text = preview.episodeLabel,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            Text(
+                                text = preview.episodeLabel,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             if (item.genres.isNotEmpty()) {
                                 Text(
                                     text = item.genres.take(3).joinToString(" • "),

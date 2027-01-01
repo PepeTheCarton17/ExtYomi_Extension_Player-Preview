@@ -19,7 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,7 +55,7 @@ private data class MixedPlaybackChoice(
 @Composable
 fun UrlPlaybackDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -334,9 +334,17 @@ fun UrlPlaybackDialog(onDismiss: () -> Unit) {
                 )
                 TextButton(
                     onClick = {
-                        url = clipboard.getText()?.text.orEmpty()
-                        error = null
-                        resolverMissing = false
+                        scope.launch {
+                            val clipEntry = clipboard.getClipEntry()
+                            url = clipEntry?.clipData
+                                ?.takeIf { it.itemCount > 0 }
+                                ?.getItemAt(0)
+                                ?.coerceToText(context)
+                                ?.toString()
+                                .orEmpty()
+                            error = null
+                            resolverMissing = false
+                        }
                     },
                 ) {
                     Text(stringResource(AYMR.strings.url_player_paste))

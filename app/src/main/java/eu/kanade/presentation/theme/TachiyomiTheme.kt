@@ -110,6 +110,9 @@ private const val RIPPLE_FOCUSED_ALPHA = .1f
 private const val RIPPLE_HOVERED_ALPHA = .1f
 private const val RIPPLE_PRESSED_ALPHA = .1f
 
+// RippleConfiguration's alpha-based constructor is deprecated in favor of theme-wide
+// RippleThemeConfiguration, which cannot express the custom player ripple alphas.
+@Suppress("DEPRECATION")
 val playerRippleConfiguration
     @Composable get() = RippleConfiguration(
         color = if (isSystemInDarkTheme()) Color.White else Color.Black,

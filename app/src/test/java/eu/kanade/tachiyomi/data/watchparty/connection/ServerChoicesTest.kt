@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class ServerChoicesTest {
-    private val app = ServerChoice(Relay.Animetail)
+    private val app = ServerChoice(Relay.App)
     private val public = ServerChoice(PartyServer.Public)
     private val syncplay = ServerChoice(PartyServer.Syncplay)
     private val own = ServerChoice(Relay.Own("https://party.example.org"))
@@ -49,8 +49,8 @@ class ServerChoicesTest {
     fun `a room uses the servers that are on, unless others are chosen for it`() {
         val choices = listOf(own.copy(isEnabled = false), app, public, syncplay)
         fun servers(ids: Set<String>?) = ServerChoices.forRoom(choices, ids, hasPassword = false)
-        assertEquals(listOf(Relay.Animetail, PartyServer.Public, PartyServer.Syncplay), servers(null))
-        assertEquals(listOf(own.server, Relay.Animetail), servers(setOf("app", ServerChoices.idOf(own.server))))
+        assertEquals(listOf(Relay.App, PartyServer.Public, PartyServer.Syncplay), servers(null))
+        assertEquals(listOf(own.server, Relay.App), servers(setOf("app", ServerChoices.idOf(own.server))))
         assertEquals(emptyList<PartyServer>(), servers(emptySet()))
     }
 
@@ -58,7 +58,7 @@ class ServerChoicesTest {
     fun `a room with a password is never in Syncplay`() {
         val choices = listOf(app, public, syncplay)
         assertEquals(
-            listOf(Relay.Animetail, PartyServer.Public),
+            listOf(Relay.App, PartyServer.Public),
             ServerChoices.forRoom(choices, null, hasPassword = true),
         )
         assertEquals(

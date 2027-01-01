@@ -449,8 +449,8 @@ class NovelPluginManager(
 
     /** Repairs repositories stored under the wrong runtime by an older release. */
     private fun migrateRepositoryKind(repository: NovelPluginRepository, kind: NovelPluginRepositoryKind) {
-        val old = repositoryPreference(repository.kind) ?: return
-        val new = repositoryPreference(kind) ?: return
+        val old = repositoryPreference(repository.kind)
+        val new = repositoryPreference(kind)
         old.set(old.get() - repository.url)
         new.set(new.get() + repository.url)
         logcat(LogPriority.INFO) {

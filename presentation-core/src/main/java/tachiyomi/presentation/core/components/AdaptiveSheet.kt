@@ -15,7 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -124,11 +124,12 @@ fun AdaptiveSheet(
         }
     } else {
         // enableSwipeDismiss can change while the sheet is open (e.g. the tracking sheet disables it
-        // when you drill into a sub-screen). rememberModalBottomSheetState only captures the
+        // when you drill into a sub-screen). rememberBottomSheetState only captures the
         // confirmValueChange lambda once, so read the latest value through a stable state holder.
         val swipeDismissEnabled = rememberUpdatedState(enableSwipeDismiss)
-        val sheetState = rememberModalBottomSheetState(
-            skipPartiallyExpanded = true,
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
             // Block the swipe/tap-outside dismissal when swipe-dismiss is off; programmatic hide
             // (our own onDismissRequest) still goes through, so the sheet can always be closed.
             confirmValueChange = { newValue ->

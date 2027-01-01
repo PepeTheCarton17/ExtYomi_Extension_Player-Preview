@@ -453,7 +453,7 @@ class StandaloneAppsScreenModel(
             document.openInputStream().use { input ->
                 apk.outputStream().use { output -> input.copyTo(output) }
             }
-            Intent(Intent.ACTION_INSTALL_PACKAGE)
+            Intent(Intent.ACTION_VIEW)
                 .setDataAndType(apk.getUriCompat(context), APK_MIME)
                 .putExtra(Intent.EXTRA_RETURN_RESULT, true)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

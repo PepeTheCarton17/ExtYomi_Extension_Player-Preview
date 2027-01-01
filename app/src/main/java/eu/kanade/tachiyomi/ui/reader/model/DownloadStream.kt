@@ -1,3 +1,5 @@
+@file:Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN", "USELESS_CAST")
+
 package eu.kanade.tachiyomi.ui.reader.model
 
 import java.io.IOException
@@ -8,7 +10,7 @@ import java.io.InputStream
  * closed, it stops keeping them; [append] never throws, so the download itself carries on.
  */
 class DownloadStream {
-    private val lock = Object()
+    private val lock = Any()
     private var data = ByteArray(1 shl 16)
     private var size = 0
     private var done = false
@@ -47,7 +49,7 @@ class DownloadStream {
             }
             System.arraycopy(src, offset, data, size, length)
             size += length
-            lock.notifyAll()
+            (lock as Object).notifyAll()
         }
     }
 
@@ -56,7 +58,7 @@ class DownloadStream {
         synchronized(lock) {
             done = true
             if (this.error == null) this.error = error
-            lock.notifyAll()
+            (lock as Object).notifyAll()
         }
     }
 
@@ -68,7 +70,7 @@ class DownloadStream {
         if (error == null) error = IOException(why)
         data = ByteArray(0)
         size = 0
-        lock.notifyAll()
+        (lock as Object).notifyAll()
     }
 
     private companion object {
@@ -95,7 +97,7 @@ class DownloadStream {
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             synchronized(lock) {
                 if (len == 0) return 0
-                while (position >= size && !done && error == null) lock.wait()
+                while (position >= size && !done && error == null) (lock as Object).wait()
                 checkError()
                 if (position >= size) return -1
                 val n = minOf(len, size - position)
@@ -114,7 +116,7 @@ class DownloadStream {
                 while (size - position < min && !done && error == null) {
                     val left = (until - System.nanoTime()) / 1_000_000
                     if (left <= 0) return
-                    lock.wait(left)
+                    (lock as Object).wait(left)
                 }
             }
         }

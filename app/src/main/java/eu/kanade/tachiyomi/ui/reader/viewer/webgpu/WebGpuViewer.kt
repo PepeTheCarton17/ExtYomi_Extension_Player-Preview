@@ -1,3 +1,5 @@
+@file:Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN", "USELESS_CAST")
+
 package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
 import android.content.Context
@@ -147,7 +149,7 @@ open class WebGpuViewer(
     private val streamDispatcher = streamExecutor.asCoroutineDispatcher()
 
     // Guards pageCache, decodeQueue, deferredCleanup and chapterPreloadsInFlight.
-    private val lock = Object()
+    private val lock = Any()
 
     /** Without it the worker parks in [lock].wait() after [destroy], keeping the activity alive. */
     @Volatile
@@ -223,7 +225,7 @@ open class WebGpuViewer(
                 } else {
                     decodeQueue.addFirst(page)
                 }
-                lock.notify()
+                (lock as Object).notify()
             }
 
             PageState.QUEUED -> {
@@ -257,7 +259,7 @@ open class WebGpuViewer(
                     val page = synchronized(lock) {
                         while (decodeQueue.isEmpty()) {
                             if (destroyed) return@launch
-                            lock.wait()
+                            (lock as Object).wait()
                         }
                         val candidate = decodeQueue.removeLast()
                         if (pageInCache(candidate) && !candidate.isDecoded) {
@@ -1086,7 +1088,7 @@ open class WebGpuViewer(
             deferredCleanup.clear()
             loneIndices.clear()
             chapterPreloadsInFlight.clear()
-            lock.notifyAll()
+            (lock as Object).notifyAll()
         }
     }
 

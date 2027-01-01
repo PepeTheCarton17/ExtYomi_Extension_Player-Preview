@@ -821,7 +821,7 @@ internal class NovelPluginLibrary(
         val el = elementCache[handle]
         val result =
             when (el) {
-                is Document -> el.body()?.html() ?: ""
+                is Document -> el.body().html()
                 is Element -> {
                     // For script/style tags, use data() to get raw content
                     val tagName = el.tagName().lowercase()

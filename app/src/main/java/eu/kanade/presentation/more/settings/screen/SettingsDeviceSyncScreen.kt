@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
+import android.content.ClipData
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.Image
@@ -39,10 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.ClipboardManager
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -88,7 +88,7 @@ object SettingsDeviceSyncScreen : SearchableSettings {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
-        val clipboard: ClipboardManager = LocalClipboardManager.current
+        val clipboard = LocalClipboard.current
         val state by DeviceSyncEngine.state.collectAsState()
 
         var inviteInput by rememberSaveable { mutableStateOf("") }
@@ -346,7 +346,12 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                             Text(stringResource(MR.strings.device_sync_invite))
                             SelectionContainer { Text(invite) }
                             OutlinedButton(
-                                onClick = { clipboard.setText(AnnotatedString(invite)) },
+                                onClick = {
+                                    scope.launch {
+                                        val clipEntry = ClipData.newPlainText("invite", invite).toClipEntry()
+                                        clipboard.setClipEntry(clipEntry)
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(stringResource(MR.strings.device_sync_copy_invite))

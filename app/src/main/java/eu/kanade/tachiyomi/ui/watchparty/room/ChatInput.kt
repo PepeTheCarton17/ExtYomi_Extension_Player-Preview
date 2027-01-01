@@ -14,8 +14,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AddReaction
@@ -24,12 +29,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +53,7 @@ import eu.kanade.tachiyomi.data.watchparty.WatchPartyManager
 import eu.kanade.tachiyomi.data.watchparty.WatchPartyState
 import eu.kanade.tachiyomi.data.watchparty.room.HostedRoom
 import eu.kanade.tachiyomi.data.watchparty.room.ParticipantMessage
+import kotlinx.coroutines.flow.collect
 import mihon.app.di.appGraph
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.padding
@@ -78,13 +86,22 @@ internal fun ChatInput(
         return
     }
 
-    var text by draft
+    val fieldState = rememberTextFieldState(initialText = draft.value)
+    LaunchedEffect(draft.value) {
+        if (fieldState.text.toString() != draft.value) {
+            fieldState.setTextAndPlaceCursorAtEnd(draft.value)
+        }
+    }
+    LaunchedEffect(fieldState) {
+        snapshotFlow { fieldState.text.toString() }.collect { draft.value = it }
+    }
     var showsReactions by rememberSaveable { mutableStateOf(false) }
     val height by animateDpAsState(if (isCompact) COMPACT_HEIGHT else HEIGHT, label = "chatInputHeight")
     fun send() {
+        val text = fieldState.text.toString()
         if (text.isBlank()) return
         manager.send(ParticipantMessage.Chat(text))
-        text = ""
+        fieldState.clearText()
     }
     Column(
         modifier.padding(
@@ -98,14 +115,13 @@ internal fun ChatInput(
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         ) {
             MessageField(
-                text = text,
-                onChange = { text = it },
+                state = fieldState,
                 onSend = ::send,
                 onToggleReactions = { showsReactions = !showsReactions },
                 height = height,
                 modifier = Modifier.weight(1f),
             )
-            SendButton(isEnabled = text.isNotBlank(), size = height, onClick = ::send)
+            SendButton(isEnabled = fieldState.text.isNotBlank(), size = height, onClick = ::send)
         }
     }
 }
@@ -129,8 +145,7 @@ private fun Reactions(onReact: (String) -> Unit) {
 /** The one of Material can't be lower than 56 dp, too much beside a video in landscape. */
 @Composable
 private fun MessageField(
-    text: String,
-    onChange: (String) -> Unit,
+    state: TextFieldState,
     onSend: () -> Unit,
     onToggleReactions: () -> Unit,
     height: Dp,
@@ -141,19 +156,25 @@ private fun MessageField(
     val style = MaterialTheme.typography.bodyLarge
     val enterSends by remember { context.appGraph.watchPartyPreferences.enterSends() }.collectAsState()
     BasicTextField(
-        value = text,
-        onValueChange = onChange,
+        state = state,
         modifier = modifier,
         textStyle = style.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
-        singleLine = enterSends,
-        maxLines = if (enterSends) 1 else MAX_LINES,
+        lineLimits = if (enterSends) {
+            TextFieldLineLimits.SingleLine
+        } else {
+            TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES)
+        },
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.Sentences,
             imeAction = if (enterSends) ImeAction.Send else ImeAction.Default,
         ),
-        keyboardActions = KeyboardActions(onSend = { onSend() }),
-        decorationBox = { field ->
+        onKeyboardAction = if (enterSends) {
+            KeyboardActionHandler { onSend() }
+        } else {
+            null
+        },
+        decorator = { field ->
             Surface(color = colors.surfaceContainerHighest, shape = FIELD_SHAPE) {
                 Row(Modifier.heightIn(min = height), verticalAlignment = Alignment.Bottom) {
                     RoundButton(
@@ -168,7 +189,7 @@ private fun MessageField(
                             .align(Alignment.CenterVertically)
                             .padding(end = MaterialTheme.padding.medium, top = 6.dp, bottom = 6.dp),
                     ) {
-                        if (text.isEmpty()) {
+                        if (state.text.isEmpty()) {
                             Text(
                                 text = stringResource(TLMR.strings.watch_party_write),
                                 style = style,

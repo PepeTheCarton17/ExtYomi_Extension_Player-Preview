@@ -1,7 +1,6 @@
 import com.android.build.api.dsl.LibraryExtension
 plugins {
     id("mihon.library")
-    kotlin("android")
     kotlin("plugin.serialization")
 }
 

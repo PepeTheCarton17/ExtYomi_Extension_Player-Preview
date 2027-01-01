@@ -72,7 +72,7 @@ internal fun ColumnScope.GeneralPage(screenModel: ReaderSettingsScreenModel) {
 
         // Per-series translation: enabling it here only affects the novel currently open.
         val manga by screenModel.mangaFlow.collectFlowAsState()
-        val seriesKey = manga?.let { it.id?.toString() ?: it.url?.takeIf(String::isNotBlank) }
+        val seriesKey = manga?.let { it.id.toString() }
         if (!seriesKey.isNullOrBlank()) {
             HeadingItem(AYMR.strings.novel_translate)
             val globalAuto by screenModel.preferences.novelAutoTranslate().collectAsState()

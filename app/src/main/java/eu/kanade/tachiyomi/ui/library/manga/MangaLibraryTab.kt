@@ -226,7 +226,6 @@ data object MangaLibraryTab : Tab {
                         snackbarHostState.showSnackbar(context.stringResource(MR.strings.no_next_chapter))
                     }
                 }
-                Unit
             }
         } else {
             null

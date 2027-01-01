@@ -228,8 +228,7 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
             readerPreferences.novelTtsBackgroundPlayback().changes(),
         )
         flows.forEach { flow ->
-            @Suppress("UNCHECKED_CAST")
-            (flow as Flow<Any?>)
+            flow
                 .onEach {
                     val controller = ttsController ?: return@onEach
                     if (ttsSessionActive || controller.hasActivePlayback) configureTts(controller)

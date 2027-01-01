@@ -16,7 +16,6 @@ import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginExtension
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
-import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.io.File
 
 val Project.androidx get() = the<LibrariesForAndroidx>()
@@ -42,17 +41,6 @@ internal fun Project.configureAndroid(commonExtension: CommonExtension) {
             sourceCompatibility = AndroidConfig.JavaVersion
             targetCompatibility = AndroidConfig.JavaVersion
             isCoreLibraryDesugaringEnabled = true
-        }
-    }
-
-    tasks.withType<KotlinCompile>().configureEach {
-        compilerOptions {
-            jvmTarget.set(AndroidConfig.JvmTarget)
-            freeCompilerArgs.add("-opt-in=kotlin.RequiresOptIn")
-
-            // Treat all Kotlin warnings as errors (disabled by default)
-            // Override by setting warningsAsErrors=true in your ~/.gradle/gradle.properties
-            allWarningsAsErrors.set(providers.gradleProperty("warningsAsErrors").orNull?.toBoolean() ?: false)
         }
     }
 

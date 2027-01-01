@@ -43,7 +43,6 @@ class PartyRemoteUpdates(
         } catch (e: Throwable) {
             logcat(LogPriority.WARN, e) { "The episodes of the watch party couldn't be updated" }
         }
-        Unit
     }
 
     suspend fun awaitSeasonsUpdate(
@@ -65,6 +64,5 @@ class PartyRemoteUpdates(
         } catch (e: Throwable) {
             logcat(LogPriority.WARN, e) { "The seasons of the watch party couldn't be updated" }
         }
-        Unit
     }
 }

@@ -9,7 +9,6 @@ import java.time.Duration
 
 plugins {
     id("mihon.android.application")
-    kotlin("android")
     id("mihon.android.application.compose")
     kotlin("plugin.serialization")
     alias(libs.plugins.aboutLibraries)
