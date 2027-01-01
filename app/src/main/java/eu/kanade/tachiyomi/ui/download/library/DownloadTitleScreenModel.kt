@@ -240,7 +240,7 @@ class DownloadTitleScreenModel(
                     source,
                 )
             }.getOrNull() ?: return@mapNotNull null
-            val children = runCatching { dir.listFiles().orEmpty() }.getOrDefault(emptyList())
+            val children = runCatching { dir.listFiles().orEmpty().toList() }.getOrDefault(emptyList())
             val keptOriginalBytes = children
                 .firstOrNull { it.isFile && KeptOriginalVideo.isKeptOriginal(it.name) }
                 ?.let { runCatching { it.length() }.getOrNull() }

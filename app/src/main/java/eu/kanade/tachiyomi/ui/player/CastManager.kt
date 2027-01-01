@@ -1197,6 +1197,7 @@ class CastManager(
                             BorderStyle.DROP_SHADOW -> TextTrackStyle.EDGE_TYPE_DROP_SHADOW
                             BorderStyle.RAISED -> TextTrackStyle.EDGE_TYPE_RAISED
                             BorderStyle.DEPRESSED -> TextTrackStyle.EDGE_TYPE_DEPRESSED
+                            BorderStyle.NONE -> TextTrackStyle.EDGE_TYPE_NONE
                         }
                     }
                 }

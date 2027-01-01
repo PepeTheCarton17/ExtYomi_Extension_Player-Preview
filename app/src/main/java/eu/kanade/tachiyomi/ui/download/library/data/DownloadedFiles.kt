@@ -23,7 +23,7 @@ internal data class DownloadedMediaFile(
 private val VIDEO_EXTENSIONS = setOf("mp4", "mkv")
 
 internal fun readAnimeFile(directory: UniFile): DownloadedMediaFile {
-    val children = runCatching { directory.listFiles().orEmpty() }.getOrDefault(emptyList())
+    val children = runCatching { directory.listFiles().orEmpty().toList() }.getOrDefault(emptyList())
     val video = children
         .filter { it.isFile && ("video" in it.type.orEmpty() || it.extension in VIDEO_EXTENSIONS) }
         .minByOrNull { KeptOriginalVideo.isKeptOriginal(it.name) }
@@ -40,7 +40,7 @@ internal fun readAnimeFile(directory: UniFile): DownloadedMediaFile {
 internal fun readChapterFile(entry: UniFile): DownloadedMediaFile {
     val isDirectory = entry.isDirectory
     val children = if (isDirectory) {
-        runCatching { entry.listFiles().orEmpty() }.getOrDefault(emptyList())
+        runCatching { entry.listFiles().orEmpty().toList() }.getOrDefault(emptyList())
     } else {
         emptyList()
     }
