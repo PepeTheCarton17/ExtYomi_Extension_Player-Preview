@@ -98,6 +98,9 @@ import eu.kanade.tachiyomi.ui.player.cast.components.rememberConnectedCast
 import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaMiniController
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
+import eu.kanade.presentation.util.pushOnce
+import eu.kanade.tachiyomi.ui.watchparty.WatchPartyRouteScreen
+import eu.kanade.tachiyomi.ui.watchparty.components.PartyMiniBar
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -114,6 +117,7 @@ import tachiyomi.presentation.core.components.material.NavigationRail
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.util.collectAsState
+import mihon.app.di.appGraph
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
@@ -329,6 +333,11 @@ object HomeScreen : Screen() {
                                     Injekt.get<PlayerPreferences>().castControls()
                                 }.collectAsState()
                                 val bottomNavShown = bottomNavVisible && tabNavigator.current !in hiddenTabs
+                                PartyMiniBar(
+                                    manager = appGraph.watchPartyManager,
+                                    onClick = { navigator.pushOnce(WatchPartyRouteScreen()) },
+                                    modifier = if (bottomNavShown) Modifier else Modifier.navigationBarsPadding(),
+                                )
                                 AnimatedVisibility(
                                     visible = (castState == CastManager.CastState.CONNECTED || dlnaConnected) &&
                                         castControls == CastControls.MINI_PLAYER,

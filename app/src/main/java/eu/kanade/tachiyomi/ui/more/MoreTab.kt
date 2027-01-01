@@ -37,6 +37,7 @@ import eu.kanade.tachiyomi.ui.setting.PlayerSettingsScreen
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import eu.kanade.tachiyomi.ui.stats.StatsTab
 import eu.kanade.tachiyomi.ui.storage.StorageTab
+import eu.kanade.tachiyomi.ui.watchparty.WatchPartyRouteScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -111,6 +112,7 @@ data object MoreTab : Tab {
             onClickDownloads = { navigator.pushOnce(DownloadLibraryScreen()) },
             onClickDownloadQueue = { navigator.pushOnce(DownloadsTab) },
             onClickCategories = { navigator.pushOnce(CategoriesTab) },
+            onClickWatchParty = { navigator.pushOnce(WatchPartyRouteScreen()) },
             onClickStats = { navigator.pushOnce(StatsTab) },
             onClickStorage = { navigator.pushOnce(StorageTab) },
             onClickDataAndStorage = { navigator.pushOnce(SettingsScreen(SettingsScreen.Destination.DataAndStorage)) },

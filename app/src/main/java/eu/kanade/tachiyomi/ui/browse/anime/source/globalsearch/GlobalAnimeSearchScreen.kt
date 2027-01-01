@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -15,6 +16,8 @@ import eu.kanade.presentation.browse.anime.GlobalAnimeSearchScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
+import eu.kanade.tachiyomi.ui.watchparty.WatchPartyAnimeRouteScreen
+import mihon.app.di.appGraph
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 class GlobalAnimeSearchScreen(
@@ -30,6 +33,12 @@ class GlobalAnimeSearchScreen(
         }
 
         val navigator = LocalNavigator.currentOrThrow
+        val watchParty = LocalContext.current.appGraph.watchPartyManager
+        fun animeScreen(animeId: Long) = if (watchParty.isChoosingTitle.value) {
+            WatchPartyAnimeRouteScreen(animeId, fromSource = true)
+        } else {
+            AnimeScreen(animeId, true)
+        }
 
         val screenModel = rememberScreenModel {
             GlobalAnimeSearchScreenModel(
@@ -53,7 +62,7 @@ class GlobalAnimeSearchScreen(
                     is AnimeSearchItemResult.Success -> {
                         val anime = result.result.singleOrNull()
                         if (anime != null) {
-                            navigator.replace(AnimeScreen(anime.id, true))
+                            navigator.replace(animeScreen(anime.id))
                         } else {
                             // Backoff to result screen
                             showSingleLoadingScreen = false
@@ -74,8 +83,8 @@ class GlobalAnimeSearchScreen(
                 onClickSource = {
                     navigator.push(BrowseAnimeSourceScreen(it.id, state.searchQuery))
                 },
-                onClickItem = { navigator.push(AnimeScreen(it.id, true)) },
-                onLongClickItem = { navigator.push(AnimeScreen(it.id, true)) },
+                onClickItem = { navigator.push(animeScreen(it.id)) },
+                onLongClickItem = { navigator.push(animeScreen(it.id)) },
             )
         }
     }
