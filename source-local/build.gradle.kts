@@ -29,6 +29,9 @@ kotlin {
                 implementation(projects.domain)
 
                 implementation(kotlinx.bundles.serialization)
+
+                // FFmpeg-kit
+                implementation(aniyomilibs.ffmpeg.kit)
             }
         }
     }
@@ -41,9 +44,4 @@ kotlin {
             "-opt-in=kotlinx.serialization.ExperimentalSerializationApi",
         )
     }
-}
-
-dependencies {
-    // FFmpeg-kit
-    add("implementation", aniyomilibs.ffmpeg.kit)
 }
