@@ -14,7 +14,7 @@ configureKmpAndroid(
 
 kotlin {
     sourceSets {
-        val commonMain by getting {
+        commonMain {
             dependencies {
                 api(kotlinx.serialization.json)
                 api(libs.injekt)
@@ -26,7 +26,7 @@ kotlin {
                 implementation(compose.runtime)
             }
         }
-        val androidMain by getting {
+        androidMain {
             dependencies {
                 implementation(projects.core.common)
                 api(libs.preferencektx)

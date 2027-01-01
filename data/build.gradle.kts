@@ -1,3 +1,4 @@
+import com.android.build.api.dsl.LibraryExtension
 plugins {
     id("mihon.library")
     kotlin("android")
@@ -5,7 +6,7 @@ plugins {
     alias(libs.plugins.sqldelight)
 }
 
-android {
+extensions.configure<LibraryExtension> {
     namespace = "tachiyomi.data"
 
     defaultConfig {

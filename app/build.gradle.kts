@@ -1,3 +1,4 @@
+import com.android.build.api.dsl.ApplicationExtension
 import mihon.buildlogic.Config
 import mihon.buildlogic.getBuildTime
 import mihon.buildlogic.getCommitCount
@@ -14,7 +15,7 @@ plugins {
     alias(libs.plugins.aboutLibraries)
 }
 
-android {
+extensions.configure<ApplicationExtension> {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
@@ -60,12 +61,12 @@ android {
     }
 
     buildTypes {
-        val debug by getting {
+        val debug = getByName("debug") {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-${getCommitCount()}"
             isPseudoLocalesEnabled = true
         }
-        val release by getting {
+        val release = getByName("release") {
             isMinifyEnabled = Config.enableCodeShrink
             isShrinkResources = Config.enableCodeShrink
             // PR checks build release without a keystore and expect the unsigned APK.
@@ -108,8 +109,8 @@ android {
     }
 
     sourceSets {
-        getByName("preview").res.srcDirs("src/preview/res")
-        getByName("benchmark").res.srcDirs("src/debug/res")
+        getByName("preview").res.directories.add("src/preview/res")
+        getByName("benchmark").res.directories.add("src/debug/res")
     }
 
     splits {
@@ -177,7 +178,6 @@ android {
 
         // Disable some unused things
         aidl = false
-        renderScript = false
         shaders = false
     }
 

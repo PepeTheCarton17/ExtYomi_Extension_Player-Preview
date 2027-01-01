@@ -1,10 +1,11 @@
+import com.android.build.api.dsl.LibraryExtension
 plugins {
     id("mihon.library")
     kotlin("android")
     kotlin("plugin.serialization")
 }
 
-android {
+extensions.configure<LibraryExtension> {
     namespace = "tachiyomi.domain"
 
     defaultConfig {
@@ -15,7 +16,10 @@ android {
 
 kotlin {
     compilerOptions {
-        freeCompilerArgs.add("-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi")
+        freeCompilerArgs.addAll(
+            "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "-opt-in=kotlinx.serialization.ExperimentalSerializationApi",
+        )
     }
 }
 

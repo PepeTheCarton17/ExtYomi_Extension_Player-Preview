@@ -1,3 +1,4 @@
+import com.android.build.api.dsl.ApplicationExtension
 plugins {
     id("mihon.android.application")
     kotlin("android")
@@ -7,7 +8,7 @@ base {
     archivesName.set("extyomi-resolver")
 }
 
-android {
+extensions.configure<ApplicationExtension> {
     namespace = "com.pepethecarton17.extyomi.resolver"
 
     defaultConfig {

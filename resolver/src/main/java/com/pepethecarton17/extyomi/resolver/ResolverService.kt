@@ -658,7 +658,7 @@ class ResolverService : Service() {
             throw IllegalStateException("yt-dlp no devolvió una URL reproducible")
         }
         val baseHeaders = if (selectedVideo?.headers?.isNotEmpty() == true) {
-            selectedVideo?.headers.orEmpty()
+            selectedVideo.headers.orEmpty()
         } else {
             infoHeaders
         }

@@ -10,7 +10,7 @@ configureKmpAndroid(namespace = "tachiyomi.source.local")
 
 kotlin {
     sourceSets {
-        val commonMain by getting {
+        commonMain {
             dependencies {
                 implementation(projects.sourceApi)
                 api(projects.i18n)
@@ -19,7 +19,7 @@ kotlin {
                 implementation(libs.unifile)
             }
         }
-        val androidMain by getting {
+        androidMain {
             dependencies {
                 implementation(projects.core.archive)
                 implementation(projects.core.common)

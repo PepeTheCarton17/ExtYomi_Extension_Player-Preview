@@ -129,3 +129,11 @@
 # WebRTC calls its classes from native code, and those of JNI Zero as soon as it loads
 -keep class org.webrtc.** { *; }
 -keep class org.jni_zero.** { *; }
+
+# Optional platform/dependency APIs that R8 flags as missing on Android.
+-dontwarn androidx.window.extensions.**
+-dontwarn androidx.window.sidecar.**
+-dontwarn javax.naming.**
+-dontwarn org.ietf.jgss.**
+-dontwarn org.jni_zero.**
+-dontwarn androidx.sqlite.db.SupportSQLiteCompat$Api23Impl
