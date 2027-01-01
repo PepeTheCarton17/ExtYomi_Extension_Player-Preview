@@ -1408,8 +1408,15 @@
     <string name="changelog_0_4_45_3">Actualización de textos.</string>
     <string name="changelog_0_4_46_1">Ajustes: corregido el cierre inesperado al abrir Ajustes.</string>
     <string name="changelog_0_4_47_1">Lector: el renderizador de alta calidad ahora usa automáticamente el visor estándar cuando el dispositivo no lo admite, evitando la pantalla negra.</string>
+    <string name="changelog_0_4_48_1">Novedades: diseño Detallado opcional con agrupación por día, tarjetas destacadas y en cuadrícula, filtros y filtros rápidos; el Compacto sigue siendo el predeterminado. Apariencia agrupa ahora Novedades e Historial, con una página dedicada para la cuadrícula de Novedades detalladas.</string>
+    <string name="changelog_0_4_48_2">Biblioteca: actualizaciones inteligentes con predicción de día de estreno y capítulos, hora de emisión del tracker, actualización manual que puede ignorar el periodo de lanzamiento, notificación de omitidos, confirmación al quitar de biblioteca, indicadores de capítulos faltantes y confirmación al borrar bases de datos.</string>
+    <string name="changelog_0_4_48_3">Reproductor: conversión opcional de AV1 a H.264 al vuelo, servida localmente durante la reproducción sin descargar el episodio completo; el arranque del decodificador por hardware ahora espera a la superficie de vídeo.</string>
+    <string name="changelog_0_4_48_4">Interfaz: iconos de notificación y splash restaurados a su tamaño anterior, orden inicial de la barra Anime, Manga, Novelas, Actualizaciones, Explorar, Más, y el mini reproductor Cast respeta la barra de navegación del sistema.</string>
+    <string name="changelog_0_4_48_5">Ajustes: corregido el cierre al pulsar dos veces Ajustes; los listeners de Cast ya no se acumulan y desaparece el error del recurso subfont.</string>
     <string name="pref_high_quality_renderer">Usar renderizador de alta calidad</string>
     <string name="pref_high_quality_renderer_fallback">El renderizador de alta calidad no está disponible en este dispositivo. Se usará el visor estándar.</string>
+    <string name="av1_transcode_player">Convertir vídeos AV1 al vuelo</string>
+    <string name="av1_transcode_player_summary">Reproduce los vídeos AV1 como H.264 con el codificador del dispositivo. Activado por defecto solo si este dispositivo no puede decodificar AV1; usa almacenamiento temporal mientras se reproduce.</string>
     <string name="pref_dual_page_view">Vista de doble página</string>
     <string name="dual_page_view_never">Nunca</string>
     <string name="dual_page_view_always">Siempre</string>
