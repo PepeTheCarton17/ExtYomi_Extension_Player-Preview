@@ -41,7 +41,7 @@ internal class DownloadConverter(
      * @return false when the conversion failed and the downloaded video was kept instead.
      */
     suspend fun convert(tmpDir: UniFile, filename: String, episodeId: Long, onProgress: (Float) -> Unit): Boolean {
-        if (!preferences.convertDownloads.get()) return true
+        if (!preferences.convertDownloads().get()) return true
         val video = tmpDir.findFile("$filename.mkv") ?: return true
         // Already converted by an attempt that stopped before the episode was finalized
         if (KeptOriginalVideo.find(tmpDir) != null) return true
@@ -100,13 +100,13 @@ internal class DownloadConverter(
 
     private fun conversionTarget(): ConversionTarget {
         val custom = ConversionTarget(
-            container = preferences.convertedContainer.get(),
-            videoCodec = preferences.convertedVideoCodec.get(),
-            maxHeight = preferences.convertedMaxHeight.get().takeIf { it > 0 },
-            quality = preferences.convertedQuality.get(),
-            audio = preferences.convertedAudio.get(),
+            container = preferences.convertedContainer().get(),
+            videoCodec = preferences.convertedVideoCodec().get(),
+            maxHeight = preferences.convertedMaxHeight().get().takeIf { it > 0 },
+            quality = preferences.convertedQuality().get(),
+            audio = preferences.convertedAudio().get(),
         )
-        return ConversionTarget.of(preferences.conversionPreset.get(), custom)
+        return ConversionTarget.of(preferences.conversionPreset().get(), custom)
     }
 
     private suspend fun probe(file: String): ProbedMedia? {
@@ -168,7 +168,7 @@ internal class DownloadConverter(
             }
         }
         val keptOriginal = KeptOriginalVideo.replace(original, copy, name)
-        if (preferences.deleteOriginalAfterConverting.get() && !keptOriginal.delete()) {
+        if (preferences.deleteOriginalAfterConverting().get() && !keptOriginal.delete()) {
             logcat(LogPriority.WARN) { "Could not delete ${keptOriginal.name}, kept it next to its conversion" }
         }
     }

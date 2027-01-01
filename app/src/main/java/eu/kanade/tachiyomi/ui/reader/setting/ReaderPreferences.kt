@@ -219,6 +219,8 @@ class ReaderPreferences(
 
     fun disableDoubleTapGestures() = preferenceStore.getBoolean("webgpu_disable_double_tap_gestures", false)
 
+    fun dualPageView() = preferenceStore.getEnum("pref_dual_page_view", DualPageView.NEVER)
+
     /** In run order. */
     fun imageFilters() = preferenceStore.getObject(
         "webgpu_image_filters",

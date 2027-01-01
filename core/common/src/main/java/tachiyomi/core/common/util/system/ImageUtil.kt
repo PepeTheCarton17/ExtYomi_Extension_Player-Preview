@@ -56,6 +56,7 @@ object ImageUtil {
                 ImageDecoder.Format.HEIF -> ImageType.HEIF
                 ImageDecoder.Format.JPEG -> ImageType.JPEG
                 ImageDecoder.Format.JXL -> ImageType.JXL
+                ImageDecoder.Format.JP2 -> ImageType.JP2
                 ImageDecoder.Format.PNG -> ImageType.PNG
                 ImageDecoder.Format.WEBP -> ImageType.WEBP
                 else -> null
@@ -98,6 +99,7 @@ object ImageUtil {
         HEIF("image/heif", "heif"),
         JPEG("image/jpeg", "jpg"),
         JXL("image/jxl", "jxl"),
+        JP2("image/jp2", "jp2"),
         PNG("image/png", "png"),
         WEBP("image/webp", "webp"),
     }
