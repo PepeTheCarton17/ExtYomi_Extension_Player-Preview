@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchUI
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.data.source.anime.mapSourceToDomainSource
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.anime.interactor.GetAnimeSourcesWithNonLibraryAnime
 import tachiyomi.domain.source.anime.model.AnimeSource
 import tachiyomi.domain.source.anime.model.AnimeSourceWithIds
@@ -59,6 +61,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.selectedBackground
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -72,6 +75,17 @@ class ClearAnimeDatabaseScreen : Screen() {
         val model = rememberScreenModel { ClearAnimeDatabaseScreenModel() }
         val state by model.state.collectAsState()
         val scope = rememberCoroutineScope()
+        val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+        val confirmClear by remember { libraryPreferences.confirmDatabaseClear() }.collectAsState()
+
+        fun clearSelected() {
+            scope.launchUI {
+                model.removeAnimeBySourceId()
+                model.clearSelection()
+                model.hideConfirmation()
+                context.toast(MR.strings.clear_database_completed)
+            }
+        }
 
         when (val s = state) {
             is ClearAnimeDatabaseScreenModel.State.Loading -> LoadingScreen()
@@ -80,16 +94,7 @@ class ClearAnimeDatabaseScreen : Screen() {
                     AlertDialog(
                         onDismissRequest = model::hideConfirmation,
                         confirmButton = {
-                            TextButton(
-                                onClick = {
-                                    scope.launchUI {
-                                        model.removeAnimeBySourceId()
-                                        model.clearSelection()
-                                        model.hideConfirmation()
-                                        context.toast(MR.strings.clear_database_completed)
-                                    }
-                                },
-                            ) {
+                            TextButton(onClick = { clearSelected() }) {
                                 Text(text = stringResource(MR.strings.action_ok))
                             }
                         },
@@ -165,7 +170,9 @@ class ClearAnimeDatabaseScreen : Screen() {
                                 modifier = Modifier
                                     .padding(horizontal = 16.dp, vertical = 8.dp)
                                     .fillMaxWidth(),
-                                onClick = model::showConfirmation,
+                                onClick = {
+                                    if (confirmClear) model.showConfirmation() else clearSelected()
+                                },
                                 enabled = s.selection.isNotEmpty(),
                             ) {
                                 Text(

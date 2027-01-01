@@ -1,10 +1,14 @@
 package tachiyomi.domain.entries.manga.interactor
 
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.parallel.Execution
 import org.junit.jupiter.api.parallel.ExecutionMode
+import tachiyomi.domain.entries.manga.model.Manga
+import tachiyomi.domain.items.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.items.chapter.model.Chapter
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -25,7 +29,8 @@ class MangaFetchIntervalTest {
         dateUpload = testTime.toEpochSecond() * 1000,
     )
 
-    private val fetchInterval = MangaFetchInterval(mockk())
+    private val getChaptersByMangaId = mockk<GetChaptersByMangaId>()
+    private val fetchInterval = MangaFetchInterval(getChaptersByMangaId)
 
     @Test
     fun `returns default interval of 7 days when not enough distinct days`() {
@@ -130,6 +135,98 @@ class MangaFetchIntervalTest {
             chapterWithTime(chapter, (43 * it).hours)
         }
         fetchInterval.calculateInterval(chapters, testZoneId) shouldBe 1
+    }
+
+    @Test
+    fun `custom interval counts from the check, not from the last new chapter`() = runTest {
+        val manga = Manga.create().copy(
+            fetchInterval = -1,
+            lastUpdate = testTime.minusDays(2).toEpochSecond() * 1000,
+        )
+
+        val update = fetchInterval.toMangaUpdate(manga, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe testTime.plusDays(1).toEpochSecond() * 1000
+    }
+
+    @Test
+    fun `daily custom interval moves nextUpdate forward when it is inside the window`() = runTest {
+        val today = testTime.toEpochSecond() * 1000
+        val manga = Manga.create().copy(fetchInterval = -1, nextUpdate = today)
+
+        val update = fetchInterval.toMangaUpdate(manga, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe today + 1.days.inWholeMilliseconds
+    }
+
+    @Test
+    fun `automatic interval keeps nextUpdate when it is inside the window`() = runTest {
+        val today = testTime.toEpochSecond() * 1000
+        val manga = Manga.create().copy(fetchInterval = 3, nextUpdate = today)
+        coEvery { getChaptersByMangaId.await(any(), any()) } returns emptyList()
+
+        val update = fetchInterval.toMangaUpdate(manga, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe today
+    }
+
+    @Test
+    fun `synced manga without last update counts from its newest chapter`() = runTest {
+        val today = testTime.toEpochSecond() * 1000
+        val chapters = (0..3).map { chapterWithTime(chapter, (-4 - 7 * it).days) }
+        val manga = Manga.create().copy(fetchInterval = 7, lastUpdate = 0)
+        coEvery { getChaptersByMangaId.await(any(), any()) } returns chapters
+
+        val update = fetchInterval.toMangaUpdate(manga, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe today + 3.days.inWholeMilliseconds
+    }
+
+    @Test
+    fun `last update stays the anchor for manga that have one`() = runTest {
+        val today = testTime.toEpochSecond() * 1000
+        val chapters = (0..3).map { chapterWithTime(chapter, (-4 - 7 * it).days) }
+        val manga = Manga.create().copy(fetchInterval = 7, lastUpdate = today - 1.days.inWholeMilliseconds)
+        coEvery { getChaptersByMangaId.await(any(), any()) } returns chapters
+
+        val update = fetchInterval.toMangaUpdate(manga, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe today + 6.days.inWholeMilliseconds
+    }
+
+    @Test
+    fun `chapters dated in the future or undated are not used as the anchor`() = runTest {
+        val farFuture = System.currentTimeMillis() + 30.days.inWholeMilliseconds
+        val manga = Manga.create().copy(fetchInterval = 7, lastUpdate = 0)
+        coEvery { getChaptersByMangaId.await(any(), any()) } returns emptyList()
+        val fallback = fetchInterval.toMangaUpdate(manga, testTime, fetchInterval.getWindow(testTime))
+
+        coEvery { getChaptersByMangaId.await(any(), any()) } returns listOf(
+            chapter.copy(dateUpload = farFuture),
+            chapter.copy(dateUpload = 0),
+        )
+        val update = fetchInterval.toMangaUpdate(manga, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe fallback.nextUpdate
+    }
+
+    @Test
+    fun `custom interval ignores chapter dates`() = runTest {
+        val manga = Manga.create().copy(fetchInterval = -3, lastUpdate = 0)
+
+        val update = fetchInterval.toMangaUpdate(manga, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe testTime.plusDays(3).toEpochSecond() * 1000
+    }
+
+    @Test
+    fun `setting a custom interval makes the manga due today`() {
+        val manga = Manga.create().copy(nextUpdate = testTime.plusDays(5).toEpochSecond() * 1000)
+
+        val update = fetchInterval.customInterval(manga, days = 3, dateTime = testTime.plusHours(15))
+
+        update.fetchInterval shouldBe -3
+        update.nextUpdate shouldBe testTime.toEpochSecond() * 1000
     }
 
     private fun chapterWithTime(chapter: Chapter, duration: Duration): Chapter {

@@ -439,12 +439,7 @@ class AnimeScreenModel(
 
     fun setFetchInterval(anime: Anime, interval: Int) {
         screenModelScope.launchIO {
-            if (
-                updateAnime.awaitUpdateFetchInterval(
-                    // Custom intervals are negative
-                    anime.copy(fetchInterval = -interval),
-                )
-            ) {
+            if (updateAnime.awaitSetCustomFetchInterval(anime, interval)) {
                 val updatedAnime = animeRepository.getAnimeById(anime.id)
                 updateSuccessState { it.copy(anime = updatedAnime) }
             }
@@ -1618,6 +1613,15 @@ class AnimeScreenModel(
         val airingEpisodeData = AniChartApi().loadAiringTime(anime, trackItems, manualFetch)
         setAnimeViewerFlags.awaitSetNextEpisodeAiring(anime.id, airingEpisodeData)
         updateSuccessState { it.copy(nextAiringEpisode = airingEpisodeData) }
+        if (airingEpisodeData.second != anime.nextEpisodeAiringAt) alignNextUpdateWithAiring(anime.id)
+    }
+
+    /** Lets the fetch-interval dialog show the airing time right away instead of waiting for the next update. */
+    private suspend fun alignNextUpdateWithAiring(animeId: Long) {
+        if (!libraryPreferences.useTrackerAiringTime().get()) return
+        val stored = animeRepository.getAnimeById(animeId)
+        if (stored.fetchInterval < 0 || stored.nextEpisodeAiringAt == 0L) return
+        updateAnime.awaitUpdateFetchInterval(stored)
     }
 
     // Track sheet - end
@@ -1631,6 +1635,7 @@ class AnimeScreenModel(
         data class DuplicateAnime(val anime: Anime, val duplicate: Anime) : Dialog
         data class Migrate(val newAnime: Anime, val oldAnime: Anime) : Dialog
         data class SetAnimeFetchInterval(val anime: Anime) : Dialog
+        data object RemoveFromLibrary : Dialog
         data class ShowQualities(val episode: Episode, val anime: Anime, val source: AnimeSource) : Dialog
         data object ChangeAnimeSkipIntro : Dialog
         data object EpisodeSettingsSheet : Dialog
@@ -1641,6 +1646,16 @@ class AnimeScreenModel(
 
     fun dismissDialog() {
         updateSuccessState { it.copy(dialog = null) }
+    }
+
+    /** Removes the anime from the library, asking first unless the user turned the confirmation off. */
+    fun requestRemoval() {
+        if (successState?.anime?.favorite != true) return
+        if (libraryPreferences.confirmLibraryRemoval().get()) {
+            updateSuccessState { it.copy(dialog = Dialog.RemoveFromLibrary) }
+        } else {
+            toggleFavorite()
+        }
     }
 
     fun showDeleteEpisodeDialog(episodes: List<Episode>) {

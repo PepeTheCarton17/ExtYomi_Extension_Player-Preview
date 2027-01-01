@@ -60,6 +60,39 @@ class LibraryPreferences(
         ),
     )
 
+    /**
+     * Whether an update the user starts checks every entry, ignoring [ENTRY_OUTSIDE_RELEASE_PERIOD]:
+     * the predicted release counts from the last check, so it can be days behind the real one.
+     */
+    fun manualUpdateIgnoresReleasePeriod() = preferenceStore.getBoolean(
+        "library_manual_update_ignores_release_period",
+        false,
+    )
+
+    /** Whether smart updates wait for the next episode's airing time when a tracker knows it. */
+    fun useTrackerAiringTime() = preferenceStore.getBoolean(
+        "library_update_use_airing_time",
+        true,
+    )
+
+    /** Whether an update the user starts reports the entries it skipped, by reason. */
+    fun notifySkippedUpdates() = preferenceStore.getBoolean(
+        "library_notify_skipped_updates",
+        false,
+    )
+
+    /**
+     * The entry restrictions an update applies.
+     *
+     * @param manual whether the user started the update, rather than the schedule.
+     * @param checkEveryEntry whether the user asked this update to skip the release period check.
+     */
+    fun entryUpdateRestrictions(manual: Boolean, checkEveryEntry: Boolean = false): Set<String> {
+        val restrictions = autoUpdateItemRestrictions().get()
+        val ignoreReleasePeriod = checkEveryEntry || (manual && manualUpdateIgnoresReleasePeriod().get())
+        return if (ignoreReleasePeriod) restrictions - ENTRY_OUTSIDE_RELEASE_PERIOD else restrictions
+    }
+
     fun autoUpdateMetadata() = preferenceStore.getBoolean("auto_update_metadata", false)
 
     // Number of days after which reading/watching history entries are auto-deleted on startup.
@@ -113,9 +146,15 @@ class LibraryPreferences(
 
     fun newShowUpdatesCount() = preferenceStore.getBoolean("library_show_updates_count", true)
 
+    fun confirmLibraryRemoval() = preferenceStore.getBoolean("pref_confirm_library_removal", true)
+
+    fun confirmDatabaseClear() = preferenceStore.getBoolean("pref_confirm_database_clear", true)
+
     // Common Cache
 
     fun autoClearItemCache() = preferenceStore.getBoolean("auto_clear_chapter_cache", false)
+
+    fun hideMissingChapters() = preferenceStore.getBoolean("pref_hide_missing_chapter_indicators", false)
 
     // Random Sort Seed
 

@@ -1234,7 +1234,21 @@ class MangaLibraryScreenModel(
 
     fun openDeleteMangaDialog() {
         val mangaList = state.value.selection.map { it.manga }
-        mutableState.update { it.copy(dialog = Dialog.DeleteManga(mangaList)) }
+        val dialog = when {
+            libraryPreferences.confirmLibraryRemoval().get() -> Dialog.DeleteManga(mangaList)
+
+            mangaList.any {
+                !it.isLocal() && downloadManager.getDownloadCount(it) > 0
+            } -> Dialog.DeleteDownloads(mangaList)
+
+            else -> null
+        }
+        if (dialog != null) {
+            mutableState.update { it.copy(dialog = dialog) }
+        } else {
+            removeMangas(mangaList, deleteFromLibrary = true, deleteChapters = false)
+            clearSelection()
+        }
     }
 
     fun closeDialog() {
@@ -1248,6 +1262,7 @@ class MangaLibraryScreenModel(
             val initialSelection: ImmutableList<CheckboxState<Category>>,
         ) : Dialog
         data class DeleteManga(val manga: List<Manga>) : Dialog
+        data class DeleteDownloads(val manga: List<Manga>) : Dialog
         data class GroupIntoSeries(
             val entries: List<SeriesGrouping.EntryIdentity>,
             val existingNames: ImmutableList<String>,

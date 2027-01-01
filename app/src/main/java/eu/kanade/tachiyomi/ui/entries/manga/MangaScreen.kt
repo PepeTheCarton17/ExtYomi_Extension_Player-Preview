@@ -27,6 +27,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.core.util.ifMangaSourcesLoaded
 import eu.kanade.domain.entries.manga.model.hasCustomCover
 import eu.kanade.domain.entries.manga.model.toSManga
+import eu.kanade.presentation.browse.RemoveEntryDialog
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.components.NavigatorAdaptiveSheet
 import eu.kanade.presentation.entries.EditCoverAction
@@ -126,7 +127,11 @@ class MangaScreen(
             onDownloadChapter = screenModel::runChapterDownloadActions
                 .takeIf { successState.source is HttpSource },
             onAddToLibraryClicked = {
-                screenModel.toggleFavorite()
+                if (successState.manga.favorite) {
+                    screenModel.requestRemoval()
+                } else {
+                    screenModel.toggleFavorite()
+                }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             },
             onWebViewClicked = {
@@ -207,6 +212,15 @@ class MangaScreen(
                     onConfirm = { include, _ ->
                         screenModel.moveMangaToCategoriesAndAddToLibrary(dialog.manga, include)
                     },
+                )
+            }
+            MangaScreenModel.Dialog.RemoveFromLibrary -> {
+                RemoveEntryDialog(
+                    onDismissRequest = onDismissRequest,
+                    onConfirm = {
+                        if (successState.manga.favorite) screenModel.toggleFavorite()
+                    },
+                    entryToRemove = successState.manga.title,
                 )
             }
             is MangaScreenModel.Dialog.DeleteChapters -> {

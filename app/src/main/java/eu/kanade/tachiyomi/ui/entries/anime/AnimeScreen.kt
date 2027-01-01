@@ -28,6 +28,7 @@ import eu.kanade.core.util.ifAnimeSourcesLoaded
 import eu.kanade.domain.entries.anime.model.hasCustomBackground
 import eu.kanade.domain.entries.anime.model.hasCustomCover
 import eu.kanade.domain.entries.anime.model.toSAnime
+import eu.kanade.presentation.browse.RemoveEntryDialog
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.components.NavigatorAdaptiveSheet
 import eu.kanade.presentation.entries.EditCoverAction
@@ -180,7 +181,11 @@ class AnimeScreen(
                 !successState.source.isLocalOrStub() && successState.anime.fetchType == FetchType.Episodes
             },
             onAddToLibraryClicked = {
-                screenModel.toggleFavorite()
+                if (successState.anime.favorite) {
+                    screenModel.requestRemoval()
+                } else {
+                    screenModel.toggleFavorite()
+                }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             },
             onWebViewClicked = {
@@ -296,6 +301,15 @@ class AnimeScreen(
                     onConfirm = { include, _ ->
                         screenModel.moveAnimeToCategoriesAndAddToLibrary(dialog.anime, include)
                     },
+                )
+            }
+            AnimeScreenModel.Dialog.RemoveFromLibrary -> {
+                RemoveEntryDialog(
+                    onDismissRequest = onDismissRequest,
+                    onConfirm = {
+                        if (successState.anime.favorite) screenModel.toggleFavorite()
+                    },
+                    entryToRemove = successState.anime.title,
                 )
             }
             is AnimeScreenModel.Dialog.DeleteEpisodes -> {

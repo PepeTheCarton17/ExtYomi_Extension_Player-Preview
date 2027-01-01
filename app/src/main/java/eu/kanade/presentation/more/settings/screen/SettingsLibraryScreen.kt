@@ -28,7 +28,12 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import tachiyomi.core.common.preference.Preference as BasePreference
 import tachiyomi.domain.category.anime.interactor.GetAnimeCategories
 import tachiyomi.domain.category.manga.interactor.GetMangaCategories
 import tachiyomi.domain.category.manga.interactor.ResetMangaCategoryFlags
@@ -48,6 +53,7 @@ import tachiyomi.domain.library.service.LibraryPreferences.Companion.MARK_DUPLIC
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MARK_DUPLICATE_EPISODE_SEEN_NEW
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -109,6 +115,7 @@ object SettingsLibraryScreen : SearchableSettings {
             if (showManga || showNovel) {
                 add(getBehaviorGroup(libraryPreferences))
             }
+            add(getRemovalGroup(libraryPreferences))
         }
     }
 
@@ -254,6 +261,9 @@ object SettingsLibraryScreen : SearchableSettings {
 
         val autoUpdateIntervalPref = libraryPreferences.autoUpdateInterval()
         val autoUpdateInterval by autoUpdateIntervalPref.collectAsState()
+        val autoUpdateRestrictions by remember {
+            libraryPreferences.autoUpdateItemRestrictions()
+        }.collectAsState()
 
         // Show the fixed-update-time entries in the device's 12h/24h clock format.
         val is24HourClock = DateFormat.is24HourFormat(context)
@@ -461,6 +471,23 @@ object SettingsLibraryScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_library_update_smart_update),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.useTrackerAiringTime(),
+                    title = stringResource(TLMR.strings.pref_use_tracker_airing_time),
+                    subtitle = stringResource(TLMR.strings.pref_use_tracker_airing_time_summary),
+                    enabled = ENTRY_OUTSIDE_RELEASE_PERIOD in autoUpdateRestrictions,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.manualUpdateIgnoresReleasePeriod(),
+                    title = stringResource(TLMR.strings.pref_manual_update_ignores_release_period),
+                    subtitle = stringResource(TLMR.strings.pref_manual_update_ignores_release_period_summary),
+                    enabled = ENTRY_OUTSIDE_RELEASE_PERIOD in autoUpdateRestrictions,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.notifySkippedUpdates(),
+                    title = stringResource(TLMR.strings.pref_notify_skipped_updates),
+                    subtitle = stringResource(TLMR.strings.pref_notify_skipped_updates_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.newShowUpdatesCount(),
                     title = stringResource(AYMR.strings.pref_library_update_show_tab_badge),
                 ),
@@ -482,6 +509,22 @@ object SettingsLibraryScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.updateSeasonOnLibraryUpdate(),
                     title = stringResource(AYMR.strings.pref_update_seasons_update),
+                ),
+            ),
+        )
+    }
+
+    @Composable
+    private fun getRemovalGroup(
+        libraryPreferences: LibraryPreferences,
+    ): Preference.PreferenceGroup {
+        return Preference.PreferenceGroup(
+            title = stringResource(TLMR.strings.pref_library_removal),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.confirmLibraryRemoval(),
+                    title = stringResource(TLMR.strings.pref_confirm_library_removal),
+                    subtitle = stringResource(TLMR.strings.pref_confirm_library_removal_summary),
                 ),
             ),
         )
@@ -531,6 +574,10 @@ object SettingsLibraryScreen : SearchableSettings {
                             stringResource(MR.strings.pref_mark_duplicate_read_chapter_read_new),
                     ),
                     title = stringResource(MR.strings.pref_mark_duplicate_read_chapter_read),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.hideMissingChapters().inverted(),
+                    title = stringResource(TLMR.strings.pref_show_missing_chapter_indicators),
                 ),
             ),
         )
@@ -588,4 +635,20 @@ object SettingsLibraryScreen : SearchableSettings {
             ),
         )
     }
+}
+
+private fun BasePreference<Boolean>.inverted(): BasePreference<Boolean> = InvertedPreference(this)
+
+private data class InvertedPreference(
+    private val source: BasePreference<Boolean>,
+) : BasePreference<Boolean> by source {
+    override fun get() = !source.get()
+
+    override fun set(value: Boolean) = source.set(!value)
+
+    override fun defaultValue() = !source.defaultValue()
+
+    override fun changes() = source.changes().map { !it }
+
+    override fun stateIn(scope: CoroutineScope) = changes().stateIn(scope, SharingStarted.Eagerly, get())
 }
