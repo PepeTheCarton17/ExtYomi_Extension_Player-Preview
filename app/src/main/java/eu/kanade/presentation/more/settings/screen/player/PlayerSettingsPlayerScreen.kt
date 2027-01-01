@@ -398,6 +398,11 @@ object PlayerSettingsPlayerScreen : SearchableSettings {
                     subtitle = stringResource(AYMR.strings.pref_fast_video_start_summary),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.av1Transcode(),
+                    title = stringResource(MR.strings.av1_transcode_player),
+                    subtitle = stringResource(MR.strings.av1_transcode_player_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = playerPreferences.retryFailedVideoParts(),
                     title = stringResource(AYMR.strings.pref_retry_failed_video_parts),
                     subtitle = stringResource(AYMR.strings.pref_retry_failed_video_parts_summary),
