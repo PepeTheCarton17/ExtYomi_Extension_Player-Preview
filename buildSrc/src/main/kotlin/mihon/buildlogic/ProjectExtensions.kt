@@ -64,7 +64,7 @@ internal fun Project.configureAndroid(commonExtension: CommonExtension) {
 }
 
 @OptIn(ExperimentalKotlinGradlePluginApi::class)
-internal fun Project.configureKmpAndroid(
+fun Project.configureKmpAndroid(
     namespace: String,
     consumerProguard: String? = null,
     withHostTest: Boolean = true,
