@@ -564,7 +564,7 @@ class MangaUpdatesScreenModel(
         /** The items in the order the grid draws them, which range selection follows. */
         val itemsInDisplayOrder: List<MangaUpdatesItem> by lazy { uiModel.itemsInDisplayOrder() }
 
-        fun getUiModel(): List<MangaUpdatesUiModel> {
+        fun compactUiModel(): List<MangaUpdatesUiModel> {
             return items
                 .map { MangaUpdatesUiModel.Item(it) }
                 .insertSeparators { before, after ->

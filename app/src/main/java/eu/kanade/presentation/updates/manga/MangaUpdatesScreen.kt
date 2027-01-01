@@ -91,7 +91,7 @@ fun MangaUpdateScreen(
                         mangaUpdatesLastUpdatedItem(lastUpdated)
 
                         mangaUpdatesUiItems(
-                            uiModels = state.getUiModel(),
+                            uiModels = state.compactUiModel(),
                             selectionMode = state.selectionMode,
                             onUpdateSelected = onUpdateSelected,
                             onClickCover = onClickCover,
