@@ -1406,6 +1406,7 @@
     <string name="changelog_0_4_45_1">Historial: añadido el botón Reproducir en la selección de anime (con cola de reproducción local) y Leer en la selección de manga para abrir el capítulo que estabas viendo.</string>
     <string name="changelog_0_4_45_2">Lector: corregido el cierre inesperado al usar el renderizador WebGPU de alta calidad y restaurado el autoscroll en webtoon.</string>
     <string name="changelog_0_4_45_3">Actualización de textos.</string>
+    <string name="changelog_0_4_46_1">Ajustes: corregido el cierre inesperado al abrir Ajustes.</string>
     <string name="pref_high_quality_renderer">Usar renderizador de alta calidad</string>
     <string name="pref_dual_page_view">Vista de doble página</string>
     <string name="dual_page_view_never">Nunca</string>
