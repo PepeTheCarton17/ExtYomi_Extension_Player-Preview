@@ -935,7 +935,7 @@ class MainActivity : BaseActivity() {
             position: Long? = null,
         ) {
             // A guest of a watch party may only open what the room is watching.
-            if (!appGraph.watchPartyManager.mayOpen(animeId, episodeId)) {
+            if (!context.appGraph.watchPartyManager.mayOpen(animeId, episodeId)) {
                 Injekt.get<Application>().toast(TLMR.strings.watch_party_only_host_chooses)
                 return
             }

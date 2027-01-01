@@ -232,9 +232,9 @@ class PartyEpisodeFinder(
 
     /** The pinned ones go before the others. */
     private fun sourcesToAsk(firstSourceId: Long?): List<AnimeCatalogueSource> {
-        val pinned = sourcePreferences.pinnedAnimeSources.get()
-        val languages = sourcePreferences.enabledLanguages.get()
-        val hidden = sourcePreferences.disabledAnimeSources.get()
+        val pinned = sourcePreferences.pinnedAnimeSources().get()
+        val languages = sourcePreferences.enabledLanguages().get()
+        val hidden = sourcePreferences.disabledAnimeSources().get()
         return sourceManager.getCatalogueSources()
             .filter { it.id == firstSourceId || (it.lang in languages && "${it.id}" !in hidden) }
             .sortedWith(compareBy({ it.id != firstSourceId }, { "${it.id}" !in pinned }))

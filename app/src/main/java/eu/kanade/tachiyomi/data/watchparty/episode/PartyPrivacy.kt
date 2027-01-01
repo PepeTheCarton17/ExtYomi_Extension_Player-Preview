@@ -1,14 +1,15 @@
 package eu.kanade.tachiyomi.data.watchparty.episode
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import tachiyomi.data.handlers.anime.AnimeDatabaseHandler
 
 /**
- * Ids of the anime in a secret category.
+ * Ids of the anime in a hidden category.
  *
- * ExtYomi's categories have no secret flag, so nothing is kept out of the watch party for that
- * reason. The extension is kept so the rest of the layer stays unchanged if secret categories are
- * ever ported.
+ * ExtYomi's categories have no secret flag, so the hidden flag is the privacy signal the
+ * watch party treats as private, matching what the room picker and the player check.
  */
-internal fun AnimeDatabaseHandler.secretAnimeIds(): Flow<Set<Long>> = flowOf(emptySet())
+internal fun AnimeDatabaseHandler.secretAnimeIds(): Flow<Set<Long>> =
+    subscribeToList { categoriesQueries.getAnimeIdsInHiddenCategories() }
+        .map { it.toSet() }

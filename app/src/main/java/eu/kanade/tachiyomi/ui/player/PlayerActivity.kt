@@ -62,7 +62,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.currentStateFlow
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.withStarted
@@ -127,12 +126,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
@@ -155,6 +154,7 @@ import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import kotlin.coroutines.resume
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -2182,7 +2182,7 @@ class PlayerActivity : BaseActivity() {
         }
         lifecycleScope.launch {
             // ExtYomi ignores setVideo while paused/exiting; wait until the player is actually on screen.
-            lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+            lifecycle.awaitResumed()
             if (!isFinishing && !isDestroyed) {
                 lifecycleScope.launchNonCancellable { viewModel.prepareNetworkStream(request) }
             }
@@ -2634,5 +2634,21 @@ class PlayerActivity : BaseActivity() {
         if (viewModel.isLoadingEpisode.value || duration < 1f) return
         if (viewModel.pos.value < duration - 5f) return
         viewModel.changeEpisode(previous = false, autoPlay = true)
+    }
+}
+
+/** Suspends until the lifecycle is at least resumed. */
+private suspend fun Lifecycle.awaitResumed() {
+    if (currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+    suspendCancellableCoroutine { continuation ->
+        var observer: LifecycleEventObserver? = null
+        observer = LifecycleEventObserver { source, _ ->
+            if (source.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                observer?.let(source::removeObserver)
+                if (continuation.isActive) continuation.resume(Unit)
+            }
+        }
+        addObserver(observer)
+        continuation.invokeOnCancellation { observer?.let { removeObserver(it) } }
     }
 }

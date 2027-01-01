@@ -334,7 +334,7 @@ object HomeScreen : Screen() {
                                 }.collectAsState()
                                 val bottomNavShown = bottomNavVisible && tabNavigator.current !in hiddenTabs
                                 PartyMiniBar(
-                                    manager = appGraph.watchPartyManager,
+                                    manager = context.appGraph.watchPartyManager,
                                     onClick = { navigator.pushOnce(WatchPartyRouteScreen()) },
                                     modifier = if (bottomNavShown) Modifier else Modifier.navigationBarsPadding(),
                                 )

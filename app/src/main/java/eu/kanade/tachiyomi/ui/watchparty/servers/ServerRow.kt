@@ -29,7 +29,6 @@ import eu.kanade.tachiyomi.data.watchparty.connection.ServerChoice
 import eu.kanade.tachiyomi.data.watchparty.connection.ServerChoices
 import mihon.app.di.appGraph
 import sh.calvin.reorderable.ReorderableCollectionItemScope
-import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -45,8 +44,8 @@ internal fun ReorderableCollectionItemScope.ServerRow(
     modifier: Modifier = Modifier,
 ) {
     val name = choice.displayName()
-    val moveUp = stringResource(AYMR.strings.hoster_priority_move_up)
-    val moveDown = stringResource(AYMR.strings.hoster_priority_move_down)
+    val moveUp = stringResource(TLMR.strings.action_move_up)
+    val moveDown = stringResource(TLMR.strings.action_move_down)
     ElevatedCard(modifier) {
         Row(
             modifier = Modifier

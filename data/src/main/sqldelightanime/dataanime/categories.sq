@@ -68,6 +68,13 @@ JOIN animes_categories AC
 ON C._id = AC.category_id
 WHERE AC.anime_id = :animeId AND C.hidden = 0;
 
+getAnimeIdsInHiddenCategories:
+SELECT DISTINCT AC.anime_id
+FROM animes_categories AC
+JOIN categories C
+ON C._id = AC.category_id
+WHERE C.hidden = 1;
+
 insert:
 INSERT INTO categories(name, sort, flags)
 VALUES (:name, :order, :flags);
