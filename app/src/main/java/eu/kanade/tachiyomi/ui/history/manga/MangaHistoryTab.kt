@@ -13,6 +13,7 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.history.HistoryEntry
 import eu.kanade.domain.history.HistoryLayout
 import eu.kanade.domain.history.HistoryMedia
 import eu.kanade.domain.ui.UiPreferences
@@ -89,6 +90,11 @@ fun Screen.mangaHistoryTab(
 
     val navigateUp: (() -> Unit)? = if (fromMore) LocalNavigateUp.current else null
 
+    fun readEntries(entries: List<HistoryEntry>) {
+        val entry = entries.maxByOrNull { it.viewedAt } ?: return
+        context.startActivity(ReaderActivity.newIntent(context, entry.titleId, entry.itemId))
+    }
+
     val historyActions = HistoryActions(
         onClickCover = { navigator.push(MangaScreen(it.titleId)) },
         onClickResume = { screenModel.getNextChapterForManga(it.titleId, it.itemId) },
@@ -97,7 +103,7 @@ fun Screen.mangaHistoryTab(
         onRemoveTitle = screenModel::removeTitleFromHistory,
         onMarkSeen = screenModel::markChaptersRead,
         onCast = null,
-        onPlaySelected = null,
+        onPlaySelected = ::readEntries,
         onCastSelected = null,
     )
 

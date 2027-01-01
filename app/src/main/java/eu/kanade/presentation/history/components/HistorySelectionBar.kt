@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
@@ -96,7 +97,15 @@ private fun SelectionActions(
 ) {
     val entries = selection.entries
     actions.onPlaySelected?.let { play ->
-        SelectionAction(Icons.Outlined.PlayArrow, stringResource(MR.strings.history_play_selected), itemModifier) {
+        val icon = when (media) {
+            HistoryMedia.Anime -> Icons.Outlined.PlayArrow
+            HistoryMedia.Manga -> Icons.Outlined.Book
+        }
+        val label = when (media) {
+            HistoryMedia.Anime -> stringResource(MR.strings.history_play_selected)
+            HistoryMedia.Manga -> stringResource(MR.strings.history_read_selected)
+        }
+        SelectionAction(icon, label, itemModifier) {
             play(entries.inPlaybackOrder())
             selection.clear()
         }

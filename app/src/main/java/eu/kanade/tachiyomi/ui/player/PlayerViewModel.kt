@@ -2347,10 +2347,16 @@ class PlayerViewModel @JvmOverloads constructor(
             return
         }
 
-        activity.changeEpisode(
-            episodeId = getAdjacentEpisodeId(previous = previous),
-            autoPlay = autoPlay,
-        )
+        val queueIndex = playbackQueue.indexOfFirst { it.second == currentEpisode.value?.id }
+        val target = if (queueIndex >= 0) playbackQueue.getOrNull(queueIndex + if (previous) -1 else 1) else null
+        if (target != null && target.first != currentAnime.value?.id) {
+            eventChannel.trySend(Event.ChangeQueueTitle(target.first, target.second))
+        } else {
+            activity.changeEpisode(
+                episodeId = target?.second ?: getAdjacentEpisodeId(previous = previous),
+                autoPlay = autoPlay,
+            )
+        }
     }
 
     fun handleLeftDoubleTap() {
@@ -2448,7 +2454,7 @@ class PlayerViewModel @JvmOverloads constructor(
 
     // ====== OLD ======
 
-    private val eventChannel = Channel<Event>()
+    private val eventChannel = Channel<Event>(Channel.UNLIMITED)
     val eventFlow = eventChannel.receiveAsFlow()
 
     private val incognitoMode: Boolean by lazy { getIncognitoState.await(currentAnime.value?.source) }
@@ -2486,7 +2492,13 @@ class PlayerViewModel @JvmOverloads constructor(
 
     private var episodeToDownload: AnimeDownload? = null
 
+    private var playbackQueue = emptyList<Pair<Long, Long>>()
+
     private fun filterEpisodeList(episodes: List<Episode>): List<Episode> {
+        if (playbackQueue.isNotEmpty()) {
+            val byId = episodes.associateBy { it.id }
+            return playbackQueue.mapNotNull { (_, id) -> byId[id] }
+        }
         val anime = currentAnime.value ?: return episodes
         val selectedEpisode = episodes.find { it.id == episodeId }
             ?: error("Requested episode of id $episodeId not found in episode list")
@@ -2541,6 +2553,17 @@ class PlayerViewModel @JvmOverloads constructor(
             !previous && currentPlaylist.value.lastIndex == getCurrentEpisodeIndex() -> -1L
             else -> currentPlaylist.value.getOrNull(newIndex)?.id ?: -1L
         }
+    }
+
+    fun updateEpisodeNavigation() {
+        val queueIndex = playbackQueue.indexOfFirst { it.second == currentEpisode.value?.id }
+        val (index, lastIndex) = if (queueIndex >= 0) {
+            queueIndex to playbackQueue.lastIndex
+        } else {
+            getCurrentEpisodeIndex() to currentPlaylist.value.lastIndex
+        }
+        updateHasPreviousEpisode(index > 0)
+        updateHasNextEpisode(index < lastIndex)
     }
 
     fun updateHasNextEpisode(value: Boolean) {
@@ -2794,9 +2817,14 @@ class PlayerViewModel @JvmOverloads constructor(
         hostList: String,
         hostIndex: Int,
         vidIndex: Int,
+        queue: List<Pair<Long, Long>> = emptyList(),
     ): Pair<InitResult, Result<Boolean>> {
         val defaultResult = InitResult(currentHosterList, qualityIndex, null)
-        if (!needsInit(animeId, initialEpisodeId)) return Pair(defaultResult, Result.success(true))
+        if (!needsInit(animeId, initialEpisodeId) && playbackQueue == queue) {
+            return Pair(defaultResult, Result.success(true))
+        }
+        playbackQueue = queue
+        if (playbackQueue.isNotEmpty()) qualityIndex = Pair(-1, -1)
         resetFallbackSession()
         return try {
             val anime = getAnime.await(animeId)
@@ -2824,8 +2852,7 @@ class PlayerViewModel @JvmOverloads constructor(
                     null
                 }
 
-                _hasPreviousEpisode.update { _ -> getCurrentEpisodeIndex() != 0 }
-                _hasNextEpisode.update { _ -> getCurrentEpisodeIndex() != currentPlaylist.value.size - 1 }
+                updateEpisodeNavigation()
 
                 // Write to mpv table
                 MPVLib.setPropertyString("user-data/current-anime/anime-title", anime.title)
@@ -2895,6 +2922,7 @@ class PlayerViewModel @JvmOverloads constructor(
 
     private fun initEpisodeList(anime: Anime): List<Episode> {
         val episodes = runBlocking { getEpisodesByAnimeId.await(anime.id) }
+        if (playbackQueue.isNotEmpty()) return episodes.map { it.toDbEpisode() }
 
         return episodes
             .sortedWith(getEpisodeSort(anime, sortDescending = false))
@@ -6643,6 +6671,7 @@ class PlayerViewModel @JvmOverloads constructor(
         data class SetArtResult(val result: SetAsArt, val artType: ArtType) : Event()
         data class SavedImage(val result: SaveImageResult) : Event()
         data class ShareImage(val uri: Uri, val seconds: String) : Event()
+        data class ChangeQueueTitle(val animeId: Long, val episodeId: Long) : Event()
     }
 }
 
