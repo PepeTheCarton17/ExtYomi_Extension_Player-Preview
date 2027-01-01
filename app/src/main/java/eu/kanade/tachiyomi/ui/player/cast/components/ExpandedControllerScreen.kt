@@ -52,11 +52,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -137,7 +139,7 @@ fun ExpandedControllerScreen(
 
     fun showMetadataOf(client: RemoteMediaClient) {
         val metadata = client.mediaInfo?.metadata ?: return
-        thumbnail = metadata.images?.firstOrNull()?.url?.toString()
+        thumbnail = metadata.images.firstOrNull()?.url?.toString()
         title = metadata.getString(MediaMetadata.KEY_TITLE).orEmpty()
         subtitle = metadata.getString(MediaMetadata.KEY_SUBTITLE).orEmpty()
     }
@@ -172,6 +174,15 @@ fun ExpandedControllerScreen(
 
     // Position under the finger while dragging the seek bar; the device is only told on release.
     var dragPosition by remember { mutableStateOf<Float?>(null) }
+    val sliderRangeEnd = duration.toFloat().coerceAtLeast(1f)
+    val sliderValue = (dragPosition ?: currentPosition.toFloat()).coerceIn(0f, duration.toFloat())
+    val positionSliderState = key(duration) {
+        rememberSliderState(
+            value = sliderValue,
+            trackRange = 0f..sliderRangeEnd,
+        )
+    }
+    positionSliderState.value = sliderValue
 
     val mediaCallback = remember {
         object : RemoteMediaClient.Callback() {
@@ -420,7 +431,7 @@ fun ExpandedControllerScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Slider(
-                                value = (dragPosition ?: currentPosition.toFloat()).coerceIn(0f, duration.toFloat()),
+                                state = positionSliderState,
                                 onValueChange = { dragPosition = it },
                                 onValueChangeFinished = {
                                     dragPosition?.let { position ->
@@ -429,7 +440,6 @@ fun ExpandedControllerScreen(
                                     }
                                     dragPosition = null
                                 },
-                                valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
                                 enabled = duration > 0 && stoppedMedia == null,
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = SliderDefaults.colors(

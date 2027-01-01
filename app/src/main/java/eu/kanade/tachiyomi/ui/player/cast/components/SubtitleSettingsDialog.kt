@@ -31,6 +31,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,6 +63,18 @@ fun SubtitleSettingsDialog(
     var shadowRadius by remember { mutableFloatStateOf(initialSettings.shadowRadius.value) }
     var fontFamily by remember { mutableStateOf(initialSettings.fontFamily) }
     var borderStyle by remember { mutableStateOf(initialSettings.borderStyle) }
+    val fontSizeState = rememberSliderState(
+        value = fontSize,
+        steps = 27,
+        trackRange = 12f..40f,
+    )
+    fontSizeState.value = fontSize
+    val shadowRadiusState = rememberSliderState(
+        value = shadowRadius,
+        steps = 9,
+        trackRange = 0f..10f,
+    )
+    shadowRadiusState.value = shadowRadius
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -91,10 +104,8 @@ fun SubtitleSettingsDialog(
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                         Slider(
-                            value = fontSize,
+                            state = fontSizeState,
                             onValueChange = { fontSize = it },
-                            valueRange = 12f..40f,
-                            steps = 27,
                             colors = SliderDefaults.colors(
                                 thumbColor = MaterialTheme.colorScheme.primary,
                                 activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -168,10 +179,8 @@ fun SubtitleSettingsDialog(
                             )
                         }
                         Slider(
-                            value = shadowRadius,
+                            state = shadowRadiusState,
                             onValueChange = { shadowRadius = it },
-                            valueRange = 0f..10f,
-                            steps = 9,
                             colors = SliderDefaults.colors(
                                 thumbColor = MaterialTheme.colorScheme.primary,
                                 activeTrackColor = MaterialTheme.colorScheme.primary,
