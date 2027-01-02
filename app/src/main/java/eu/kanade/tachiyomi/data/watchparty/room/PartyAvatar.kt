@@ -23,7 +23,7 @@ object PartyAvatar {
     const val MAX_RAW_BYTES = 16 * 1024
     private const val TARGET_SIZE = 192
     private const val MIN_SIZE = 96
-    private const val MAX_SOURCE_PIXELS = 100_000_000L
+    private const val MAX_SOURCE_PIXELS = 250_000_000L
     private val JPEG_MAGIC = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
 
     /** Returns the canonical base64 encoding, or null when [raw] isn't one of our small JPEGs. */
@@ -45,7 +45,10 @@ object PartyAvatar {
     private fun encode(context: Context, uri: Uri): String? {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        val boundsStream = resolver.openInputStream(uri) ?: return null
+        // With inJustDecodeBounds, decodeStream only fills [bounds] and always returns null,
+        // so its result must not be checked here.
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
         val width = bounds.outWidth
         val height = bounds.outHeight
         if (width <= 0 || height <= 0 || width.toLong() * height > MAX_SOURCE_PIXELS) return null

@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.data.watchparty.connection
 
-import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.data.relay.AppRelay
 import eu.kanade.tachiyomi.data.watchparty.connection.direct.MeetingPoint
 import eu.kanade.tachiyomi.data.watchparty.connection.syncplay.SyncplayAddress
 import eu.kanade.tachiyomi.data.watchparty.connection.syncplay.SyncplayClient
@@ -56,12 +56,8 @@ sealed interface Relay : PartyServer {
 
     /** The one of the app. Its address isn't shown anywhere, so invitations only say that it's this one. */
     data object App : Relay {
-        override val address = "https://watch-party.animetail-party.workers.dev"
-
-        // Only the official builds have a key, and the server can work without asking for one.
-        override val headers: Headers = BuildConfig.WATCH_PARTY_KEY.let {
-            if (it.isEmpty()) Headers.headersOf() else Headers.headersOf("X-App-Key", it)
-        }
+        override val address = AppRelay.ADDRESS
+        override val headers: Headers = AppRelay.headers
     }
 
     /** @param address see [relayAddress]. */

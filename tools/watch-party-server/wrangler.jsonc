@@ -4,15 +4,20 @@
   "compatibility_date": "2026-12-01",
   "durable_objects": { "bindings": [
     { "name": "ROOMS", "class_name": "Room" },
-    { "name": "DIRECTORY", "class_name": "Directory" }
+    { "name": "DIRECTORY", "class_name": "Directory" },
+    { "name": "MAILBOXES", "class_name": "Mailbox" }
   ] },
   // The free plan only has this kind of storage.
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Room"] },
-    { "tag": "v2", "new_sqlite_classes": ["Directory"] }
+    { "tag": "v2", "new_sqlite_classes": ["Directory"] },
+    { "tag": "v3", "new_sqlite_classes": ["Mailbox"] }
   ],
   // Mobile carriers put many people behind the same address, so this only stops floods.
-  "ratelimits": [{ "name": "CONNECTIONS", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }],
+  "ratelimits": [
+    { "name": "CONNECTIONS", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } },
+    { "name": "MAILBOX_REQUESTS", "namespace_id": "1002", "simple": { "limit": 600, "period": 60 } }
+  ],
   // Nothing about who connects is kept.
   "observability": { "enabled": false }
 }

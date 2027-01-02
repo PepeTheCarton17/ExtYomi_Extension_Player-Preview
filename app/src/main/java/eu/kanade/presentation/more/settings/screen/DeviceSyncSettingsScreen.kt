@@ -151,18 +151,6 @@ object DeviceSyncSettingsScreen : Screen() {
                                             }
                                         },
                                     )
-                                    if (
-                                        state.networkMode == DeviceSyncNetworkMode.ANY &&
-                                        state.relayUrl.isBlank()
-                                    ) {
-                                        Text(
-                                            text = stringResource(
-                                                MR.strings.device_sync_network_mode_any_no_relay,
-                                            ),
-                                            color = MaterialTheme.colorScheme.error,
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    }
                                     Spacer(Modifier.height(8.dp))
                                     OutlinedTextField(
                                         value = relayInput,
@@ -171,6 +159,9 @@ object DeviceSyncSettingsScreen : Screen() {
                                             relayError = false
                                         },
                                         label = { Text(stringResource(MR.strings.device_sync_relay)) },
+                                        placeholder = {
+                                            Text(stringResource(MR.strings.device_sync_relay_auto_placeholder))
+                                        },
                                         enabled = state.networkMode == DeviceSyncNetworkMode.ANY,
                                         singleLine = true,
                                         isError = relayError,
@@ -241,7 +232,7 @@ object DeviceSyncSettingsScreen : Screen() {
                                         Text(stringResource(MR.strings.device_sync_settings_toggle))
                                     }
                                     Text(
-                                        stringResource(MR.strings.device_sync_device_settings_sender_note),
+                                        stringResource(MR.strings.device_sync_settings_toggle_summary),
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                     Spacer(Modifier.height(12.dp))

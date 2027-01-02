@@ -23,6 +23,22 @@ export const LIMITS = {
   pairingMillis: 10_000,
 }
 
+/** Device sync mailboxes: only ciphertext is kept, briefly, and each mailbox has a small ceiling. */
+export const MAILBOX = {
+  /** How long a message waits for its device before it is dropped. */
+  ttlMillis: 15 * 60_000,
+  /** Most messages waiting in one mailbox (kind + code + recipient). */
+  maxMessages: 32,
+  /** Most characters waiting in one mailbox, all its messages together. */
+  maxChars: 600_000,
+  /** Largest single body accepted, in characters. */
+  maxBodyChars: 800_000,
+  /** Most messages returned by one poll; only those are removed. */
+  pollLimit: 16,
+  /** Longest recipient accepted after decoding, in characters. */
+  maxRecipientChars: 128,
+}
+
 /** What a connection can still send. It's a plain object, so that it can be kept with the connection. */
 export const newBudget = (role) => ({
   bytes: LIMITS.burstBytes,

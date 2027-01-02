@@ -7,6 +7,13 @@ and it keeps nothing about who connects. It doesn't carry videos.
 The exception is a room that its host makes visible to everybody: its name, the name of the host, what it watches and how
 many people are in it can be read by anyone at `/v1/rooms`, until the host hides or closes it.
 
+## Device sync mailboxes
+
+The same worker also serves the device sync relay: `POST` and `GET` on `/pairing/<8 digits>/<recipient>` and
+`/sync/<8 digits>/<recipient>`. Only encrypted bodies pass through, each recipient has its own mailbox, messages expire
+after 15 minutes, and a `GET` drains at most 16 messages. Browsers are refused, and the same `APP_KEYS` and limits apply.
+On an existing worker, run `npx wrangler deploy` to activate these routes and the `Mailbox` migration.
+
 ## Set it up
 
 You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up) and Node 22.19 or newer. Stay on the

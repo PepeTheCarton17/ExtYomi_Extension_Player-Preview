@@ -1,7 +1,37 @@
 package eu.kanade.tachiyomi.util.devicesync
 
+import eu.kanade.tachiyomi.data.relay.AppRelay
 import eu.kanade.tachiyomi.util.system.isReleaseBuildType
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+/** The relay the app runs itself; ANY mode uses it whenever no own relay is configured. */
+internal const val DEFAULT_DEVICE_SYNC_RELAY_URL = AppRelay.ADDRESS
+
+/** True when [url] points to the shared app relay, the only one that receives its app key. */
+internal fun isDefaultDeviceSyncRelay(url: String): Boolean =
+    url.trim().trimEnd('/') == AppRelay.ADDRESS
+
+/**
+ * Normalizes a relay URL for storage. Null means invalid; blank means no own relay and the
+ * integrated relay is used automatically in ANY mode.
+ */
+internal fun storedDeviceSyncRelayUrl(
+    raw: String,
+    allowInsecure: Boolean = !isReleaseBuildType,
+): String? {
+    val normalized = normalizeDeviceSyncRelayUrl(raw, allowInsecure) ?: return null
+    return if (isDefaultDeviceSyncRelay(normalized)) "" else normalized
+}
+
+/** Effective relay: the own one when set, the integrated one otherwise, never empty in ANY. */
+internal fun effectiveDeviceSyncRelayUrl(
+    mode: DeviceSyncNetworkMode,
+    relayUrl: String,
+): String = if (mode == DeviceSyncNetworkMode.ANY) {
+    relayUrl.trim().ifEmpty { DEFAULT_DEVICE_SYNC_RELAY_URL }
+} else {
+    ""
+}
 
 /**
  * Normalizes a relay base URL and rejects insecure http:// addresses in release builds, where an

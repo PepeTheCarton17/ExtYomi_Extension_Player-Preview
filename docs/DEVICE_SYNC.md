@@ -147,27 +147,17 @@ antiguo no siga apareciendo después de que el enlace se haya recuperado.
 
 ## Relay (redes distintas)
 
-Es un campo **opcional**: el emparejamiento LAN normal y el caso WSA no lo necesitan. Si A y B no
-comparten red, escribe en A la URL de un relay accesible en el campo **Servidor relay**; el enlace
-que muestra A ya la incluye y B no tiene que configurar nada. Se incluye uno mínimo en
-`tools/device-sync-relay/server.py`:
+En **Cualquier red** no hace falta configurar nada: la app intenta primero la red local y, si no hay ruta, usa automáticamente el relay integrado de ExtYomi (el mismo servidor de Ver con amigos), que acepta buzones cifrados en `/pairing/<código>/<destinatario>` y `/sync/<código>/<destinatario>`. Solo viaja ciphertext y cada buzón se drena al entregarse.
+
+El campo **Relay propio (opcional)** de Configuración > Red permite usar otro servidor. Si se rellena, se incluye en el enlace de emparejamiento para que el otro dispositivo no tenga que configurarlo. Debe usar `https://` en compilaciones release. El servidor de ejemplo `tools/device-sync-relay/server.py` sigue siendo válido para un relay propio:
 
 ```bash
 python3 tools/device-sync-relay/server.py --port 8789
 ```
 
-El campo debe valer `http://<host>:8789`. El relay solo ve ciphertext: no puede leer la
-biblioteca ni la contraseña.
+El relay integrado vive en `tools/watch-party-server`. Tras actualizar su código hay que desplegarlo una vez con `npx wrangler deploy` para activar las rutas de buzón y la migración del Durable Object `Mailbox`. Los mensajes caducan a los 15 minutos; cada buzón admite hasta 32 mensajes / 600.000 caracteres y un `GET` devuelve como máximo 16.
 
-Cada buzón va dirigido a un destinatario: se publica en `/{pairing|sync}/<codigo>/<id-del-otro>`
-y solo ese dispositivo lo drena con su `GET`. Antes había un único buzón por código y el emisor
-podía consumir y descartar su propio mensaje mientras sondeaba respuestas: por eso WSA recibía un
-cambio una vez y luego ninguno. Los mensajes cifrados también validan el destinatario (`to`) antes
-de aplicarse. Hay que instalar la versión corregida en **ambos** dispositivos. Pegar una URL de
-relay en la app **no modifica ningún archivo del servidor**: la URL solo dice dónde está el servicio
-que ya corre. Si el relay es tuyo, despliega y reinicia `server.py` en la máquina que lo ejecuta;
-si es un servicio de terceros, quien lo opera ya se encarga. Un servidor antiguo sigue sirviendo
-una sola bandeja por código y seguirá descartando mensajes aunque las apps estén actualizadas.
+Cada buzón va dirigido a un destinatario y solo ese dispositivo lo drena con su `GET`. Los mensajes cifrados validan el destinatario (`to`) antes de aplicarse. Hay que instalar la versión corregida en **ambos** dispositivos.
 
 ## Cifrado y borrado por ACK
 
