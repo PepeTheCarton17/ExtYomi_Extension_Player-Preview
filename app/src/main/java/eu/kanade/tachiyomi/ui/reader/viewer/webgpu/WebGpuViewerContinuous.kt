@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.AutoScrollFrameClock
 import eu.kanade.tachiyomi.ui.reader.viewer.mouseWheelPaging
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -112,7 +113,10 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
         autoScrollJob?.cancel()
         autoScrollClock.reset()
         val density = activity.resources.displayMetrics.density
-        autoScrollJob = scope.launch {
+        // The frame clock resumes from Choreographer's callback. With Dispatchers.Main the
+        // continuation is posted through a Handler message for the next frame, which adds
+        // visible stutter to the scroll; Main.immediate resumes inline, before the frame draw.
+        autoScrollJob = scope.launch(Dispatchers.Main.immediate) {
             var cachedDpPerSecond = 0f
             var framesUntilSpeedRefresh = 0
             while (isActive) {

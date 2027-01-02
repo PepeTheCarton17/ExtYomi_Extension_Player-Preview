@@ -57,9 +57,10 @@ internal fun PartySheet(
     onDismissRequest: () -> Unit,
     subtitle: String? = null,
     isScrollable: Boolean = true,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PartySheetFrame(onDismissRequest) {
+    PartySheetFrame(onDismissRequest, modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -75,11 +76,16 @@ internal fun PartySheet(
 
 /** A sheet without anything of its own, for those with another heading than the one of [PartySheet]. */
 @Composable
-internal fun PartySheetFrame(onDismissRequest: () -> Unit, maxWidth: Dp = 460.dp, content: @Composable () -> Unit) {
+internal fun PartySheetFrame(
+    onDismissRequest: () -> Unit,
+    maxWidth: Dp = 460.dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     KeepItemWhileShown()
     AdaptiveSheet(
         onDismissRequest = onDismissRequest,
-        modifier = Modifier.imePadding(),
+        modifier = modifier.imePadding(),
     ) {
         // The repo AdaptiveSheet already caps its own width; this keeps the caller's cap too.
         Box(Modifier.widthIn(max = maxWidth).fillMaxWidth()) {

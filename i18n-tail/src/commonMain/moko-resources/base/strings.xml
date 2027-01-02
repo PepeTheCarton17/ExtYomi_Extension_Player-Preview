@@ -1277,7 +1277,7 @@
     <string name="watch_party_server_edit">Edit your server</string>
     <string name="watch_party_server_name">Name (optional)</string>
     <string name="watch_party_server_show_address">Show address</string>
-    <string name="watch_party_server_own_summary">The same features as the ExtYomi server, on one you manage. Includes a setup guide.</string>
+    <string name="watch_party_server_own_summary">The same features as the ExtYomi server, on a private Worker you manage. Import your device sync server with one tap; setup guide included.</string>
     <string name="watch_party_server_check">Test connection</string>
     <string name="watch_party_server_checking">Testing…</string>
     <string name="watch_party_server_works">It works</string>
@@ -1285,6 +1285,12 @@
     <string name="watch_party_server_add">Add your own server</string>
     <string name="watch_party_server_address">Server address</string>
     <string name="watch_party_server_guide">How to set up your server</string>
+    <string name="watch_party_private_title">Private server (BYOW)</string>
+    <string name="watch_party_private_summary">Use your own Cloudflare Worker for your rooms. It is free, private to you, and has the same features as the ExtYomi server.</string>
+    <string name="watch_party_private_create">Create my server</string>
+    <string name="watch_party_private_use_sync">Use my sync server</string>
+    <string name="watch_party_private_sync_ready">Your device sync server is ready to use here with one tap.</string>
+    <string name="watch_party_private_add_existing">I already have one: add address</string>
     <string name="watch_party_joins_online">If you aren\'t on the same network, you will join over a direct, encrypted connection, or through a server if that isn\'t possible</string>
     <string name="watch_party_through_own_server">If you aren\'t on the same network, you will join over a direct, encrypted connection, or through the host\'s own server if that isn\'t possible</string>
     <string name="watch_party_online_ready">People on other networks can join</string>
@@ -1691,11 +1697,11 @@
     <string name="watch_party_guide_github">Create a GitHub account, or sign in if you have one.</string>
     <string name="watch_party_guide_button_open">Open the page that publishes the server and sign in to Cloudflare.</string>
     <string name="watch_party_guide_button_connect">Connect your GitHub account when asked. A copy of the server files is saved there.</string>
-    <string name="watch_party_guide_button_confirm">Leave the names as they are, confirm, and wait a couple of minutes for it to finish.</string>
+    <string name="watch_party_guide_button_confirm">Leave the suggested name (or write extyomi-relay), confirm, and wait a couple of minutes for it to finish.</string>
     <string name="watch_party_server_extyomi">ExtYomi server</string>
     <string name="watch_party_server_extyomi_summary">Recommended. ExtYomi own server, the fastest of the included ones. Has chat, reactions, polls and video sync, with encrypted messages.</string>
     <string name="watch_party_server_extyomi_note">Recommended, the fastest</string>
-    <string name="watch_party_guide_sync_note">This same server also works for device sync: paste its address in Settings &gt; Tracking &gt; Sync between devices &gt; Settings &gt; Custom relay.</string>
+    <string name="watch_party_guide_sync_note">This same server also works for device sync: paste its address in Settings &gt; Tracking &gt; Sync between devices &gt; Settings &gt; Custom relay. In Watch with friends you can reuse your sync server with one tap.</string>
     <string name="watch_party_guide_fork">With your copy on GitHub</string>
     <string name="watch_party_guide_fork_effort">Medium · about 15 minutes</string>
     <string name="watch_party_guide_fork_needs">Good if the button fails. You need the same two accounts.</string>

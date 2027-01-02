@@ -1030,7 +1030,7 @@
     <string name="watch_party_server_edit">Editar tu servidor</string>
     <string name="watch_party_server_name">Nombre (opcional)</string>
     <string name="watch_party_server_show_address">Mostrar dirección</string>
-    <string name="watch_party_server_own_summary">Las mismas funciones que el servidor de ExtYomi, en uno que administras tú. Incluye una guía para configurarlo.</string>
+    <string name="watch_party_server_own_summary">Las mismas funciones que el servidor de ExtYomi, en un Worker privado que administras tú. Puedes importar tu servidor de sincronización con un toque e incluye una guía.</string>
     <string name="watch_party_server_check">Probar conexión</string>
     <string name="watch_party_server_checking">Probando…</string>
     <string name="watch_party_server_works">Funciona correctamente</string>
@@ -1038,6 +1038,12 @@
     <string name="watch_party_server_add">Agregar tu propio servidor</string>
     <string name="watch_party_server_address">Dirección del servidor</string>
     <string name="watch_party_server_guide">Cómo configurar tu servidor</string>
+    <string name="watch_party_private_title">Servidor privado (BYOW)</string>
+    <string name="watch_party_private_summary">Usa tu propio Worker de Cloudflare para tus salas. Es gratis, privado y tiene las mismas funciones que el servidor de ExtYomi.</string>
+    <string name="watch_party_private_create">Crear mi servidor</string>
+    <string name="watch_party_private_use_sync">Usar mi servidor de sincronización</string>
+    <string name="watch_party_private_sync_ready">Tu servidor de sincronización ya está listo para usarlo aquí con un toque.</string>
+    <string name="watch_party_private_add_existing">Ya tengo uno: agregar dirección</string>
     <string name="watch_party_joins_online">Si no están en la misma red, te unirás con una conexión directa y cifrada, o a través de un servidor si no es posible</string>
     <string name="watch_party_through_own_server">Si no están en la misma red, te unirás con una conexión directa y cifrada, o a través del servidor propio del anfitrión si no es posible</string>
     <string name="watch_party_online_ready">Pueden entrar personas de otras redes</string>
@@ -1444,11 +1450,11 @@
     <string name="watch_party_guide_github">Crea una cuenta de GitHub, o inicia sesión si ya tienes una.</string>
     <string name="watch_party_guide_button_open">Abre la página que publica el servidor e inicia sesión en Cloudflare.</string>
     <string name="watch_party_guide_button_connect">Conecta tu cuenta de GitHub cuando te lo pida. Ahí se guarda una copia de los archivos del servidor.</string>
-    <string name="watch_party_guide_button_confirm">Deja los nombres como están, confirma y espera un par de minutos a que termine.</string>
+    <string name="watch_party_guide_button_confirm">Deja el nombre sugerido (o escribe extyomi-relay), confirma y espera un par de minutos a que termine.</string>
     <string name="watch_party_server_extyomi">Servidor de ExtYomi</string>
     <string name="watch_party_server_extyomi_summary">Recomendado. Servidor propio de ExtYomi, el más rápido de los incluidos. Tiene chat, reacciones, votaciones y sincronización del video, con mensajes cifrados.</string>
     <string name="watch_party_server_extyomi_note">Recomendado, el más rápido</string>
-    <string name="watch_party_guide_sync_note">Este mismo servidor también sirve para la sincronización entre dispositivos: pega su dirección en Ajustes &gt; Seguimiento &gt; Sincronización entre dispositivos &gt; Configuración &gt; Relay propio.</string>
+    <string name="watch_party_guide_sync_note">Este mismo servidor también sirve para la sincronización entre dispositivos: pega su dirección en Ajustes &gt; Seguimiento &gt; Sincronización entre dispositivos &gt; Configuración &gt; Relay propio. En Ver con amigos puedes reutilizar tu servidor de sincronización con un toque.</string>
     <string name="watch_party_guide_fork">Con tu copia en GitHub</string>
     <string name="watch_party_guide_fork_effort">Intermedio · unos 15 minutos</string>
     <string name="watch_party_guide_fork_needs">Útil si el botón falla. Necesitas las mismas dos cuentas.</string>

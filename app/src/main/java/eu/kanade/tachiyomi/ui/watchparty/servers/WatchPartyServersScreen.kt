@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.watchparty.servers
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,8 +13,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,20 +24,25 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.RelayDeployExisting
+import eu.kanade.presentation.components.RelayDeploySheet
 import eu.kanade.tachiyomi.data.watchparty.connection.ServerChoice
 import eu.kanade.tachiyomi.data.watchparty.connection.ServerChoices
 import eu.kanade.tachiyomi.ui.watchparty.components.SwitchRow
+import eu.kanade.tachiyomi.util.devicesync.DeviceSyncEngine
 import mihon.app.di.appGraph
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -50,10 +58,13 @@ import tachiyomi.presentation.core.util.plus
 fun WatchPartyServersScreen() {
     val navigator = LocalNavigator.currentOrThrow
     val state = rememberServerListState()
+    val syncState by DeviceSyncEngine.state.collectAsState()
+    val syncRelay = syncState.relayUrl
     var isAdding by rememberSaveable { mutableStateOf(false) }
     var editedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var isHelpOpen by rememberSaveable { mutableStateOf(false) }
     var isGuideOpen by rememberSaveable { mutableStateOf(false) }
+    var isDeployOpen by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = { behavior ->
             AppBar(
@@ -65,11 +76,14 @@ fun WatchPartyServersScreen() {
     ) { contentPadding ->
         ServerList(
             state = state,
+            syncRelay = syncRelay,
             contentPadding = contentPadding + PaddingValues(MaterialTheme.padding.medium),
             onOpenHelp = { isHelpOpen = true },
             onAdd = { isAdding = true },
             onEdit = { editedKey = it.key },
             onOpenGuide = { isGuideOpen = true },
+            onUseSync = { state.useExisting(syncRelay) },
+            onOpenDeploy = { isDeployOpen = true },
         )
     }
     val edited = state.choices.find { it.key == editedKey }
@@ -102,16 +116,34 @@ fun WatchPartyServersScreen() {
             onDismiss = { isGuideOpen = false },
         )
     }
+    if (isDeployOpen) {
+        RelayDeploySheet(
+            onDismissRequest = { isDeployOpen = false },
+            onConfigureAddress = {
+                isDeployOpen = false
+                isAdding = true
+            },
+            existing = if (syncRelay.isNotBlank()) RelayDeployExisting.DeviceSync else null,
+            onUseExisting = if (syncRelay.isNotBlank()) {
+                { if (state.useExisting(syncRelay)) isDeployOpen = false }
+            } else {
+                null
+            },
+        )
+    }
 }
 
 @Composable
 private fun ServerList(
     state: ServerListState,
+    syncRelay: String,
     contentPadding: PaddingValues,
     onOpenHelp: () -> Unit,
     onAdd: () -> Unit,
     onEdit: (ServerChoice) -> Unit,
     onOpenGuide: () -> Unit,
+    onUseSync: () -> Unit,
+    onOpenDeploy: () -> Unit,
 ) {
     val lazyListState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState, contentPadding) { from, to ->
@@ -144,6 +176,14 @@ private fun ServerList(
                 }
             }
         }
+        item(key = "private") {
+            PrivateServerCard(
+                syncRelay = syncRelay,
+                onUseSync = onUseSync,
+                onCreate = onOpenDeploy,
+                onAddExisting = onAdd,
+            )
+        }
         items(state.choices, key = { it.key }) { choice ->
             ReorderableItem(reorderableState, choice.key) {
                 ServerRow(
@@ -169,6 +209,57 @@ private fun ServerList(
                 TextButton(onClick = onOpenGuide, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(TLMR.strings.watch_party_server_guide))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrivateServerCard(
+    syncRelay: String,
+    onUseSync: () -> Unit,
+    onCreate: () -> Unit,
+    onAddExisting: () -> Unit,
+) {
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(MaterialTheme.padding.medium),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.mediumSmall),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Storage,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(TLMR.strings.watch_party_private_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            Text(
+                text = stringResource(TLMR.strings.watch_party_private_summary),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (syncRelay.isNotBlank()) {
+                Text(
+                    text = stringResource(TLMR.strings.watch_party_private_sync_ready),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Button(onClick = onUseSync, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(TLMR.strings.watch_party_private_use_sync))
+                }
+            }
+            FilledTonalButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(TLMR.strings.watch_party_private_create))
+            }
+            TextButton(onClick = onAddExisting, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(TLMR.strings.watch_party_private_add_existing))
             }
         }
     }

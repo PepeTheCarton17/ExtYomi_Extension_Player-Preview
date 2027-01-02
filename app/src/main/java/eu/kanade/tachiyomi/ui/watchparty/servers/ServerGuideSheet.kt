@@ -39,6 +39,7 @@ import eu.kanade.tachiyomi.ui.watchparty.components.SectionTitle
 import eu.kanade.tachiyomi.ui.watchparty.components.icon
 import eu.kanade.tachiyomi.ui.watchparty.components.text
 import eu.kanade.tachiyomi.ui.watchparty.room.StepText
+import eu.kanade.tachiyomi.util.system.DeviceCapabilities
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.tail.TLMR
@@ -54,6 +55,20 @@ internal fun ServerGuideSheet(onAdd: () -> Unit, onDismiss: () -> Unit) {
         subtitle = stringResource(TLMR.strings.watch_party_guide_intro),
         onDismissRequest = onDismiss,
     ) {
+        if (DeviceCapabilities.isWindowsSubsystemForAndroid) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Text(
+                    text = stringResource(MR.strings.relay_deploy_wsa_note),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(MaterialTheme.padding.medium),
+                )
+            }
+        }
         ChoiceRow(
             title = stringResource(TLMR.strings.watch_party_guide_device),
             options = GuideDevice.entries,
@@ -104,7 +119,9 @@ private fun MethodCard(method: GuideMethod, startsExpanded: Boolean) {
 
 @Composable
 private fun NumberedStep(number: Int, step: GuideStep) {
+    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+    val isWsa = DeviceCapabilities.isWindowsSubsystemForAndroid
     Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.mediumSmall)) {
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
             Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
@@ -115,16 +132,41 @@ private fun NumberedStep(number: Int, step: GuideStep) {
             Text(stringResource(step.text), style = MaterialTheme.typography.bodyMedium)
             step.command?.let { Command(it) }
             step.link?.let { link ->
-                FilledTonalButton(onClick = { uriHandler.openUri(link) }) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize),
-                    )
-                    Text(
-                        stringResource(TLMR.strings.watch_party_guide_open_page),
-                        Modifier.padding(start = ButtonDefaults.IconSpacing),
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                ) {
+                    if (isWsa) {
+                        FilledTonalButton(onClick = { context.copyToClipboard(link, link) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(ButtonDefaults.IconSize),
+                            )
+                            Text(
+                                stringResource(MR.strings.relay_deploy_copy_link),
+                                Modifier.padding(start = ButtonDefaults.IconSpacing),
+                            )
+                        }
+                    } else {
+                        FilledTonalButton(onClick = { uriHandler.openUri(link) }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(ButtonDefaults.IconSize),
+                            )
+                            Text(
+                                stringResource(TLMR.strings.watch_party_guide_open_page),
+                                Modifier.padding(start = ButtonDefaults.IconSpacing),
+                            )
+                        }
+                        IconButton(onClick = { context.copyToClipboard(link, link) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = stringResource(MR.strings.action_copy_to_clipboard),
+                            )
+                        }
+                    }
                 }
             }
         }

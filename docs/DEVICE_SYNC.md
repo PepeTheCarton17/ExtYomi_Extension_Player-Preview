@@ -77,8 +77,8 @@ automáticamente. El propio interruptor es local a cada dispositivo.
 2. En B, escanea ese QR (hay un botón **Escanear QR**) o pega el enlace en el único campo
    **Pega el enlace o el código de 8 dígitos** y pulsa **Unirse**. También funciona un código suelto
    de 8 dígitos si ambos dispositivos están en la misma LAN. Al escanear se rellenan
-   automáticamente el servidor relay y el campo del enlace; la contraseña **no** viaja en el QR y
-   hay que copiarla del otro dispositivo.
+   automáticamente el enlace y, si el emisor usa el relay integrado, su dirección; la contraseña
+   **no** viaja en el QR y hay que copiarla del otro dispositivo.
 3. El enlace/QR incluye **todas** las direcciones LAN de A (Wi-Fi, hotspot, VPN…) y el id de A, no
    solo una dirección. B envía el `CODE_CONFIRM` al relay si hay uno y, si no, lo intenta contra
    cada dirección hasta que una responde; solo si todas fallan usa el broadcast UDP como última
@@ -149,7 +149,7 @@ antiguo no siga apareciendo después de que el enlace se haya recuperado.
 
 En **Cualquier red** no hace falta configurar nada: la app intenta primero la red local y, si no hay ruta, usa automáticamente el relay integrado de ExtYomi (el mismo servidor de Ver con amigos), que acepta buzones cifrados en `/pairing/<código>/<destinatario>` y `/sync/<código>/<destinatario>`. Solo viaja ciphertext y cada buzón se drena al entregarse.
 
-El campo **Relay propio (opcional)** de Configuración > Red permite usar un Worker propio (BYOW). Por seguridad su URL no se incluye en el enlace de emparejamiento: pégala también en los demás dispositivos. El botón **Crear mi servidor en Cloudflare** abre el despliegue del mismo Worker desde el repositorio. Debe usar `https://` en compilaciones release. El servidor de ejemplo `tools/device-sync-relay/server.py` sigue siendo válido para un relay propio:
+El campo **Relay propio (opcional)** de Configuración > Red permite usar un Worker propio (BYOW). Por seguridad su URL no se incluye en el enlace de emparejamiento: pégala también en los demás dispositivos. El botón **Crear mi servidor en Cloudflare** abre una hoja guiada con el despliegue del mismo Worker desde el repositorio; en WSA ofrece copiar el enlace porque el navegador integrado no completa la página de Cloudflare. El mismo Worker sirve para sincronización y Ver con amigos: si ya tienes uno configurado en la otra función, la hoja permite aplicarlo con un toque. Debe usar `https://` en compilaciones release. El servidor de ejemplo `tools/device-sync-relay/server.py` sigue siendo válido para un relay propio:
 
 ```bash
 python3 tools/device-sync-relay/server.py --port 8789
