@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.variant.HasUnitTestBuilder
 import mihon.buildlogic.Config
 import mihon.buildlogic.getBuildTime
 import mihon.buildlogic.getCommitCount
@@ -379,7 +380,7 @@ androidComponents {
     beforeVariants { variantBuilder ->
         // AGP 9 only enables host unit tests for debug by default; CI validates the release variant.
         if (variantBuilder.buildType == "release") {
-            variantBuilder.enableUnitTest = true
+            (variantBuilder as HasUnitTestBuilder).enableUnitTest = true
         }
         // Disables standardBenchmark
         if (variantBuilder.buildType == "benchmark") {

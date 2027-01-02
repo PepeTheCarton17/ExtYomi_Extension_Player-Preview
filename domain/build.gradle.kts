@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.LibraryExtension
+import com.android.build.api.variant.HasUnitTestBuilder
 plugins {
     id("mihon.library")
     kotlin("plugin.serialization")
@@ -43,6 +44,6 @@ dependencies {
 
 androidComponents {
     beforeVariants { variantBuilder ->
-        variantBuilder.enableUnitTest = true
+        (variantBuilder as HasUnitTestBuilder).enableUnitTest = true
     }
 }
