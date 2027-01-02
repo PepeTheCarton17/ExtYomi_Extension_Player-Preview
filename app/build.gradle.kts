@@ -21,8 +21,8 @@ extensions.configure<ApplicationExtension> {
     defaultConfig {
         applicationId = "com.pepethecarton17.extyomi"
 
-        versionCode = 235
-        versionName = "0.4.50"
+        versionCode = 236
+        versionName = "0.4.51"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")

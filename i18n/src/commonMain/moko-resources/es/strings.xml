@@ -1441,6 +1441,7 @@
     <string name="changelog_0_4_50_3">Actualización de textos: corregidos los textos de Ver con amigos que mencionaban una app externa, incluidos nombres de servidores, invitaciones y la guía del servidor propio.</string>
     <string name="changelog_0_4_50_4">Compilación: actualizado R8 con AGP 9.5.3, Gradle 9.9.2 y Kotlin 2.4.21, eliminando las advertencias de metadatos de Kotlin y actualizando las acciones de CI.</string>
     <string name="changelog_0_4_50_5">Servidor propio: la guía de configuración ahora usa el servidor de Ver con amigos incluido en el repositorio de la app.</string>
+    <string name="changelog_0_4_51_1">Inicio: corregido el cierre al abrir la app en las compilaciones Preview causado porque R8 eliminaba el constructor de la base de datos de WorkManager.</string>
     <string name="pref_high_quality_renderer">Usar renderizador de alta calidad</string>
     <string name="pref_high_quality_renderer_fallback">El renderizador de alta calidad no está disponible en este dispositivo. Se usará el visor estándar.</string>
     <string name="av1_transcode_player">Convertir vídeos AV1 al vuelo</string>

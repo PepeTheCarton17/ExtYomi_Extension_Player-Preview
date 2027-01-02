@@ -130,6 +130,10 @@
 -keep class org.webrtc.** { *; }
 -keep class org.jni_zero.** { *; }
 
+# WorkManager instantiates its Room database implementation by reflection; R8 9.5 strips the
+# constructor without this rule, crashing startup with NoSuchMethodException.
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+
 # Optional platform/dependency APIs that R8 flags as missing on Android.
 -dontwarn androidx.window.extensions.**
 -dontwarn androidx.window.sidecar.**
