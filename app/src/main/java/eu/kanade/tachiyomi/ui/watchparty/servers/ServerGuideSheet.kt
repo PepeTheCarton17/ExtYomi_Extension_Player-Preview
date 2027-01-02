@@ -67,6 +67,11 @@ internal fun ServerGuideSheet(onAdd: () -> Unit, onDismiss: () -> Unit) {
         }
         SectionTitle(stringResource(TLMR.strings.watch_party_guide_finish))
         FINISH_STEPS.forEachIndexed { index, step -> NumberedStep(index + 1, GuideStep(step)) }
+        Text(
+            stringResource(TLMR.strings.watch_party_guide_sync_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(TLMR.strings.watch_party_server_add))
         }

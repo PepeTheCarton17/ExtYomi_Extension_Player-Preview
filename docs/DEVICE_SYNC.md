@@ -149,13 +149,13 @@ antiguo no siga apareciendo después de que el enlace se haya recuperado.
 
 En **Cualquier red** no hace falta configurar nada: la app intenta primero la red local y, si no hay ruta, usa automáticamente el relay integrado de ExtYomi (el mismo servidor de Ver con amigos), que acepta buzones cifrados en `/pairing/<código>/<destinatario>` y `/sync/<código>/<destinatario>`. Solo viaja ciphertext y cada buzón se drena al entregarse.
 
-El campo **Relay propio (opcional)** de Configuración > Red permite usar otro servidor. Si se rellena, se incluye en el enlace de emparejamiento para que el otro dispositivo no tenga que configurarlo. Debe usar `https://` en compilaciones release. El servidor de ejemplo `tools/device-sync-relay/server.py` sigue siendo válido para un relay propio:
+El campo **Relay propio (opcional)** de Configuración > Red permite usar un Worker propio (BYOW). Por seguridad su URL no se incluye en el enlace de emparejamiento: pégala también en los demás dispositivos. El botón **Crear mi servidor en Cloudflare** abre el despliegue del mismo Worker desde el repositorio. Debe usar `https://` en compilaciones release. El servidor de ejemplo `tools/device-sync-relay/server.py` sigue siendo válido para un relay propio:
 
 ```bash
 python3 tools/device-sync-relay/server.py --port 8789
 ```
 
-El relay integrado vive en `tools/watch-party-server`. Tras actualizar su código hay que desplegarlo una vez con `npx wrangler deploy` para activar las rutas de buzón y la migración del Durable Object `Mailbox`. Los mensajes caducan a los 15 minutos; cada buzón admite hasta 32 mensajes / 600.000 caracteres y un `GET` devuelve como máximo 16.
+El relay integrado vive en `tools/watch-party-server`. Tras actualizar su código hay que desplegarlo una vez con `npx wrangler deploy` para activar las rutas de buzón y la migración del Durable Object `Mailbox`. Los mensajes caducan a los 15 minutos; cada buzón admite hasta 32 mensajes / 600.000 caracteres y un `GET` devuelve como máximo 16. El Worker compartido exige la cabecera `X-App-Key` (secreto `APP_KEYS`) y aplica un límite diario de 75.000 peticiones globales y 20.000 por código; al superarlo responde `429` con `X-ExtYomi-Error: daily_limit` y, si se satura el limitador, `busy`. La app muestra esos avisos y ofrece crear un Worker propio con límites independientes.
 
 Cada buzón va dirigido a un destinatario y solo ese dispositivo lo drena con su `GET`. Los mensajes cifrados validan el destinatario (`to`) antes de aplicarse. Hay que instalar la versión corregida en **ambos** dispositivos.
 

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.watchparty.connection
 
+import eu.kanade.tachiyomi.data.relay.AppRelay
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -88,6 +89,7 @@ object InvitationLink {
     fun serversOf(texts: List<String>): List<PartyServer> = texts.take(MAX_SERVERS).mapNotNull(::serverOf)
 
     fun textOf(server: PartyServer): String = when (server) {
+        is Relay.ExtYomi -> server.address
         is Relay.App -> APP_SERVER
         is PartyServer.Public -> PUBLIC_SERVERS
         is PartyServer.Syncplay -> SYNCPLAY
@@ -95,6 +97,7 @@ object InvitationLink {
     }
 
     private fun serverOf(text: String): PartyServer? = when (text) {
+        AppRelay.EXTYOMI_ADDRESS -> Relay.ExtYomi
         APP_SERVER -> Relay.App
         PUBLIC_SERVERS -> PartyServer.Public
         SYNCPLAY -> PartyServer.Syncplay

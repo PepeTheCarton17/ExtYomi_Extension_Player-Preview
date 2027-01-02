@@ -93,12 +93,14 @@ object Notifications {
     const val ID_HTTP_SERVER = -901
 
     /**
-     * Notification channels and ids used by watch parties.
+     * Notification channels and ids used by watch parties and device sync.
      */
     const val CHANNEL_WATCH_PARTY = "watch_party_channel"
     const val CHANNEL_WATCH_PARTY_REQUESTS = "watch_party_requests_channel"
     const val ID_WATCH_PARTY = -1001
     const val ID_WATCH_PARTY_REQUEST = -1002
+    const val CHANNEL_DEVICE_SYNC = "device_sync_channel"
+    const val ID_DEVICE_SYNC_LIMIT = -1003
 
     /**
      * Notification channel and ids used for app and extension updates.
@@ -209,6 +211,10 @@ object Notifications {
                 },
                 buildNotificationChannel(CHANNEL_WATCH_PARTY_REQUESTS, IMPORTANCE_HIGH) {
                     setName(context.stringResource(TLMR.strings.watch_party_requests))
+                },
+                buildNotificationChannel(CHANNEL_DEVICE_SYNC, IMPORTANCE_DEFAULT) {
+                    setName(context.stringResource(MR.strings.device_sync_notification_channel))
+                    setShowBadge(false)
                 },
                 buildNotificationChannel(CHANNEL_APP_UPDATE, IMPORTANCE_DEFAULT) {
                     setGroup(GROUP_APK_UPDATES)

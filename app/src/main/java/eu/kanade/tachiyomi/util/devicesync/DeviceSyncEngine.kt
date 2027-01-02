@@ -116,6 +116,12 @@ object DeviceSyncEngine {
     /** The relay URL is invalid (for example http:// in a release build). */
     const val RELAY_URL_INVALID = "RELAY_URL_INVALID"
 
+    /** The shared relay's daily event limit was reached; BYOW is offered to raise it. */
+    const val RELAY_DAILY_LIMIT = "RELAY_DAILY_LIMIT"
+    const val RELAY_BUSY = "RELAY_BUSY"
+    const val RELAY_AUTH_ERROR = "RELAY_AUTH_ERROR"
+    private val RELAY_NOTICES = setOf(RELAY_DAILY_LIMIT, RELAY_BUSY, RELAY_AUTH_ERROR)
+
     /**
      * A single cycle without a route is routine: mailboxes and ACKs arrive out of phase with our
      * own sends. Only after this long with no real evidence of progress do we call it a dead link.
@@ -487,7 +493,8 @@ object DeviceSyncEngine {
         init(context)
         stop()
         // Never trust an insecure/invalid relay carried by an invite; LAN still works without it.
-        val invitedRelay = storedDeviceSyncRelayUrl(invite.relayUrl).orEmpty()
+        // A blank relay in the invite means the host's own BYOW relay is private: keep our own.
+        val invitedRelay = resolveInvitedRelayUrl(invite.relayUrl, config.relayUrl)
         // Remember the relay and the unfinished join: without them the joiner loses the only path
         // to the host and is dumped back to the code screen after a restart.
         config.peers.filter { it.code != invite.code }.forEach { requireStore().forgetPeer(it.deviceId) }
@@ -1461,6 +1468,7 @@ object DeviceSyncEngine {
         config = config.copy(networkMode = mode, networkModeChosen = true)
         requireStore().saveConfig(config)
         transport.relayUrl = effectiveRelayUrl()
+        clearRelayNotice()
         _state.value = _state.value.copy(
             networkMode = mode,
             error = if (_state.value.error == RELAY_URL_INVALID) null else _state.value.error,
@@ -1483,6 +1491,7 @@ object DeviceSyncEngine {
         config = config.copy(relayUrl = normalized)
         requireStore().saveConfig(config)
         transport.relayUrl = effectiveRelayUrl()
+        clearRelayNotice()
         _state.value = _state.value.copy(
             relayUrl = normalized,
             error = if (_state.value.error == RELAY_URL_INVALID) null else _state.value.error,
@@ -2732,14 +2741,38 @@ object DeviceSyncEngine {
         } else {
             listOf("/pairing", "/sync")
         }
-        paths.forEach { path ->
-            val messages = runCatching { transport.relayPoll(code, path, config.deviceId).getOrThrow() }
-                .getOrDefault(emptyList())
+        for (path in paths) {
+            val result = transport.relayPoll(code, path, config.deviceId)
+            noteRelayResult(result)
+            if (result.exceptionOrNull() is DeviceSyncRelayException) return
+            val messages = result.getOrDefault(emptyList())
             messages.forEach { body ->
                 // One malformed message must not kill the whole polling job.
                 runCatching { handleMessage(path, body) }
             }
         }
+    }
+
+    private fun noteRelayResult(result: Result<*>) {
+        val failure = (result.exceptionOrNull() as? DeviceSyncRelayException)?.failure
+        if (failure != null) {
+            val sentinel = when (failure) {
+                DeviceSyncRelayFailure.DAILY_LIMIT -> RELAY_DAILY_LIMIT
+                DeviceSyncRelayFailure.BUSY -> RELAY_BUSY
+                DeviceSyncRelayFailure.AUTH -> RELAY_AUTH_ERROR
+            }
+            if (_state.value.error != sentinel) _state.value = _state.value.copy(error = sentinel)
+            appContext?.let { DeviceSyncNotifier.show(it, sentinel) }
+        } else if (result.isSuccess) {
+            clearRelayNotice()
+        }
+    }
+
+    private fun clearRelayNotice() {
+        if (_state.value.error in RELAY_NOTICES) {
+            _state.value = _state.value.copy(error = null)
+        }
+        appContext?.let(DeviceSyncNotifier::clear)
     }
 
     private suspend fun sendPairing(target: DevicePairingMessage, type: String) {
@@ -2774,7 +2807,9 @@ object DeviceSyncEngine {
             if (result.isSuccess) break
         }
         if (attempts.none { it.isSuccess } && relay.isNotBlank() && recipient.isNotBlank()) {
-            attempts += transport.relaySend(target.code, "/pairing", body, recipient)
+            val result = transport.relaySend(target.code, "/pairing", body, recipient)
+            attempts += result
+            noteRelayResult(result)
         }
         if (attempts.any { it.isSuccess }) {
             if (_state.value.error == NO_PATH_ERROR || _state.value.error == WAITING_WIFI) {
@@ -2848,7 +2883,9 @@ object DeviceSyncEngine {
             }
         }
         if (!directSent && relay.isNotBlank() && target.from.isNotBlank()) {
-            attempts += transport.relaySend(messageCode, "/sync", envelope, target.from)
+            val result = transport.relaySend(messageCode, "/sync", envelope, target.from)
+            attempts += result
+            noteRelayResult(result)
         }
         if (attempts.any { it.isSuccess }) {
             val result = if (directSent) DeviceSyncDelivery.DIRECT else DeviceSyncDelivery.RELAY

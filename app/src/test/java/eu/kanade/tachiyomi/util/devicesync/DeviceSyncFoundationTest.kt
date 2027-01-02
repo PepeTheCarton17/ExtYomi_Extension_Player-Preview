@@ -601,6 +601,31 @@ class DeviceSyncFoundationTest {
     }
 
     @Test
+    fun `custom byow relay is private and never written in pairing links`() {
+        assertEquals(
+            "",
+            pairingRelayUrl(DeviceSyncNetworkMode.ANY, "https://my-worker.example.workers.dev"),
+        )
+        assertEquals(
+            DEFAULT_DEVICE_SYNC_RELAY_URL,
+            pairingRelayUrl(DeviceSyncNetworkMode.ANY, ""),
+        )
+        assertEquals("", pairingRelayUrl(DeviceSyncNetworkMode.WIFI, ""))
+        assertEquals(
+            "https://mine.example",
+            resolveInvitedRelayUrl("", "https://mine.example"),
+        )
+        assertEquals(
+            "",
+            resolveInvitedRelayUrl(DEFAULT_DEVICE_SYNC_RELAY_URL, "https://mine.example"),
+        )
+        assertEquals(
+            "https://other.example",
+            resolveInvitedRelayUrl("https://other.example", "https://mine.example"),
+        )
+    }
+
+    @Test
     fun `relay url is normalized and rejects insecure addresses unless allowed`() {
         assertEquals(
             "https://relay.example.com",

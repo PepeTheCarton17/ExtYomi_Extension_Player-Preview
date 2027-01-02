@@ -30,6 +30,20 @@ async function isWithinMailboxLimit(request, env) {
   return success
 }
 
+/** A non-negative integer from the environment, or the built-in limit when it's missing or not a valid number. */
+function limitFrom(value, fallback) {
+  if (typeof value !== 'string' && typeof value !== 'number') return fallback
+  if (typeof value === 'string' && value.trim() === '') return fallback
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : fallback
+}
+
+const mailboxError = (code) =>
+  new Response(code, {
+    status: 429,
+    headers: { 'Content-Type': 'text/plain', 'X-ExtYomi-Error': code },
+  })
+
 async function listRooms(request, env) {
   if (request.method !== 'GET' || !isApp(request)) return new Response(null, { status: 400 })
   if (!(await isWithinLimit(request, env))) return new Response(null, { status: 429 })
@@ -49,7 +63,12 @@ async function handleMailbox(request, env, kind, code, encodedRecipient) {
     return new Response(null, { status: 400 })
   }
   if (recipient.length === 0 || recipient.length > MAILBOX.maxRecipientChars) return new Response(null, { status: 400 })
-  if (!(await isWithinMailboxLimit(request, env))) return new Response(null, { status: 429 })
+  if (!(await isWithinMailboxLimit(request, env))) return mailboxError('busy')
+  const globalLimit = limitFrom(env.MAILBOX_DAILY_LIMIT, MAILBOX.globalDaily)
+  const codeLimit = limitFrom(env.MAILBOX_CODE_DAILY_LIMIT, MAILBOX.codeDaily)
+  if ((await env.DIRECTORY.getByName('quota').consumeMailbox(code, globalLimit, codeLimit)) === 'daily') {
+    return mailboxError('daily_limit')
+  }
   const mailbox = env.MAILBOXES.getByName(code)
   if (request.method === 'GET') return Response.json(await mailbox.poll(kind, recipient))
   if (Number(request.headers.get('Content-Length')) > MAILBOX.maxBodyChars * 4) return new Response(null, { status: 413 })

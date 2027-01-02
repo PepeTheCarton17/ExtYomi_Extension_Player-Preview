@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class ServerChoicesTest {
+    private val extyomi = ServerChoice(Relay.ExtYomi)
     private val app = ServerChoice(Relay.App)
     private val public = ServerChoice(PartyServer.Public)
     private val syncplay = ServerChoice(PartyServer.Syncplay)
@@ -11,23 +12,30 @@ class ServerChoicesTest {
 
     @Test
     fun `the server of the app is the first one until the user decides`() {
-        assertEquals(listOf(app, public, syncplay), ServerChoices.parse(""))
+        assertEquals(listOf(extyomi, app, public, syncplay), ServerChoices.parse(""))
     }
 
     @Test
     fun `the order and the ones turned off are kept`() {
-        val choices = listOf(public, syncplay, own, app.copy(isEnabled = false))
+        val choices = listOf(public, syncplay, own, extyomi, app.copy(isEnabled = false))
         assertEquals(choices, ServerChoices.parse(ServerChoices.format(choices)))
     }
 
     @Test
-    fun `a server the app adds later goes last`() {
-        assertEquals(listOf(own, app, public, syncplay), ServerChoices.parse(ServerChoices.format(listOf(own, app))))
+    fun `a legacy list gets the new own server before the old app relay`() {
+        assertEquals(
+            listOf(extyomi, app, public, syncplay),
+            ServerChoices.parse(ServerChoices.format(listOf(app, public, syncplay))),
+        )
+        assertEquals(
+            listOf(own, extyomi, app, public, syncplay),
+            ServerChoices.parse(ServerChoices.format(listOf(own, app))),
+        )
     }
 
     @Test
     fun `what isn't an address is left out`() {
-        assertEquals(listOf(app, public, syncplay), ServerChoices.parse("not an address\napp\napp"))
+        assertEquals(listOf(extyomi, app, public, syncplay), ServerChoices.parse("not an address\napp\napp"))
     }
 
     @Test
@@ -36,6 +44,7 @@ class ServerChoicesTest {
             listOf(
                 own.copy(name = "- Mi casa, app"),
                 own.copy(Relay.Own("https://b.org"), false, "Dos"),
+                extyomi,
                 app,
                 public,
                 syncplay,
