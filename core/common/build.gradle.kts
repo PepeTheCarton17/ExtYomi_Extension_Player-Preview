@@ -62,3 +62,9 @@ dependencies {
     testImplementation(libs.bundles.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
+
+androidComponents {
+    beforeVariants { variantBuilder ->
+        variantBuilder.enableUnitTest = true
+    }
+}

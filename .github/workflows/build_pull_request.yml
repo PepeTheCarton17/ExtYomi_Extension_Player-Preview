@@ -56,9 +56,9 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             if [ "$attempt" -eq 1 ]; then
-              ./gradlew spotlessCheck && exit 0
+              ./gradlew spotlessCheck --warning-mode none && exit 0
             else
-              ./gradlew spotlessCheck --refresh-dependencies && exit 0
+              ./gradlew spotlessCheck --refresh-dependencies --warning-mode none && exit 0
             fi
             echo "spotlessCheck failed (attempt $attempt), purging cached ktlint and retrying…"
             rm -rf ~/.gradle/caches/modules-2/metadata-*/descriptors/com.pinterest.ktlint
@@ -69,11 +69,11 @@ jobs:
 
       - name: Build app
         timeout-minutes: 45
-        run: ./gradlew assembleRelease --warning-mode all
+        run: ./gradlew assembleRelease --warning-mode none
 
       - name: Run unit tests
         timeout-minutes: 20
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew testReleaseUnitTest --warning-mode none
 
       - name: Upload APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

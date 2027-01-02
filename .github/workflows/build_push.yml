@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
   # No `pull_request`: on a PR, `build_pull_request.yml` already runs
-  # `assembleRelease` + `testDebugUnitTest`, which compiles the same sources and
+  # `assembleRelease` + `testReleaseUnitTest`, which compiles the same sources and
   # exercises the same JVM unit tests. Running this debug job in parallel duplicated
   # every PR build (and its dependency downloads, which is what got rate-limited).
 
@@ -43,7 +43,7 @@ jobs:
         # Same retry as the PR build: Spotless downloads ktlint-cli lazily.
         run: |
           for attempt in 1 2 3; do
-            ./gradlew spotlessCheck && exit 0
+            ./gradlew spotlessCheck --warning-mode none && exit 0
             echo "spotlessCheck failed (attempt $attempt), retrying…"
             sleep 20
           done
@@ -51,7 +51,7 @@ jobs:
 
       - name: Build app
         timeout-minutes: 40
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug --warning-mode none
 
       # No test step: `build_pull_request.yml` already runs the same JVM tests against the
       # release variant, from the same `src/test` sources. This job only produces the side-by-side

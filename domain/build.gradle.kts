@@ -40,3 +40,9 @@ dependencies {
     testImplementation(kotlinx.coroutines.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
+
+androidComponents {
+    beforeVariants { variantBuilder ->
+        variantBuilder.enableUnitTest = true
+    }
+}

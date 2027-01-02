@@ -40,7 +40,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :resolver:assembleRelease --no-daemon --stacktrace
+        run: ./gradlew :resolver:assembleRelease --no-daemon --stacktrace --warning-mode none
 
       # The resolver is an extension and needs one universal APK (all ABIs).
       - name: Normalize APK name

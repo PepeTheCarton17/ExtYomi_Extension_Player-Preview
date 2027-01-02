@@ -377,6 +377,10 @@ dependencies {
 
 androidComponents {
     beforeVariants { variantBuilder ->
+        // AGP 9 only enables host unit tests for debug by default; CI validates the release variant.
+        if (variantBuilder.buildType == "release") {
+            variantBuilder.enableUnitTest = true
+        }
         // Disables standardBenchmark
         if (variantBuilder.buildType == "benchmark") {
             variantBuilder.enable = variantBuilder.productFlavors.containsAll(
