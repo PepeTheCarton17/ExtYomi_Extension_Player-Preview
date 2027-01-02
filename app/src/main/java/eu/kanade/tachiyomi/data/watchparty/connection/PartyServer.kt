@@ -56,7 +56,7 @@ sealed interface Relay : PartyServer {
 
     /** The one of the app. Its address isn't shown anywhere, so invitations only say that it's this one. */
     data object App : Relay {
-        override val address = AppRelay.ADDRESS
+        override val address = AppRelay.WATCH_PARTY_ADDRESS
         override val headers: Headers = AppRelay.headers
     }
 

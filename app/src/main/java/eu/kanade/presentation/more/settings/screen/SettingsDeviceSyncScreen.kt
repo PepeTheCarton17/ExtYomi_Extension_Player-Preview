@@ -109,7 +109,7 @@ object SettingsDeviceSyncScreen : SearchableSettings {
         val localVariant = state.variant.ifBlank { localDeviceSyncVariant() }
         // In WIFI mode the relay is disabled even if a URL is stored for later use.
         val effectiveRelayUrl = if (state.networkMode == DeviceSyncNetworkMode.ANY) {
-            state.relayUrl.trim().ifBlank { AppRelay.ADDRESS }
+            state.relayUrl.trim().ifBlank { AppRelay.DEVICE_SYNC_ADDRESS }
         } else {
             ""
         }

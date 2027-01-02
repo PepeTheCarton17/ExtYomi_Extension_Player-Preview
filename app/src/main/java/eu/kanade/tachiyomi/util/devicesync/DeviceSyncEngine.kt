@@ -2726,7 +2726,13 @@ object DeviceSyncEngine {
             _state.value.phase == DeviceSyncPhase.JOIN_WAITING_ACK
         val code = (if (joining) joinTarget?.code ?: config.code else config.code).orEmpty()
         if (code.isBlank() || transport.relayUrl.isBlank()) return
-        listOf("/pairing", "/sync").forEach { path ->
+        // Once paired, pairing mailboxes are no longer needed: polling only /sync halves relay traffic.
+        val paths = if (_state.value.phase == DeviceSyncPhase.PAIRED) {
+            listOf("/sync")
+        } else {
+            listOf("/pairing", "/sync")
+        }
+        paths.forEach { path ->
             val messages = runCatching { transport.relayPoll(code, path, config.deviceId).getOrThrow() }
                 .getOrDefault(emptyList())
             messages.forEach { body ->

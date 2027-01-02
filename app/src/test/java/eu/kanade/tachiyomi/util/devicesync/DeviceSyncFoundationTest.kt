@@ -567,11 +567,12 @@ class DeviceSyncFoundationTest {
 
     @Test
     fun `default device sync relay is the integrated app relay`() {
-        assertEquals(AppRelay.ADDRESS, DEFAULT_DEVICE_SYNC_RELAY_URL)
-        assertTrue(isDefaultDeviceSyncRelay(AppRelay.ADDRESS))
-        assertTrue(isDefaultDeviceSyncRelay("${AppRelay.ADDRESS}/"))
+        assertEquals(AppRelay.DEVICE_SYNC_ADDRESS, DEFAULT_DEVICE_SYNC_RELAY_URL)
+        assertTrue(isDefaultDeviceSyncRelay(AppRelay.DEVICE_SYNC_ADDRESS))
+        assertTrue(isDefaultDeviceSyncRelay("${AppRelay.DEVICE_SYNC_ADDRESS}/"))
+        assertFalse(isDefaultDeviceSyncRelay(AppRelay.WATCH_PARTY_ADDRESS))
         assertFalse(isDefaultDeviceSyncRelay("https://relay.example.com"))
-        assertEquals("", storedDeviceSyncRelayUrl(AppRelay.ADDRESS, allowInsecure = false))
+        assertEquals("", storedDeviceSyncRelayUrl(AppRelay.DEVICE_SYNC_ADDRESS, allowInsecure = false))
         assertEquals(
             "https://relay.example.com",
             storedDeviceSyncRelayUrl("relay.example.com", allowInsecure = false),

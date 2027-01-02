@@ -5,11 +5,11 @@ import eu.kanade.tachiyomi.util.system.isReleaseBuildType
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** The relay the app runs itself; ANY mode uses it whenever no own relay is configured. */
-internal const val DEFAULT_DEVICE_SYNC_RELAY_URL = AppRelay.ADDRESS
+internal const val DEFAULT_DEVICE_SYNC_RELAY_URL = AppRelay.DEVICE_SYNC_ADDRESS
 
-/** True when [url] points to the shared app relay, the only one that receives its app key. */
+/** True when [url] points to the shared device sync relay, the only one that receives its app key. */
 internal fun isDefaultDeviceSyncRelay(url: String): Boolean =
-    url.trim().trimEnd('/') == AppRelay.ADDRESS
+    url.trim().trimEnd('/') == AppRelay.DEVICE_SYNC_ADDRESS
 
 /**
  * Normalizes a relay URL for storage. Null means invalid; blank means no own relay and the

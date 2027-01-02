@@ -21,7 +21,7 @@ You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up) and No
 
     npm install
     npx wrangler login      # opens the browser
-    npx wrangler deploy     # prints https://watch-party.<your-name>.workers.dev
+    npx wrangler deploy     # prints https://watchserverextyomi.<your-subdomain>.workers.dev
 
 Open that address followed by `/health`: it has to say `ok`. Then add the address, without `/health`, in ExtYomi under
 More > Watch party > Settings > Watch party servers > Add your own server.
