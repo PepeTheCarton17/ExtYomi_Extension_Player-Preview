@@ -1,14 +1,16 @@
+import mihon.buildlogic.configureKmpAndroid
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 
 plugins {
-    id("mihon.library")
+    id("com.android.kotlin.multiplatform.library")
     kotlin("multiplatform")
 }
 
+configureKmpAndroid(namespace = "tachiyomi.source.local")
+
 kotlin {
-    androidTarget()
     sourceSets {
-        val commonMain by getting {
+        commonMain {
             dependencies {
                 implementation(projects.sourceApi)
                 api(projects.i18n)
@@ -17,7 +19,7 @@ kotlin {
                 implementation(libs.unifile)
             }
         }
-        val androidMain by getting {
+        androidMain {
             dependencies {
                 implementation(projects.core.archive)
                 implementation(projects.core.common)
@@ -27,6 +29,9 @@ kotlin {
                 implementation(projects.domain)
 
                 implementation(kotlinx.bundles.serialization)
+
+                // FFmpeg-kit
+                implementation(aniyomilibs.ffmpeg.kit)
             }
         }
     }
@@ -38,19 +43,5 @@ kotlin {
             "-Xexpect-actual-classes",
             "-opt-in=kotlinx.serialization.ExperimentalSerializationApi",
         )
-    }
-}
-
-android {
-    namespace = "tachiyomi.source.local"
-
-    defaultConfig {
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles("consumer-rules.pro")
-    }
-
-    dependencies {
-        // FFmpeg-kit
-        implementation(aniyomilibs.ffmpeg.kit)
     }
 }

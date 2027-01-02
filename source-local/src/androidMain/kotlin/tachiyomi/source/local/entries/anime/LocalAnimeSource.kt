@@ -158,9 +158,11 @@ actual class LocalAnimeSource(
 
     // TODO: Should be replaced when Anime Extensions get to 1.15
 
+    @Suppress("DEPRECATION")
     @Deprecated("Use the non-RxJava API instead", replaceWith = ReplaceWith("getPopularAnime"))
     override fun fetchPopularAnime(page: Int) = fetchSearchAnime(page, "", PopularFilters)
 
+    @Suppress("DEPRECATION")
     @Deprecated("Use the non-RxJava API instead", replaceWith = ReplaceWith("getLatestUpdates"))
     override fun fetchLatestUpdates(page: Int) = fetchSearchAnime(page, "", LatestFilters)
 

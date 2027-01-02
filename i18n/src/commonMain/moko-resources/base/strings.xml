@@ -1575,6 +1575,11 @@
     <string name="changelog_0_4_49_2">Device sync: choose between Wi-Fi on the same network or Any network with a relay server, move sync options to a Settings screen, apply existing preferences when a device is paired, stop syncing device-specific keys and refresh error messages.</string>
     <string name="changelog_0_4_49_3">Watch together: watch parties with link or QR invitations, chat, reactions, polls, friends, host video sharing, Wi-Fi and any-network connections, Syncplay, mini bar on Home, player and Cast controls, and server settings.</string>
     <string name="changelog_0_4_49_4">Appearance and fixes: Honoka icon rescaled to fit the adaptive icon safe area; relay URL validation, synced preference type checks and stability fixes for watch parties and device sync.</string>
+    <string name="changelog_0_4_50_1">Reader: fixed the crash when opening a manga caused by the missing image decoder, and auto-scroll now moves continuously and updates the read page with the high quality renderer.</string>
+    <string name="changelog_0_4_50_2">Watch together: custom profile photo shared with the room, shown in the lobby, participant list, chat, polls and mini bar, with the option to remove it.</string>
+    <string name="changelog_0_4_50_3">Texts update: fixed the Watch together texts that mentioned an external app, including server names, invitations and the self-hosted server guide.</string>
+    <string name="changelog_0_4_50_4">Build: updated R8 with AGP 9.5.3, Gradle 9.9.2 and Kotlin 2.4.21, removing the Kotlin metadata warnings and updating the CI actions.</string>
+    <string name="changelog_0_4_50_5">Self-hosted server: the setup guide now points to the watch party server included in the app repository.</string>
     <string name="pref_high_quality_renderer">Use high quality renderer</string>
     <string name="pref_high_quality_renderer_fallback">The high quality renderer is not available on this device. Using the standard viewer.</string>
     <string name="av1_transcode_player">Convert AV1 videos on the fly</string>

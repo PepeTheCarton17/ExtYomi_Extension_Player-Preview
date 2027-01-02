@@ -1,15 +1,20 @@
+import mihon.buildlogic.configureKmpAndroid
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 
 plugins {
-    id("mihon.library")
+    id("com.android.kotlin.multiplatform.library")
     kotlin("multiplatform")
     kotlin("plugin.serialization")
 }
 
+configureKmpAndroid(
+    namespace = "eu.kanade.tachiyomi.source",
+    consumerProguard = "consumer-proguard.pro",
+)
+
 kotlin {
-    androidTarget()
     sourceSets {
-        val commonMain by getting {
+        commonMain {
             dependencies {
                 api(kotlinx.serialization.json)
                 api(libs.injekt)
@@ -21,7 +26,7 @@ kotlin {
                 implementation(compose.runtime)
             }
         }
-        val androidMain by getting {
+        androidMain {
             dependencies {
                 implementation(projects.core.common)
                 api(libs.preferencektx)
@@ -36,13 +41,5 @@ kotlin {
     @OptIn(ExperimentalKotlinGradlePluginApi::class)
     compilerOptions {
         freeCompilerArgs.add("-Xexpect-actual-classes")
-    }
-}
-
-android {
-    namespace = "eu.kanade.tachiyomi.source"
-
-    defaultConfig {
-        consumerProguardFile("consumer-proguard.pro")
     }
 }

@@ -379,7 +379,7 @@ actual class LocalMangaSource(
                     }
                 }
                 is Format.Image -> {
-                    format.file.openInputStream()?.use { coverManager.update(manga, it) }
+                    format.file.openInputStream().use { coverManager.update(manga, it) }
                 }
             }
         } catch (e: Throwable) {

@@ -1,6 +1,6 @@
 buildscript {
     dependencies {
-        classpath(libs.android.shortcut.gradle)
+        classpath(kotlinx.gradle)
     }
 }
 

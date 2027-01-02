@@ -25,6 +25,7 @@ class HostedRoom(
     hostName: String,
     settings: RoomSettings,
     hostPersonMark: String? = null,
+    hostAvatar: String? = null,
     private val isBlocked: (deviceId: String) -> Boolean = { false },
     private val isFriend: (mark: String) -> Boolean = { false },
     private val isOpenToAnyone: () -> Boolean = { true },
@@ -38,6 +39,16 @@ class HostedRoom(
         participants = listOf(Participant(hostId, hostName.cleaned(MAX_NAME_LENGTH), personMark = hostPersonMark)),
     )
         private set
+
+    /** Pictures kept apart from [room], so a status update doesn't resend them all. */
+    private val avatars = mutableMapOf<String, String>().apply {
+        PartyAvatar.clean(hostAvatar)?.let { put(hostId, it) }
+    }
+
+    /** Pictures of those still waiting to be let in, by their id. */
+    private val joinAvatars = mutableMapOf<String, String?>()
+
+    val participantAvatars: Map<String, String> get() = avatars.toMap()
 
     /** Those who asked to join, with their names by id. */
     var joinRequests = emptyMap<String, String>()
@@ -113,7 +124,9 @@ class HostedRoom(
             // It also ends the connection, or whoever keeps it open would go on receiving everything unseen.
             is ParticipantMessage.Leave -> refuse(participantId, RemovalReason.Refused) + remove(participantId)
 
-            is ParticipantMessage.Rename -> onRename(participant, message.name)
+            is ParticipantMessage.Rename -> onRename(participant, message)
+
+            is ParticipantMessage.SetAvatar -> onSetAvatar(participant, message.avatar)
 
             is ParticipantMessage.Chat -> onChat(participant, message.text)
 
@@ -167,6 +180,7 @@ class HostedRoom(
 
     private fun onJoin(participantId: String, join: ParticipantMessage.Join): List<Delivery> {
         val name = join.name.cleaned(MAX_NAME_LENGTH).ifEmpty { return refuse(participantId, RemovalReason.Refused) }
+        val avatar = PartyAvatar.clean(join.avatar)
         val known = participant(participantId)
         val deviceId = join.deviceId?.take(MAX_ID_LENGTH)
         val personMark = join.personMark?.take(MAX_ID_LENGTH)
@@ -179,7 +193,7 @@ class HostedRoom(
 
             known != null ->
                 if (mayRejoin(join)) {
-                    admit(known.copy(name = name, isConnected = true))
+                    admit(known.copy(name = name, isConnected = true), avatar)
                 } else {
                     refuse(participantId, RemovalReason.Refused)
                 }
@@ -195,6 +209,7 @@ class HostedRoom(
                     return refuse(participantId, RemovalReason.RoomFull)
                 }
                 joinRequests = joinRequests + (participantId to name)
+                joinAvatars[participantId] = avatar
                 remember(participantId, deviceId)
                 personMark?.let { personMarks[participantId] = it }
                 listOf(Delivery(participantId, HostMessage.WaitingForApproval))
@@ -202,7 +217,7 @@ class HostedRoom(
 
             else -> {
                 remember(participantId, deviceId)
-                admit(Participant(participantId, name, personMark = personMark))
+                admit(Participant(participantId, name, personMark = personMark), avatar)
             }
         }
     }
@@ -276,6 +291,7 @@ class HostedRoom(
         val name = joinRequests[participantId] ?: return emptyList()
         joinRequests = joinRequests - participantId
         val personMark = personMarks.remove(participantId)
+        val avatar = joinAvatars.remove(participantId)
         return when {
             !accept -> {
                 deviceIds.remove(participantId)?.let { refuseDevice(it, name) }
@@ -284,7 +300,7 @@ class HostedRoom(
 
             isFullFor(deviceIds[participantId]) -> refuse(participantId, RemovalReason.RoomFull)
 
-            else -> admit(Participant(participantId, name, personMark = personMark))
+            else -> admit(Participant(participantId, name, personMark = personMark), avatar)
         }
     }
 
@@ -298,7 +314,7 @@ class HostedRoom(
         if (refusedDevices.remove(deviceId) != null) allowedDevices += deviceId
     }
 
-    private fun admit(participant: Participant): List<Delivery> {
+    private fun admit(participant: Participant, avatar: String?): List<Delivery> {
         val previous = previousOf(participant.id)
         previous.forEach { remove(it.id) }
         if (participant.id !in rejoinTokens) unaware += participant.id
@@ -307,9 +323,20 @@ class HostedRoom(
         // Coming in again doesn't give back what the host took.
         val isMuted = participant.isMuted || previous.any { it.isMuted } || deviceIds[participant.id] in mutedDevices
         val admitted = participant.copy(isMuted = isMuted)
+        val avatarChanged = setAvatar(participant.id, avatar)
         room = room.copy(participants = others + admitted)
+        val existingAvatars = avatars
+            .map { (id, picture) -> Delivery(participant.id, HostMessage.Avatar(id, picture)) }
+        val changedAvatar = if (avatarChanged) {
+            listOf(Delivery(null, HostMessage.Avatar(participant.id, avatars[participant.id])))
+        } else {
+            emptyList()
+        }
         return previous.flatMap { refuse(it.id, RemovalReason.Refused) } +
-            listOf(Delivery(participant.id, HostMessage.Welcome(token, room)), roomChanged())
+            listOf(Delivery(participant.id, HostMessage.Welcome(token, room))) +
+            existingAvatars +
+            listOf(roomChanged()) +
+            changedAvatar
     }
 
     /** An app that starts again comes with another id, and its device would be in the room twice. */
@@ -318,15 +345,20 @@ class HostedRoom(
         return room.participants.filter { it.id != participantId && deviceIds[it.id] == deviceId }
     }
 
-    private fun refuse(participantId: String, reason: RemovalReason) =
-        listOf(Delivery(participantId, HostMessage.Removed(reason)))
+    private fun refuse(participantId: String, reason: RemovalReason): List<Delivery> {
+        joinAvatars -= participantId
+        return listOf(Delivery(participantId, HostMessage.Removed(reason)))
+    }
 
     /** Keeps the place of [participantId], who may come back. */
     fun onDisconnected(participantId: String): List<Delivery> {
         if (turnedAway.remove(participantId)) return emptyList()
         joinRequests = joinRequests - participantId
+        if (participant(participantId) == null) {
+            joinAvatars -= participantId
+            deviceIds -= participantId
+        }
         personMarks -= participantId
-        if (participant(participantId) == null) deviceIds -= participantId
         return update(participantId) { it.copy(isConnected = false, status = null) }
     }
 
@@ -359,7 +391,10 @@ class HostedRoom(
         room = room.copy(participants = room.participants.filterNot { it.id == participantId })
         // Whoever was left to vote may be the one who isn't here any more.
         room = room.copy(poll = poll?.endedIfAllVoted())
-        return listOf(roomChanged())
+        val hadAvatar = avatars.remove(participantId) != null
+        val deliveries = mutableListOf(roomChanged())
+        if (hadAvatar) deliveries += Delivery(null, HostMessage.Avatar(participantId, null))
+        return deliveries
     }
 
     fun mute(participantId: String, isMuted: Boolean): List<Delivery> {
@@ -411,10 +446,29 @@ class HostedRoom(
         return control(message.positionMillis, message.isPlaying, message.speed)
     }
 
-    private fun onRename(participant: Participant, newName: String): List<Delivery> {
-        val cleaned = newName.cleaned(MAX_NAME_LENGTH)
+    private fun onRename(participant: Participant, message: ParticipantMessage.Rename): List<Delivery> {
+        val cleaned = message.name.cleaned(MAX_NAME_LENGTH)
         if (cleaned.isEmpty() || !isWithinLimit(participant.id)) return emptyList()
-        return update(participant.id) { it.copy(name = cleaned) }
+        val deliveries = update(participant.id) { it.copy(name = cleaned) }.toMutableList()
+        if (setAvatar(participant.id, message.avatar)) {
+            deliveries += Delivery(null, HostMessage.Avatar(participant.id, avatars[participant.id]))
+        }
+        return deliveries
+    }
+
+    private fun onSetAvatar(participant: Participant, raw: String?): List<Delivery> {
+        if (!isWithinLimit(participant.id)) return emptyList()
+        // An invalid picture isn't a reason to clear the one they already had.
+        if (raw != null && PartyAvatar.clean(raw) == null) return emptyList()
+        if (!setAvatar(participant.id, raw)) return emptyList()
+        return listOf(Delivery(null, HostMessage.Avatar(participant.id, avatars[participant.id])))
+    }
+
+    /** @return whether the stored picture changed. Null removes it. */
+    private fun setAvatar(participantId: String, raw: String?): Boolean {
+        if (raw == null) return avatars.remove(participantId) != null
+        val cleaned = PartyAvatar.clean(raw) ?: return false
+        return avatars.put(participantId, cleaned) != cleaned
     }
 
     private fun onChat(participant: Participant, text: String): List<Delivery> {

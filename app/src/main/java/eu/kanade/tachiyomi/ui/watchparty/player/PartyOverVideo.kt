@@ -252,7 +252,7 @@ private fun LatestNews(manager: WatchPartyManager, shown: NewsOverVideo, modifie
                     null -> Unit
 
                     is ChatLine -> {
-                        ParticipantAvatar(news.participantName, size = 24.dp)
+                        ParticipantAvatar(news.participantName, size = 24.dp, avatar = news.participantAvatar)
                         Column {
                             Text(news.participantName, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                             NewsText(news.text)

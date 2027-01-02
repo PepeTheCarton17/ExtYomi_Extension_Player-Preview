@@ -116,7 +116,7 @@ internal class AnimeExtensionInstaller(private val context: Context) {
                             .cacheControl(CacheControl.FORCE_NETWORK)
                             .build()
                         network.client.newCall(request).awaitSuccess().use { response ->
-                            response.body!!.byteStream().use { input ->
+                            response.body.byteStream().use { input ->
                                 file.outputStream().use { output -> input.copyTo(output) }
                             }
                         }

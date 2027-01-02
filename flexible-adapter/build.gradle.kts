@@ -1,3 +1,4 @@
+import com.android.build.api.dsl.LibraryExtension
 // Vendored from https://github.com/arkon/FlexibleAdapter at c8013533 (Apache-2.0).
 // JitPack can no longer build this fork because its legacy `grabver` plugin depends on
 // `nu.studer:java-ordered-properties:1.0.1`, which is no longer published. Keeping the
@@ -6,7 +7,7 @@ plugins {
     id("com.android.library")
 }
 
-android {
+extensions.configure<LibraryExtension> {
     namespace = "eu.davidea.flexibleadapter"
     compileSdk = 36
 

@@ -78,7 +78,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
                     ),
                 )
                     .awaitSuccess()
-                    .parseAs<KitsuAddEntryResult>()
+                    .parseAs<KitsuAddEntryResult>(json)
                     .let {
                         track.remote_id = it.data.id
                         track
@@ -123,7 +123,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
                     ),
                 )
                     .awaitSuccess()
-                    .parseAs<KitsuAddEntryResult>()
+                    .parseAs<KitsuAddEntryResult>(json)
                     .let {
                         track.remote_id = it.data.id
                         track
@@ -225,7 +225,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
             with(json) {
                 authClient.newCall(GET(ALGOLIA_KEY_URL))
                     .awaitSuccess()
-                    .parseAs<KitsuSearchResult>()
+                    .parseAs<KitsuSearchResult>(json)
                     .let {
                         algoliaSearch(it.media.key, query)
                     }
@@ -238,7 +238,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
             with(json) {
                 authClient.newCall(GET(ALGOLIA_KEY_URL))
                     .awaitSuccess()
-                    .parseAs<KitsuSearchResult>()
+                    .parseAs<KitsuSearchResult>(json)
                     .let {
                         algoliaSearchAnime(it.media.key, query)
                     }
@@ -269,7 +269,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
                     ),
                 )
                     .awaitSuccess()
-                    .parseAs<KitsuAlgoliaSearchResult>()
+                    .parseAs<KitsuAlgoliaSearchResult>(json)
                     .hits
                     .filter { it.subtype != "novel" }
                     .map { it.toMangaTrack() }
@@ -300,7 +300,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
                     ),
                 )
                     .awaitSuccess()
-                    .parseAs<KitsuAlgoliaSearchResult>()
+                    .parseAs<KitsuAlgoliaSearchResult>(json)
                     .hits
                     .filter { it.subtype != "novel" }
                     .map { it.toAnimeTrack() }
@@ -317,7 +317,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
             with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<KitsuListSearchResult>()
+                    .parseAs<KitsuListSearchResult>(json)
                     .let {
                         if (it.data.isNotEmpty() && it.included.isNotEmpty()) {
                             it.firstToMangaTrack()
@@ -338,7 +338,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
             with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<KitsuListSearchResult>()
+                    .parseAs<KitsuListSearchResult>(json)
                     .let {
                         if (it.data.isNotEmpty() && it.included.isNotEmpty()) {
                             it.firstToAnimeTrack()
@@ -359,7 +359,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
             with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<KitsuListSearchResult>()
+                    .parseAs<KitsuListSearchResult>(json)
                     .let {
                         if (it.data.isNotEmpty() && it.included.isNotEmpty()) {
                             it.firstToMangaTrack()
@@ -380,7 +380,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
             with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<KitsuListSearchResult>()
+                    .parseAs<KitsuListSearchResult>(json)
                     .let {
                         if (it.data.isNotEmpty() && it.included.isNotEmpty()) {
                             it.firstToAnimeTrack()
@@ -404,7 +404,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
             with(json) {
                 client.newCall(POST(LOGIN_URL, body = formBody))
                     .awaitSuccess()
-                    .parseAs()
+                    .parseAs(json)
             }
         }
     }
@@ -417,7 +417,7 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
             with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<KitsuCurrentUserResult>()
+                    .parseAs<KitsuCurrentUserResult>(json)
                     .data[0]
                     .id
             }

@@ -251,7 +251,8 @@ class PlayerViewModelProviderFactory(
     private val activity: PlayerActivity,
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
-        return PlayerViewModel(activity, extras.createSavedStateHandle()) as T
+        val viewModel = PlayerViewModel(activity, extras.createSavedStateHandle())
+        return modelClass.cast(viewModel) ?: error("Unexpected ViewModel type ${modelClass.name}")
     }
 }
 
@@ -1581,7 +1582,7 @@ class PlayerViewModel @JvmOverloads constructor(
         val failedVideo = selectedState?.videoList?.getOrNull(videoIdx)
 
         // Nothing is selected when the list was reloaded under a video that was already playing.
-        if (failedVideo != null && selectedState != null) {
+        if (failedVideo != null) {
             updateHosterVideoState(hosterIdx, videoIdx, failedVideo, Video.State.ERROR)
         }
 
@@ -2294,11 +2295,11 @@ class PlayerViewModel @JvmOverloads constructor(
 
     private val inputMethodManager = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
     private fun forceShowSoftwareKeyboard() {
-        inputMethodManager.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0)
+        activity.windowInsetsController.show(WindowInsetsCompat.Type.ime())
     }
 
     private fun forceHideSoftwareKeyboard() {
-        inputMethodManager.toggleSoftInput(InputMethodManager.SHOW_IMPLICIT, 0)
+        activity.windowInsetsController.hide(WindowInsetsCompat.Type.ime())
     }
 
     private val doubleTapToSeekDuration = gesturePreferences.skipLengthPreference().get()
@@ -4632,8 +4633,8 @@ class PlayerViewModel @JvmOverloads constructor(
         val visible = raw.isNotBlank() &&
             when {
                 hasWindow -> {
-                    positionSeconds >= start!! - CAROUSEL_SUBTITLE_SYNC_TOLERANCE_SECONDS &&
-                        positionSeconds <= end!! + CAROUSEL_SUBTITLE_SYNC_TOLERANCE_SECONDS
+                    positionSeconds >= start - CAROUSEL_SUBTITLE_SYNC_TOLERANCE_SECONDS &&
+                        positionSeconds <= end + CAROUSEL_SUBTITLE_SYNC_TOLERANCE_SECONDS
                 }
                 else -> true
             }
@@ -4643,7 +4644,7 @@ class PlayerViewModel @JvmOverloads constructor(
         }
         carouselSubtitleHideJob?.cancel()
         if (visible && hasWindow && scheduleHide) {
-            val remaining = end!! + CAROUSEL_SUBTITLE_SYNC_TOLERANCE_SECONDS - positionSeconds
+            val remaining = end + CAROUSEL_SUBTITLE_SYNC_TOLERANCE_SECONDS - positionSeconds
             val speed = playbackSpeed.value.coerceAtLeast(0.1f)
             if (remaining > 0.0) {
                 carouselSubtitleHideJob = viewModelScope.launch {
@@ -6564,16 +6565,17 @@ class PlayerViewModel @JvmOverloads constructor(
         )
         val item = _carouselState.value.items.getOrNull(index)
         val sourceId = _carouselState.value.sourceId
-        val isFavorite = item != null &&
-            sourceId != -1L &&
-            carouselPreferences.isFavorite(sourceId, item.entryUrl)
-        if (isFavorite && item != null) {
+        val favoriteItem = item?.takeIf {
+            sourceId != -1L && carouselPreferences.isFavorite(sourceId, it.entryUrl)
+        }
+        val isFavorite = favoriteItem != null
+        if (favoriteItem != null) {
             carouselPreferences.refreshFavorite(
                 sourceId = sourceId,
-                entryUrl = item.entryUrl,
+                entryUrl = favoriteItem.entryUrl,
                 animeId = entryAnimeId,
-                title = item.entryTitle.ifBlank { item.title },
-                coverUrl = item.thumbnailUrl ?: item.coverUrl,
+                title = favoriteItem.entryTitle.ifBlank { favoriteItem.title },
+                coverUrl = favoriteItem.thumbnailUrl ?: favoriteItem.coverUrl,
             )
         }
         _carouselState.update { current ->

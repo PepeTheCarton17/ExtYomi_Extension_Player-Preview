@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.watchparty.lobby
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,7 +56,10 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Composable
 internal fun LobbyHero(
     userName: String,
+    avatar: String?,
     onRename: (String) -> Unit,
+    onChangeAvatar: (Uri) -> Unit,
+    onRemoveAvatar: () -> Unit,
     onCreate: () -> Unit,
     onJoin: () -> Unit,
     modifier: Modifier = Modifier,
@@ -90,7 +94,7 @@ internal fun LobbyHero(
                         color = LocalContentColor.current.copy(alpha = SECONDARY_TEXT_ALPHA),
                     )
                 }
-                WatchingAvatar(userName)
+                WatchingAvatar(userName, avatar)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
                 HeroButton(
@@ -115,11 +119,14 @@ internal fun LobbyHero(
     if (isEditingName) {
         UserNameSheet(
             name = userName,
+            avatar = avatar,
             onDismiss = { isEditingName = false },
             onSave = {
                 isEditingName = false
                 onRename(it)
             },
+            onChangeAvatar = onChangeAvatar,
+            onRemoveAvatar = onRemoveAvatar,
         )
     }
 }
@@ -159,10 +166,10 @@ private fun Greeting(userName: String, onClick: () -> Unit) {
 
 /** This user, with the mark of something playing. */
 @Composable
-private fun WatchingAvatar(userName: String) {
+private fun WatchingAvatar(userName: String, avatar: String?) {
     val color = LocalContentColor.current
     Box {
-        ParticipantAvatar(userName, Modifier.border(2.dp, color, CircleShape), size = 52.dp)
+        ParticipantAvatar(userName, Modifier.border(2.dp, color, CircleShape), size = 52.dp, avatar = avatar)
         Icon(
             imageVector = Icons.Filled.PlayArrow,
             contentDescription = null,

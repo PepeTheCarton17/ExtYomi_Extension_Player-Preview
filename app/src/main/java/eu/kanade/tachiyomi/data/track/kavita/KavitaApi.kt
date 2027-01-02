@@ -46,7 +46,7 @@ class KavitaApi(private val client: OkHttpClient, interceptor: KavitaInterceptor
             with(json) {
                 client.newCall(request).execute().use {
                     when (it.code) {
-                        200 -> return it.parseAs<AuthenticationDto>().token
+                        200 -> return it.parseAs<AuthenticationDto>(json).token
                         401 -> {
                             logcat(LogPriority.WARN) {
                                 "Unauthorized / api key not valid: Cleaned api URL: " +
@@ -104,7 +104,7 @@ class KavitaApi(private val client: OkHttpClient, interceptor: KavitaInterceptor
             val listVolumeDto = with(json) {
                 authClient.newCall(GET(requestUrl))
                     .execute()
-                    .parseAs<List<VolumeDto>>()
+                    .parseAs<List<VolumeDto>>(json)
             }
             var volumeNumber = 0L
             var maxChapterNumber = 0L
@@ -130,7 +130,7 @@ class KavitaApi(private val client: OkHttpClient, interceptor: KavitaInterceptor
             with(json) {
                 authClient.newCall(GET(requestUrl)).execute().use {
                     if (it.code == 200) {
-                        return it.parseAs<ChapterDto>().number!!.replace(",", ".").toDouble()
+                        return it.parseAs<ChapterDto>(json).number!!.replace(",", ".").toDouble()
                     }
                     if (it.code == 204) {
                         return 0.0
@@ -152,7 +152,7 @@ class KavitaApi(private val client: OkHttpClient, interceptor: KavitaInterceptor
             val seriesDto: SeriesDto = with(json) {
                 authClient.newCall(GET(url))
                     .awaitSuccess()
-                    .parseAs()
+                    .parseAs(json)
             }
 
             val track = seriesDto.toTrack()

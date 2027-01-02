@@ -375,7 +375,7 @@ private suspend fun <T> Task<T>.awaitResult(): T = suspendCancellableCoroutine {
 private fun htmlToParagraphs(html: String): List<String> {
     val document = Jsoup.parse(html)
     document.select("script, style, noscript, head, title, nav").remove()
-    val body = document.body() ?: return emptyList()
+    val body = document.body()
 
     if (body.children().isEmpty()) {
         return body.wholeText()

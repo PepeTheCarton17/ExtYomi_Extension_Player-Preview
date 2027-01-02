@@ -58,7 +58,7 @@ class MyAnimeListApi(
             with(json) {
                 client.newCall(POST("$BASE_OAUTH_URL/token", body = formBody))
                     .awaitSuccess()
-                    .parseAs()
+                    .parseAs(json)
             }
         }
     }
@@ -72,7 +72,7 @@ class MyAnimeListApi(
             with(json) {
                 authClient.newCall(request)
                     .awaitSuccess()
-                    .parseAs<MALUser>()
+                    .parseAs<MALUser>(json)
                     .name
             }
         }
@@ -88,7 +88,7 @@ class MyAnimeListApi(
             with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<MALSearchResult>()
+                    .parseAs<MALSearchResult>(json)
                     .data
                     .map { async { getMangaDetails(it.node.id) } }
                     .awaitAll()
@@ -107,7 +107,7 @@ class MyAnimeListApi(
             with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<MALSearchResult>()
+                    .parseAs<MALSearchResult>(json)
                     .data
                     .map { async { getAnimeDetails(it.node.id) } }
                     .awaitAll()
@@ -127,7 +127,7 @@ class MyAnimeListApi(
             with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<MALManga>()
+                    .parseAs<MALManga>(json)
                     .let {
                         MangaTrackSearch.create(trackId).apply {
                             remote_id = it.id
@@ -158,7 +158,7 @@ class MyAnimeListApi(
             with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<MALAnime>()
+                    .parseAs<MALAnime>(json)
                     .let {
                         AnimeTrackSearch.create(trackId).apply {
                             remote_id = it.id
@@ -198,7 +198,7 @@ class MyAnimeListApi(
             with(json) {
                 authClient.newCall(request)
                     .awaitSuccess()
-                    .parseAs<MALListMangaItemStatus>()
+                    .parseAs<MALListMangaItemStatus>(json)
                     .let { parseMangaItem(it, track) }
             }
         }
@@ -225,7 +225,7 @@ class MyAnimeListApi(
             with(json) {
                 authClient.newCall(request)
                     .awaitSuccess()
-                    .parseAs<MALListAnimeItemStatus>()
+                    .parseAs<MALListAnimeItemStatus>(json)
                     .let { parseAnimeItem(it, track) }
             }
         }
@@ -256,7 +256,7 @@ class MyAnimeListApi(
             with(json) {
                 authClient.newCall(GET(uri.toString()))
                     .awaitSuccess()
-                    .parseAs<MALListMangaItem>()
+                    .parseAs<MALListMangaItem>(json)
                     .let { item ->
                         track.total_chapters = item.numChapters
                         item.myListStatus?.let { parseMangaItem(it, track) }
@@ -274,7 +274,7 @@ class MyAnimeListApi(
             with(json) {
                 authClient.newCall(GET(uri.toString()))
                     .awaitSuccess()
-                    .parseAs<MALListAnimeItem>()
+                    .parseAs<MALListAnimeItem>(json)
                     .let { item ->
                         track.total_episodes = item.numEpisodes
                         item.myListStatus?.let { parseAnimeItem(it, track) }
@@ -335,7 +335,7 @@ class MyAnimeListApi(
             with(json) {
                 authClient.newCall(request)
                     .awaitSuccess()
-                    .parseAs()
+                    .parseAs(json)
             }
         }
     }

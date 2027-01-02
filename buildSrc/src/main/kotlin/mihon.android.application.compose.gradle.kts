@@ -1,12 +1,10 @@
+import com.android.build.api.dsl.CommonExtension
 import mihon.buildlogic.configureCompose
 
 plugins {
     id("com.android.application")
-    kotlin("android")
 
     id("mihon.code.lint")
 }
 
-android {
-    configureCompose(this)
-}
+configureCompose(extensions.getByName("android") as CommonExtension)

@@ -38,7 +38,7 @@ class ReleaseServiceImpl(
             networkService.client
                 .newCall(GET("https://api.github.com/repos/${arguments.repository}/releases/latest"))
                 .awaitSuccess()
-                .parseAs<GithubRelease>()
+                .parseAs<GithubRelease>(json)
         }
         val downloadLink = getDownloadLink(release, arguments) ?: return null
 

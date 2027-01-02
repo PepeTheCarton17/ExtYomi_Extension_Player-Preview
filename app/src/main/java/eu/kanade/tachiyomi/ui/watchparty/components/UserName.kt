@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.ui.watchparty.components
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,9 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.padding
@@ -27,29 +33,39 @@ import tachiyomi.presentation.core.i18n.stringResource
 
 /** How the others see this user, who can change it. */
 @Composable
-internal fun UserName(name: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun UserName(
+    name: String,
+    avatar: String?,
+    onChange: (String) -> Unit,
+    onChangeAvatar: (Uri) -> Unit,
+    onRemoveAvatar: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var isEditing by rememberSaveable { mutableStateOf(false) }
-    UserNameRow(name, onEdit = { isEditing = true }, modifier)
+    UserNameRow(name, avatar, onEdit = { isEditing = true }, modifier)
     if (isEditing) {
         UserNameSheet(
             name = name,
+            avatar = avatar,
             onDismiss = { isEditing = false },
             onSave = {
                 isEditing = false
                 onChange(it)
             },
+            onChangeAvatar = onChangeAvatar,
+            onRemoveAvatar = onRemoveAvatar,
         )
     }
 }
 
 @Composable
-private fun UserNameRow(userName: String, onEdit: () -> Unit, modifier: Modifier) {
+private fun UserNameRow(userName: String, avatar: String?, onEdit: () -> Unit, modifier: Modifier) {
     Row(
         modifier = modifier.clickable(onClick = onEdit).padding(vertical = MaterialTheme.padding.small),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.mediumSmall),
     ) {
-        ParticipantAvatar(userName)
+        ParticipantAvatar(userName, avatar = avatar)
         Column(Modifier.weight(1f)) {
             Text(
                 text = userName,
@@ -68,13 +84,50 @@ private fun UserNameRow(userName: String, onEdit: () -> Unit, modifier: Modifier
 }
 
 @Composable
-internal fun UserNameSheet(name: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+internal fun UserNameSheet(
+    name: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+    avatar: String? = null,
+    onChangeAvatar: ((Uri) -> Unit)? = null,
+    onRemoveAvatar: (() -> Unit)? = null,
+) {
     var text by rememberSaveable { mutableStateOf(name) }
     PartySheet(
         title = stringResource(TLMR.strings.watch_party_your_name),
         subtitle = stringResource(TLMR.strings.watch_party_your_name_summary),
         onDismissRequest = onDismiss,
     ) {
+        if (onChangeAvatar != null) {
+            val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) onChangeAvatar(uri)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
+            ) {
+                ParticipantAvatar(name = text, avatar = avatar, size = 64.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                ) {
+                    Text(
+                        text = stringResource(TLMR.strings.watch_party_photo),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                        FilledTonalButton(onClick = { pickPhoto.launch("image/*") }) {
+                            Text(stringResource(TLMR.strings.watch_party_photo_choose))
+                        }
+                        if (avatar != null && onRemoveAvatar != null) {
+                            TextButton(onClick = onRemoveAvatar) {
+                                Text(stringResource(TLMR.strings.watch_party_photo_remove))
+                            }
+                        }
+                    }
+                }
+            }
+        }
         PartyTextField(text, stringResource(TLMR.strings.watch_party_your_name), { text = it.take(MAX_NAME_LENGTH) })
         Button(
             onClick = { onSave(text.trim()) },

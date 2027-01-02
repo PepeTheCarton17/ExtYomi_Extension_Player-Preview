@@ -2765,7 +2765,7 @@ class StandaloneFeedScreenModel : StateScreenModel<StandaloneFeedScreenModel.Sta
                             cursor = (cursor + 1) % candidates.size
                         }
                         cursors[kind] = cursor
-                        chosen?.let { (picked, result) ->
+                        chosen.let { (picked, result) ->
                             val items = result.first.filterNot { it.rowKey in used }
                                 .take(mutableState.value.itemsPerSection)
                             if (items.isEmpty()) {

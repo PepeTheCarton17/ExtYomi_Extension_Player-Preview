@@ -1,10 +1,10 @@
+import com.android.build.api.dsl.LibraryExtension
 plugins {
     id("mihon.library")
     id("mihon.library.compose")
-    kotlin("android")
 }
 
-android {
+extensions.configure<LibraryExtension> {
     namespace = "tachiyomi.presentation.widget"
 
     defaultConfig {

@@ -134,12 +134,12 @@ class OpenRoomsTest {
 
     @Test
     fun `a room of several servers appears once, with the best one first`() {
-        val found = FoundRooms(listOf(PartyServer.Public, Relay.Animetail))
-        found.replace(Relay.Animetail, listOf(listing("Old", at = 1, keys = keys)), nowMillis = 0)
+        val found = FoundRooms(listOf(PartyServer.Public, Relay.App))
+        found.replace(Relay.App, listOf(listing("Old", at = 1, keys = keys)), nowMillis = 0)
         found.add(PartyServer.Public, listing("New", at = 2, keys = keys), nowMillis = 0)
         val room = found.rooms(0).single()
         assertEquals("New", room.listing.name)
-        assertEquals(listOf(PartyServer.Public, Relay.Animetail), room.servers)
+        assertEquals(listOf(PartyServer.Public, Relay.App), room.servers)
         assertNull(room.toInvitation().online?.key)
     }
 
@@ -155,9 +155,9 @@ class OpenRoomsTest {
 
     @Test
     fun `rooms nobody talks about any more go away, and full ones go last`() {
-        val found = FoundRooms(listOf(Relay.Animetail))
+        val found = FoundRooms(listOf(Relay.App))
         val rooms = listOf(listing("Full", people = 8), listing("Two", people = 2), listing("Five", people = 5))
-        found.replace(Relay.Animetail, rooms, nowMillis = 0)
+        found.replace(Relay.App, rooms, nowMillis = 0)
         assertEquals(listOf("Five", "Two", "Full"), found.rooms(0).map { it.listing.name })
         assertEquals(emptyList<OpenRoom>(), found.rooms(200_000))
     }

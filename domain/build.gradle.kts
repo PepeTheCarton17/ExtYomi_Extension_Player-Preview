@@ -1,10 +1,11 @@
+import com.android.build.api.dsl.LibraryExtension
+import com.android.build.api.variant.HasUnitTestBuilder
 plugins {
     id("mihon.library")
-    kotlin("android")
     kotlin("plugin.serialization")
 }
 
-android {
+extensions.configure<LibraryExtension> {
     namespace = "tachiyomi.domain"
 
     defaultConfig {
@@ -15,7 +16,10 @@ android {
 
 kotlin {
     compilerOptions {
-        freeCompilerArgs.add("-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi")
+        freeCompilerArgs.addAll(
+            "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "-opt-in=kotlinx.serialization.ExperimentalSerializationApi",
+        )
     }
 }
 
@@ -35,4 +39,11 @@ dependencies {
 
     testImplementation(libs.bundles.test)
     testImplementation(kotlinx.coroutines.test)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+androidComponents {
+    beforeVariants { variantBuilder ->
+        (variantBuilder as HasUnitTestBuilder).enableUnitTest = true
+    }
 }

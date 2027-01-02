@@ -120,7 +120,7 @@ internal fun PartyServer.nameOfUser(): String {
 
 @Composable
 private fun PartyServer.displayName(): String = when (this) {
-    is Relay.Animetail -> stringResource(TLMR.strings.watch_party_server_app)
+    is Relay.App -> stringResource(TLMR.strings.watch_party_server_app)
     is PartyServer.Public -> stringResource(TLMR.strings.watch_party_server_public)
     is PartyServer.Syncplay -> stringResource(TLMR.strings.watch_party_server_syncplay)
     is Relay.Own -> stringResource(TLMR.strings.watch_party_server_own)
@@ -129,7 +129,7 @@ private fun PartyServer.displayName(): String = when (this) {
 @Composable
 private fun PartyServer.description(): String = stringResource(
     when (this) {
-        is Relay.Animetail -> TLMR.strings.watch_party_server_app_summary
+        is Relay.App -> TLMR.strings.watch_party_server_app_summary
         is PartyServer.Public -> TLMR.strings.watch_party_server_public_summary
         is PartyServer.Syncplay -> TLMR.strings.watch_party_server_syncplay_summary
         is Relay.Own -> TLMR.strings.watch_party_server_own_summary

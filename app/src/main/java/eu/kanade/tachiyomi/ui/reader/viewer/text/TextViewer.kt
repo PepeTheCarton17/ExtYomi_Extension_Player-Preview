@@ -228,8 +228,7 @@ class TextViewer(private val activity: ReaderActivity) : Viewer {
             readerPreferences.novelTtsBackgroundPlayback().changes(),
         )
         flows.forEach { flow ->
-            @Suppress("UNCHECKED_CAST")
-            (flow as Flow<Any?>)
+            flow
                 .onEach {
                     val controller = ttsController ?: return@onEach
                     if (ttsSessionActive || controller.hasActivePlayback) configureTts(controller)
@@ -946,7 +945,7 @@ private class TextPageHolder(
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
                 logcat(LogPriority.ERROR, e) { "TextViewer: failed to load page text" }
-                errorMessage = with(webView.context) { e.formattedMessage }
+                errorMessage = e.formattedMessage(webView.context)
                 ""
             }
             val hasText = html.isNotBlank()

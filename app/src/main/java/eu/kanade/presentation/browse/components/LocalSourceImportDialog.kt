@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreateNewFolder
-import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -84,7 +84,7 @@ fun LocalSourceImportDialog(
                         onClick = onAddFiles,
                         enabled = !importing,
                     ) {
-                        Icon(imageVector = Icons.Outlined.InsertDriveFile, contentDescription = null)
+                        Icon(imageVector = Icons.AutoMirrored.Outlined.InsertDriveFile, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text(text = stringResource(MR.strings.action_add_files))
                     }

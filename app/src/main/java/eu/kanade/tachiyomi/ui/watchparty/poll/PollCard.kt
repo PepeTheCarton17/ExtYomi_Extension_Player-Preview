@@ -76,6 +76,7 @@ internal fun RoomPoll(poll: Poll, state: WatchPartyState.InRoom, manager: WatchP
         poll = poll,
         ownVote = poll.votes[state.selfId].orEmpty(),
         people = state.room.participants,
+        avatars = state.avatars,
         hostMillis = rememberHostMillis(state.hostClockOffsetMillis).value,
         voterCount = state.room.voters().size,
         canVote = state.isHost || state.room.settings.participantsCanVote,
@@ -107,6 +108,7 @@ private fun PollCard(
     poll: Poll,
     ownVote: Set<Int>,
     people: List<Participant>,
+    avatars: Map<String, String>,
     hostMillis: Long?,
     voterCount: Int,
     canVote: Boolean,
@@ -137,6 +139,7 @@ private fun PollCard(
                 PollOptionRow(
                     option = option,
                     voters = poll.votersOf(index).mapNotNull { id -> people.find { it.id == id } },
+                    avatars = avatars,
                     votes = poll.votersOf(index).size,
                     totalVoters = poll.votes.size,
                     isChosen = index in chosen,
@@ -284,6 +287,7 @@ private fun Poll.rules(hostMillis: Long?): List<String> {
 private fun PollOptionRow(
     option: PollOption,
     voters: List<Participant>,
+    avatars: Map<String, String>,
     votes: Int,
     totalVoters: Int,
     isChosen: Boolean,
@@ -321,9 +325,9 @@ private fun PollOptionRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 // Next to a cover there is room below the title, and the title needs the width.
-                if (option.anime != null) OptionVotes(share, voters)
+                if (option.anime != null) OptionVotes(share, voters, avatars)
             }
-            if (option.anime == null) OptionVotes(share, voters)
+            if (option.anime == null) OptionVotes(share, voters, avatars)
             Icon(
                 imageVector = choiceIcon(isChosen, isWinner, allowsSeveral),
                 contentDescription = null,
@@ -334,13 +338,13 @@ private fun PollOptionRow(
 }
 
 @Composable
-private fun OptionVotes(share: Float, voters: List<Participant>) {
+private fun OptionVotes(share: Float, voters: List<Participant>, avatars: Map<String, String>) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
         Text("${(share * 100).roundToInt()} %", style = MaterialTheme.typography.labelLarge)
-        AvatarStack(voters, size = 22.dp)
+        AvatarStack(voters, size = 22.dp, avatars = avatars)
     }
 }
 

@@ -79,7 +79,7 @@ class ExtensionRepoService(
         return with(json) {
             client.newCall(GET("$baseUrl/repo.json"))
                 .awaitSuccess()
-                .parseAs<ExtensionRepoMetaDto>()
+                .parseAs<ExtensionRepoMetaDto>(json)
         }
     }
 

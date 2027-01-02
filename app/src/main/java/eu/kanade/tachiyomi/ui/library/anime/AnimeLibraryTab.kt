@@ -254,7 +254,6 @@ data object AnimeLibraryTab : Tab {
                         openEpisode(episode)
                     }
                 }
-                Unit
             }
         } else {
             null

@@ -1,20 +1,19 @@
-import mihon.buildlogic.generatedBuildDir
-import mihon.buildlogic.tasks.getLocalesConfigTask
+import mihon.buildlogic.configureKmpAndroid
+import mihon.buildlogic.tasks.GenerateLocalesConfigTask
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 
 plugins {
-    id("mihon.library")
+    id("com.android.kotlin.multiplatform.library")
     kotlin("multiplatform")
     alias(libs.plugins.moko)
 }
 
+configureKmpAndroid(namespace = "tachiyomi.i18n.aniyomi")
+
 kotlin {
-    androidTarget()
-
-    applyDefaultHierarchyTemplate()
-
     sourceSets {
         commonMain {
+            resources.srcDir("src/commonMain/resources")
             dependencies {
                 api(libs.moko.core)
             }
@@ -27,32 +26,22 @@ kotlin {
     }
 }
 
-val generatedAndroidResourceDir = generatedBuildDir.resolve("android/res")
-
-android {
-    namespace = "tachiyomi.i18n.aniyomi"
-
-    sourceSets {
-        val main by getting
-        main.res.srcDirs(
-            "src/commonMain/resources",
-            generatedAndroidResourceDir,
-        )
-    }
-
-    lint {
-        disable.addAll(listOf("MissingTranslation", "ExtraTranslation"))
-    }
-}
-
 multiplatformResources {
     resourcesClassName.set("AYMR")
     resourcesPackage.set("tachiyomi.i18n.aniyomi")
 }
 
-tasks {
-    val localesConfigTask = project.getLocalesConfigTask(generatedAndroidResourceDir)
-    preBuild {
-        dependsOn(localesConfigTask)
+androidComponents {
+    onVariants { variant ->
+        val resSource = variant.sources.res ?: return@onVariants
+        val variantName = variant.name.replaceFirstChar { it.uppercase() }
+        val task = tasks.register<GenerateLocalesConfigTask>("generate${variantName}LocalesConfig") {
+            localeFiles.from(
+                layout.projectDirectory.dir("src/commonMain/moko-resources").asFileTree.matching {
+                    include("**/strings*.xml", "**/plurals*.xml")
+                },
+            )
+        }
+        resSource.addGeneratedSourceDirectory(task) { it.outputDir }
     }
 }

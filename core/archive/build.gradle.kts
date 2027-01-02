@@ -1,10 +1,10 @@
+import com.android.build.api.dsl.LibraryExtension
 plugins {
     id("mihon.library")
-    kotlin("android")
     kotlin("plugin.serialization")
 }
 
-android {
+extensions.configure<LibraryExtension> {
     namespace = "mihon.core.archive"
 }
 

@@ -3,8 +3,10 @@ package eu.kanade.tachiyomi.ui.player.cast.direct.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Slider
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,15 +28,22 @@ internal fun CastSeekBar(
     var dragTarget by remember { mutableStateOf<Float?>(null) }
     val duration = durationSeconds.toFloat().coerceAtLeast(0f)
     val shown = dragTarget ?: positionSeconds.toFloat().coerceIn(0f, duration)
+    val rangeEnd = duration.coerceAtLeast(1f)
+    val sliderState = key(rangeEnd) {
+        rememberSliderState(
+            value = shown,
+            trackRange = 0f..rangeEnd,
+        )
+    }
+    sliderState.value = shown
     Column(modifier = modifier.fillMaxWidth()) {
         Slider(
-            value = shown,
+            state = sliderState,
             onValueChange = { dragTarget = it },
             onValueChangeFinished = {
                 dragTarget?.let { onSeek(it.toDouble()) }
                 dragTarget = null
             },
-            valueRange = 0f..duration.coerceAtLeast(1f),
             enabled = enabled && duration > 0f,
         )
         CastTimeLabels(positionSeconds = shown.toDouble(), durationSeconds = duration.toDouble())

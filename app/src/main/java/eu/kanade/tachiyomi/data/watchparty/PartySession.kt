@@ -39,6 +39,7 @@ import eu.kanade.tachiyomi.data.watchparty.room.HostedRoom
 import eu.kanade.tachiyomi.data.watchparty.room.NewPoll
 import eu.kanade.tachiyomi.data.watchparty.room.Participant
 import eu.kanade.tachiyomi.data.watchparty.room.ParticipantMessage
+import eu.kanade.tachiyomi.data.watchparty.room.PartyAvatar
 import eu.kanade.tachiyomi.data.watchparty.room.PlannedAnime
 import eu.kanade.tachiyomi.data.watchparty.room.PlayerStatus
 import eu.kanade.tachiyomi.data.watchparty.room.RemovalReason
@@ -233,9 +234,32 @@ internal abstract class PartySession(
             text = chat.text,
             isOwn = chat.participantId == selfId,
             atMillis = System.currentTimeMillis(),
+            participantAvatar = state?.avatars?.get(chat.participantId),
         )
         change { it.withLine(line) }
         if (!line.isOwn) events.onFeedLine(line)
+    }
+
+    protected fun onAvatar(message: HostMessage.Avatar) {
+        val cleaned = PartyAvatar.clean(message.avatar)
+        if (message.avatar != null && cleaned == null) return
+        change {
+            val avatars = if (cleaned == null) {
+                it.avatars - message.participantId
+            } else {
+                it.avatars + (message.participantId to cleaned)
+            }
+            if (avatars == it.avatars) it else it.copy(avatars = avatars)
+        }
+    }
+
+    /** Shows this user's new picture right away; the host confirms it to the rest of the room. */
+    fun onOwnAvatarChanged(avatar: String?) {
+        val cleaned = PartyAvatar.clean(avatar)
+        change {
+            val avatars = if (cleaned == null) it.avatars - selfId else it.avatars + (selfId to cleaned)
+            if (avatars == it.avatars) it else it.copy(avatars = avatars)
+        }
     }
 
     protected fun onReaction(reaction: HostMessage.Reaction) {
@@ -313,6 +337,7 @@ internal class HostSession(
     private val context: Context,
     name: String,
     userName: String,
+    userAvatar: String?,
     private val password: String,
     private val startsDiscoverable: Boolean,
     startsListed: Boolean,
@@ -332,6 +357,7 @@ internal class HostSession(
             hostName = userName,
             settings = settings,
             hostPersonMark = FriendKey.personMark(friends.ownKey(), keys.roomId, selfId),
+            hostAvatar = userAvatar,
             isBlocked = blocked::contains,
             isFriend = { mark -> friends.all().isMarkOfAny(mark, keys.roomId) },
             isOpenToAnyone = { state?.isDiscoverable == true || state?.isListed == true },
@@ -354,7 +380,14 @@ internal class HostSession(
     override val hostClockOffsetMillis = 0L
 
     override fun start() {
-        enter(WatchPartyState.InRoom(hosted.room, selfId, servers = startsWithServers))
+        enter(
+            WatchPartyState.InRoom(
+                hosted.room,
+                selfId,
+                avatars = hosted.participantAvatars,
+                servers = startsWithServers,
+            ),
+        )
         startJob = scope.launch {
             val accessKey = withContext(Dispatchers.Default) { SecureChannel.accessKey(password, keys.roomId) }
             val started = RoomServer(
@@ -508,6 +541,7 @@ internal class HostSession(
         change {
             it.copy(
                 room = hosted.room,
+                avatars = hosted.participantAvatars,
                 joinRequests = hosted.joinRequests,
                 refusedPeople = hosted.refusedPeople,
                 videoRequests = hosted.videoRequests,
@@ -674,6 +708,7 @@ internal class ParticipantSession(
     private val friends: Friends,
     invitation: RoomInvitation,
     private val userName: () -> String,
+    private val userAvatar: () -> String?,
     private val deviceId: String,
     private val password: String,
     private val context: Context,
@@ -787,6 +822,7 @@ internal class ParticipantSession(
                         deviceId = deviceId,
                         friendMark = FriendKey.mark(friends.ownKey(), invitation.roomId),
                         personMark = FriendKey.personMark(friends.ownKey(), invitation.roomId, selfId),
+                        avatar = userAvatar(),
                     ),
                 )
             }
@@ -865,6 +901,8 @@ internal class ParticipantSession(
             is HostMessage.Chat -> onChat(message)
 
             is HostMessage.Reaction -> onReaction(message)
+
+            is HostMessage.Avatar -> onAvatar(message)
 
             is HostMessage.Pong ->
                 clock.onPong(message.sentAtMillis, message.hostMillis, SystemClock.elapsedRealtime())

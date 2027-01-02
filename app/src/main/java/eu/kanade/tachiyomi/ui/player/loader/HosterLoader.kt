@@ -428,7 +428,7 @@ class HosterLoader {
                 return findDownloadCandidate(source, hosterList, episodeUrl, maxResolution = null) ?: best
             }
 
-            return findDownloadCandidate(source, hosterList, episodeUrl, maxResolution!!)
+            return findDownloadCandidate(source, hosterList, episodeUrl, maxResolution)
         }
 
         private suspend fun findDownloadCandidate(

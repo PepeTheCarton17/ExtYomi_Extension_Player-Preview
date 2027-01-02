@@ -120,7 +120,15 @@ private fun ChatBubble(line: ChatLine, isFirstOfAuthor: Boolean) {
         ),
     ) {
         if (!line.isOwn) {
-            Box(Modifier.size(32.dp)) { if (isFirstOfAuthor) ParticipantAvatar(line.participantName, size = 32.dp) }
+            Box(Modifier.size(32.dp)) {
+                if (isFirstOfAuthor) {
+                    ParticipantAvatar(
+                        name = line.participantName,
+                        size = 32.dp,
+                        avatar = line.participantAvatar,
+                    )
+                }
+            }
         }
         Surface(
             color = if (line.isOwn) colors.primaryContainer else colors.surfaceContainerHigh,

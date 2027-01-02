@@ -49,7 +49,7 @@ class NewUpdateScreen(
             WorkInfo.State.BLOCKED,
             -> AppUpdateDownloadState.Queued
             WorkInfo.State.RUNNING -> AppUpdateDownloadState.Downloading(
-                workInfo?.progress?.getInt(AppUpdateDownloadJob.EXTRA_PROGRESS, 0) ?: 0,
+                workInfo.progress.getInt(AppUpdateDownloadJob.EXTRA_PROGRESS, 0),
             )
             WorkInfo.State.SUCCEEDED -> AppUpdateDownloadState.Done
             WorkInfo.State.FAILED,

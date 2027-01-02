@@ -111,7 +111,7 @@ internal enum class GuideMethod(
             GuideStep(TLMR.strings.watch_party_guide_termux_node, link = "https://nodejs.org/en/download"),
             GuideStep(
                 TLMR.strings.watch_party_guide_termux_download,
-                command = "git clone --depth 1 $REPOSITORY && cd Animetail/$SERVER_FOLDER && npm install",
+                command = "git clone --depth 1 $REPOSITORY ExtYomi && cd ExtYomi/$SERVER_FOLDER && npm install",
             ),
             GuideStep(TLMR.strings.watch_party_guide_codespaces_login, command = "npx wrangler login --device"),
             GuideStep(TLMR.strings.watch_party_guide_publish, command = "npx wrangler deploy"),
@@ -129,9 +129,9 @@ internal enum class GuideProblem(val title: StringResource, val solution: String
 }
 
 private const val SERVER_FOLDER = "tools/watch-party-server"
-private const val REPOSITORY = "https://github.com/Animetailapp/Animetail"
+private const val REPOSITORY = "https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview"
 private const val DEPLOY_BUTTON =
-    "https://deploy.workers.cloudflare.com/?url=$REPOSITORY/tree/master/$SERVER_FOLDER"
+    "https://deploy.workers.cloudflare.com/?url=$REPOSITORY/tree/main/$SERVER_FOLDER"
 private const val CLOUDFLARE_SIGN_UP = "https://dash.cloudflare.com/sign-up"
 private const val CLOUDFLARE_PANEL = "https://dash.cloudflare.com"
 private const val GITHUB_SIGN_UP = "https://github.com/signup"

@@ -434,7 +434,7 @@ class DeviceSyncTransport {
     }
 
     private fun okhttp3.Response.readBodyLimited(): String {
-        val responseBody = body ?: return ""
+        val responseBody = body
         if (responseBody.contentLength() > MAX_BODY_CHARS) {
             error("Respuesta de sincronización demasiado grande")
         }
@@ -464,7 +464,7 @@ class DeviceSyncTransport {
         .filter { address ->
             !address.isLoopbackAddress && address is InetAddress && address.isSiteLocalAddress
         }
-        .map { it.hostAddress }
+        .mapNotNull { it.hostAddress }
         .distinct()
 
     private companion object {

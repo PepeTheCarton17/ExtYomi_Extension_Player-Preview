@@ -1,8 +1,9 @@
+import com.android.build.api.dsl.TestExtension
 plugins {
     id("mihon.benchmark")
 }
 
-android {
+extensions.configure<TestExtension> {
     namespace = "tachiyomi.macrobenchmark"
 
     defaultConfig {

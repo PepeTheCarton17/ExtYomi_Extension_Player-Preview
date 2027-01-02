@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -404,7 +404,7 @@ fun NovelTtsInstallDialog(
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        icon = { Icon(imageVector = Icons.Outlined.VolumeUp, contentDescription = null) },
+        icon = { Icon(imageVector = Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = null) },
         title = { Text(text = stringResource(AYMR.strings.novel_tts_module_install)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {

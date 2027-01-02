@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
 import com.android.apksig.ApkSigner
+import com.android.apksig.KeyConfig
 import com.hippo.unifile.UniFile
 import com.reandroid.apk.ApkModule
 import com.reandroid.app.AndroidManifest
@@ -150,7 +151,7 @@ object StandaloneAppGenerator {
 
         val signerConfig = ApkSigner.SignerConfig.Builder(
             "extyomi",
-            signer.privateKey,
+            KeyConfig.Jca(signer.privateKey),
             listOf(signer.certificate),
         ).build()
         ApkSigner.Builder(listOf(signerConfig))

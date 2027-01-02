@@ -140,12 +140,12 @@ object SyncMerge {
                 localManga == null -> remoteManga!!.copy(
                     chapters = mergeChapters(emptyList(), remoteManga.chapters),
                 )
-                remoteManga == null -> localManga!!.copy(
+                remoteManga == null -> localManga.copy(
                     chapters = mergeChapters(localManga.chapters, emptyList()),
                 )
                 else -> {
-                    val localEntry = localManga!!
-                    val remoteEntry = remoteManga!!
+                    val localEntry = localManga
+                    val remoteEntry = remoteManga
                     val useLocal = isNewer(localEntry, remoteEntry)
                     val base = if (useLocal) localEntry else remoteEntry
                     base.copy(chapters = mergeChapters(localEntry.chapters, remoteEntry.chapters))
@@ -155,7 +155,7 @@ object SyncMerge {
             val useLocal = when {
                 localManga == null -> false
                 remoteManga == null -> true
-                else -> isNewer(localManga!!, remoteManga!!)
+                else -> isNewer(localManga, remoteManga)
             }
 
             merged.copy(
@@ -195,12 +195,12 @@ object SyncMerge {
                 localAnime == null -> remoteAnime!!.copy(
                     episodes = mergeEpisodes(emptyList(), remoteAnime.episodes),
                 )
-                remoteAnime == null -> localAnime!!.copy(
+                remoteAnime == null -> localAnime.copy(
                     episodes = mergeEpisodes(localAnime.episodes, emptyList()),
                 )
                 else -> {
-                    val localEntry = localAnime!!
-                    val remoteEntry = remoteAnime!!
+                    val localEntry = localAnime
+                    val remoteEntry = remoteAnime
                     val useLocal = isNewer(localEntry, remoteEntry)
                     val base = if (useLocal) localEntry else remoteEntry
                     base.copy(episodes = mergeEpisodes(localEntry.episodes, remoteEntry.episodes))
@@ -210,7 +210,7 @@ object SyncMerge {
             val useLocal = when {
                 localAnime == null -> false
                 remoteAnime == null -> true
-                else -> isNewer(localAnime!!, remoteAnime!!)
+                else -> isNewer(localAnime, remoteAnime)
             }
 
             merged.copy(
@@ -353,10 +353,10 @@ object SyncMerge {
             val remotePreferences = remoteMap[key]
             when {
                 localPreferences == null -> remotePreferences!!
-                remotePreferences == null -> localPreferences!!
+                remotePreferences == null -> localPreferences
                 else -> BackupSourcePreferences(
                     sourceKey = key,
-                    prefs = mergePreferences(localPreferences!!.prefs, remotePreferences!!.prefs),
+                    prefs = mergePreferences(localPreferences.prefs, remotePreferences.prefs),
                 )
             }
         }

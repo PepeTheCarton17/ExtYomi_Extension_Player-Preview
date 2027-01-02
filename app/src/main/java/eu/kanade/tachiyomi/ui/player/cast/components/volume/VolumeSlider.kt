@@ -8,6 +8,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -39,8 +40,14 @@ internal fun VolumeSlider(
     } else {
         SliderDefaults.colors()
     }
-    Slider(
+    val state = rememberSliderState(
         value = level,
+        steps = SLIDER_STEPS,
+        trackRange = 0f..1f,
+    )
+    state.value = level
+    Slider(
+        state = state,
         onValueChange = { target: Float ->
             if ((target * 10).toInt() != (currentLevel.value * 10).toInt()) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -50,8 +57,6 @@ internal fun VolumeSlider(
         onValueChangeFinished = onChangeFinished,
         colors = colors,
         interactionSource = interactionSource,
-        steps = SLIDER_STEPS,
-        valueRange = 0f..1f,
         modifier = modifier,
     )
 }

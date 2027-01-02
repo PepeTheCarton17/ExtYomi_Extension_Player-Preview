@@ -1,28 +1,28 @@
+import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.variant.HasUnitTestBuilder
 import mihon.buildlogic.Config
 import mihon.buildlogic.getBuildTime
 import mihon.buildlogic.getCommitCount
 import mihon.buildlogic.getGitSha
+import mihon.buildlogic.tasks.ReplaceShortcutsPlaceholderTask
 import org.gradle.api.tasks.testing.Test
 import java.time.Duration
 
 plugins {
     id("mihon.android.application")
     id("mihon.android.application.compose")
-    id("com.github.zellius.shortcut-helper")
     kotlin("plugin.serialization")
     alias(libs.plugins.aboutLibraries)
 }
 
-shortcutHelper.setFilePath("./shortcuts.xml")
-
-android {
+extensions.configure<ApplicationExtension> {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
         applicationId = "com.pepethecarton17.extyomi"
 
-        versionCode = 234
-        versionName = "0.4.49"
+        versionCode = 235
+        versionName = "0.4.50"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")
@@ -61,12 +61,12 @@ android {
     }
 
     buildTypes {
-        val debug by getting {
+        val debug = getByName("debug") {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-${getCommitCount()}"
             isPseudoLocalesEnabled = true
         }
-        val release by getting {
+        val release = getByName("release") {
             isMinifyEnabled = Config.enableCodeShrink
             isShrinkResources = Config.enableCodeShrink
             // PR checks build release without a keystore and expect the unsigned APK.
@@ -109,8 +109,8 @@ android {
     }
 
     sourceSets {
-        getByName("preview").res.srcDirs("src/preview/res")
-        getByName("benchmark").res.srcDirs("src/debug/res")
+        getByName("preview").res.directories.add("src/preview/res")
+        getByName("benchmark").res.directories.add("src/debug/res")
     }
 
     splits {
@@ -178,7 +178,6 @@ android {
 
         // Disable some unused things
         aidl = false
-        renderScript = false
         shaders = false
     }
 
@@ -355,6 +354,7 @@ dependencies {
 
     // Tests
     testImplementation(libs.bundles.test)
+    testRuntimeOnly(libs.junit.platform.launcher)
 
     // For detecting memory leaks; see https://square.github.io/leakcanary/
     // debugImplementation(libs.leakcanary.android)
@@ -378,12 +378,27 @@ dependencies {
 
 androidComponents {
     beforeVariants { variantBuilder ->
+        // AGP 9 only enables host unit tests for debug by default; CI validates the release variant.
+        if (variantBuilder.buildType == "release") {
+            (variantBuilder as HasUnitTestBuilder).enableUnitTest = true
+        }
         // Disables standardBenchmark
         if (variantBuilder.buildType == "benchmark") {
             variantBuilder.enable = variantBuilder.productFlavors.containsAll(
                 listOf("default" to "dev"),
             )
         }
+    }
+    onVariants { variant ->
+        val resSource = variant.sources.res ?: return@onVariants
+        val variantName = variant.name.replaceFirstChar { it.uppercase() }
+        val replaceShortcuts = tasks.register<ReplaceShortcutsPlaceholderTask>(
+            "replace${variantName}ShortcutPlaceholder",
+        ) {
+            applicationId.set(variant.applicationId)
+            shortcutsFile.set(projectDir.resolve("shortcuts.xml"))
+        }
+        resSource.addGeneratedSourceDirectory(replaceShortcuts) { it.outputDir }
     }
     onVariants(selector().withFlavor("default" to "standard")) {
         // Only excluding in standard flavor because this breaks

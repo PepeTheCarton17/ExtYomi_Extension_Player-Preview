@@ -147,7 +147,7 @@ class BangumiApi(
             with(json) {
                 authClient.newCall(POST(url, body = body, headers = headersOf("Content-Type", APP_JSON)))
                     .awaitSuccess()
-                    .parseAs<BGMSearchResult>()
+                    .parseAs<BGMSearchResult>(json)
                     .data
                     .filter { it.platform == null || it.platform == "漫画" }
                     .map { it.toMangaTrackSearch(trackId) }
@@ -176,7 +176,7 @@ class BangumiApi(
             with(json) {
                 authClient.newCall(POST(url, body = body, headers = headersOf("Content-Type", APP_JSON)))
                     .awaitSuccess()
-                    .parseAs<BGMSearchResult>()
+                    .parseAs<BGMSearchResult>(json)
                     .data
                     .map { it.toAnimeTrackSearch(trackId) }
             }
@@ -190,7 +190,7 @@ class BangumiApi(
                 try {
                     authClient.newCall(GET(url, cache = CacheControl.FORCE_NETWORK))
                         .awaitSuccess()
-                        .parseAs<BGMCollectionResponse>()
+                        .parseAs<BGMCollectionResponse>(json)
                         .let {
                             track.status = it.getStatus()
                             track.last_chapter_read = it.epStatus?.toDouble() ?: 0.0
@@ -216,7 +216,7 @@ class BangumiApi(
                 try {
                     authClient.newCall(GET(url, cache = CacheControl.FORCE_NETWORK))
                         .awaitSuccess()
-                        .parseAs<BGMCollectionResponse>()
+                        .parseAs<BGMCollectionResponse>(json)
                         .let {
                             track.status = it.getStatus()
                             track.last_episode_seen = it.epStatus?.toDouble() ?: 0.0
@@ -248,7 +248,7 @@ class BangumiApi(
             with(json) {
                 client.newCall(POST(OAUTH_URL, body = body))
                     .awaitSuccess()
-                    .parseAs<BGMOAuth>()
+                    .parseAs<BGMOAuth>(json)
             }
         }
     }
@@ -258,7 +258,7 @@ class BangumiApi(
             with(json) {
                 authClient.newCall(GET("$API_URL/v0/me"))
                     .awaitSuccess()
-                    .parseAs<BGMUser>()
+                    .parseAs<BGMUser>(json)
                     .username
             }
         }

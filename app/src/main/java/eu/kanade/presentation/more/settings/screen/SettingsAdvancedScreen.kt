@@ -787,7 +787,7 @@ object SettingsAdvancedScreen : SearchableSettings {
                                 ),
                             ).toRequestBody(jsonMediaType),
                         ),
-                    ).awaitSuccess().parseAs<FlareSolverrInterceptor.CFClearance.FlareSolverResponse>()
+                    ).awaitSuccess().parseAs<FlareSolverrInterceptor.CFClearance.FlareSolverResponse>(json)
                 }
 
                 if (flareSolverResponse.solution.status in 200..299) {

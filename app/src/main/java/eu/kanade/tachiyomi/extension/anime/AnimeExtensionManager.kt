@@ -327,8 +327,13 @@ class AnimeExtensionManager(
     }
 
     private fun getInstalledExtensionSigners(pkgName: String): Set<String> {
-        val flags = PackageManager.GET_SIGNATURES or
-            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else 0)
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            val legacySignaturesFlag = PackageManager.GET_SIGNATURES
+            legacySignaturesFlag
+        }
         val sharedInfo = runCatching {
             context.packageManager.getPackageInfo(pkgName, flags)
         }.getOrNull()

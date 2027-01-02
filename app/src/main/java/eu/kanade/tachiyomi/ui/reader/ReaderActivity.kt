@@ -426,9 +426,7 @@ class ReaderActivity : BaseActivity() {
             val globalAutoTranslate by readerPreferences.novelAutoTranslate().collectAsState()
 
             // Auto-translation is per novel: the series override wins, otherwise the global default.
-            val seriesKey = state.manga?.let {
-                it.id?.toString() ?: it.url?.takeIf(String::isNotBlank)
-            }
+            val seriesKey = state.manga?.let { it.id.toString() }
             LaunchedEffect(seriesKey, globalAutoTranslate) {
                 if (seriesKey != null) {
                     val auto = readerPreferences.isAutoTranslateEnabled(seriesKey)

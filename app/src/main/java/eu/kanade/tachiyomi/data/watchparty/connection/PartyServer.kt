@@ -55,7 +55,7 @@ sealed interface Relay : PartyServer {
     val headers: Headers get() = Headers.headersOf()
 
     /** The one of the app. Its address isn't shown anywhere, so invitations only say that it's this one. */
-    data object Animetail : Relay {
+    data object App : Relay {
         override val address = "https://watch-party.animetail-party.workers.dev"
 
         // Only the official builds have a key, and the server can work without asking for one.
@@ -109,11 +109,11 @@ object ServerChoices {
     private const val OFF = "-"
     private val LINE_BREAKS = Regex("\\R+")
     private val BUILT_IN =
-        listOf(Relay.Animetail, PartyServer.Public, PartyServer.Syncplay).map { ServerChoice(it) }
+        listOf(Relay.App, PartyServer.Public, PartyServer.Syncplay).map { ServerChoice(it) }
 
     /** What tells [server] apart from the others in what is saved. */
     fun idOf(server: PartyServer): String = when (server) {
-        is Relay.Animetail -> APP
+        is Relay.App -> APP
         is PartyServer.Public -> PUBLIC
         is PartyServer.Syncplay -> SYNCPLAY
         is Relay.Own -> server.address
@@ -124,7 +124,7 @@ object ServerChoices {
         val choices = saved.lines().filter(String::isNotBlank).mapNotNull { line ->
             val id = line.removePrefix(OFF).substringBefore(' ')
             val server = when (id) {
-                APP -> Relay.Animetail
+                APP -> Relay.App
                 PUBLIC -> PartyServer.Public
                 SYNCPLAY -> PartyServer.Syncplay
                 else -> id.takeIf { relayAddress(it) == it }?.let(Relay::Own)

@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +50,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.PullRefresh
@@ -68,6 +70,9 @@ internal fun WatchPartyLobby(
 ) {
     val context = LocalContext.current
     var userName by remember { mutableStateOf(manager.userName()) }
+    val avatar by manager.avatar.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val photoError = stringResource(TLMR.strings.watch_party_photo_failed)
     val searches = remember { MutableStateFlow(0) }
     var isPulled by remember { mutableStateOf(false) }
     val nearbyRooms by remember { manager.findRooms(searches) }.collectAsStateWithLifecycle(RoomSearch())
@@ -191,10 +196,17 @@ internal fun WatchPartyLobby(
             item(key = "hero") {
                 LobbyHero(
                     userName = userName,
+                    avatar = avatar,
                     onRename = {
                         manager.changeUserName(it)
                         userName = manager.userName()
                     },
+                    onChangeAvatar = { uri ->
+                        scope.launch {
+                            if (!manager.changeAvatarFromUri(uri)) context.toast(photoError)
+                        }
+                    },
+                    onRemoveAvatar = { manager.changeAvatar(null) },
                     onCreate = {
                         guestKey = null
                         isCreating = true

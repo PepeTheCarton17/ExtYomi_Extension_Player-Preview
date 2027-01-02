@@ -26,6 +26,8 @@ sealed interface WatchPartyState {
     data class InRoom(
         val room: WatchPartyRoom,
         val selfId: String,
+        /** Pictures of the participants, by their id. Kept out of the room to avoid resending them. */
+        val avatars: Map<String, String> = emptyMap(),
         /** Null for the participants who can't invite. */
         val invitation: RoomInvitation? = null,
         /** Those waiting for the host, with their names by id. */
@@ -72,6 +74,7 @@ sealed interface WatchPartyState {
         val isHost: Boolean get() = room.hostId == selfId
         val hostName: String get() = room.participants.find { it.id == room.hostId }?.name.orEmpty()
         val selfName: String get() = room.participants.find { it.id == selfId }?.name.orEmpty()
+        val selfAvatar: String? get() = avatars[selfId]
         val others: List<Participant> get() = room.participants.filter { it.id != selfId }
 
         /** Whether this user can only open what the host plays. */
@@ -131,6 +134,7 @@ data class ChatLine(
     val text: String,
     val isOwn: Boolean,
     val atMillis: Long,
+    val participantAvatar: String? = null,
 ) : FeedLine
 
 data class ActivityLine(val activity: PartyActivity, val atMillis: Long) : FeedLine

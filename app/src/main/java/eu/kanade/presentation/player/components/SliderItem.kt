@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
@@ -53,6 +55,14 @@ fun SliderItem(
     icon: @Composable () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
+    val sliderState = key(min, max) {
+        rememberSliderState(
+            value = value.toFloat(),
+            steps = max - min,
+            trackRange = min.toFloat()..max.toFloat(),
+        )
+    }
+    sliderState.value = value.toFloat()
 
     Row(
         modifier = modifier
@@ -74,7 +84,7 @@ fun SliderItem(
         }
 
         Slider(
-            value = value.toFloat(),
+            state = sliderState,
             onValueChange = {
                 val newValue = it.toInt()
                 if (newValue != value) {
@@ -83,8 +93,6 @@ fun SliderItem(
                 }
             },
             modifier = Modifier.weight(1.5f),
-            valueRange = min.toFloat()..max.toFloat(),
-            steps = max - min,
         )
     }
 }
@@ -102,6 +110,14 @@ fun SliderItem(
     icon: @Composable () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
+    val sliderState = key(min, max, steps) {
+        rememberSliderState(
+            value = value,
+            steps = steps,
+            trackRange = min..max,
+        )
+    }
+    sliderState.value = value
 
     Row(
         modifier = modifier
@@ -123,17 +139,14 @@ fun SliderItem(
         }
 
         Slider(
-            value = value,
+            state = sliderState,
             onValueChange = {
-                val newValue = it
-                if (newValue != value) {
-                    onChange(newValue)
+                if (it != value) {
+                    onChange(it)
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
             },
             modifier = Modifier.weight(1.5f),
-            valueRange = min..max,
-            steps = steps,
         )
     }
 }
@@ -190,7 +203,15 @@ fun VerticalSlider(
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val sliderState = key(min, max) {
+        rememberSliderState(
+            value = value.toFloat(),
+            trackRange = min.toFloat()..max.toFloat(),
+        )
+    }
+    sliderState.value = value.toFloat()
     Slider(
+        state = sliderState,
         modifier = modifier
             .graphicsLayer {
                 rotationZ = 270f
@@ -211,8 +232,6 @@ fun VerticalSlider(
             }
             .width(180.dp)
             .height(50.dp),
-        value = value.toFloat(),
-        valueRange = min.toFloat()..max.toFloat(),
         onValueChange = { onValueChange(it.toInt()) },
     )
 }

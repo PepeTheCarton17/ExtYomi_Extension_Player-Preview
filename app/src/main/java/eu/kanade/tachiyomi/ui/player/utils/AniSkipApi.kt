@@ -91,7 +91,7 @@ class AniSkipApi {
             val end = if (endsAtUploadEnd &&
                 targetLength > 0L &&
                 targetLength.toDouble() > originalEnd &&
-                targetLength.toDouble() <= ownLength!! + ENDING_EXTENSION_MAX_SECONDS
+                targetLength.toDouble() <= ownLength + ENDING_EXTENSION_MAX_SECONDS
             ) {
                 targetLength.toDouble()
             } else {

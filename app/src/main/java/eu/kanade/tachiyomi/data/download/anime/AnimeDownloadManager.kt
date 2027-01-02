@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
+
 package eu.kanade.tachiyomi.data.download.anime
 
 import android.content.Context

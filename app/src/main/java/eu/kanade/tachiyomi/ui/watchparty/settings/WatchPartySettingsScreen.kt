@@ -22,12 +22,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
@@ -42,6 +44,8 @@ import eu.kanade.tachiyomi.ui.watchparty.components.PartyCard
 import eu.kanade.tachiyomi.ui.watchparty.components.UserName
 import eu.kanade.tachiyomi.ui.watchparty.room.StepText
 import eu.kanade.tachiyomi.ui.watchparty.servers.displayName
+import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -59,6 +63,9 @@ fun WatchPartySettingsScreen() {
     val manager = context.appGraph.watchPartyManager
     val preferences = remember { context.appGraph.watchPartyPreferences }
     var userName by remember { mutableStateOf(manager.userName()) }
+    val avatar by manager.avatar.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val photoError = stringResource(TLMR.strings.watch_party_photo_failed)
     val roomOptions = remember { preferences.roomOptions() }
     val options by roomOptions.collectAsState()
     Scaffold(
@@ -82,10 +89,17 @@ fun WatchPartySettingsScreen() {
                 PartyCard(width) {
                     UserName(
                         name = userName,
+                        avatar = avatar,
                         onChange = {
                             manager.changeUserName(it)
                             userName = manager.userName()
                         },
+                        onChangeAvatar = { uri ->
+                            scope.launch {
+                                if (!manager.changeAvatarFromUri(uri)) context.toast(photoError)
+                            }
+                        },
+                        onRemoveAvatar = { manager.changeAvatar(null) },
                     )
                 }
             }

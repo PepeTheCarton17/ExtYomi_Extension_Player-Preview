@@ -73,7 +73,6 @@ class AppLanguageScreen : Screen() {
                         modifier = Modifier.clickable {
                             currentLanguage = it.langTag
                         },
-                        headlineContent = { Text(it.displayName) },
                         supportingContent = {
                             it.localizedDisplayName?.let {
                                 Text(it)
@@ -88,6 +87,7 @@ class AppLanguageScreen : Screen() {
                                 )
                             }
                         },
+                        content = { Text(it.displayName) },
                     )
                 }
             }

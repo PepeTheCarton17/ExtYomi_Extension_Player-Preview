@@ -58,7 +58,7 @@ class SuwayomiApi(private val trackId: Long) {
         val manga = with(json) {
             client.newCall(GET("$url/full", headers))
                 .awaitSuccess()
-                .parseAs<MangaDataClass>()
+                .parseAs<MangaDataClass>(json)
         }
 
         MangaTrackSearch.create(trackId).apply {
@@ -82,7 +82,7 @@ class SuwayomiApi(private val trackId: Long) {
         val chapters = with(json) {
             client.newCall(GET("$url/chapters", headers))
                 .awaitSuccess()
-                .parseAs<List<ChapterDataClass>>()
+                .parseAs<List<ChapterDataClass>>(json)
         }
         val lastChapterIndex = chapters.first { it.chapterNumber == track.last_chapter_read }.index
 

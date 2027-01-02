@@ -1,10 +1,11 @@
+import com.android.build.api.dsl.LibraryExtension
+import com.android.build.api.variant.HasUnitTestBuilder
 plugins {
     id("mihon.library")
-    kotlin("android")
     kotlin("plugin.serialization")
 }
 
-android {
+extensions.configure<LibraryExtension> {
     namespace = "eu.kanade.tachiyomi.core.common"
 }
 
@@ -60,4 +61,11 @@ dependencies {
 
     // Tests
     testImplementation(libs.bundles.test)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+androidComponents {
+    beforeVariants { variantBuilder ->
+        (variantBuilder as HasUnitTestBuilder).enableUnitTest = true
+    }
 }

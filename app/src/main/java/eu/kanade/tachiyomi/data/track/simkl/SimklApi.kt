@@ -149,7 +149,7 @@ class SimklApi(private val client: OkHttpClient, interceptor: SimklInterceptor) 
             with(json) {
                 client.newCall(GET(searchUrl.toString()))
                     .awaitSuccess()
-                    .parseAs<List<SimklSearchResult>>()
+                    .parseAs<List<SimklSearchResult>>(json)
                     .map { it.toTrackSearch(type) }
             }
         }
@@ -171,7 +171,7 @@ class SimklApi(private val client: OkHttpClient, interceptor: SimklInterceptor) 
                     POST("$API_URL/sync/watched", body = payload),
                 )
                     .awaitSuccess()
-                    .parseAs<List<SimklSyncWatched>>()
+                    .parseAs<List<SimklSyncWatched>>(json)
                     .firstOrNull() ?: return@withIOContext null
             }
 
@@ -190,7 +190,7 @@ class SimklApi(private val client: OkHttpClient, interceptor: SimklInterceptor) 
             val listAnime = with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<SimklSyncResult>()
+                    .parseAs<SimklSyncResult>(json)
                     .getFromType(queryType)
                     ?.firstOrNull { item ->
                         item.getFromType(typeName).ids.simkl == track.remote_id
@@ -206,7 +206,7 @@ class SimklApi(private val client: OkHttpClient, interceptor: SimklInterceptor) 
             with(json) {
                 authClient.newCall(GET("$API_URL/users/settings"))
                     .awaitSuccess()
-                    .parseAs<SimklUser>()
+                    .parseAs<SimklUser>(json)
                     .account.id
             }
         }
@@ -217,7 +217,7 @@ class SimklApi(private val client: OkHttpClient, interceptor: SimklInterceptor) 
             with(json) {
                 client.newCall(accessTokenRequest(code))
                     .awaitSuccess()
-                    .parseAs()
+                    .parseAs(json)
             }
         }
     }

@@ -7,7 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import androidx.annotation.CallSuper
-import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import androidx.core.content.ContextCompat
 import eu.kanade.tachiyomi.extension.InstallStep
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import uy.kohesive.injekt.injectLazy
@@ -149,8 +149,8 @@ abstract class InstallerAnime(private val service: Service) {
      */
     @CallSuper
     open fun onDestroy() {
-        LocalBroadcastManager.getInstance(service).unregisterReceiver(cancelReceiver)
-        LocalBroadcastManager.getInstance(service).unregisterReceiver(continueReceiver)
+        service.unregisterReceiver(cancelReceiver)
+        service.unregisterReceiver(continueReceiver)
         val active: Entry?
         val pending: List<Entry>
         synchronized(lock) {
@@ -206,10 +206,18 @@ abstract class InstallerAnime(private val service: Service) {
     data class Entry(val downloadId: Long, val uri: Uri)
 
     init {
-        LocalBroadcastManager.getInstance(service)
-            .registerReceiver(cancelReceiver, IntentFilter(ACTION_CANCEL_QUEUE))
-        LocalBroadcastManager.getInstance(service)
-            .registerReceiver(continueReceiver, IntentFilter(ACTION_CONTINUE_QUEUE))
+        ContextCompat.registerReceiver(
+            service,
+            cancelReceiver,
+            IntentFilter(ACTION_CANCEL_QUEUE),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        ContextCompat.registerReceiver(
+            service,
+            continueReceiver,
+            IntentFilter(ACTION_CONTINUE_QUEUE),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     companion object {
@@ -225,8 +233,9 @@ abstract class InstallerAnime(private val service: Service) {
          */
         fun cancelInstallQueue(context: Context, downloadId: Long) {
             val intent = Intent(ACTION_CANCEL_QUEUE)
-            intent.putExtra(EXTRA_DOWNLOAD_ID, downloadId)
-            LocalBroadcastManager.getInstance(context).sendBroadcast(intent)
+                .setPackage(context.packageName)
+                .putExtra(EXTRA_DOWNLOAD_ID, downloadId)
+            context.sendBroadcast(intent)
         }
 
         /**
@@ -235,9 +244,10 @@ abstract class InstallerAnime(private val service: Service) {
          */
         fun continueInstallQueue(context: Context, downloadId: Long, step: InstallStep) {
             val intent = Intent(ACTION_CONTINUE_QUEUE)
+                .setPackage(context.packageName)
                 .putExtra(EXTRA_DOWNLOAD_ID, downloadId)
                 .putExtra(EXTRA_INSTALL_STEP, step.name)
-            LocalBroadcastManager.getInstance(context).sendBroadcast(intent)
+            context.sendBroadcast(intent)
         }
     }
 }

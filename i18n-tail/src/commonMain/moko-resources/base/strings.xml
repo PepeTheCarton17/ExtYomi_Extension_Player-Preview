@@ -1083,6 +1083,10 @@
     <string name="watch_party_show_everyone">Show everyone</string>
     <string name="watch_party_your_name">Your name</string>
     <string name="watch_party_your_name_summary">This is how the others see you in the room.</string>
+    <string name="watch_party_photo">Profile photo</string>
+    <string name="watch_party_photo_choose">Choose photo</string>
+    <string name="watch_party_photo_remove">Remove photo</string>
+    <string name="watch_party_photo_failed">Could not load that image</string>
     <string name="watch_party_create">Create room</string>
     <string name="watch_party_join">Join</string>
     <string name="watch_party_join_help">Ask whoever created the room for the QR code or the invitation. You have to be on the same Wi-Fi network, unless the room is open to other networks.</string>
@@ -1205,10 +1209,10 @@
     <string name="watch_party_servers">Watch party servers</string>
     <string name="watch_party_servers_summary">Which ones keep your rooms connected, and in which order</string>
     <string name="watch_party_servers_help">Your rooms connect directly whenever possible. If they can\'t, these servers are used in this order: if one fails, the next one is tried. Watching the host\'s video needs a direct connection.</string>
-    <string name="watch_party_server_app">Animetail server</string>
+    <string name="watch_party_server_app">ExtYomi server</string>
     <string name="watch_party_server_app_summary">Recommended. The fastest of the ones included. Has the chat, reactions, polls and video sync, with encrypted messages.</string>
     <string name="watch_party_server_public">Public servers</string>
-    <string name="watch_party_server_public_summary">A free alternative run by the community, for when the Animetail server is not available. Has the same features and encrypted messages, with slightly slower responses.</string>
+    <string name="watch_party_server_public_summary">A free alternative run by the community, for when the ExtYomi server is not available. Has the same features and encrypted messages, with slightly slower responses.</string>
     <string name="watch_party_server_syncplay">Syncplay servers</string>
     <string name="watch_party_server_syncplay_summary">Also lets people join from a computer with Syncplay. Syncs the video and the chat, without reactions or polls. Not used in rooms with a password.</string>
     <string name="watch_party_syncplay_computer">Join from a computer</string>
@@ -1229,7 +1233,7 @@
     <string name="watch_party_help_expanded">Details shown</string>
     <string name="watch_party_help_collapsed">Details hidden</string>
     <string name="watch_party_help_considerations">Keep in mind</string>
-    <string name="watch_party_help_app_short">Animetail</string>
+    <string name="watch_party_help_app_short">ExtYomi</string>
     <string name="watch_party_help_app_best">The best option for almost everyone.</string>
     <string name="watch_party_help_app_fast">The fastest of the ones included: messages and pauses arrive almost instantly.</string>
     <string name="watch_party_help_app_features">Has every feature: chat, reactions, polls and rooms with a password.</string>
@@ -1238,7 +1242,7 @@
     <string name="watch_party_help_public_short">Public</string>
     <string name="watch_party_help_public_best">The best backup if the first one is not available.</string>
     <string name="watch_party_help_public_several">Uses several community servers at once, so the room goes on if one fails.</string>
-    <string name="watch_party_help_public_features">Has the same features as the Animetail server, with nothing to set up.</string>
+    <string name="watch_party_help_public_features">Has the same features as the ExtYomi server, with nothing to set up.</string>
     <string name="watch_party_help_public_slower">Messages and pauses take about half a second to arrive.</string>
     <string name="watch_party_help_syncplay_short">Syncplay</string>
     <string name="watch_party_help_syncplay_best">For watching with someone who is on a computer.</string>
@@ -1251,7 +1255,7 @@
     <string name="watch_party_help_own_short">Own</string>
     <string name="watch_party_help_own_best">For groups that watch together often and want their own space.</string>
     <string name="watch_party_help_own_limit">The daily limit is only for your rooms, not shared with the rest of the app.</string>
-    <string name="watch_party_help_own_features">Has the same features and speed as the Animetail server.</string>
+    <string name="watch_party_help_own_features">Has the same features and speed as the ExtYomi server.</string>
     <string name="watch_party_help_own_guests">Your guests do not set up anything: the invitation already includes it.</string>
     <string name="watch_party_help_own_setup">It is set up only once, from a phone or a computer, with a free Cloudflare account.</string>
     <string name="watch_party_help_own_address">Whoever gets your invitation can see its address.</string>
@@ -1273,7 +1277,7 @@
     <string name="watch_party_server_edit">Edit your server</string>
     <string name="watch_party_server_name">Name (optional)</string>
     <string name="watch_party_server_show_address">Show address</string>
-    <string name="watch_party_server_own_summary">The same features as the Animetail server, on one you manage. Includes a setup guide.</string>
+    <string name="watch_party_server_own_summary">The same features as the ExtYomi server, on one you manage. Includes a setup guide.</string>
     <string name="watch_party_server_check">Test connection</string>
     <string name="watch_party_server_checking">Testing…</string>
     <string name="watch_party_server_works">It works</string>
@@ -1299,9 +1303,9 @@
     <string name="watch_party_you">You</string>
     <string name="watch_party_invite">Invite</string>
     <string name="watch_party_invite_title">Invite others</string>
-    <string name="watch_party_invite_help">In Animetail: More &gt; Watch party &gt; Join. They have to be on the same Wi-Fi network.</string>
+    <string name="watch_party_invite_help">In ExtYomi: More &gt; Watch party &gt; Join. They have to be on the same Wi-Fi network.</string>
     <string name="watch_party_invite_short_help">They scan this from More &gt; Watch party &gt; Join</string>
-    <string name="watch_party_share_text">Join my room %s on Animetail. Copy this message, open More &gt; Watch party &gt; Join and tap Paste invitation:</string>
+    <string name="watch_party_share_text">Join my room %s on ExtYomi. Copy this message, open More &gt; Watch party &gt; Join and tap Paste invitation:</string>
     <string name="watch_party_qr">QR code to join the room</string>
     <string name="watch_party_leave">Leave</string>
     <string name="watch_party_close_room">Close room</string>
@@ -1614,7 +1618,7 @@
     <string name="watch_party_your_friends">Your friends</string>
     <string name="watch_party_invite_all">Invite everyone</string>
     <string name="watch_party_invite_link">With a link</string>
-    <string name="watch_party_invite_link_summary">Send it in any chat. Tapping it opens the room in Animetail</string>
+    <string name="watch_party_invite_link_summary">Send it in any chat. Tapping it opens the room in ExtYomi</string>
     <string name="watch_party_invite_qr">With a QR code</string>
     <string name="watch_party_activity_poll_won">The poll is over. The winner: %s</string>
     <string name="watch_party_activity_poll_tied">The poll is over. Tied: %s</string>

@@ -64,7 +64,7 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
 
         return runCatching {
             if (response.isSuccessful) {
-                with(json) { response.parseAs<MALOAuth>() }
+                with(json) { response.parseAs<MALOAuth>(json) }
             } else {
                 response.close()
                 null

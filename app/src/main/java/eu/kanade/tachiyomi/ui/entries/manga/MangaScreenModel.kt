@@ -328,7 +328,7 @@ class MangaScreenModel(
                 context.stringResource(MR.strings.no_chapters_error)
             } else {
                 logcat(LogPriority.ERROR, e)
-                with(context) { e.formattedMessage }
+                e.formattedMessage(context)
             }
             screenModelScope.launch {
                 snackbarHostState.showSnackbar(message = message)

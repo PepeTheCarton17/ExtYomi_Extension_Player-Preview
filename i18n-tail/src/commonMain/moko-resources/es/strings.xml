@@ -836,6 +836,10 @@
     <string name="watch_party_show_everyone">Ver a todos</string>
     <string name="watch_party_your_name">Tu nombre</string>
     <string name="watch_party_your_name_summary">Así te ven los demás en la sala.</string>
+    <string name="watch_party_photo">Foto de perfil</string>
+    <string name="watch_party_photo_choose">Elegir foto</string>
+    <string name="watch_party_photo_remove">Quitar foto</string>
+    <string name="watch_party_photo_failed">No se pudo cargar la imagen</string>
     <string name="watch_party_create">Crear sala</string>
     <string name="watch_party_join">Unirme</string>
     <string name="watch_party_join_help">Pide el QR o la invitación a quien creó la sala. Deben estar en la misma red Wi-Fi, a menos que la sala admita otras redes.</string>
@@ -958,10 +962,10 @@
     <string name="watch_party_servers">Servidores de Ver con amigos</string>
     <string name="watch_party_servers_summary">Cuáles mantienen conectadas tus salas y en qué orden</string>
     <string name="watch_party_servers_help">Tus salas se conectan directamente siempre que es posible. Si no se puede, se usan estos servidores en este orden: si uno falla, se prueba el siguiente. Para ver el video del anfitrión se necesita una conexión directa.</string>
-    <string name="watch_party_server_app">Servidor de Animetail</string>
+    <string name="watch_party_server_app">Servidor de ExtYomi</string>
     <string name="watch_party_server_app_summary">Recomendado. El más rápido de los incluidos. Tiene chat, reacciones, votaciones y sincronización del video, con mensajes cifrados.</string>
     <string name="watch_party_server_public">Servidores públicos</string>
-    <string name="watch_party_server_public_summary">Alternativa gratuita de la comunidad para cuando el servidor de Animetail no está disponible. Tiene las mismas funciones y mensajes cifrados, con respuestas un poco más lentas.</string>
+    <string name="watch_party_server_public_summary">Alternativa gratuita de la comunidad para cuando el servidor de ExtYomi no está disponible. Tiene las mismas funciones y mensajes cifrados, con respuestas un poco más lentas.</string>
     <string name="watch_party_server_syncplay">Servidores de Syncplay</string>
     <string name="watch_party_server_syncplay_summary">También permite entrar desde una computadora con Syncplay. Sincroniza el video y el chat, sin reacciones ni votaciones. No se usa en salas con contraseña.</string>
     <string name="watch_party_syncplay_computer">Entrar desde una computadora</string>
@@ -982,7 +986,7 @@
     <string name="watch_party_help_expanded">Detalles visibles</string>
     <string name="watch_party_help_collapsed">Detalles ocultos</string>
     <string name="watch_party_help_considerations">Ten en cuenta</string>
-    <string name="watch_party_help_app_short">Animetail</string>
+    <string name="watch_party_help_app_short">ExtYomi</string>
     <string name="watch_party_help_app_best">La mejor opción para casi todos.</string>
     <string name="watch_party_help_app_fast">Es el más rápido de los incluidos: los mensajes y las pausas llegan casi al instante.</string>
     <string name="watch_party_help_app_features">Tiene todas las funciones: chat, reacciones, votaciones y salas con contraseña.</string>
@@ -991,7 +995,7 @@
     <string name="watch_party_help_public_short">Públicos</string>
     <string name="watch_party_help_public_best">El mejor respaldo si el primero no está disponible.</string>
     <string name="watch_party_help_public_several">Usa varios servidores de la comunidad a la vez, así que la sala continúa si uno falla.</string>
-    <string name="watch_party_help_public_features">Tiene las mismas funciones que el servidor de Animetail, sin configurar nada.</string>
+    <string name="watch_party_help_public_features">Tiene las mismas funciones que el servidor de ExtYomi, sin configurar nada.</string>
     <string name="watch_party_help_public_slower">Los mensajes y las pausas tardan cerca de medio segundo en llegar.</string>
     <string name="watch_party_help_syncplay_short">Syncplay</string>
     <string name="watch_party_help_syncplay_best">Para ver con alguien que está en una computadora.</string>
@@ -1004,7 +1008,7 @@
     <string name="watch_party_help_own_short">Propio</string>
     <string name="watch_party_help_own_best">Para grupos que ven juntos seguido y quieren un espacio propio.</string>
     <string name="watch_party_help_own_limit">El límite diario es solo para tus salas, sin compartirlo con el resto de la app.</string>
-    <string name="watch_party_help_own_features">Tiene las mismas funciones y velocidad que el servidor de Animetail.</string>
+    <string name="watch_party_help_own_features">Tiene las mismas funciones y velocidad que el servidor de ExtYomi.</string>
     <string name="watch_party_help_own_guests">Tus invitados no configuran nada: la invitación ya lo incluye.</string>
     <string name="watch_party_help_own_setup">Se configura una sola vez, desde un celular o una computadora, con una cuenta gratuita de Cloudflare.</string>
     <string name="watch_party_help_own_address">Quien reciba tu invitación puede ver su dirección.</string>
@@ -1026,7 +1030,7 @@
     <string name="watch_party_server_edit">Editar tu servidor</string>
     <string name="watch_party_server_name">Nombre (opcional)</string>
     <string name="watch_party_server_show_address">Mostrar dirección</string>
-    <string name="watch_party_server_own_summary">Las mismas funciones que el servidor de Animetail, en uno que administras tú. Incluye una guía para configurarlo.</string>
+    <string name="watch_party_server_own_summary">Las mismas funciones que el servidor de ExtYomi, en uno que administras tú. Incluye una guía para configurarlo.</string>
     <string name="watch_party_server_check">Probar conexión</string>
     <string name="watch_party_server_checking">Probando…</string>
     <string name="watch_party_server_works">Funciona correctamente</string>
@@ -1052,9 +1056,9 @@
     <string name="watch_party_you">Tú</string>
     <string name="watch_party_invite">Invitar</string>
     <string name="watch_party_invite_title">Invita a los demás</string>
-    <string name="watch_party_invite_help">En Animetail: Más &gt; Ver con amigos &gt; Unirme. Tienen que estar en la misma red Wi-Fi.</string>
+    <string name="watch_party_invite_help">En ExtYomi: Más &gt; Ver con amigos &gt; Unirme. Tienen que estar en la misma red Wi-Fi.</string>
     <string name="watch_party_invite_short_help">Que escaneen esto desde Más &gt; Ver con amigos &gt; Unirme</string>
-    <string name="watch_party_share_text">Únete a mi sala %s en Animetail. Copia este mensaje, abre Más &gt; Ver con amigos &gt; Unirme y toca Pegar invitación:</string>
+    <string name="watch_party_share_text">Únete a mi sala %s en ExtYomi. Copia este mensaje, abre Más &gt; Ver con amigos &gt; Unirme y toca Pegar invitación:</string>
     <string name="watch_party_qr">Código QR para entrar a la sala</string>
     <string name="watch_party_leave">Salir</string>
     <string name="watch_party_close_room">Cerrar sala</string>
@@ -1367,7 +1371,7 @@
     <string name="watch_party_your_friends">Tus amigos</string>
     <string name="watch_party_invite_all">Invitar a todos</string>
     <string name="watch_party_invite_link">Con un enlace</string>
-    <string name="watch_party_invite_link_summary">Envíalo por cualquier chat. Al tocarlo se abre la sala en Animetail</string>
+    <string name="watch_party_invite_link_summary">Envíalo por cualquier chat. Al tocarlo se abre la sala en ExtYomi</string>
     <string name="watch_party_invite_qr">Con un código QR</string>
     <string name="watch_party_activity_poll_won">Terminó la votación. Ganó: %s</string>
     <string name="watch_party_activity_poll_tied">Terminó la votación. Empate: %s</string>

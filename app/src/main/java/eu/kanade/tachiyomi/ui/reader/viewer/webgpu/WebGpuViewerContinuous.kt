@@ -127,10 +127,48 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
                 framesUntilSpeedRefresh--
                 // Don't fight a drag, fling or pinch; resume automatically when it settles.
                 if (!state.isPanning && !state.isFlinging && !state.isScaleAnimating) {
+                    val before = state.documentYDouble
                     state.scrollBy(cachedDpPerSecond * density * deltaMs / 1000f)
+                    if (state.documentYDouble != before) {
+                        // scrollBy moves the camera, but the WebGPU surface only captures a new
+                        // frame when invalidated; without this it jumped in steps on the next
+                        // decode or input event.
+                        reportAutoScrollViewport()
+                        state.invalidate()
+                    }
                 }
             }
         }
+    }
+
+    /**
+     * Reports where the continuous viewport read through while auto-scroll moves it directly.
+     * The viewer only calls [ImageViewerContinuousState.onViewport] during its own drags and
+     * flings, so auto-scroll has to do the same before marking a page as read.
+     */
+    private fun reportAutoScrollViewport() {
+        val screenH = state.height
+        if (screenH <= 0) return
+        val scale = state.scale.takeIf { it > 0f } ?: 1f
+        val screenBottom = screenH / scale
+        var y = -state.scrollY
+        var readThrough: ImagePage? = null
+        var index = 0
+        while (index <= ImageViewerContinuousState.MAX_VISIBLE_PAGES && y < screenBottom) {
+            val page = state.getPage(index) ?: break
+            val contentHeight = state.getPageHeight(page)
+            if (contentHeight > 0f && y + contentHeight <= screenBottom + 0.5f) {
+                readThrough = page
+            }
+            val slotHeight = state.getPageSlotHeight(page)
+            if (slotHeight <= 0f) break
+            y += slotHeight
+            index++
+        }
+        if (readThrough == null) {
+            readThrough = state.getPage(-1)?.takeIf { state.getPageHeight(it) > 0f }
+        }
+        state.onViewport?.runCatching { invoke(readThrough) }
     }
 
     private fun stopAutoScroll() {

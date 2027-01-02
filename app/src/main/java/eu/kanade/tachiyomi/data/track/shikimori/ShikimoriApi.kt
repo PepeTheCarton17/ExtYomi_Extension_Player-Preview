@@ -58,7 +58,7 @@ class ShikimoriApi(
                         body = payload.toString().toRequestBody(jsonMime),
                     ),
                 ).awaitSuccess()
-                    .parseAs<SMAddEntryResponse>()
+                    .parseAs<SMAddEntryResponse>(json)
                     .let {
                         track.library_id = it.id
                     }
@@ -99,7 +99,7 @@ class ShikimoriApi(
                         body = payload.toString().toRequestBody(jsonMime),
                     ),
                 ).awaitSuccess()
-                    .parseAs<SMAddEntryResponse>()
+                    .parseAs<SMAddEntryResponse>(json)
                     .let {
                         track.library_id = it.id
                     }
@@ -131,7 +131,7 @@ class ShikimoriApi(
             with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<List<SMEntry>>()
+                    .parseAs<List<SMEntry>>(json)
                     .map { it.toMangaTrack(trackId) }
             }
         }
@@ -147,7 +147,7 @@ class ShikimoriApi(
             with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<List<SMEntry>>()
+                    .parseAs<List<SMEntry>>(json)
                     .map { it.toAnimeTrack(trackId) }
             }
         }
@@ -161,7 +161,7 @@ class ShikimoriApi(
             val manga = with(json) {
                 authClient.newCall(GET(urlMangas.toString()))
                     .awaitSuccess()
-                    .parseAs<SMEntry>()
+                    .parseAs<SMEntry>(json)
             }
 
             val url = "$API_URL/v2/user_rates".toUri().buildUpon()
@@ -172,7 +172,7 @@ class ShikimoriApi(
             with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<List<SMUserListEntry>>()
+                    .parseAs<List<SMUserListEntry>>(json)
                     .let { entries ->
                         if (entries.size > 1) {
                             throw Exception("Too many manga in response")
@@ -193,7 +193,7 @@ class ShikimoriApi(
             val anime = with(json) {
                 authClient.newCall(GET(urlAnimes.toString()))
                     .awaitSuccess()
-                    .parseAs<SMEntry>()
+                    .parseAs<SMEntry>(json)
             }
 
             val url = "$API_URL/v2/user_rates".toUri().buildUpon()
@@ -204,7 +204,7 @@ class ShikimoriApi(
             with(json) {
                 authClient.newCall(GET(url.toString()))
                     .awaitSuccess()
-                    .parseAs<List<SMUserListEntry>>()
+                    .parseAs<List<SMUserListEntry>>(json)
                     .let { entries ->
                         if (entries.size > 1) {
                             throw Exception("Too many manga in response")
@@ -221,7 +221,7 @@ class ShikimoriApi(
         return with(json) {
             authClient.newCall(GET("$API_URL/users/whoami"))
                 .awaitSuccess()
-                .parseAs<SMUser>()
+                .parseAs<SMUser>(json)
                 .id
         }
     }
@@ -231,7 +231,7 @@ class ShikimoriApi(
             with(json) {
                 client.newCall(accessTokenRequest(code))
                     .awaitSuccess()
-                    .parseAs()
+                    .parseAs(json)
             }
         }
     }

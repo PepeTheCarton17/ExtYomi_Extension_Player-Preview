@@ -134,6 +134,9 @@ internal fun PartyTextField(
     )
 }
 
+// PasswordField is controlled by a hoisted String value shared with its callers; migrating to
+// BasicSecureTextField/TextFieldState would require changing those call sites.
+@Suppress("DEPRECATION")
 @Composable
 internal fun PasswordField(
     value: String,

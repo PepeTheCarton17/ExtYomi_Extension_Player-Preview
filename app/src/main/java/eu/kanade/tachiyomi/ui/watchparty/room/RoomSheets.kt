@@ -12,6 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import eu.kanade.tachiyomi.data.watchparty.WatchPartyManager
 import eu.kanade.tachiyomi.data.watchparty.WatchPartyState
 import eu.kanade.tachiyomi.ui.watchparty.components.CollapsibleSection
@@ -25,6 +27,8 @@ import eu.kanade.tachiyomi.ui.watchparty.settings.OverVideoSettings
 import eu.kanade.tachiyomi.ui.watchparty.settings.PlaybackSettings
 import eu.kanade.tachiyomi.ui.watchparty.settings.RoomServers
 import eu.kanade.tachiyomi.ui.watchparty.settings.rememberServerChoices
+import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.launch
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.tail.TLMR
@@ -34,8 +38,21 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Composable
 internal fun RoomSettingsSheet(state: WatchPartyState.InRoom, manager: WatchPartyManager, onDismiss: () -> Unit) {
     val color = MaterialTheme.colorScheme.surface
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val photoError = stringResource(TLMR.strings.watch_party_photo_failed)
     PartySheet(stringResource(TLMR.strings.watch_party_settings), onDismiss) {
-        UserName(state.selfName, manager::changeUserName)
+        UserName(
+            name = state.selfName,
+            avatar = state.selfAvatar,
+            onChange = manager::changeUserName,
+            onChangeAvatar = { uri ->
+                scope.launch {
+                    if (!manager.changeAvatarFromUri(uri)) context.toast(photoError)
+                }
+            },
+            onRemoveAvatar = { manager.changeAvatar(null) },
+        )
         if (state.isHost) {
             CollapsibleSection(
                 title = stringResource(TLMR.strings.watch_party_section_entry),

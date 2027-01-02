@@ -94,7 +94,7 @@ class ErrorPage internal constructor(
 
         ReaderError(
             modifier = strip,
-            message = with(context) { error?.formattedMessage },
+            message = error?.formattedMessage(context),
             onRetry = { viewerPage?.let { viewer.retryLoad(it) } },
             onOpenInWebView = imageUrl?.let {
                 {

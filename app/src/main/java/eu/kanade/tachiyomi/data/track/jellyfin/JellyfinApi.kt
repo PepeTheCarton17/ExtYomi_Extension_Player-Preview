@@ -36,7 +36,7 @@ class JellyfinApi(
                 val track = with(json) {
                     client.newCall(GET(url))
                         .awaitSuccess()
-                        .parseAs<JFItem>()
+                        .parseAs<JFItem>(json)
                         .toTrack()
                 }.apply { tracking_url = url }
 
@@ -89,7 +89,7 @@ class JellyfinApi(
         val episodes = with(json) {
             client.newCall(GET(episodesUrl))
                 .awaitSuccess()
-                .parseAs<JFItemList>()
+                .parseAs<JFItemList>(json)
         }.items
 
         val totalEpisodes = episodes.last().indexNumber!!
@@ -131,7 +131,7 @@ class JellyfinApi(
             val episodes = with(json) {
                 client.newCall(GET(episodesUrl))
                     .awaitSuccess()
-                    .parseAs<JFItemList>()
+                    .parseAs<JFItemList>(json)
             }.items
 
             episodes.firstOrNull {

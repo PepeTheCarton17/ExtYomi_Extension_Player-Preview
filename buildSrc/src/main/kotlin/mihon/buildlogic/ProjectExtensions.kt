@@ -1,6 +1,7 @@
 package mihon.buildlogic
 
 import com.android.build.api.dsl.CommonExtension
+import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import org.gradle.accessors.dm.LibrariesForAndroidx
 import org.gradle.accessors.dm.LibrariesForCompose
 import org.gradle.accessors.dm.LibrariesForKotlinx
@@ -10,12 +11,11 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.dependencies
-import org.gradle.kotlin.dsl.provideDelegate
 import org.gradle.kotlin.dsl.the
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginExtension
-import org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag
-import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
+import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import java.io.File
 
 val Project.androidx get() = the<LibrariesForAndroidx>()
@@ -23,39 +23,24 @@ val Project.compose get() = the<LibrariesForCompose>()
 val Project.kotlinx get() = the<LibrariesForKotlinx>()
 val Project.libs get() = the<LibrariesForLibs>()
 
-internal fun Project.configureAndroid(commonExtension: CommonExtension<*, *, *, *, *, *>) {
+internal fun Project.configureAndroid(commonExtension: CommonExtension) {
     commonExtension.apply {
-        compileSdk = AndroidConfig.COMPILE_SDK
-        buildToolsVersion = AndroidConfig.BUILD_TOOLS
-
-        defaultConfig {
-            minSdk = AndroidConfig.MIN_SDK
-            ndk {
-                version = AndroidConfig.NDK
+        compileSdk {
+            version = release(AndroidConfig.COMPILE_SDK) {
+                minorApiLevel = AndroidConfig.COMPILE_SDK_MINOR
             }
         }
+        buildToolsVersion = AndroidConfig.BUILD_TOOLS
+        ndkVersion = AndroidConfig.NDK
 
-        compileOptions {
+        defaultConfig.apply {
+            minSdk = AndroidConfig.MIN_SDK
+        }
+
+        compileOptions.apply {
             sourceCompatibility = AndroidConfig.JavaVersion
             targetCompatibility = AndroidConfig.JavaVersion
             isCoreLibraryDesugaringEnabled = true
-        }
-    }
-
-    tasks.withType<KotlinCompile>().configureEach {
-        compilerOptions {
-            jvmTarget.set(AndroidConfig.JvmTarget)
-            freeCompilerArgs.addAll(
-                "-Xcontext-receivers",
-                "-Xskip-metadata-version-check",
-                "-opt-in=kotlin.RequiresOptIn",
-            )
-
-            // Treat all Kotlin warnings as errors (disabled by default)
-            // Override by setting warningsAsErrors=true in your ~/.gradle/gradle.properties
-            val warningsAsErrors: String? by project
-            allWarningsAsErrors.set(warningsAsErrors.toBoolean())
-
         }
     }
 
@@ -64,11 +49,35 @@ internal fun Project.configureAndroid(commonExtension: CommonExtension<*, *, *, 
     }
 }
 
-internal fun Project.configureCompose(commonExtension: CommonExtension<*, *, *, *, *, *>) {
+@OptIn(ExperimentalKotlinGradlePluginApi::class)
+fun Project.configureKmpAndroid(
+    namespace: String,
+    consumerProguard: String? = null,
+    withHostTest: Boolean = true,
+) {
+    val kotlin = extensions.getByName("kotlin") as KotlinMultiplatformExtension
+    kotlin.applyDefaultHierarchyTemplate()
+    kotlin.targets.withType<KotlinMultiplatformAndroidLibraryTarget>().configureEach {
+        this.namespace = namespace
+        compileSdk {
+            version = release(AndroidConfig.COMPILE_SDK) {
+                minorApiLevel = AndroidConfig.COMPILE_SDK_MINOR
+            }
+        }
+        minSdk = AndroidConfig.MIN_SDK
+        enableCoreLibraryDesugaring = true
+        if (withHostTest) withHostTest { }
+        if (consumerProguard != null) optimization.consumerKeepRules.files(file(consumerProguard))
+    }
+    configureTest()
+    dependencies.add("coreLibraryDesugaring", libs.desugar.get())
+}
+
+internal fun Project.configureCompose(commonExtension: CommonExtension) {
     pluginManager.apply(kotlinx.plugins.compose.compiler.get().pluginId)
 
     commonExtension.apply {
-        buildFeatures {
+        buildFeatures.apply {
             compose = true
         }
 
@@ -78,8 +87,6 @@ internal fun Project.configureCompose(commonExtension: CommonExtension<*, *, *, 
     }
 
     extensions.configure<ComposeCompilerGradlePluginExtension> {
-        featureFlags.set(setOf(ComposeFeatureFlag.OptimizeNonSkippingGroups))
-
         val enableMetrics = project.providers.gradleProperty("enableComposeCompilerMetrics").orNull.toBoolean()
         val enableReports = project.providers.gradleProperty("enableComposeCompilerReports").orNull.toBoolean()
 
@@ -94,11 +101,18 @@ internal fun Project.configureCompose(commonExtension: CommonExtension<*, *, *, 
             rootBuildDir.resolve("compose-reports").resolve(relativePath).let(reportsDestination::set)
         }
     }
+
+    // The mapping report logs tokenization warnings for Glance widgets; the mapping file itself is
+    // still produced and merged for crash stack traces.
+    tasks.matching { it.name.startsWith("report") && it.name.endsWith("ComposeMappingErrors") }.configureEach {
+        enabled = false
+    }
 }
 
 internal fun Project.configureTest() {
     tasks.withType<Test> {
         useJUnitPlatform()
+        jvmArgs("-Xshare:off")
         testLogging {
             events(TestLogEvent.PASSED, TestLogEvent.SKIPPED, TestLogEvent.FAILED)
         }

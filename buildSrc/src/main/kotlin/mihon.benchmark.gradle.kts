@@ -1,14 +1,13 @@
+import com.android.build.api.dsl.CommonExtension
 import mihon.buildlogic.configureAndroid
 import mihon.buildlogic.configureTest
 
 plugins {
     id("com.android.test")
-    kotlin("android")
 
     id("mihon.code.lint")
 }
 
-android {
-    configureAndroid(this)
-    configureTest()
-}
+val android = extensions.getByName("android") as CommonExtension
+configureAndroid(android)
+configureTest()
