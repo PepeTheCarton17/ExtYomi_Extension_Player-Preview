@@ -29,15 +29,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.presentation.components.RelayDeployExisting
+import eu.kanade.presentation.components.RelayDeploySheet
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.PreferenceScaffold
 import eu.kanade.presentation.util.Screen
-import eu.kanade.tachiyomi.data.relay.AppRelay
+import eu.kanade.tachiyomi.data.watchparty.connection.Relay
+import eu.kanade.tachiyomi.ui.watchparty.settings.rememberServerChoices
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncCrossVersionDirection
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncEngine
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncNetworkMode
@@ -60,7 +62,6 @@ object DeviceSyncSettingsScreen : Screen() {
     @Composable
     override fun Content() {
         val context = LocalContext.current
-        val uriHandler = LocalUriHandler.current
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val state by DeviceSyncEngine.state.collectAsState()
@@ -70,6 +71,11 @@ object DeviceSyncSettingsScreen : Screen() {
         var relayInput by rememberSaveable { mutableStateOf("") }
         var relayError by rememberSaveable { mutableStateOf(false) }
         var confirmDeviceSettings by rememberSaveable { mutableStateOf(false) }
+        var showRelayDeploySheet by rememberSaveable { mutableStateOf(false) }
+        val watchChoices = rememberServerChoices()
+        val watchOwnServer = watchChoices.firstNotNullOfOrNull { choice ->
+            (choice.server as? Relay.Own)?.address?.takeIf { choice.isEnabled }
+        } ?: watchChoices.firstNotNullOfOrNull { (it.server as? Relay.Own)?.address }
 
         LaunchedEffect(Unit) { DeviceSyncEngine.init(context) }
         LaunchedEffect(state.relayUrl) {
@@ -205,7 +211,7 @@ object DeviceSyncSettingsScreen : Screen() {
                                     }
                                     Spacer(Modifier.height(8.dp))
                                     OutlinedButton(
-                                        onClick = { uriHandler.openUri(AppRelay.DEPLOY_WORKER_URL) },
+                                        onClick = { showRelayDeploySheet = true },
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         Text(stringResource(MR.strings.device_sync_byow_button))
@@ -321,6 +327,26 @@ object DeviceSyncSettingsScreen : Screen() {
                 items
             },
         )
+
+        if (showRelayDeploySheet) {
+            RelayDeploySheet(
+                onDismissRequest = { showRelayDeploySheet = false },
+                onConfigureAddress = { showRelayDeploySheet = false },
+                existing = watchOwnServer?.let { RelayDeployExisting.WatchParty },
+                onUseExisting = watchOwnServer?.let { address ->
+                    {
+                        relayInput = address
+                        scope.launch {
+                            if (state.networkMode != DeviceSyncNetworkMode.ANY) {
+                                DeviceSyncEngine.setNetworkMode(context, DeviceSyncNetworkMode.ANY)
+                            }
+                            relayError = !DeviceSyncEngine.setRelayUrl(context, address)
+                            showRelayDeploySheet = false
+                        }
+                    }
+                },
+            )
+        }
     }
 }
 

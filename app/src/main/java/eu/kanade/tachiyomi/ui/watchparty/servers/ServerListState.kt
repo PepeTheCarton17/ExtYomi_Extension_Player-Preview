@@ -68,6 +68,19 @@ internal class ServerListState(private val preferences: WatchPartyPreferences, p
         return true
     }
 
+    /**
+     * Uses an already configured own relay: adds it at the top when it's new, or keeps its name and
+     * place and turns it back on when it was already in the list.
+     *
+     * @return false when [address] isn't the one of a server.
+     */
+    fun useExisting(address: String): Boolean {
+        val server = findRelayAddress(address)?.let(Relay::Own) ?: return false
+        val previous = choices.find { it.server == server } ?: return saveOwn(null, "", address)
+        if (!previous.isEnabled) setEnabled(server, true)
+        return true
+    }
+
     fun remove(server: PartyServer) {
         checks -= server
         save(choices.filterNot { it.server == server })

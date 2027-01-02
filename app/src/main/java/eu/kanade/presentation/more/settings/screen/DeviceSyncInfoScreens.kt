@@ -13,15 +13,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.presentation.components.RelayDeploySheet
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.PreferenceScaffold
 import eu.kanade.presentation.util.Screen
-import eu.kanade.tachiyomi.data.relay.AppRelay
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncEngine
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.i18n.MR
@@ -60,7 +63,7 @@ object DeviceSyncAboutScreen : Screen() {
 /** Shown when the shared relay hits its daily limit, is saturated or rejects the app key. */
 @Composable
 internal fun DeviceSyncRelayLimitNotice(error: String, onConfigure: () -> Unit) {
-    val uriHandler = LocalUriHandler.current
+    var showRelayDeploySheet by rememberSaveable { mutableStateOf(false) }
     val title = when (error) {
         DeviceSyncEngine.RELAY_BUSY -> MR.strings.device_sync_limit_busy_title
         DeviceSyncEngine.RELAY_AUTH_ERROR -> MR.strings.device_sync_limit_auth_title
@@ -83,7 +86,7 @@ internal fun DeviceSyncRelayLimitNotice(error: String, onConfigure: () -> Unit) 
             Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(MR.strings.device_sync_limit_body), style = MaterialTheme.typography.bodyMedium)
             Button(
-                onClick = { uriHandler.openUri(AppRelay.DEPLOY_WORKER_URL) },
+                onClick = { showRelayDeploySheet = true },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(MR.strings.device_sync_byow_button))
@@ -96,6 +99,15 @@ internal fun DeviceSyncRelayLimitNotice(error: String, onConfigure: () -> Unit) 
                 Text(stringResource(MR.strings.device_sync_byow_configure))
             }
         }
+    }
+    if (showRelayDeploySheet) {
+        RelayDeploySheet(
+            onDismissRequest = { showRelayDeploySheet = false },
+            onConfigureAddress = {
+                showRelayDeploySheet = false
+                onConfigure()
+            },
+        )
     }
 }
 

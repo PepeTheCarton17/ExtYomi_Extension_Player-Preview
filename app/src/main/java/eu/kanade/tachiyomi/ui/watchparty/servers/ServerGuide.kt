@@ -7,6 +7,7 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.tachiyomi.data.relay.AppRelay
 import tachiyomi.i18n.tail.TLMR
 
 /** @param command what has to be written as it is, to copy it. */
@@ -36,7 +37,7 @@ internal enum class GuideMethod(
         steps = listOf(
             GuideStep(TLMR.strings.watch_party_guide_account, link = CLOUDFLARE_SIGN_UP),
             GuideStep(TLMR.strings.watch_party_guide_github, link = GITHUB_SIGN_UP),
-            GuideStep(TLMR.strings.watch_party_guide_button_open, link = DEPLOY_BUTTON),
+            GuideStep(TLMR.strings.watch_party_guide_button_open, link = AppRelay.DEPLOY_WORKER_URL),
             GuideStep(TLMR.strings.watch_party_guide_button_connect),
             GuideStep(TLMR.strings.watch_party_guide_button_confirm),
         ),
@@ -130,8 +131,6 @@ internal enum class GuideProblem(val title: StringResource, val solution: String
 
 private const val SERVER_FOLDER = "tools/watch-party-server"
 private const val REPOSITORY = "https://github.com/PepeTheCarton17/ExtYomi_Extension_Player-Preview"
-private const val DEPLOY_BUTTON =
-    "https://deploy.workers.cloudflare.com/?url=$REPOSITORY/tree/main/$SERVER_FOLDER"
 private const val CLOUDFLARE_SIGN_UP = "https://dash.cloudflare.com/sign-up"
 private const val CLOUDFLARE_PANEL = "https://dash.cloudflare.com"
 private const val GITHUB_SIGN_UP = "https://github.com/signup"
