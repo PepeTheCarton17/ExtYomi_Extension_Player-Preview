@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.util.devicesync
 
+import eu.kanade.tachiyomi.data.relay.AppRelay
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -511,16 +512,91 @@ class DeviceSyncFoundationTest {
     }
 
     @Test
-    fun `network mode defaults to local wifi and survives a config round trip`() {
+    fun `network mode defaults to any and legacy configs have no relay`() {
+        val defaults = DeviceSyncConfig()
+        assertEquals(DeviceSyncNetworkMode.ANY, defaults.networkMode)
+        assertEquals("", defaults.relayUrl)
         val legacy = """{"deviceId":"phone","code":"12345678","password":"ABCDEF23456","peers":[]}"""
-        assertEquals(
-            DeviceSyncNetworkMode.WIFI,
-            deviceSyncJson.decodeFromString<DeviceSyncConfig>(legacy).networkMode,
-        )
+        val decoded = deviceSyncJson.decodeFromString<DeviceSyncConfig>(legacy)
+        assertEquals(DeviceSyncNetworkMode.ANY, decoded.networkMode)
+        assertEquals("", decoded.relayUrl)
         val any = DeviceSyncConfig(networkMode = DeviceSyncNetworkMode.ANY)
         assertEquals(
             any,
             deviceSyncJson.decodeFromString<DeviceSyncConfig>(any.toJson()),
+        )
+        val wifi = DeviceSyncConfig(networkMode = DeviceSyncNetworkMode.WIFI)
+        assertEquals(
+            wifi,
+            deviceSyncJson.decodeFromString<DeviceSyncConfig>(wifi.toJson()),
+        )
+    }
+
+    @Test
+    fun `legacy wifi configs migrate to any unless the user chose wifi`() {
+        val legacy = DeviceSyncConfig(
+            relayUrl = "https://relay.example.com",
+            networkMode = DeviceSyncNetworkMode.WIFI,
+        )
+        val migrated = legacy.migrateLegacyNetworkMode()
+        assertEquals(DeviceSyncNetworkMode.ANY, migrated.networkMode)
+        assertTrue(migrated.networkModeChosen)
+        assertEquals("https://relay.example.com", migrated.relayUrl)
+
+        val legacyWithoutRelay = DeviceSyncConfig(networkMode = DeviceSyncNetworkMode.WIFI)
+        assertEquals(
+            DeviceSyncNetworkMode.ANY,
+            legacyWithoutRelay.migrateLegacyNetworkMode().networkMode,
+        )
+
+        val chosenWifi = DeviceSyncConfig(
+            networkMode = DeviceSyncNetworkMode.WIFI,
+            networkModeChosen = true,
+        )
+        assertEquals(
+            DeviceSyncNetworkMode.WIFI,
+            chosenWifi.migrateLegacyNetworkMode().networkMode,
+        )
+
+        val alreadyAny = DeviceSyncConfig(
+            relayUrl = "https://relay.example.com",
+            networkMode = DeviceSyncNetworkMode.ANY,
+        )
+        assertEquals(alreadyAny, alreadyAny.migrateLegacyNetworkMode())
+    }
+
+    @Test
+    fun `default device sync relay is the integrated app relay`() {
+        assertEquals(AppRelay.DEVICE_SYNC_ADDRESS, DEFAULT_DEVICE_SYNC_RELAY_URL)
+        assertTrue(isDefaultDeviceSyncRelay(AppRelay.DEVICE_SYNC_ADDRESS))
+        assertTrue(isDefaultDeviceSyncRelay("${AppRelay.DEVICE_SYNC_ADDRESS}/"))
+        assertFalse(isDefaultDeviceSyncRelay(AppRelay.WATCH_PARTY_ADDRESS))
+        assertFalse(isDefaultDeviceSyncRelay("https://relay.example.com"))
+        assertEquals("", storedDeviceSyncRelayUrl(AppRelay.DEVICE_SYNC_ADDRESS, allowInsecure = false))
+        assertEquals(
+            "https://relay.example.com",
+            storedDeviceSyncRelayUrl("relay.example.com", allowInsecure = false),
+        )
+        assertEquals(null, storedDeviceSyncRelayUrl("http://relay.example.com", allowInsecure = false))
+    }
+
+    @Test
+    fun `effective relay defaults to the integrated relay only in any mode`() {
+        assertEquals(
+            DEFAULT_DEVICE_SYNC_RELAY_URL,
+            effectiveDeviceSyncRelayUrl(DeviceSyncNetworkMode.ANY, ""),
+        )
+        assertEquals(
+            DEFAULT_DEVICE_SYNC_RELAY_URL,
+            effectiveDeviceSyncRelayUrl(DeviceSyncNetworkMode.ANY, "   "),
+        )
+        assertEquals(
+            "https://relay.example.com",
+            effectiveDeviceSyncRelayUrl(DeviceSyncNetworkMode.ANY, " https://relay.example.com "),
+        )
+        assertEquals(
+            "",
+            effectiveDeviceSyncRelayUrl(DeviceSyncNetworkMode.WIFI, "https://relay.example.com"),
         )
     }
 

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.util.devicesync
 
+import eu.kanade.tachiyomi.data.relay.AppRelay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -275,6 +276,11 @@ class DeviceSyncTransport {
         return if (encoded == "." || encoded == "..") "_" else encoded
     }
 
+    /** Only the shared app relay expects its app key; own relays never receive it. */
+    private fun Request.Builder.relayHeaders(): Request.Builder = apply {
+        if (isDefaultDeviceSyncRelay(relayUrl)) headers(AppRelay.headers)
+    }
+
     /** Relay endpoints are simple mailboxes; only ciphertext is stored there. */
     suspend fun relaySend(
         code: String,
@@ -288,6 +294,7 @@ class DeviceSyncTransport {
             val url = "${relayUrl.trimEnd('/')}${relayPath(code, path, recipient)}"
             val request = Request.Builder()
                 .url(url)
+                .relayHeaders()
                 .post(body.toRequestBody(JSON))
                 .build()
             client.newCall(request).execute().use { response ->
@@ -306,7 +313,7 @@ class DeviceSyncTransport {
             require(relayUrl.isNotBlank()) { "No relay configured" }
             require(recipient.isNotBlank()) { "No relay recipient" }
             val url = "${relayUrl.trimEnd('/')}${relayPath(code, path, recipient)}"
-            val request = Request.Builder().url(url).get().build()
+            val request = Request.Builder().url(url).relayHeaders().get().build()
             client.newCall(request).execute().use { response ->
                 require(response.isSuccessful) { "Relay replied ${response.code}" }
                 deviceSyncJson.decodeFromString<List<String>>(response.readBodyLimited())
