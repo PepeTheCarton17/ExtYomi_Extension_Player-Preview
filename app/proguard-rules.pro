@@ -134,6 +134,9 @@
 # constructor without this rule, crashing startup with NoSuchMethodException.
 -keep class androidx.work.impl.WorkDatabase_Impl { *; }
 
+# ML Kit discovers its component registrars by reflection; R8 9.5 strips their constructors.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { *; }
+
 # Optional platform/dependency APIs that R8 flags as missing on Android.
 -dontwarn androidx.window.extensions.**
 -dontwarn androidx.window.sidecar.**

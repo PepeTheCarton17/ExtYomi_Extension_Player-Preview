@@ -1581,6 +1581,7 @@
     <string name="changelog_0_4_50_4">Build: updated R8 with AGP 9.5.3, Gradle 9.9.2 and Kotlin 2.4.21, removing the Kotlin metadata warnings and updating the CI actions.</string>
     <string name="changelog_0_4_50_5">Self-hosted server: the setup guide now points to the watch party server included in the app repository.</string>
     <string name="changelog_0_4_51_1">Startup: fixed the crash when opening the app in Preview builds caused by R8 stripping the WorkManager database constructor.</string>
+    <string name="changelog_0_4_52_1">Translation: kept the ML Kit component constructors so on-device novel translation and language detection work in release builds.</string>
     <string name="pref_high_quality_renderer">Use high quality renderer</string>
     <string name="pref_high_quality_renderer_fallback">The high quality renderer is not available on this device. Using the standard viewer.</string>
     <string name="av1_transcode_player">Convert AV1 videos on the fly</string>
