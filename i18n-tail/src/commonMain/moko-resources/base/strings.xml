@@ -1209,8 +1209,8 @@
     <string name="watch_party_servers">Watch party servers</string>
     <string name="watch_party_servers_summary">Which ones keep your rooms connected, and in which order</string>
     <string name="watch_party_servers_help">Your rooms connect directly whenever possible. If they can\'t, these servers are used in this order: if one fails, the next one is tried. Watching the host\'s video needs a direct connection.</string>
-    <string name="watch_party_server_app">ExtYomi server</string>
-    <string name="watch_party_server_app_summary">Recommended. The fastest of the ones included. Has the chat, reactions, polls and video sync, with encrypted messages.</string>
+    <string name="watch_party_server_app">Backup server</string>
+    <string name="watch_party_server_app_summary">Previous app server. Used as a fallback to keep compatibility with older versions.</string>
     <string name="watch_party_server_public">Public servers</string>
     <string name="watch_party_server_public_summary">A free alternative run by the community, for when the ExtYomi server is not available. Has the same features and encrypted messages, with slightly slower responses.</string>
     <string name="watch_party_server_syncplay">Syncplay servers</string>
@@ -1495,7 +1495,7 @@
     <string name="watch_party_planned_ready">You already have it in %2$s. It starts when %1$s chooses the episode.</string>
     <string name="watch_party_searching_anime">Looking for the anime in your extensions…</string>
     <string name="watch_party_room_servers">Servers of this room</string>
-    <string name="watch_party_server_app_note">Recommended, the fastest one</string>
+    <string name="watch_party_server_app_note">Compatible fallback</string>
     <string name="watch_party_server_public_note">Free, from the community</string>
     <string name="watch_party_server_syncplay_note">To also come in from a computer</string>
     <string name="watch_party_server_own_note">The one you run</string>
@@ -1692,6 +1692,10 @@
     <string name="watch_party_guide_button_open">Open the page that publishes the server and sign in to Cloudflare.</string>
     <string name="watch_party_guide_button_connect">Connect your GitHub account when asked. A copy of the server files is saved there.</string>
     <string name="watch_party_guide_button_confirm">Leave the names as they are, confirm, and wait a couple of minutes for it to finish.</string>
+    <string name="watch_party_server_extyomi">ExtYomi server</string>
+    <string name="watch_party_server_extyomi_summary">Recommended. ExtYomi own server, the fastest of the included ones. Has chat, reactions, polls and video sync, with encrypted messages.</string>
+    <string name="watch_party_server_extyomi_note">Recommended, the fastest</string>
+    <string name="watch_party_guide_sync_note">This same server also works for device sync: paste its address in Settings &gt; Tracking &gt; Sync between devices &gt; Settings &gt; Custom relay.</string>
     <string name="watch_party_guide_fork">With your copy on GitHub</string>
     <string name="watch_party_guide_fork_effort">Medium · about 15 minutes</string>
     <string name="watch_party_guide_fork_needs">Good if the button fails. You need the same two accounts.</string>

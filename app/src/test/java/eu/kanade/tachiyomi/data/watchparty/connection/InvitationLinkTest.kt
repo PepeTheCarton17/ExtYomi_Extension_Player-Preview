@@ -17,6 +17,7 @@ class InvitationLinkTest {
         ticket = id.repeat(2),
         online = OnlineAccess(
             servers = listOf(
+                Relay.ExtYomi,
                 Relay.App,
                 PartyServer.Public,
                 PartyServer.Syncplay,

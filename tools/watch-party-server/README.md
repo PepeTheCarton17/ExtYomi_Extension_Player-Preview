@@ -14,6 +14,12 @@ The same worker also serves the device sync relay: `POST` and `GET` on `/pairing
 after 15 minutes, and a `GET` drains at most 16 messages. Browsers are refused, and the same `APP_KEYS` and limits apply.
 On an existing worker, run `npx wrangler deploy` to activate these routes and the `Mailbox` migration.
 
+Mailbox requests are also capped per UTC day: 75,000 across the whole worker and 20,000 per 8-digit sync code, leaving
+margin under the free plan's daily request limit. You can change them with `MAILBOX_DAILY_LIMIT` and
+`MAILBOX_CODE_DAILY_LIMIT` (for example under `vars` in `wrangler.jsonc`). When a daily cap is reached the worker answers
+`429` with `X-ExtYomi-Error: daily_limit` and body `daily_limit`; when the per-minute rate limit fails it answers `429`
+with `X-ExtYomi-Error: busy` and body `busy`.
+
 ## Set it up
 
 You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up) and Node 22.19 or newer. Stay on the

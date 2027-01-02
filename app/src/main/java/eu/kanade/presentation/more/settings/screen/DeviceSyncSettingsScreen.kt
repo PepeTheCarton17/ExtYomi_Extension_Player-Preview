@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -35,6 +36,7 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.PreferenceScaffold
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.data.relay.AppRelay
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncCrossVersionDirection
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncEngine
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncNetworkMode
@@ -57,6 +59,7 @@ object DeviceSyncSettingsScreen : Screen() {
     @Composable
     override fun Content() {
         val context = LocalContext.current
+        val uriHandler = LocalUriHandler.current
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val state by DeviceSyncEngine.state.collectAsState()
@@ -199,6 +202,17 @@ object DeviceSyncSettingsScreen : Screen() {
                                             Text(stringResource(MR.strings.device_sync_relay_save))
                                         }
                                     }
+                                    Spacer(Modifier.height(8.dp))
+                                    OutlinedButton(
+                                        onClick = { uriHandler.openUri(AppRelay.DEPLOY_WORKER_URL) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(stringResource(MR.strings.device_sync_byow_button))
+                                    }
+                                    Text(
+                                        text = stringResource(MR.strings.device_sync_byow_subtext),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
                                 }
                             },
                         ),

@@ -69,6 +69,7 @@ import eu.kanade.presentation.components.DownloadedOnlyBannerBackgroundColor
 import eu.kanade.presentation.components.IncognitoModeBannerBackgroundColor
 import eu.kanade.presentation.components.IndexingBannerBackgroundColor
 import eu.kanade.presentation.more.UpdateAvailableDialog
+import eu.kanade.presentation.more.settings.screen.SettingsDeviceSyncScreen
 import eu.kanade.presentation.more.settings.screen.browse.AnimeExtensionReposScreen
 import eu.kanade.presentation.more.settings.screen.browse.MangaExtensionReposScreen
 import eu.kanade.presentation.more.settings.screen.data.RestoreBackupScreen
@@ -116,6 +117,7 @@ import eu.kanade.tachiyomi.ui.player.external.PendingExternalShare
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.watchparty.WatchPartyRouteScreen
+import eu.kanade.tachiyomi.util.devicesync.DeviceSyncNotifier
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
 import eu.kanade.tachiyomi.util.system.toast
@@ -734,6 +736,13 @@ class MainActivity : BaseActivity() {
     }
 
     private fun handleIntentAction(intent: Intent, navigator: Navigator): Boolean {
+        if (intent.action == DeviceSyncNotifier.ACTION_OPEN_DEVICE_SYNC) {
+            navigator.popUntilRoot()
+            navigator.push(SettingsDeviceSyncScreen)
+            ready = true
+            return true
+        }
+
         if (intent.action == ACTION_EXTERNAL_SHARE) {
             handleExternalShare(navigator)
             return true

@@ -37,6 +37,10 @@ export const MAILBOX = {
   pollLimit: 16,
   /** Longest recipient accepted after decoding, in characters. */
   maxRecipientChars: 128,
+  /** Most mailbox requests across all codes per UTC day, below the free plan's 100,000 daily requests. */
+  globalDaily: 75_000,
+  /** Most mailbox requests for one 8-digit sync code per UTC day. */
+  codeDaily: 20_000,
 }
 
 /** What a connection can still send. It's a plain object, so that it can be kept with the connection. */

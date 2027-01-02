@@ -120,6 +120,7 @@ internal fun PartyServer.nameOfUser(): String {
 
 @Composable
 private fun PartyServer.displayName(): String = when (this) {
+    is Relay.ExtYomi -> stringResource(TLMR.strings.watch_party_server_extyomi)
     is Relay.App -> stringResource(TLMR.strings.watch_party_server_app)
     is PartyServer.Public -> stringResource(TLMR.strings.watch_party_server_public)
     is PartyServer.Syncplay -> stringResource(TLMR.strings.watch_party_server_syncplay)
@@ -129,6 +130,7 @@ private fun PartyServer.displayName(): String = when (this) {
 @Composable
 private fun PartyServer.description(): String = stringResource(
     when (this) {
+        is Relay.ExtYomi -> TLMR.strings.watch_party_server_extyomi_summary
         is Relay.App -> TLMR.strings.watch_party_server_app_summary
         is PartyServer.Public -> TLMR.strings.watch_party_server_public_summary
         is PartyServer.Syncplay -> TLMR.strings.watch_party_server_syncplay_summary

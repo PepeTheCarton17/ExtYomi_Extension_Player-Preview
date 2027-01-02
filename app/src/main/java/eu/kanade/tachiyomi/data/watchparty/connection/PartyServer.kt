@@ -54,7 +54,16 @@ sealed interface Relay : PartyServer {
     /** What it needs to let this app in, never sent to the other ones. */
     val headers: Headers get() = Headers.headersOf()
 
-    /** The one of the app. Its address isn't shown anywhere, so invitations only say that it's this one. */
+    /** ExtYomi's own relay: first choice on new builds. */
+    data object ExtYomi : Relay {
+        override val address = AppRelay.EXTYOMI_ADDRESS
+        override val headers: Headers = AppRelay.headers
+    }
+
+    /**
+     * Previous relay, kept as fallback so rooms still work with older builds and installations.
+     * Its address isn't shown anywhere, so invitations only say that it's this one.
+     */
     data object App : Relay {
         override val address = AppRelay.WATCH_PARTY_ADDRESS
         override val headers: Headers = AppRelay.headers
@@ -99,16 +108,18 @@ data class ServerChoice(val server: PartyServer, val isEnabled: Boolean = true, 
 
 /** How the choices of the user are saved. */
 object ServerChoices {
+    private const val EXTYOMI = "extyomi"
     private const val APP = "app"
     private const val PUBLIC = "public"
     private const val SYNCPLAY = "syncplay"
     private const val OFF = "-"
     private val LINE_BREAKS = Regex("\\R+")
     private val BUILT_IN =
-        listOf(Relay.App, PartyServer.Public, PartyServer.Syncplay).map { ServerChoice(it) }
+        listOf(Relay.ExtYomi, Relay.App, PartyServer.Public, PartyServer.Syncplay).map { ServerChoice(it) }
 
     /** What tells [server] apart from the others in what is saved. */
     fun idOf(server: PartyServer): String = when (server) {
+        is Relay.ExtYomi -> EXTYOMI
         is Relay.App -> APP
         is PartyServer.Public -> PUBLIC
         is PartyServer.Syncplay -> SYNCPLAY
@@ -117,18 +128,25 @@ object ServerChoices {
 
     /** The ones the app has are always there, also after an update that adds another. */
     fun parse(saved: String): List<ServerChoice> {
-        val choices = saved.lines().filter(String::isNotBlank).mapNotNull { line ->
+        val parsed = saved.lines().filter(String::isNotBlank).mapNotNull { line ->
             val id = line.removePrefix(OFF).substringBefore(' ')
             val server = when (id) {
+                EXTYOMI -> Relay.ExtYomi
                 APP -> Relay.App
                 PUBLIC -> PartyServer.Public
                 SYNCPLAY -> PartyServer.Syncplay
                 else -> id.takeIf { relayAddress(it) == it }?.let(Relay::Own)
             }
             server?.let { ServerChoice(it, !line.startsWith(OFF), name = line.substringAfter(' ', "")) }
+        }.toMutableList()
+        // Existing installs saved a list without ExtYomi; place it before the old app relay so the
+        // new own server is tried first without moving any custom server the user put ahead.
+        if (parsed.none { it.server == Relay.ExtYomi }) {
+            val appIndex = parsed.indexOfFirst { it.server == Relay.App }
+            parsed.add(if (appIndex >= 0) appIndex else 0, ServerChoice(Relay.ExtYomi))
         }
-        val known = choices.map(ServerChoice::server)
-        return (choices + BUILT_IN.filterNot { it.server in known }).distinctBy(ServerChoice::server)
+        val known = parsed.map(ServerChoice::server)
+        return (parsed + BUILT_IN.filterNot { it.server in known }).distinctBy(ServerChoice::server)
     }
 
     /**

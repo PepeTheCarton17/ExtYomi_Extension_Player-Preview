@@ -137,6 +137,7 @@ private fun ServerCard(
 
 private val PartyServer.note: StringResource
     get() = when (this) {
+        is Relay.ExtYomi -> TLMR.strings.watch_party_server_extyomi_note
         is Relay.App -> TLMR.strings.watch_party_server_app_note
         is PartyServer.Public -> TLMR.strings.watch_party_server_public_note
         is PartyServer.Syncplay -> TLMR.strings.watch_party_server_syncplay_note

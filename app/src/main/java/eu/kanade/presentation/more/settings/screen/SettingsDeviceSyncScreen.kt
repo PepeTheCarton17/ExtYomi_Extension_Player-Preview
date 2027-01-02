@@ -52,7 +52,6 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.util.pushOnce
-import eu.kanade.tachiyomi.data.relay.AppRelay
 import eu.kanade.tachiyomi.util.devicesync.DevicePairing
 import eu.kanade.tachiyomi.util.devicesync.DevicePairingMessage
 import eu.kanade.tachiyomi.util.devicesync.DevicePairingQr
@@ -63,6 +62,7 @@ import eu.kanade.tachiyomi.util.devicesync.DeviceSyncPhase
 import eu.kanade.tachiyomi.util.devicesync.DeviceSyncUiState
 import eu.kanade.tachiyomi.util.devicesync.isVerifiedFor
 import eu.kanade.tachiyomi.util.devicesync.localDeviceSyncVariant
+import eu.kanade.tachiyomi.util.devicesync.pairingRelayUrl
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -107,12 +107,9 @@ object SettingsDeviceSyncScreen : SearchableSettings {
         val isHost = state.hosting
         val showInvite = isHost && state.code.length == 8 && state.endpoint.isNotBlank()
         val localVariant = state.variant.ifBlank { localDeviceSyncVariant() }
-        // In WIFI mode the relay is disabled even if a URL is stored for later use.
-        val effectiveRelayUrl = if (state.networkMode == DeviceSyncNetworkMode.ANY) {
-            state.relayUrl.trim().ifBlank { AppRelay.DEVICE_SYNC_ADDRESS }
-        } else {
-            ""
-        }
+        // In WIFI mode the relay is disabled even if a URL is stored for later use. A custom BYOW
+        // URL stays private and is never written into the shared pairing link.
+        val effectiveRelayUrl = pairingRelayUrl(state.networkMode, state.relayUrl)
         val modeLabel = stringResource(networkModeTitleRes(state.networkMode))
         val configurationSummary = stringResource(
             MR.strings.device_sync_configuration_summary_mode,
@@ -166,6 +163,12 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                 stringResource(MR.strings.device_sync_status_no_path)
             DeviceSyncEngine.RELAY_URL_INVALID ->
                 stringResource(MR.strings.device_sync_relay_invalid)
+            DeviceSyncEngine.RELAY_DAILY_LIMIT ->
+                stringResource(MR.strings.device_sync_status_daily_limit)
+            DeviceSyncEngine.RELAY_BUSY ->
+                stringResource(MR.strings.device_sync_status_busy)
+            DeviceSyncEngine.RELAY_AUTH_ERROR ->
+                stringResource(MR.strings.device_sync_status_auth_error)
             DeviceSyncEngine.WAITING_CONFIRMATION ->
                 stringResource(MR.strings.device_sync_status_waiting_local)
             DeviceSyncEngine.WAITING_WIFI ->
@@ -201,6 +204,9 @@ object SettingsDeviceSyncScreen : SearchableSettings {
             DeviceSyncEngine.NO_PATH_LINK_OK,
             DeviceSyncEngine.NO_PATH_ERROR,
             DeviceSyncEngine.RELAY_URL_INVALID,
+            DeviceSyncEngine.RELAY_DAILY_LIMIT,
+            DeviceSyncEngine.RELAY_BUSY,
+            DeviceSyncEngine.RELAY_AUTH_ERROR,
             DeviceSyncEngine.WAITING_CONFIRMATION,
             DeviceSyncEngine.WAITING_WIFI,
         )
@@ -239,13 +245,28 @@ object SettingsDeviceSyncScreen : SearchableSettings {
             }
         }
 
-        return listOf(
-            Preference.PreferenceItem.TextPreference(
-                title = stringResource(MR.strings.device_sync_configuration),
-                subtitle = configurationSummary,
-                icon = Icons.Outlined.Tune,
-                onClick = { navigator.pushOnce(DeviceSyncSettingsScreen) },
-            ),
+        val preferences = mutableListOf<Preference>()
+        preferences += Preference.PreferenceItem.TextPreference(
+            title = stringResource(MR.strings.device_sync_configuration),
+            subtitle = configurationSummary,
+            icon = Icons.Outlined.Tune,
+            onClick = { navigator.pushOnce(DeviceSyncSettingsScreen) },
+        )
+        if (state.error == DeviceSyncEngine.RELAY_DAILY_LIMIT ||
+            state.error == DeviceSyncEngine.RELAY_BUSY ||
+            state.error == DeviceSyncEngine.RELAY_AUTH_ERROR
+        ) {
+            preferences += Preference.PreferenceItem.CustomPreference(
+                title = stringResource(MR.strings.device_sync_limit_title),
+                content = {
+                    DeviceSyncRelayLimitNotice(
+                        error = state.error.orEmpty(),
+                        onConfigure = { navigator.pushOnce(DeviceSyncSettingsScreen) },
+                    )
+                },
+            )
+        }
+        preferences += listOf(
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.device_sync_section_pairing),
                 preferenceItems = persistentListOf(
@@ -346,6 +367,7 @@ object SettingsDeviceSyncScreen : SearchableSettings {
                 ),
             ),
         )
+        return preferences
     }
 
     @Composable

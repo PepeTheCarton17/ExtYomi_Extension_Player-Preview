@@ -8,6 +8,9 @@ export class Directory extends DurableObject {
     ctx.storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, listing TEXT NOT NULL, updated_at INTEGER NOT NULL)',
     )
+    ctx.storage.sql.exec(
+      'CREATE TABLE IF NOT EXISTS usage (day TEXT NOT NULL, bucket TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(day, bucket))',
+    )
   }
 
   put(roomId, listing) {
@@ -35,6 +38,37 @@ export class Directory extends DurableObject {
       )
       .toArray()
       .map(({ id, listing }) => ({ ...JSON.parse(listing), roomId: id }))
+  }
+
+  /** @returns 'ok' when both daily budgets still had room, or 'daily' when either is spent. */
+  consumeMailbox(code, globalLimit, codeLimit) {
+    const { sql } = this.ctx.storage
+    const day = new Date().toISOString().slice(0, 10)
+    sql.exec('DELETE FROM usage WHERE day < ?', day)
+    const codeBucket = `code:${code}`
+    const counts = new Map(
+      sql
+        .exec(
+          'SELECT bucket, count FROM usage WHERE day = ? AND bucket IN (?, ?)',
+          day,
+          'global',
+          codeBucket,
+        )
+        .toArray()
+        .map(({ bucket, count }) => [bucket, count]),
+    )
+    if ((counts.get('global') ?? 0) >= globalLimit || (counts.get(codeBucket) ?? 0) >= codeLimit) return 'daily'
+    sql.exec(
+      'INSERT INTO usage (day, bucket, count) VALUES (?, ?, 1) ON CONFLICT (day, bucket) DO UPDATE SET count = count + 1',
+      day,
+      'global',
+    )
+    sql.exec(
+      'INSERT INTO usage (day, bucket, count) VALUES (?, ?, 1) ON CONFLICT (day, bucket) DO UPDATE SET count = count + 1',
+      day,
+      codeBucket,
+    )
+    return 'ok'
   }
 }
 
