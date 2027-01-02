@@ -143,7 +143,11 @@ object ServerChoices {
         // new own server is tried first without moving any custom server the user put ahead.
         if (parsed.none { it.server == Relay.ExtYomi }) {
             val appIndex = parsed.indexOfFirst { it.server == Relay.App }
-            parsed.add(if (appIndex >= 0) appIndex else 0, ServerChoice(Relay.ExtYomi))
+            if (appIndex >= 0) {
+                parsed.add(appIndex, ServerChoice(Relay.ExtYomi))
+            } else {
+                parsed.add(ServerChoice(Relay.ExtYomi))
+            }
         }
         val known = parsed.map(ServerChoice::server)
         return (parsed + BUILT_IN.filterNot { it.server in known }).distinctBy(ServerChoice::server)
